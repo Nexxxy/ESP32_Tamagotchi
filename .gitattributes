@@ -1,0 +1,10 @@
+# Vendorte Arduino-Core-Dateien muessen byte-genau bleiben: libs/arduino_esp32/SHA256SUMS
+# haengt an den exakten Bytes. "-text" heisst: Git fasst die Zeilenenden dieser Dateien nie an,
+# unabhaengig von core.autocrlf oder eol auf dem jeweiligen Rechner.
+/libs/arduino_esp32/cores/** -text
+/libs/arduino_esp32/variants/** -text
+
+# bazel vendor: vendor/ soll exakt das sein, was Bazel erzeugt (eine Datei hat CRLF).
+# vendor/ ist git-ignoriert; die Regel sichert den Fall ab, dass dort doch etwas
+# erzwungen eingecheckt wird.
+/vendor/** -text

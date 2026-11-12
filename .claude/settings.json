@@ -1,0 +1,45 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python docs/_hooks/check_links.py)",
+      "Bash(python docs/_hooks/befunde.py)",
+      "Bash(python docs/_hooks/befunde.py --check)",
+      "Bash(echo \"EXIT_CODE=$?\")",
+      "PowerShell(python docs/_hooks/check_links.py)",
+      "PowerShell(python docs/_hooks/befunde.py)",
+      "PowerShell(python docs/_hooks/befunde.py --check)",
+      "PowerShell(.\\bz.ps1 build *)",
+      "PowerShell(& .\\bz.ps1 build *)",
+      "PowerShell(.\\bz.ps1 query *)",
+      "PowerShell(& .\\bz.ps1 query *)",
+      "PowerShell(.\\bz.ps1 cquery *)",
+      "PowerShell(& .\\bz.ps1 cquery *)",
+      "PowerShell(.\\bz.ps1 aquery *)",
+      "PowerShell(& .\\bz.ps1 aquery *)",
+      "PowerShell(.\\bz.ps1 info *)",
+      "PowerShell(& .\\bz.ps1 info *)",
+      "PowerShell(.\\bz.ps1 shutdown)",
+      "PowerShell(& .\\bz.ps1 shutdown)",
+      "PowerShell(.\\setup.ps1)",
+      "PowerShell(& .\\setup.ps1)",
+      "PowerShell(.\\tools\\ps\\verify-image.ps1)",
+      "PowerShell(& .\\tools\\ps\\verify-image.ps1)",
+      "PowerShell(.\\tools\\ps\\verify-image.ps1 *)",
+      "PowerShell(& .\\tools\\ps\\verify-image.ps1 *)"
+    ]
+  },
+  "hooks": {
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python docs/_hooks/check_links.py --hook",
+            "timeout": 120,
+            "statusMessage": "Doku-Link-Checker (nach doc-sync)"
+          }
+        ]
+      }
+    ]
+  }
+}

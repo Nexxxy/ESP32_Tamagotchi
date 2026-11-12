@@ -1,0 +1,2 @@
+# No assembler (.S/.s) compile in logs/build_verbose.log.
+# cores/esp32 and variants/nodemcu-32s of framework-arduinoespressif32 3.20017.241212 contain no .S/.s file.

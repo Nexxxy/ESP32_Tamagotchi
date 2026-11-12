@@ -1,0 +1,98 @@
+<#
+.SYNOPSIS
+    Aktiviert die ESP32-Build-Umgebung in der aktuellen PowerShell (aehnlich einem Python-venv).
+
+.DESCRIPTION
+    Muss per Dot-Source geladen werden, sonst bleiben Prompt und Funktionen nicht
+    in der Sitzung:
+        . .\start_env.ps1
+
+    - laedt .env.local.ps1 (von setup.ps1 erzeugt, PC-spezifische Pfade ESP_*)
+    - prueft die Pins billig: Manifest-Versionen von platform, toolchain, framework
+      und esptoolpy gegen tools\pio-pins.yaml, dazu gcc --version, python --version
+      und bazel --version (keine Hashes); bei Abweichung laute Meldung, die
+      Umgebung wird dann NICHT aktiviert
+    - stellt PATH voran: System32 (cmd.exe vor der Datei "cmd" aus MSYS2),
+      Repo-Wurzel (Befehl bz), ESP_TOOLCHAIN_BIN
+      (tools\bazel bewusst nicht: Bazel nur ueber bz, sonst Standard-Output-Root
+      im Benutzerprofil)
+    - Prompt-Prefix "(esp32) ", Kurzinfo beim Laden
+    - deactivate-esp stellt PATH, Prompt und Variablen wieder her
+
+    Doppeltes Laden aendert nichts (Marker ESP_ENV_ACTIVE plus Sitzungszustand).
+    Beendet nie die Shell (kein exit). Lauffaehig unter PS 5.1 und PS 7.
+#>
+
+& {
+    param([string]$InvocationName, [string]$ScriptRoot)
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+
+    if ($InvocationName -ne '.') {
+        Write-Host '[esp32] start_env.ps1 muss per Dot-Source geladen werden:  . .\start_env.ps1' -ForegroundColor Yellow
+        Write-Host '[esp32] Umgebung NICHT aktiviert.' -ForegroundColor Yellow
+        return
+    }
+
+    . (Join-Path $ScriptRoot 'tools\ps\esp-env.ps1')
+    $repoRoot = Get-EspFullPath -Path $ScriptRoot
+
+    $existing = Get-Variable -Name EspEnvState -Scope Global -ValueOnly -ErrorAction SilentlyContinue
+    if ($null -ne $existing) {
+        if ((Get-EspPathKey $existing.RepoRoot) -eq (Get-EspPathKey $repoRoot)) {
+            Write-Host '[esp32] Umgebung ist bereits aktiv (beenden mit deactivate-esp).'
+        }
+        else {
+            Write-Host ("[esp32] FEHLER: Eine andere ESP32-Umgebung ist aktiv ({0}). Zuerst deactivate-esp ausfuehren." -f $existing.RepoRoot) -ForegroundColor Red
+        }
+        return
+    }
+
+    try {
+        $result = Enable-EspEnvironment -RepoRoot $repoRoot
+    }
+    catch {
+        Write-Host ("[esp32] FEHLER: {0}" -f $_.Exception.Message) -ForegroundColor Red
+        Write-Host '[esp32] Umgebung NICHT aktiviert.' -ForegroundColor Red
+        return
+    }
+
+    $global:EspEnvState = [pscustomobject]@{
+        RepoRoot  = $result.RepoRoot
+        Snapshot  = $result.Snapshot
+        Restore   = ${function:Restore-EspEnvironment}
+        OldPrompt = ${function:prompt}
+    }
+
+    function global:prompt {
+        $state = Get-Variable -Name EspEnvState -Scope Global -ValueOnly -ErrorAction SilentlyContinue
+        $inner = $null
+        if (($null -ne $state) -and ($null -ne $state.OldPrompt)) {
+            $inner = & $state.OldPrompt
+        }
+        if ($null -eq $inner) {
+            $inner = 'PS ' + $ExecutionContext.SessionState.Path.CurrentLocation + ('>' * ($NestedPromptLevel + 1)) + ' '
+        }
+        return ('(esp32) ' + (@($inner) -join ''))
+    }
+
+    function global:deactivate-esp {
+        $state = Get-Variable -Name EspEnvState -Scope Global -ValueOnly -ErrorAction SilentlyContinue
+        if ($null -eq $state) {
+            Write-Host '[esp32] Keine aktive Umgebung.'
+            return
+        }
+        & $state.Restore -Snapshot $state.Snapshot
+        if ($null -ne $state.OldPrompt) {
+            Set-Item -Path function:global:prompt -Value $state.OldPrompt
+        }
+        Remove-Variable -Name EspEnvState -Scope Global
+        # -LiteralPath function:\ findet die globale Funktion; -Path function:global:...
+        # entfernt sie nicht (still, ohne Fehler).
+        Remove-Item -LiteralPath 'function:\deactivate-esp'
+        Write-Host '[esp32] Umgebung deaktiviert.'
+    }
+
+    Write-Host ("[esp32] Umgebung aktiv: Bazel {0} | {1} | Plattform esp32" -f $result.BazelVersion, $result.GccVersionLine)
+    Write-Host '[esp32] Bauen mit "bz <befehl>" (Bazel nur ueber bz), beenden mit "deactivate-esp".'
+} $MyInvocation.InvocationName $PSScriptRoot

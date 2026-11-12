@@ -1,0 +1,21 @@
+# bootloader.bin via esptool elf2image
+# Source: logs/build_verbose.log line 20 (verbatim, single line below)
+# Token count: 14
+
+"${PY}" "${PIO_HOME}\packages\tool-esptoolpy\esptool.py" --chip esp32 elf2image --flash_mode dio --flash_freq 40m --flash_size 4MB -o .pio\build\nodemcu-32s\bootloader.bin ${FW}\tools\sdk\esp32\bin\bootloader_dio_40m.elf
+
+# ---- same command, one argument per line ----
+"${PY}"
+"${PIO_HOME}\packages\tool-esptoolpy\esptool.py"
+--chip
+esp32
+elf2image
+--flash_mode
+dio
+--flash_freq
+40m
+--flash_size
+4MB
+-o
+.pio\build\nodemcu-32s\bootloader.bin
+${FW}\tools\sdk\esp32\bin\bootloader_dio_40m.elf

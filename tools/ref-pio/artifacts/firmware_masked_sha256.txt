@@ -1,0 +1,22 @@
+# Masked SHA-256 of firmware.bin (T8), reference for tools/ps/verify-image.ps1
+#
+# Mask: before hashing, these bytes are set to 0x00 (n = file size in bytes):
+#   [0xb0, 0xd0)   32 bytes  SHA-256 of firmware.elf (esptool --elf-sha256-offset 0xb0)
+#   [n-33, n)      33 bytes  checksum byte plus appended SHA-256 of the image
+#                            (n = 267552: [0x414ff, 0x41520))
+# These 65 bytes depend on the ELF hash; the ELF differs between builds only in
+# DWARF (project path, Bazel vs. PlatformIO), the rest of the image does not.
+#
+# Source: firmware.bin of the PlatformIO reference build (T3), proj1 first build
+# (${PROJ}\.pio\build\nodemcu-32s\firmware.bin, raw SHA-256 in sha256.txt:
+# 3a6b31fe006ec46833335da7800f35a9ea8b82fcac74c8603927cb3e70a03a81). The same
+# masked hash results for proj1 after clean and for proj2 (different project path,
+# raw 8884d7b7...). Computed 2026-11-12 with Python hashlib (mask as above).
+#
+# Valid only for a build with framework path
+# ${FW} = C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32
+# (__FILE__ strings in the image, see README.txt). Other framework path or other
+# source -> different masked hash.
+#
+# sha256  bytes  name  source
+1022eaf594f7582949601fcf19fb45b08539061f7fea73e9ebaf4752a4fea4cd  267552  firmware.bin  ${PROJ}\.pio\build\nodemcu-32s\firmware.bin (masked)

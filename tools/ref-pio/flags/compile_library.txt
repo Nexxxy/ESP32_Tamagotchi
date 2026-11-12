@@ -1,0 +1,2 @@
+# No Arduino library compile in logs/build_verbose.log (LDF: 'No dependencies').
+# All compiled files are cores/esp32/* or src/main.cpp (see lists/compiled_sources_all.txt).

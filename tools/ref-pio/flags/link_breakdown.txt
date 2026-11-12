@@ -1,0 +1,585 @@
+# Link command broken down by category (order preserved within category)
+# Source: logs/build_verbose.log line 166, compiler driver: xtensa-esp32-elf-g++, output: .pio\build\nodemcu-32s\firmware.elf
+
+## -T (9)
+esp32.rom.redefined.ld
+memory.ld
+sections.ld
+esp32.rom.ld
+esp32.rom.api.ld
+esp32.rom.libgcc.ld
+esp32.rom.newlib-data.ld
+esp32.rom.syscalls.ld
+esp32.peripherals.ld
+
+## -L (4)
+-L.pio\build\nodemcu-32s
+-L${FW}\tools\sdk\esp32\lib
+-L${FW}\tools\sdk\esp32\ld
+-L${FW}\tools\sdk\esp32\dio_qspi
+
+## --wrap (4)
+-Wl,--wrap=esp_log_write
+-Wl,--wrap=esp_log_writev
+-Wl,--wrap=log_printf
+-Wl,--wrap=longjmp
+
+## -u (21)
+ld_include_hli_vectors_bt
+_Z5setupv
+_Z4loopv
+esp_app_desc
+pthread_include_pthread_impl
+pthread_include_pthread_cond_var_impl
+pthread_include_pthread_local_storage_impl
+pthread_include_pthread_rwlock_impl
+include_esp_phy_override
+ld_include_highint_hdl
+start_app
+start_app_other_cores
+__ubsan_include
+__assert_func
+vfs_include_syscalls_impl
+app_main
+newlib_include_heap_impl
+newlib_include_syscalls_impl
+newlib_include_pthread_impl
+newlib_include_assert_impl
+__cxa_guard_dummy
+
+## -l (433)
+-lesp_ringbuf
+-lefuse
+-lesp_ipc
+-ldriver
+-lesp_pm
+-lmbedtls
+-lapp_update
+-lbootloader_support
+-lspi_flash
+-lnvs_flash
+-lpthread
+-lesp_gdbstub
+-lespcoredump
+-lesp_phy
+-lesp_system
+-lesp_rom
+-lhal
+-lvfs
+-lesp_eth
+-ltcpip_adapter
+-lesp_netif
+-lesp_event
+-lwpa_supplicant
+-lesp_wifi
+-lconsole
+-llwip
+-llog
+-lheap
+-lsoc
+-lesp_hw_support
+-lxtensa
+-lesp_common
+-lesp_timer
+-lfreertos
+-lnewlib
+-lcxx
+-lapp_trace
+-lasio
+-lbt
+-lcbor
+-lunity
+-lcmock
+-lcoap
+-lnghttp
+-lesp-tls
+-lesp_adc_cal
+-lesp_hid
+-ltcp_transport
+-lesp_http_client
+-lesp_http_server
+-lesp_https_ota
+-lesp_https_server
+-lesp_lcd
+-lprotobuf-c
+-lprotocomm
+-lmdns
+-lesp_local_ctrl
+-lsdmmc
+-lesp_serial_slave_link
+-lesp_websocket_client
+-lexpat
+-lwear_levelling
+-lfatfs
+-lfreemodbus
+-ljsmn
+-ljson
+-llibsodium
+-lmqtt
+-lopenssl
+-lperfmon
+-lspiffs
+-lulp
+-lwifi_provisioning
+-lrmaker_common
+-lesp_diagnostics
+-lrtc_store
+-lesp_insights
+-ljson_parser
+-ljson_generator
+-lesp_schedule
+-lespressif__esp_secure_cert_mgr
+-lesp_rainmaker
+-lgpio_button
+-lqrcode
+-lws2812_led
+-lesp32-camera
+-lesp_littlefs
+-lespressif__esp-dsp
+-lfb_gfx
+-lasio
+-lcmock
+-lunity
+-lcoap
+-lesp_lcd
+-lesp_websocket_client
+-lexpat
+-lfreemodbus
+-ljsmn
+-llibsodium
+-lperfmon
+-lesp_adc_cal
+-lesp_hid
+-lfatfs
+-lwear_levelling
+-lopenssl
+-lspiffs
+-lesp_insights
+-lcbor
+-lesp_diagnostics
+-lrtc_store
+-lesp_rainmaker
+-lesp_local_ctrl
+-lesp_https_server
+-lwifi_provisioning
+-lprotocomm
+-lbt
+-lbtdm_app
+-lprotobuf-c
+-lmdns
+-ljson
+-ljson_parser
+-ljson_generator
+-lesp_schedule
+-lespressif__esp_secure_cert_mgr
+-lqrcode
+-lrmaker_common
+-lmqtt
+-lcat_face_detect
+-lhuman_face_detect
+-lcolor_detect
+-lmfn
+-ldl
+-lesp_ringbuf
+-lefuse
+-lesp_ipc
+-ldriver
+-lesp_pm
+-lmbedtls
+-lapp_update
+-lbootloader_support
+-lspi_flash
+-lnvs_flash
+-lpthread
+-lesp_gdbstub
+-lespcoredump
+-lesp_phy
+-lesp_system
+-lesp_rom
+-lhal
+-lvfs
+-lesp_eth
+-ltcpip_adapter
+-lesp_netif
+-lesp_event
+-lwpa_supplicant
+-lesp_wifi
+-lconsole
+-llwip
+-llog
+-lheap
+-lsoc
+-lesp_hw_support
+-lxtensa
+-lesp_common
+-lesp_timer
+-lfreertos
+-lnewlib
+-lcxx
+-lapp_trace
+-lnghttp
+-lesp-tls
+-ltcp_transport
+-lesp_http_client
+-lesp_http_server
+-lesp_https_ota
+-lsdmmc
+-lesp_serial_slave_link
+-lulp
+-lmbedtls_2
+-lmbedcrypto
+-lmbedx509
+-lcoexist
+-lcore
+-lespnow
+-lmesh
+-lnet80211
+-lpp
+-lsmartconfig
+-lwapi
+-lesp_ringbuf
+-lefuse
+-lesp_ipc
+-ldriver
+-lesp_pm
+-lmbedtls
+-lapp_update
+-lbootloader_support
+-lspi_flash
+-lnvs_flash
+-lpthread
+-lesp_gdbstub
+-lespcoredump
+-lesp_phy
+-lesp_system
+-lesp_rom
+-lhal
+-lvfs
+-lesp_eth
+-ltcpip_adapter
+-lesp_netif
+-lesp_event
+-lwpa_supplicant
+-lesp_wifi
+-lconsole
+-llwip
+-llog
+-lheap
+-lsoc
+-lesp_hw_support
+-lxtensa
+-lesp_common
+-lesp_timer
+-lfreertos
+-lnewlib
+-lcxx
+-lapp_trace
+-lnghttp
+-lesp-tls
+-ltcp_transport
+-lesp_http_client
+-lesp_http_server
+-lesp_https_ota
+-lsdmmc
+-lesp_serial_slave_link
+-lulp
+-lmbedtls_2
+-lmbedcrypto
+-lmbedx509
+-lcoexist
+-lcore
+-lespnow
+-lmesh
+-lnet80211
+-lpp
+-lsmartconfig
+-lwapi
+-lesp_ringbuf
+-lefuse
+-lesp_ipc
+-ldriver
+-lesp_pm
+-lmbedtls
+-lapp_update
+-lbootloader_support
+-lspi_flash
+-lnvs_flash
+-lpthread
+-lesp_gdbstub
+-lespcoredump
+-lesp_phy
+-lesp_system
+-lesp_rom
+-lhal
+-lvfs
+-lesp_eth
+-ltcpip_adapter
+-lesp_netif
+-lesp_event
+-lwpa_supplicant
+-lesp_wifi
+-lconsole
+-llwip
+-llog
+-lheap
+-lsoc
+-lesp_hw_support
+-lxtensa
+-lesp_common
+-lesp_timer
+-lfreertos
+-lnewlib
+-lcxx
+-lapp_trace
+-lnghttp
+-lesp-tls
+-ltcp_transport
+-lesp_http_client
+-lesp_http_server
+-lesp_https_ota
+-lsdmmc
+-lesp_serial_slave_link
+-lulp
+-lmbedtls_2
+-lmbedcrypto
+-lmbedx509
+-lcoexist
+-lcore
+-lespnow
+-lmesh
+-lnet80211
+-lpp
+-lsmartconfig
+-lwapi
+-lesp_ringbuf
+-lefuse
+-lesp_ipc
+-ldriver
+-lesp_pm
+-lmbedtls
+-lapp_update
+-lbootloader_support
+-lspi_flash
+-lnvs_flash
+-lpthread
+-lesp_gdbstub
+-lespcoredump
+-lesp_phy
+-lesp_system
+-lesp_rom
+-lhal
+-lvfs
+-lesp_eth
+-ltcpip_adapter
+-lesp_netif
+-lesp_event
+-lwpa_supplicant
+-lesp_wifi
+-lconsole
+-llwip
+-llog
+-lheap
+-lsoc
+-lesp_hw_support
+-lxtensa
+-lesp_common
+-lesp_timer
+-lfreertos
+-lnewlib
+-lcxx
+-lapp_trace
+-lnghttp
+-lesp-tls
+-ltcp_transport
+-lesp_http_client
+-lesp_http_server
+-lesp_https_ota
+-lsdmmc
+-lesp_serial_slave_link
+-lulp
+-lmbedtls_2
+-lmbedcrypto
+-lmbedx509
+-lcoexist
+-lcore
+-lespnow
+-lmesh
+-lnet80211
+-lpp
+-lsmartconfig
+-lwapi
+-lesp_ringbuf
+-lefuse
+-lesp_ipc
+-ldriver
+-lesp_pm
+-lmbedtls
+-lapp_update
+-lbootloader_support
+-lspi_flash
+-lnvs_flash
+-lpthread
+-lesp_gdbstub
+-lespcoredump
+-lesp_phy
+-lesp_system
+-lesp_rom
+-lhal
+-lvfs
+-lesp_eth
+-ltcpip_adapter
+-lesp_netif
+-lesp_event
+-lwpa_supplicant
+-lesp_wifi
+-lconsole
+-llwip
+-llog
+-lheap
+-lsoc
+-lesp_hw_support
+-lxtensa
+-lesp_common
+-lesp_timer
+-lfreertos
+-lnewlib
+-lcxx
+-lapp_trace
+-lnghttp
+-lesp-tls
+-ltcp_transport
+-lesp_http_client
+-lesp_http_server
+-lesp_https_ota
+-lsdmmc
+-lesp_serial_slave_link
+-lulp
+-lmbedtls_2
+-lmbedcrypto
+-lmbedx509
+-lcoexist
+-lcore
+-lespnow
+-lmesh
+-lnet80211
+-lpp
+-lsmartconfig
+-lwapi
+-lphy
+-lrtc
+-lesp_phy
+-lphy
+-lrtc
+-lesp_phy
+-lphy
+-lrtc
+-lxt_hal
+-lc
+-lm
+-lnewlib
+-lstdc++
+-lpthread
+-lgcc
+-lcxx
+
+## objects/archives (paths) (2)
+.pio\build\nodemcu-32s\src\main.cpp.o
+.pio\build\nodemcu-32s\libFrameworkArduino.a
+
+## other (10)
+-mlongcalls
+-Wno-frame-address
+-Wl,--cref
+-Wl,--gc-sections
+-fno-rtti
+-fno-lto
+-Wl,--undefined=uxTopUsedPriority
+-Wl,-Map="${PROJ}\.pio\build\nodemcu-32s\firmware.map"
+-Wl,--start-group
+-Wl,--end-group
+
+## Positional sequence (runs of -l collapsed)
+   0  xtensa-esp32-elf-g++
+   1  -o
+   2  .pio\build\nodemcu-32s\firmware.elf
+   3  -mlongcalls
+   4  -Wno-frame-address
+   5  -Wl,--cref
+   6  -Wl,--gc-sections
+   7  -fno-rtti
+   8  -fno-lto
+   9  -Wl,--wrap=esp_log_write
+  10  -Wl,--wrap=esp_log_writev
+  11  -Wl,--wrap=log_printf
+  12  -Wl,--wrap=longjmp
+  13  -Wl,--undefined=uxTopUsedPriority
+  14  -T
+  15  esp32.rom.redefined.ld
+  16  -T
+  17  memory.ld
+  18  -T
+  19  sections.ld
+  20  -T
+  21  esp32.rom.ld
+  22  -T
+  23  esp32.rom.api.ld
+  24  -T
+  25  esp32.rom.libgcc.ld
+  26  -T
+  27  esp32.rom.newlib-data.ld
+  28  -T
+  29  esp32.rom.syscalls.ld
+  30  -T
+  31  esp32.peripherals.ld
+  32  -u
+  33  ld_include_hli_vectors_bt
+  34  -u
+  35  _Z5setupv
+  36  -u
+  37  _Z4loopv
+  38  -u
+  39  esp_app_desc
+  40  -u
+  41  pthread_include_pthread_impl
+  42  -u
+  43  pthread_include_pthread_cond_var_impl
+  44  -u
+  45  pthread_include_pthread_local_storage_impl
+  46  -u
+  47  pthread_include_pthread_rwlock_impl
+  48  -u
+  49  include_esp_phy_override
+  50  -u
+  51  ld_include_highint_hdl
+  52  -u
+  53  start_app
+  54  -u
+  55  start_app_other_cores
+  56  -u
+  57  __ubsan_include
+  58  -u
+  59  __assert_func
+  60  -u
+  61  vfs_include_syscalls_impl
+  62  -u
+  63  app_main
+  64  -u
+  65  newlib_include_heap_impl
+  66  -u
+  67  newlib_include_syscalls_impl
+  68  -u
+  69  newlib_include_pthread_impl
+  70  -u
+  71  newlib_include_assert_impl
+  72  -u
+  73  __cxa_guard_dummy
+  74  -Wl,-Map="${PROJ}\.pio\build\nodemcu-32s\firmware.map"
+  75  .pio\build\nodemcu-32s\src\main.cpp.o
+  76  -L.pio\build\nodemcu-32s
+  77  -L${FW}\tools\sdk\esp32\lib
+  78  -L${FW}\tools\sdk\esp32\ld
+  79  -L${FW}\tools\sdk\esp32\dio_qspi
+  80  -Wl,--start-group
+  81  .pio\build\nodemcu-32s\libFrameworkArduino.a
+  [433 x -l: esp_ringbuf ... cxx]
+ 515  -Wl,--end-group

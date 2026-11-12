@@ -1,0 +1,6 @@
+# Wurzelpaket des Repos. Noetig, damit Dateien der Wurzel als Label erreichbar sind:
+# Die Repo-Regel //tools/toolchain:esp_toolchain.bzl liest die Pins ueber das Label
+# //:tools/pio-pins.yaml (Bazel beobachtet die Datei, eine Aenderung fuehrt zum
+# Neu-Fetch der Toolchain).
+
+exports_files(["tools/pio-pins.yaml"])

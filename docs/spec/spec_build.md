@@ -1,0 +1,207 @@
+---
+type: spec
+topic: build
+status: aktuell
+---
+
+# Spec: Build, Quellen und Images
+
+Was für den Bazel-Build der ESP32-Firmware verbindlich gilt: Zielhardware und
+Scope, Verzeichnisregeln, Pins, was im Repo liegt und was nicht, Bedienregeln,
+der Vertrag zur Reproduzierbarkeit der Images, Plattform- und
+Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
+[[arch_build]], die Begründungen in [[decisions]], die Messungen in
+[[research_build_betrieb]] und den übrigen Befund-Notes zum Thema `build`
+([[research]]), die Abläufe in [[howto_build_flash]] und [[howto_setup]].
+
+## Geltungsbereich: Zielhardware und Scope
+
+- **Zielhardware:** ESP32 NodeMCU-32S (Chip ESP32-D0WD-V3, 4 MB Flash, Flash-Modus
+  `dio` mit 40 MHz, serielle Schnittstelle über eine CH340-USB-UART-Bridge).
+- **Software-Basis:** Arduino-Core 2.0.17 (ESP-IDF 4.4.7), Compiler Xtensa-gcc 8.4.0
+  (esp-2021r2-patch5), Bazel 9.3.2. Werkzeuge (Compiler, `esptool`, Python) und
+  die Framework-Dateien stammen aus PlatformIO (`~/.platformio`); PlatformIO baut
+  nichts und verwaltet keine Libs.
+- **Ergebnis:** ein gültiges Image, das per USB geflasht wird und seriell etwas
+  ausgibt.
+- **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
+  Windows PowerShell 5.1).
+- **Nicht Teil des Scopes:** OTA-Update, weitere Arduino-Libs außer dem Core,
+  ein x86-Build mit Host-Tests, Lint. Sie stehen als Ideen in [[todo]]. Andere
+  Boards oder Chips sind nicht unterstützt (Attribute der Image-Regel erlauben
+  Anpassungen, s. [[arch_build_firmware]]).
+
+## Verzeichnisregeln
+
+| Pfad | Regel |
+|---|---|
+| `src/` | eigene Quellen; Sprachstandard `-std=gnu++17` (per `copts`) |
+| `h/` | eigene Header; Einbindung ohne Pfadpräfix (`#include "app_config.h"`) über `//h:headers` (`-Ih`) |
+| `libs/<name>/` | je Lib ein Ordner mit eigenem `BUILD.bazel`; eigene Libs haben `src/` und `h/`, Include ohne Pfadpräfix als `-I` (nicht `-isystem`); jede Lib ist als Abhängigkeit anziehbar und steht in `//libs` |
+| `libs/<name>/` (PlatformIO-Libs) | vollständig kopiert, Original-Struktur, byte-getreu; nur `BUILD.bazel` und `VENDOR.md` stammen von uns; je Lib eine `VENDOR.md` (Herkunft, Version oder Commit, Lizenz) |
+| `libs/arduino_esp32/` | wird nie von Hand geändert, nur mit `tools/ps/vendor-arduino.ps1 -Update` |
+| `tools/` | Werkzeuge, Regeln, Pins, PC-spezifisches (portables Bazel) |
+| `_build/` | Output-Root von Bazel; wird nur mit `bz clean --expunge` gelöscht, nie rekursiv |
+
+- Der Arduino-Core wird mit `-std=gnu++11` übersetzt, eigener Code mit
+  `gnu++17`.
+- Alle Quellen liegen vollständig im Repo. Es gibt keine Links auf Quellen
+  außerhalb des Repos und keine git-ignorierten Quellen; ignoriert sind nur
+  Binärartefakte und erzeugte Dateien (nächster Abschnitt).
+- Das Compile-Verhalten ist unabhängig vom Modus: `-c opt` und `-c dbg` erzeugen
+  dieselbe Befehlszeile (immer die Flags der PlatformIO-Referenz).
+
+## Pins und Lockfiles
+
+| Datei | Inhalt |
+|---|---|
+| `tools/pio-pins.yaml` | PlatformIO-Pakete (`platform`, `toolchain`, `framework`, `esptoolpy`) und Gegenproben (`gcc_version`, `gcc_build`, `esptool_version`, `python_version`, `pio_core_version`) |
+| `tools/bazel-pins.yaml` | `bazel_version`, `bazel_sha256`, `bazel_url_template` |
+| `.bazelversion` | Bazel-Version; muss `bazel_version` entsprechen |
+| `libs/pIO-IDF/VERSION.yaml` | Herkunft der SDK-Kopie |
+| `libs/pIO-IDF/SHA256SUMS` | Hashes der kopierten SDK-Dateien (`sha256sum`-Format) |
+| `libs/arduino_esp32/SHA256SUMS` | Hashes der Core-Kopie |
+| `MODULE.bazel.lock` | aufgelöste Bazel-Module |
+
+- Pin-Dateien sind **flaches YAML**: Zeilen der Form `key: "value"` und
+  `#`-Kommentare, keine Verschachtelung, keine doppelten Schlüssel.
+- Pakete werden über die Version in `package.json` bzw. `platform.json` gebunden,
+  nie über Ordnernamen. Für Werkzeugordner gibt es keine Hashes, nur die
+  Versionsprüfung.
+- Es gibt keine stillen Updates. Eine geänderte Version in einer Pin-Datei oder
+  in `MODULE.bazel` wird bewusst übernommen: Pin ändern, `setup.ps1 -Update`
+  ausführen, die geänderten Lockfiles einchecken (`MODULE.bazel.lock` ebenso).
+  `--lockfile_mode=error` in `.bazelrc` bricht bei einer nicht passenden
+  Lockdatei ab.
+- Pins werden nicht ohne ausdrücklichen Auftrag geändert. `pio upgrade`,
+  `pio pkg update` und `pio system prune` werden nie ausgeführt; `~/.platformio`
+  wird nur von `setup.ps1` mit gepinnten Versionen ergänzt.
+
+## Eingecheckt und git-ignoriert
+
+| Pfad | Status | Wiederherstellung |
+|---|---|---|
+| `libs/arduino_esp32/` | eingecheckt, `-text` (`.gitattributes`) | git |
+| `libs/pIO-IDF/` | ignoriert; eingecheckt nur `VERSION.yaml`, `SHA256SUMS`, `BUILD.bazel`, `.gitignore` | `setup.ps1` (kopiert und prüft gegen die Lockfiles) |
+| `vendor/` | ignoriert; eingecheckt nur `vendor/VENDOR.bazel` (`-text`) | `setup.ps1` Schritt 9, braucht einmal Netz |
+| `MODULE.bazel.lock` | eingecheckt | git |
+| `tools/bazel/` | ignoriert | `setup.ps1` (lädt und prüft per SHA-256) |
+| `.env.local.ps1` | ignoriert (rechnerspezifisch) | `setup.ps1` |
+| `_build/`, `bazel-*` an der Wurzel | ignoriert | entstehen beim Bauen |
+| `.vscode/settings.json` | eingecheckt (`.gitignore` gibt `.vscode/` frei) | git |
+| `.claude/settings.local.json` | ignoriert (rechnerspezifisch) | — |
+| `tools/ref-pio/` | eingecheckt (Textdateien; keine Binärdateien, keine Rohlogs) | git |
+
+`vendor/VENDOR.bazel` ist Pflicht: Sie hält die rechnerabhängigen Repos
+(`@xtensa_gcc`, `@esp_tools`, `com_github_jetbrains_kotlin`) aus `vendor/`
+heraus. Ohne sie bricht `setup.ps1` ab. Nach der Einrichtung baut das Repo ohne
+Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
+
+## Bedienregeln
+
+- **Bazel nur über `bz`** (`.\bz.ps1`), nie `bazel.exe` direkt: Ein direkter
+  Aufruf umgeht den Wrapper und schreibt in den Standard-Output-Root im
+  Benutzerprofil. `tools\bazel` steht nicht im PATH.
+- **`--` quoten:** Unter PowerShell wird ein nacktes `--` als `'--'` übergeben,
+  sonst hält Bazel die folgenden Argumente für eigene Optionen:
+  `bz run //src:flash '--' --dry-run`.
+- **Einrichtung:** einmal `.\setup.ps1`; danach das VS-Code-Terminalprofil
+  `ESP32 env` oder `. .\start_env.ps1`. `bz` lädt die Umgebung auch ohne das selbst.
+- **Zielnamen und Ausgaben:**
+
+  | Aufruf | Ergebnis |
+  |---|---|
+  | `bz build //...` | alle Ziele (das Test-Kommando, s. unten) |
+  | `bz build //src:firmware` | `bazel-bin/src/firmware.elf`, `firmware.map` |
+  | `bz build //src:image` | `bazel-bin/src/image/{bootloader,partitions,boot_app0,firmware}.bin` |
+  | `bz run //src:flash` | flasht die vier Images |
+  | `bz run //src:monitor` | serieller Monitor |
+
+- **`ESP_*`-Variablen** setzt `setup.ps1` über `.env.local.ps1`; sie werden nicht
+  von Hand gepflegt:
+
+  | Variable | Bedeutung |
+  |---|---|
+  | `ESP_PIO_HOME`, `ESP_PLATFORM_DIR` | PlatformIO-Home und Plattform |
+  | `ESP_TOOLCHAIN_DIR`, `ESP_TOOLCHAIN_BIN` | Xtensa-gcc und dessen `bin` |
+  | `ESP_FRAMEWORK_DIR` | Framework (Core, SDK, `boot_app0.bin`, Partitionstabellen) |
+  | `ESP_ESPTOOL`, `ESP_PYTHON`, `ESP_PIO_EXE` | `esptool.py`, Python, `pio.exe` |
+  | `ESP_BAZEL_EXE` | portables Bazel |
+  | `ESP_PORT` | optional: COM-Port des Boards; fehlt bei keinem oder mehreren erkannten Geräten |
+
+- **Port:** `bz run //src:flash` und `//src:monitor` nehmen den Port aus
+  `--port COMn` (nach `'--'`), sonst aus `ESP_PORT`; ohne beides Abbruch, es wird
+  kein Port geraten. Der Port ist exklusiv: Der Monitor muss vor dem Flashen
+  geschlossen sein. Die Baudrate des Monitors muss zu `APP_SERIAL_BAUD` in
+  `h/app_config.h` passen.
+- **Gerätezugriff:** Flashen, Monitor und jeder Zugriff auf COM-Ports startet der
+  Nutzer selbst. Agenten prüfen nur im Dry-Run (`'--' --dry-run`); eine Ausnahme
+  gilt nur bei ausdrücklicher Freigabe im Einzelfall.
+- **Test-Kommando:** `.\bz.ps1 build //...` — alle Ziele müssen bauen. Es gibt
+  keine Unit-Tests; `bazel test` ist nicht eingerichtet (es braucht Bash).
+  Optional und nicht Teil des Test-Kommandos: `bz build //src:image` gefolgt von
+  `tools\ps\verify-image.ps1`. Ein Lint-Kommando ist nicht festgelegt. Die Doku
+  prüft `python docs/_hooks/check_links.py`.
+
+## Reproduzierbarkeitsvertrag
+
+Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
+`tools/ref-pio/`:
+
+- `bootloader.bin`, `partitions.bin` und `boot_app0.bin` sind byte-gleich zur
+  Referenz (SHA-256 in `tools/ref-pio/artifacts/sha256.txt`).
+- `firmware.bin` ist bis auf die maskierten Bytes gleich: Maske sind
+  `[0xb0,0xd0)` (SHA-256 des ELF) sowie das Prüfsummenbyte und der angehängte
+  Image-Hash am Ende. Der maskierte Hash steht in
+  `tools/ref-pio/artifacts/firmware_masked_sha256.txt`.
+- Die Prüfung ist `tools\ps\verify-image.ps1`: Eine Abweichung bei einer der drei
+  exakten Dateien ist ein Fehler (Exit 1); weicht nur `firmware.bin` ab, ist es
+  eine Warnung, mit `-Strict` ein Fehler.
+- Der Vertrag gilt nur beim Framework-Pfad der Referenz
+  (`C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`) und mit
+  dem Referenz-Sketch als `src/main.cpp`: Der Build bildet die Quellpfade der Libs
+  auf diesen Pfad ab, damit die `__FILE__`-Strings im Image gleich sind. Der
+  Windows-Benutzername steht deshalb im Image.
+- Code, der `__DATE__` oder `__TIME__` benutzt, macht ein Image zeitabhängig; der
+  Build redigiert sie nicht.
+
+## Plattformregeln
+
+- `//platforms:esp32` ist die Standard-Plattform (`build --config=esp32`).
+  `//platforms:x86` ist nur als Definition vorhanden; ein C/C++-Ziel mit
+  `--config=x86` endet mit „No matching toolchains found".
+- ESP32-only-Ziele tragen `target_compatible_with = ["//platforms:mcu_esp32"]`;
+  plattformneutrale Ziele (z. B. `//h:headers`) tragen es nicht.
+- Unter `--config=x86` werden ESP32-Ziele in Sammelzielen übersprungen; ein
+  explizit genanntes ESP32-Ziel endet mit Exit 1.
+
+## Windows-Randbedingungen
+
+- **Repo-Pfad kurz:** Der Xtensa-gcc ist nicht `longPathAware`; jeder Pfad, den
+  gcc oder cc1 anfasst (Quellen, Header, Abhängigkeitsdateien), bleibt bis 259
+  Zeichen, auch bei `LongPathsEnabled`. Das Repo liegt darum unter einem kurzen
+  Pfad und wird nicht tiefer verschachtelt als `D:\projekte\arduino\ESP32_NodeMCU`;
+  `_build` liegt im Workspace. Das Pfadbudget verbrauchen ein tieferer Repo-Pfad,
+  längere Konfigurationsnamen und lange Header-Namen.
+- **Keine Bash im Build:** Regeln nutzen Starlark und `ctx.actions.run` mit dem
+  PlatformIO-Python; `genrule`, `run_shell`, `sh_*` und `bazel test` sind nicht
+  eingerichtet. MSYS2 steht im PATH, darum fiele eine versehentliche
+  Bash-Abhängigkeit auf diesem Rechner nicht auf.
+- **PATH:** `bz` ändert den PATH des Bazel-Prozesses nicht. In der aktivierten
+  Sitzung steht `C:\Windows\System32` vorn; Namen, die es dort und in MSYS2 gibt,
+  zeigen auf die Windows-Programme.
+- **Links:** Die `bazel-*`-Ordner entstehen als Junctions und `boot_app0.bin` als
+  Symlink-Aktion (ohne `--windows_enable_symlinks` als Kopie). Ob das ohne
+  Entwicklermodus funktioniert, ist nicht belegt.
+- **Netz:** Nach `setup.ps1` braucht der Build kein Netz. Nach einem Netzwechsel
+  startet `bz shutdown` den Bazel-Server neu, sonst behält er die alte
+  Proxy-Umgebung. `bz mod` geht ohne Netz nicht.
+- **Temp-Dateien:** `bz` lenkt `TMP` und `TEMP` für Aktionen nicht um; ein
+  abgebrochener Build kann gcc-Temp-Dateien in `%TEMP%` hinterlassen.
+
+## Was ausdrücklich nicht gilt
+
+Es gibt keine Unit-Tests und kein Lint-Kommando; OTA, weitere Arduino-Libs, ein
+x86-Build und Host-Tests sind nicht eingerichtet ([[todo]]). Die Referenz-Hashes
+gelten nicht für andere Framework-Pfade oder andere Sketches. `setup.ps1` kennt
+keinen anderen Chip und kein anderes Board.

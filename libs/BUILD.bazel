@@ -1,0 +1,21 @@
+# Sammelziel aller Libs unter libs/ (Annahme A2):
+#
+#   bz build //libs:all
+#
+# ":all" ist in Bazel ein Platzhalter fuer "alle Regeln in diesem Paket" (hier nur
+# :libs); dieses Paket enthaelt darum bewusst KEIN Ziel namens "all" (sonst meldet
+# Bazel bei jedem Aufruf "The target pattern '//libs:all' is ambiguous"). Als Label,
+# z. B. in deps, heisst das Sammelziel //libs (= //libs:libs).
+#
+# Neue Libs hier in srcs eintragen. Mit --config=x86 wird das Ziel uebersprungen
+# ("Target //libs:libs was skipped", Exit 0): alle Libs sind ESP32-only.
+
+filegroup(
+    name = "libs",
+    srcs = [
+        "//libs/arduino_esp32",
+        "//libs/pIO-IDF:sdk",
+    ],
+    target_compatible_with = ["//platforms:mcu_esp32"],
+    visibility = ["//visibility:public"],
+)

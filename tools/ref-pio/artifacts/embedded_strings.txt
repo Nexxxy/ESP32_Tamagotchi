@@ -1,0 +1,100 @@
+== firmware.bin (267552 bytes)
+  pattern framework-arduinoespressif32                  hits=5
+     @0x00013a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0003ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0005b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0006c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x000b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+  pattern \.platformio                                  hits=5
+     @0x00013a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0003ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0005b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0006c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x000b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+  pattern cores[\\/]esp32                               hits=4
+     @0x00013a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0003ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0005b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x000b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+  pattern \.pio[\\/]                                    hits=0
+  pattern src[\\/]main\.cpp                             hits=0
+  pattern scratchpad                                    hits=0
+  pattern [A-Za-z]:[\\/][^\x00]{3,}                     hits=5
+     @0x00013a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0003ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0005b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0006c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x000b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+  pattern /home/[^\x00]{3,}                             hits=0
+  pattern /builds/[^\x00]{3,}                           hits=2
+     @0x00a41c  b'/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/src/newlib/newlib/libc/stdlib/dtoa.c'
+     @0x00a610  b'/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/src/newlib/newlib/libc/stdlib/mprec.c'
+  pattern /Users/[^\x00]{3,}                            hits=5
+     @0x00013a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0003ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0005b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0006c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x000b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+  pattern (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ 0-3]\d 20\d\d hits=1
+     @0x000080  b'Mar  5 2024'
+  pattern \d\d:\d\d:\d\d                                hits=1
+     @0x000070  b'12:36:24'
+== firmware.elf (5974008 bytes)
+  pattern framework-arduinoespressif32                  hits=141
+     @0x00113a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0013ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0015b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0016c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x001b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+     @0x3b72b5  b'${FW}/tools/sdk/esp32/include/newlib/platform_include/sys'
+  pattern \.platformio                                  hits=207
+     @0x00113a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0013ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0015b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0016c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x001b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+     @0x3b70ef  b'${TC}\\xtensa-esp32-elf\\sys-include\\machine'
+  pattern cores[\\/]esp32                               hits=21
+     @0x00113a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0013ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0015b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x001b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+     @0x3b7957  b'${FW}/cores/esp32'
+     @0x3b7de6  b'\x01${FW}/cores/esp32'
+  pattern \.pio[\\/]                                    hits=0
+  pattern src[\\/]main\.cpp                             hits=1
+     @0x4dff1a  b'src/main.cpp'
+  pattern scratchpad                                    hits=1
+     @0x4e1e5b  b'${PROJ}'
+  pattern [A-Za-z]:[\\/][^\x00]{3,}                     hits=208
+     @0x00113a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0013ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0015b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0016c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x001b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+     @0x3b70ef  b'${TC}\\xtensa-esp32-elf\\sys-include\\machine'
+  pattern /home/[^\x00]{3,}                             hits=2481
+     @0x3cb11a  b'\x01/home/runner/work/esp32-arduino-lib-builder/esp32-arduino-lib-builder/esp-idf/components/driver'
+     @0x3cb17b  b'/home/runner/work/esp32-arduino-lib-builder/esp32-arduino-lib-builder/esp-idf/components/freertos/port/xtensa/include/freertos'
+     @0x3cb1fa  b'/home/runner/work/esp32-arduino-lib-builder/esp32-arduino-lib-builder/esp-idf/components/hal/esp32/include/hal'
+     @0x3cb269  b'/home/runner/.espressif/tools/xtensa-esp32-elf/esp-2021r2-patch5-8.4.0/xtensa-esp32-elf/lib/gcc/xtensa-esp32-elf/8.4.0/include'
+     @0x3cb2e8  b'/home/runner/.espressif/tools/xtensa-esp32-elf/esp-2021r2-patch5-8.4.0/xtensa-esp32-elf/xtensa-esp32-elf/sys-include/machine'
+     @0x3cb365  b'/home/runner/.espressif/tools/xtensa-esp32-elf/esp-2021r2-patch5-8.4.0/xtensa-esp32-elf/xtensa-esp32-elf/sys-include/sys'
+  pattern /builds/[^\x00]{3,}                           hits=447
+     @0x00b41c  b'/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/src/newlib/newlib/libc/stdlib/dtoa.c'
+     @0x00b610  b'/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/src/newlib/newlib/libc/stdlib/mprec.c'
+     @0x4a9a97  b'\x01/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/src/gcc/libstdc++-v3/libsupc++'
+     @0x4a9b00  b'/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/build/build-cc-gcc-final/xtensa-esp32-elf/no-rtti/libstdc++-v3/include/bits'
+     @0x4a9b95  b'/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/build/build-cc-gcc-final/xtensa-esp32-elf/no-rtti/libstdc++-v3/include'
+     @0x4a9c25  b'/builds/idf/crosstool-NG/.build/HOST-x86_64-w64-mingw32/xtensa-esp32-elf/build/build-cc-gcc-final/xtensa-esp32-elf/no-rtti/libstdc++-v3/include/xtensa-esp32-elf'
+  pattern /Users/[^\x00]{3,}                            hits=153
+     @0x00113a  b'${FW}/cores/esp32/HardwareSerial.cpp'
+     @0x0013ac  b'\x98\x19\r@\xbc\x19\r@\x18\x15\r@,\x15\r@\xa4\x14\r@\x0c\x15\r@\x98\x14\r@\xd0\x14\r@\xb0\x14\r@\xec\x08\x0f@\xf0\x14\r@\xd0\x1a\r@${FW}/cores/esp32/esp32-hal-misc.c'
+     @0x0015b7  b'${FW}/cores/esp32/esp32-hal-uart.c'
+     @0x0016c0  b'/${FW}/tools/sdk/esp32/include/hal/esp32/include/hal/gpio_ll.h'
+     @0x001b32  b'${FW}/cores/esp32/esp32-hal-cpu.c'
+     @0x316254  b'/Users/igrokhotkov/e/esp32/hal/hal'
+  pattern (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ 0-3]\d 20\d\d hits=1
+     @0x001080  b'Mar  5 2024'
+  pattern \d\d:\d\d:\d\d                                hits=1
+     @0x001070  b'12:36:24'

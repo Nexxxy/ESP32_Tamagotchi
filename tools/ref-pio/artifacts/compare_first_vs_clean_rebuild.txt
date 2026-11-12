@@ -1,0 +1,2 @@
+lines A=366 B=366, identical in order: True, identical as sorted multiset: True
+distinct lines only in A: 0, only in B: 0

@@ -1,0 +1,18 @@
+== firmware.bin: sizeA=267552 sizeB=267552 identical=False differing ranges=2 differing bytes=65
+   [0x0000b0, 0x0000d0) len 32
+   [0x0414ff, 0x041520) len 33
+== bootloader.bin: sizeA=17536 sizeB=17536 identical=True differing ranges=0 differing bytes=0
+== partitions.bin: sizeA=3072 sizeB=3072 identical=True differing ranges=0 differing bytes=0
+A: sha256(firmware.elf) found in firmware.bin at offset 0xb0
+A: last 32 bytes of firmware.bin == sha256(bin[:-32]): True
+B: sha256(firmware.elf) found in firmware.bin at offset 0xb0
+B: last 32 bytes of firmware.bin == sha256(bin[:-32]): True
+
+== firmware.elf: sizeA=5974008 sizeB=5974064, sections A=96 B=96
+   DIFF .debug_info          alloc=False addrA=0x0 addrB=0x0 sizeA=3033935 sizeB=3033935
+   DIFF .debug_str           alloc=False addrA=0x0 addrB=0x0 sizeA=258159 sizeB=258215
+   allocated (SHF_ALLOC) sections differing: none
+A: occurrences of project path '${PROJ}' in firmware.elf: 1
+A: occurrences of project path '${PROJ}' in firmware.elf: 0
+B: occurrences of project path '${PROJ2}' in firmware.elf: 1
+B: occurrences of project path '${PROJ2}' in firmware.elf: 0

@@ -1,0 +1,25 @@
+# Regeln fuer die ESP32-Firmware.
+#
+# - firmware.bzl: esp32_link (eigene Objekte + Arduino-Core + SDK -> <name>.elf und
+#   <name>.map, Link-Zeile in der Reihenfolge der PlatformIO-Referenz,
+#   tools/ref-pio/flags/link.txt) und der Provider EspFirmwareInfo.
+#   Benutzt von src/BUILD.bazel (//src:firmware).
+# - image.bzl: esp32_image (ELF -> bootloader.bin, partitions.bin, boot_app0.bin,
+#   firmware.bin wie PlatformIO) und der Provider EspImageInfo; dazu esp_tools_info
+#   und EspToolsInfo fuer das Repo @esp_tools. Benutzt von src/BUILD.bazel (//src:image).
+# - esp_tools.bzl: Repo-Regel, erzeugt @esp_tools aus ESP_PYTHON, ESP_ESPTOOL und
+#   ESP_FRAMEWORK_DIR (Versionspruefung gegen tools/pio-pins.yaml), eingebunden in
+#   MODULE.bazel. Vorlage fuer dessen BUILD.bazel: esp_tools_repo.BUILD.tpl.
+# - flash.bzl: esp32_flash (esptool write_flash wie PlatformIO "pio run -t upload")
+#   und esp32_monitor (pyserial miniterm); beide fuer "bz run", erzeugen je einen
+#   .cmd-Starter und ein Python-Skript aus flash_monitor.py.tpl. Benutzt von
+#   src/BUILD.bazel (//src:flash, //src:monitor).
+#
+# Das Paket enthaelt keine Ziele; die Datei macht tools/esp zum Bazel-Paket, damit
+# load("//tools/esp:...", ...) und die Labels der Regeln aufloesen. exports_files gibt
+# die Skript-Vorlage fuer das Attribut _template von esp32_flash/esp32_monitor frei.
+
+exports_files(
+    ["flash_monitor.py.tpl"],
+    visibility = ["//visibility:public"],
+)

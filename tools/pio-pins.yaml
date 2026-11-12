@@ -1,0 +1,14 @@
+# PlatformIO-Pins: Quelle der Wahrheit fuer Compiler, esptool, Python und Framework.
+# Flaches YAML: nur key: "value" und #-Kommentare. Gelesen von setup.ps1 (Mini-Parser).
+# Paket-Werte sind pio-Spezifikationen <owner>/<name>@<version>.
+# Der Teil nach dem @ wird gegen die "version" der package.json im jeweiligen Paket verglichen.
+platform: "platformio/espressif32@6.10.0"
+toolchain: "espressif/toolchain-xtensa-esp32@8.4.0+2021r2-patch5"
+framework: "platformio/framework-arduinoespressif32@3.20017.241212+sha.dcc1105b"
+esptoolpy: "platformio/tool-esptoolpy@1.40501.0"
+# Gegenproben: Ausgabe des Werkzeugs selbst
+gcc_version: "8.4.0"
+gcc_build: "esp-2021r2-patch5"
+esptool_version: "4.5.1"
+python_version: "3.11.7"
+pio_core_version: "6.1.16"

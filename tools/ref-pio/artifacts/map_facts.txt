@@ -1,0 +1,105 @@
+# Map facts (proj1 first build)
+# total lines: 76016
+
+## 'Archive member included' section starts at map line 1
+## total 'included' entries: 682
+## first 30 entries (archive(member)) in map order:
+  1  .pio\build\nodemcu-32s\libFrameworkArduino.a(HardwareSerial.cpp.o)
+  2  .pio\build\nodemcu-32s\libFrameworkArduino.a(Print.cpp.o)
+  3  .pio\build\nodemcu-32s\libFrameworkArduino.a(Stream.cpp.o)
+  4  .pio\build\nodemcu-32s\libFrameworkArduino.a(WString.cpp.o)
+  5  .pio\build\nodemcu-32s\libFrameworkArduino.a(esp32-hal-misc.c.o)
+  6  .pio\build\nodemcu-32s\libFrameworkArduino.a(esp32-hal-uart.c.o)
+  7  .pio\build\nodemcu-32s\libFrameworkArduino.a(main.cpp.o)
+  8  .pio\build\nodemcu-32s\libFrameworkArduino.a(stdlib_noniso.c.o)
+  9  .pio\build\nodemcu-32s\libFrameworkArduino.a(esp32-hal-cpu.c.o)
+ 10  ${FW}\tools\sdk\esp32\lib\libdriver.a(uart.c.obj)
+ 11  ${FW}\tools\sdk\esp32\lib\libdriver.a(gpio.c.obj)
+ 12  ${FW}\tools\sdk\esp32\lib\libdriver.a(periph_ctrl.c.obj)
+ 13  ${FW}\tools\sdk\esp32\lib\libdriver.a(rtc_io.c.obj)
+ 14  ${FW}\tools\sdk\esp32\lib\libdriver.a(rtc_module.c.obj)
+ 15  ${FW}\tools\sdk\esp32\lib\libapp_update.a(esp_ota_ops.c.obj)
+ 16  ${FW}\tools\sdk\esp32\lib\libapp_update.a(esp_app_desc.c.obj)
+ 17  ${FW}\tools\sdk\esp32\lib\libbootloader_support.a(bootloader_common_loader.c.obj)
+ 18  ${FW}\tools\sdk\esp32\lib\libbootloader_support.a(bootloader_flash.c.obj)
+ 19  ${FW}\tools\sdk\esp32\lib\libbootloader_support.a(esp_image_format.c.obj)
+ 20  ${FW}\tools\sdk\esp32\lib\libbootloader_support.a(bootloader_sha.c.obj)
+ 21  ${FW}\tools\sdk\esp32\lib\libbootloader_support.a(bootloader_utility.c.obj)
+ 22  ${FW}\tools\sdk\esp32\lib\libbootloader_support.a(flash_partitions.c.obj)
+ 23  ${FW}\tools\sdk\esp32\lib\libbootloader_support.a(bootloader_random_esp32.c.obj)
+ 24  ${FW}\tools\sdk\esp32\dio_qspi\libspi_flash.a(partition.c.obj)
+ 25  ${FW}\tools\sdk\esp32\dio_qspi\libspi_flash.a(spi_flash_rom_patch.c.obj)
+ 26  ${FW}\tools\sdk\esp32\dio_qspi\libspi_flash.a(flash_mmap.c.obj)
+ 27  ${FW}\tools\sdk\esp32\dio_qspi\libspi_flash.a(flash_ops.c.obj)
+ 28  ${FW}\tools\sdk\esp32\dio_qspi\libspi_flash.a(esp_flash_api.c.obj)
+ 29  ${FW}\tools\sdk\esp32\dio_qspi\libspi_flash.a(esp_flash_spi_init.c.obj)
+ 30  ${FW}\tools\sdk\esp32\dio_qspi\libspi_flash.a(spi_flash_os_func_app.c.obj)
+
+## archives in order of first appearance in that section (51 distinct):
+  1  libFrameworkArduino.a
+  2  libdriver.a
+  3  libapp_update.a
+  4  libbootloader_support.a
+  5  libspi_flash.a
+  6  libnvs_flash.a
+  7  libpthread.a
+  8  libesp_phy.a
+  9  libesp_system.a
+ 10  libesp_rom.a
+ 11  libhal.a
+ 12  libvfs.a
+ 13  libesp_wifi.a
+ 14  liblog.a
+ 15  libheap.a
+ 16  libsoc.a
+ 17  libesp_hw_support.a
+ 18  libxtensa.a
+ 19  libesp_common.a
+ 20  libesp_timer.a
+ 21  libfreertos.a
+ 22  libnewlib.a
+ 23  libcxx.a
+ 24  libbt.a
+ 25  libesp_diagnostics.a
+ 26  libbtdm_app.a
+ 27  libesp_ringbuf.a
+ 28  libefuse.a
+ 29  libesp_ipc.a
+ 30  libesp_pm.a
+ 31  libespcoredump.a
+ 32  libesp_event.a
+ 33  libwpa_supplicant.a
+ 34  libmbedcrypto.a
+ 35  libcoexist.a
+ 36  libnet80211.a
+ 37  libpp.a
+ 38  libesp_eth.a
+ 39  libtcpip_adapter.a
+ 40  libesp_netif.a
+ 41  liblwip.a
+ 42  libmbedtls_2.a
+ 43  libmbedx509.a
+ 44  libcore.a
+ 45  libmesh.a
+ 46  libphy.a
+ 47  librtc.a
+ 48  libxt_hal.a
+ 49  libstdc++.a
+ 50  libgcc.a
+ 51  libc.a
+
+## symbol lines for setup/loop/app_main/loopTask (map line: text)
+43528:  .rodata._Z4loopv.str1.1
+43586:  .rodata.app_main.str1.1
+44843:  .literal._Z5setupv
+44846:  .literal._Z4loopv
+45053:  .literal._Z8loopTaskPv
+45059:  .literal.app_main
+46683:  .text._Z5setupv
+46686:  .text._Z4loopv
+46991:  .text._Z8loopTaskPv
+46999:  .text.app_main
+47002:                 0x00000000400d30ec                app_main
+60430: app_main                                          .pio\build\nodemcu-32s\libFrameworkArduino.a(main.cpp.o)
+
+## occurrences of build path / proj dir string in map: 0

@@ -1,0 +1,26 @@
+# SHA-256 and sizes, proj1 first build (project ${PROJ})
+# sha256  bytes  name  source
+3a6b31fe006ec46833335da7800f35a9ea8b82fcac74c8603927cb3e70a03a81  267552  firmware.bin  ${PROJ}\.pio\build\nodemcu-32s\firmware.bin
+1aacab94ea3366ca8339bf78b0954405bd4e60f1bd3d2de2b87b5b1607278ac7  5974008  firmware.elf  ${PROJ}\.pio\build\nodemcu-32s\firmware.elf
+ecc52bfd2829c83c14f3c00a672c7ea8f73315638678dc93d4ee810f5cd90c5c  9262587  firmware.map  ${PROJ}\.pio\build\nodemcu-32s\firmware.map
+3d234a7471f67b013686dabd4dee7c1fa915c9928463616a94bc9297acf1abf8  17536  bootloader.bin  ${PROJ}\.pio\build\nodemcu-32s\bootloader.bin
+148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1  3072  partitions.bin  ${PROJ}\.pio\build\nodemcu-32s\partitions.bin
+f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0  8192  boot_app0.bin  ${FW}\tools\partitions\boot_app0.bin
+
+# SHA-256 and sizes, proj2 different path (project ${PROJ2})
+# sha256  bytes  name  source
+8884d7b75ca7e48406c0003f4c9a21d88677f84bb95de5a1675447b722ec6379  267552  firmware.bin  ${PROJ2}\.pio\build\nodemcu-32s\firmware.bin
+cf772cb21a0b728689509551cac32b5c2199b085d72492059e192ee8d5b9c09f  5974064  firmware.elf  ${PROJ2}\.pio\build\nodemcu-32s\firmware.elf
+22aae20747cce0a222942ce383dd846576bb595d93ceaa01948f1e23e0d11820  9262587  firmware.map  ${PROJ2}\.pio\build\nodemcu-32s\firmware.map
+3d234a7471f67b013686dabd4dee7c1fa915c9928463616a94bc9297acf1abf8  17536  bootloader.bin  ${PROJ2}\.pio\build\nodemcu-32s\bootloader.bin
+148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1  3072  partitions.bin  ${PROJ2}\.pio\build\nodemcu-32s\partitions.bin
+f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0  8192  boot_app0.bin  ${FW}\tools\partitions\boot_app0.bin
+
+# SHA-256 and sizes, proj1 after clean (project ${PROJ})
+# sha256  bytes  name  source
+3a6b31fe006ec46833335da7800f35a9ea8b82fcac74c8603927cb3e70a03a81  267552  firmware.bin  ${PROJ}\.pio\build\nodemcu-32s\firmware.bin
+1aacab94ea3366ca8339bf78b0954405bd4e60f1bd3d2de2b87b5b1607278ac7  5974008  firmware.elf  ${PROJ}\.pio\build\nodemcu-32s\firmware.elf
+ecc52bfd2829c83c14f3c00a672c7ea8f73315638678dc93d4ee810f5cd90c5c  9262587  firmware.map  ${PROJ}\.pio\build\nodemcu-32s\firmware.map
+3d234a7471f67b013686dabd4dee7c1fa915c9928463616a94bc9297acf1abf8  17536  bootloader.bin  ${PROJ}\.pio\build\nodemcu-32s\bootloader.bin
+148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1  3072  partitions.bin  ${PROJ}\.pio\build\nodemcu-32s\partitions.bin
+f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0  8192  boot_app0.bin  ${FW}\tools\partitions\boot_app0.bin

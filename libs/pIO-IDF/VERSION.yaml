@@ -1,0 +1,13 @@
+# Herkunft der SDK-Kopie in libs/pIO-IDF (Lockfile, eingecheckt).
+# Erzeugt von "setup.ps1 -Update" - nicht von Hand aendern; Pruefsummen in SHA256SUMS.
+# Flaches YAML: nur key: "value" und #-Kommentare (tools/ps/flat-yaml.ps1).
+# source/toolchain: Pins aus tools/pio-pins.yaml; arduino_core aus
+# cores/esp32/esp_arduino_version.h, esp_idf aus tools/sdk/versions.txt.
+# copied: kopierte Teilmenge, relativ zu <Framework>/<subtree>.
+source: "platformio/framework-arduinoespressif32@3.20017.241212+sha.dcc1105b"
+arduino_core: "2.0.17"
+esp_idf: "v4.4.7 38eeba213a"
+subtree: "tools/sdk/esp32"
+flash_variant: "dio_qspi"
+toolchain: "espressif/toolchain-xtensa-esp32@8.4.0+2021r2-patch5"
+copied: "include/ lib/ ld/ dio_qspi/ bin/bootloader_dio_40m.elf sdkconfig"

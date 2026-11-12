@@ -1,0 +1,20 @@
+# Eigene Header (Layout: h/ = eigene Header, src/ = eigene Quellen).
+#
+#   //h:headers  alle Header in h/ (Glob), Include-Pfad "h" als -I (kein -isystem), also
+#                Einbindung ohne Pfadpraefix: #include "app_config.h".
+#
+# Regel idf_headers aus //tools/idf:idf.bzl (wie bei den Libs): cc_library(includes = ...)
+# wuerde -isystem erzeugen. include_dirs = [""] ist der Paketordner selbst (h).
+# Keine Defines, keine Abhaengigkeiten. Bewusst ohne target_compatible_with: die Header
+# sind plattformneutral (die Regel braucht keine Toolchain).
+
+load("//tools/idf:idf.bzl", "idf_headers")
+
+package(default_visibility = ["//visibility:public"])
+
+idf_headers(
+    name = "headers",
+    hdrs = glob(["*.h"]),
+    include_dirs = [""],
+    missing_hint = "Eigene Header fehlen (h/*.h):",
+)

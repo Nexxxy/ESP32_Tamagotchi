@@ -1,0 +1,6 @@
+lines A=366 B=366, identical in order: False, identical as sorted multiset: False
+distinct lines only in A: 2, only in B: 2
+  A> Total                                                                               5837750
+  A> .debug_str                                                                           258159            0
+  B> Total                                                                               5837806
+  B> .debug_str                                                                           258215            0

@@ -1,0 +1,72 @@
+# Eigene Quellen und die Firmware.
+#
+#   :app       cc_library mit den eigenen Quellen (main.cpp); haengt am Arduino-Core
+#              (//libs/arduino_esp32, bringt SDK-Header, Defines und Link-Flags mit) und
+#              an den eigenen Headern (//h:headers, -Ih). Compile-Flags aus der
+#              Toolchain (Referenz-Flags), danach copts.
+#   :firmware  esp32_link (//tools/esp:firmware.bzl): Objekte von :app direkt auf der
+#              Link-Zeile, Core-Archiv und SDK-Libs in einer Gruppe, wie PlatformIO.
+#              Ausgaben: bazel-bin/src/firmware.elf und bazel-bin/src/firmware.map.
+#   :image     esp32_image (//tools/esp:image.bzl): die vier Dateien, die PlatformIO
+#              flasht, mit den Board-Standardwerten fuer nodemcu-32s (dio, 40m, 4MB;
+#              Offsets 0x1000/0x8000/0xe000/0x10000) und default.csv des Frameworks.
+#              Ausgaben: bazel-bin/src/image/bootloader.bin, partitions.bin,
+#              boot_app0.bin, firmware.bin. Vergleich mit der PlatformIO-Referenz:
+#              tools/ps/verify-image.ps1.
+#   :flash     esp32_flash (//tools/esp:flash.bzl): flasht die vier Dateien von :image
+#              mit esptool write_flash wie PlatformIO (Baudrate 460800). Port aus
+#              --port oder ESP_PORT (setup.ps1), sonst Abbruch.
+#   :monitor   esp32_monitor: serieller Monitor (pyserial miniterm) mit 115200 Baud
+#              (= APP_SERIAL_BAUD in h/app_config.h), beenden mit Strg+].
+#
+#   bz build //src:firmware
+#   bz build //src:image
+#   bz run //src:flash '--' --port COM3      (PowerShell: das -- quoten)
+#   bz run //src:monitor                     (Port aus ESP_PORT)
+#   bz run //src:flash '--' --dry-run        (nur Kommandozeile zeigen, nichts starten)
+#
+# Sprachstandard: eigener Code -std=gnu++17 (Annahme A4), der Core bleibt bei gnu++11
+# (Toolchain). copts steht auf der Befehlszeile hinter dem -std=gnu++11 der Toolchain
+# und gewinnt.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//tools/esp:firmware.bzl", "esp32_link")
+load("//tools/esp:flash.bzl", "esp32_flash", "esp32_monitor")
+load("//tools/esp:image.bzl", "esp32_image")
+
+_ESP32_ONLY = ["//platforms:mcu_esp32"]
+
+cc_library(
+    name = "app",
+    srcs = ["main.cpp"],
+    copts = ["-std=gnu++17"],
+    target_compatible_with = _ESP32_ONLY,
+    deps = [
+        "//h:headers",
+        "//libs/arduino_esp32",
+    ],
+)
+
+esp32_link(
+    name = "firmware",
+    target_compatible_with = _ESP32_ONLY,
+    deps = [":app"],
+)
+
+esp32_image(
+    name = "image",
+    firmware = ":firmware",
+    target_compatible_with = _ESP32_ONLY,
+)
+
+esp32_flash(
+    name = "flash",
+    image = ":image",
+    target_compatible_with = _ESP32_ONLY,
+)
+
+# baud muss zu APP_SERIAL_BAUD in h/app_config.h passen (Standard der Regel: 115200).
+esp32_monitor(
+    name = "monitor",
+    target_compatible_with = _ESP32_ONLY,
+)

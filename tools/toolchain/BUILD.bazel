@@ -1,0 +1,58 @@
+# Xtensa-Toolchain (ESP32) und ihr Smoke-Test.
+#
+# - esp_toolchain.bzl: Repo-Regel, erzeugt @xtensa_gcc aus ESP_TOOLCHAIN_DIR
+#   (Versionspruefung gegen tools/pio-pins.yaml), eingebunden in MODULE.bazel.
+# - cc_toolchain_config.bzl: Features und Flags (PlatformIO-Referenz).
+# - toolchain_repo.BUILD.tpl: Vorlage fuer das BUILD.bazel von @xtensa_gcc.
+# - xtensa_esp32: toolchain()-Eintrag, registriert in MODULE.bazel; gilt fuer
+#   Ziele der Plattform //platforms:esp32, ausgefuehrt auf Windows x86_64.
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+toolchain(
+    name = "xtensa_esp32",
+    exec_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:xtensa",
+        "@platforms//os:none",
+        "//platforms:mcu_esp32",
+    ],
+    toolchain = "@xtensa_gcc//:cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+# Smoke-Test / Regressionstest der Toolchain:  bz build //tools/toolchain:smoke
+# Erzeugt smoke.o (C), smoke.o (C++) unter _objs/smoke und das Archiv libsmoke.a,
+# jeweils ELF fuer Xtensa (e_machine 0x5e). Bewusst ohne target_compatible_with,
+# damit --config=x86 die Toolchain-Aufloesung fuer x86 zeigt (s. platforms/BUILD.bazel).
+# Flags gegen die PlatformIO-Referenz (tools/ref-pio/flags/compile_core_*.txt):
+# gleiche Flags in gleicher Reihenfolge; zusaetzlich nur Bazels -MD -MF <d> (statt
+# -MMD) und -iquote-Pfade, dazu Ein-/Ausgabepfade. Objekte ohne Debug-Sektionen sind
+# byte-gleich zu einem Compile mit der Referenz-Befehlszeile; gcc-ar rcs ergibt
+# dasselbe Archiv wie gcc-ar rc + gcc-ranlib.
+cc_library(
+    name = "smoke",
+    srcs = [
+        "smoke.c",
+        "smoke.cpp",
+    ],
+    hdrs = ["smoke.h"],
+)
+
+# Link-Smoke-Test ohne SDK (nur Messung, nicht Teil von //...):
+#   bz build //tools/toolchain:smoke_link
+# Ohne Startdateien und Bibliotheken, Einstiegspunkt smoke_entry.
+cc_binary(
+    name = "smoke_link",
+    srcs = ["smoke_main.c"],
+    linkopts = [
+        "-nostartfiles",
+        "-nostdlib",
+        "-Wl,--entry=smoke_entry",
+    ],
+    tags = ["manual"],
+    deps = [":smoke"],
+)

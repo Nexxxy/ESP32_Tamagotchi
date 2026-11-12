@@ -1,0 +1,26 @@
+# Bazel-Modul des Repos. bazel vendor (netzfreier Build) kommt spaeter (T10).
+module(
+    name = "esp32_nodemcu",
+    version = "0.0.0",
+)
+
+# Feste Versionen, kein stilles Update (aufgeloester Stand in MODULE.bazel.lock).
+# platforms 1.1.0: ab dieser Version gibt es @platforms//cpu:xtensa.
+# rules_cc 0.2.17: dieselbe Version, die Bazel 9.3.2 ohnehin aufloest.
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.17")
+
+# Xtensa-gcc aus PlatformIO: Pfad aus ESP_TOOLCHAIN_DIR (bz.ps1), Version gegen
+# tools/pio-pins.yaml geprueft (tools/toolchain/esp_toolchain.bzl).
+esp_toolchain = use_repo_rule("//tools/toolchain:esp_toolchain.bzl", "esp_toolchain")
+
+esp_toolchain(name = "xtensa_gcc")
+
+# Python, esptool.py und Framework-Dateien fuer die Image-Regeln: Pfade aus ESP_PYTHON,
+# ESP_ESPTOOL und ESP_FRAMEWORK_DIR (bz.ps1), Versionen gegen tools/pio-pins.yaml
+# geprueft (tools/esp/esp_tools.bzl).
+esp_tools = use_repo_rule("//tools/esp:esp_tools.bzl", "esp_tools")
+
+esp_tools(name = "esp_tools")
+
+register_toolchains("//tools/toolchain:xtensa_esp32")

@@ -1,0 +1,183 @@
+# Arduino-Core arduino-esp32 2.0.17 (cores/esp32) mit der Variante nodemcu-32s, gebaut
+# wie im PlatformIO-Referenzbuild (tools/ref-pio/). Diese Datei stammt von uns, nicht
+# von Upstream; Herkunft, Umfang und Lizenzen der Kopie stehen in VENDOR.md.
+#
+# Kopie
+#   cores/esp32 und variants/nodemcu-32s sind vollstaendig und binaergetreu aus dem
+#   PlatformIO-Framework kopiert und eingecheckt (Pruefsummen: SHA256SUMS). Pruefen:
+#     tools/ps/vendor-arduino.ps1           (schreibt nichts)
+#   Erneuern (nur bewusst, nach einer Aenderung des Pins framework):
+#     tools/ps/vendor-arduino.ps1 -Update
+#
+# Ziele (alle nur fuer //platforms:esp32)
+#   :core_headers      Header von Core und Variante, alle -I und die Board-Defines
+#                      (Regel idf_headers aus //tools/idf:idf.bzl). Die -I stehen in der
+#                      Reihenfolge der Referenz (tools/ref-pio/lists/includes_core.txt):
+#                      1-194 die SDK-Pfade aus //libs/pIO-IDF:idf_headers, 195
+#                      cores/esp32, 196 variants/nodemcu-32s; alle als -I, kein -isystem.
+#                      Die 16 Defines (ARDUINO_DEFINES, Referenz-Reihenfolge ohne
+#                      -DPLATFORMIO, E17) gelten fuer den Core UND fuer alle Abhaengigen
+#                      (z. B. src/main.cpp in T7); sie werden woertlich uebergeben (keine
+#                      Shell-Zerlegung), die String-Defines also mit ihren Anfuehrungszeichen.
+#   :FrameworkArduino  (Alias :arduino_esp32, also "//libs/arduino_esp32") cc_library mit
+#                      den 46 Quellen; Archiv libFrameworkArduino.a (Name wie die Referenz).
+#                      Nur fuer die eigenen Compiles kommt als letztes Define
+#                      ARDUINO_CORE_BUILD dazu (local_defines, NICHT an Abhaengige).
+#                      Haengt an //libs/pIO-IDF:sdk: Wer den Core einbindet, bekommt auch
+#                      die SDK-Header und die IDF-Link-Flags (CcInfo).
+#
+# Compile-Flags kommen unveraendert aus der Toolchain (//tools/toolchain, T4), C++ mit
+# -std=gnu++11 (Annahme A4). __FILE__: Die Toolchain bildet libs/arduino_esp32/cores/esp32/,
+# .../variants/nodemcu-32s/ und die SDK-Header-Ordner per -fmacro-prefix-map auf die
+# PlatformIO-Pfade ab (E16, cc_toolchain_config.bzl).
+#
+# Archiv
+#   Bazel legt die Objekte in srcs-Reihenfolge ins Archiv; srcs ist darum ordinal
+#   (Grossbuchstaben vor Kleinbuchstaben) nach Pfad sortiert, genau wie PlatformIO
+#   (tools/ref-pio/flags/ar.txt). Die Mitglieder heissen <name>.o (Bazel: Basisname ohne
+#   Quell-Endung, z. B. Esp.o), PlatformIO nennt sie <name>.cpp.o bzw. <name>.c.o; die
+#   Namen erscheinen nur in der Map-Datei, nicht im ELF. Gleiche Basisnamen gibt es
+#   nicht (sonst nummeriert Bazel die Objekte: _objs/<ziel>/0/<name>.o).
+#
+# Vertrag zu T7 (Firmware-Link-Regel)
+#   - Die eigene Link-Regel sammelt ueber CcInfo.linking_context.linker_inputs ein:
+#       * Owner //libs/arduino_esp32:FrameworkArduino: libraries[0].static_library =
+#         libFrameworkArduino.a (gehoert als ERSTES Element in die Gruppe
+#         -Wl,--start-group libFrameworkArduino.a -l... -Wl,--end-group) und
+#         user_link_flags = ["-Wl,-u,_Z5setupv", "-Wl,-u,_Z4loopv"] (Arduino-spezifisch,
+#         E25; der gcc-Treiber gibt sie als "-u _Z5setupv -u _Z4loopv" an den Linker,
+#         wie "-u _Z5setupv" der Referenz). In der Referenz stehen sie an Stelle 2/3 der
+#         -u-Liste (nach ld_include_hli_vectors_bt).
+#       * Owner //libs/pIO-IDF:sdk: die IDF-Link-Flags; einzeln ueber IdfLinkInfo des
+#         Ziels //libs/pIO-IDF:sdk (head_flags, search_flags, lib_flags, inputs).
+#   - Symbole, die das SDK vom Core erwartet, liegen im Archiv (per nm belegt): app_main
+#     (Mitglied main.o aus cores/esp32/main.cpp), log_printfv (esp32-hal-uart.o).
+#     main.o braucht _Z5setupv und _Z4loopv (setup()/loop()); die liefert die Firmware.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//tools/idf:idf.bzl", "idf_headers")
+
+package(default_visibility = ["//visibility:public"])
+
+_ESP32_ONLY = ["//platforms:mcu_esp32"]
+
+# Defines des Boards nodemcu-32s, Reihenfolge wie tools/ref-pio/lists/defines.txt, ohne
+# PLATFORMIO (E17) und ohne ARDUINO_CORE_BUILD (nur Core, s. unten).
+ARDUINO_DEFINES = [
+    "ARDUINO_NodeMCU_32S",
+    "HAVE_CONFIG_H",
+    "MBEDTLS_CONFIG_FILE=\"mbedtls/esp_config.h\"",
+    "UNITY_INCLUDE_CONFIG_H",
+    "WITH_POSIX",
+    "_GNU_SOURCE",
+    "IDF_VER=\"v4.4.7-dirty\"",
+    "ESP_PLATFORM",
+    "_POSIX_READER_WRITER_LOCKS",
+    "ARDUINO_ARCH_ESP32",
+    "ESP32",
+    "F_CPU=240000000L",
+    "ARDUINO=10812",
+    "ARDUINO_VARIANT=\"nodemcu-32s\"",
+    "ARDUINO_BOARD=\"NodeMCU-32S\"",
+    "ARDUINO_PARTITION_default",
+]
+
+idf_headers(
+    name = "core_headers",
+    hdrs = glob(
+        [
+            "cores/esp32/**/*.h",
+            "variants/nodemcu-32s/**/*.h",
+        ],
+        allow_empty = True,
+    ),
+    defines = ARDUINO_DEFINES,
+    # Referenz Nr. 195 und 196, hinter den 194 SDK-Pfaden aus deps.
+    include_dirs = [
+        "cores/esp32",
+        "variants/nodemcu-32s",
+    ],
+    missing_hint = "Arduino-Core-Kopie unvollstaendig: tools/ps/vendor-arduino.ps1 ausfuehren (prueft libs/arduino_esp32).",
+    target_compatible_with = _ESP32_ONLY,
+    deps = ["//libs/pIO-IDF:idf_headers"],
+)
+
+cc_library(
+    name = "FrameworkArduino",
+    # Ordinal nach Pfad sortiert = Mitglieder-Reihenfolge im Archiv wie PlatformIO.
+    srcs = [
+        "cores/esp32/Esp.cpp",
+        "cores/esp32/FirmwareMSC.cpp",
+        "cores/esp32/FunctionalInterrupt.cpp",
+        "cores/esp32/HWCDC.cpp",
+        "cores/esp32/HardwareSerial.cpp",
+        "cores/esp32/IPAddress.cpp",
+        "cores/esp32/IPv6Address.cpp",
+        "cores/esp32/MD5Builder.cpp",
+        "cores/esp32/Print.cpp",
+        "cores/esp32/Stream.cpp",
+        "cores/esp32/StreamString.cpp",
+        "cores/esp32/Tone.cpp",
+        "cores/esp32/USB.cpp",
+        "cores/esp32/USBCDC.cpp",
+        "cores/esp32/USBMSC.cpp",
+        "cores/esp32/WMath.cpp",
+        "cores/esp32/WString.cpp",
+        "cores/esp32/base64.cpp",
+        "cores/esp32/cbuf.cpp",
+        "cores/esp32/esp32-hal-adc.c",
+        "cores/esp32/esp32-hal-bt.c",
+        "cores/esp32/esp32-hal-cpu.c",
+        "cores/esp32/esp32-hal-dac.c",
+        "cores/esp32/esp32-hal-gpio.c",
+        "cores/esp32/esp32-hal-i2c-slave.c",
+        "cores/esp32/esp32-hal-i2c.c",
+        "cores/esp32/esp32-hal-ledc.c",
+        "cores/esp32/esp32-hal-matrix.c",
+        "cores/esp32/esp32-hal-misc.c",
+        "cores/esp32/esp32-hal-psram.c",
+        "cores/esp32/esp32-hal-rgb-led.c",
+        "cores/esp32/esp32-hal-rmt.c",
+        "cores/esp32/esp32-hal-sigmadelta.c",
+        "cores/esp32/esp32-hal-spi.c",
+        "cores/esp32/esp32-hal-time.c",
+        "cores/esp32/esp32-hal-timer.c",
+        "cores/esp32/esp32-hal-tinyusb.c",
+        "cores/esp32/esp32-hal-touch.c",
+        "cores/esp32/esp32-hal-uart.c",
+        "cores/esp32/firmware_msc_fat.c",
+        "cores/esp32/libb64/cdecode.c",
+        "cores/esp32/libb64/cencode.c",
+        "cores/esp32/main.cpp",
+        "cores/esp32/stdlib_noniso.c",
+        "cores/esp32/wiring_pulse.c",
+        "cores/esp32/wiring_shift.c",
+    ],
+    # Arduino-spezifische -u (E25), fuer T7 ueber CcInfo auffindbar.
+    linkopts = [
+        "-Wl,-u,_Z5setupv",
+        "-Wl,-u,_Z4loopv",
+    ],
+    # Nur fuer die Core-Compiles, als letztes Define (Referenz).
+    local_defines = ["ARDUINO_CORE_BUILD"],
+    target_compatible_with = _ESP32_ONLY,
+    deps = [
+        ":core_headers",
+        "//libs/pIO-IDF:sdk",
+    ],
+)
+
+alias(
+    name = "arduino_esp32",
+    actual = ":FrameworkArduino",
+)
+
+# Smoke-Test als Abhaengiger des Cores (Quelle in //tools/idf): Defines ohne
+# ARDUINO_CORE_BUILD, gequotete String-Defines, mbedtls-Konfiguration (esp_config.h),
+# __FILE__ eigener Quellen relativ, SDK-Header mit PlatformIO-Pfad.
+cc_library(
+    name = "core_smoke",
+    srcs = ["//tools/idf:arduino_core_smoke.cpp"],
+    target_compatible_with = _ESP32_ONLY,
+    deps = [":FrameworkArduino"],
+)

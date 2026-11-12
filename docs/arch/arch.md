@@ -1,0 +1,31 @@
+---
+type: arch
+status: aktuell
+hub: true
+---
+
+# Architektur: ESP32_NodeMCU
+
+Die tatsächlich umgesetzte Software: Schichten, Module, Datenflüsse —
+Ist-Stand, datumsfrei. Das Warum steht im
+[[decisions|Entscheidungs-Log]], verbindliche Verträge/Formate in [[spec]],
+empirische Befunde in [[research]], Historie im Git-Log. Pflege-Regeln:
+[[doc-guide]].
+
+## Subsysteme
+
+Einstieg über den jeweiligen Subsystem-Hub; jeder verlinkt seine Teil-Notes.
+
+| Hub | Zuständig für |
+|---|---|
+| [[arch_build]] | Bazel-Build der ESP32-Firmware: Einrichtung und Umgebung, Toolchain, Libs, Images, Flash und Monitor |
+
+## Bestand
+
+![[arch.base]]
+
+## 1. Systemüberblick
+
+Das Repo ist ein Bazel-Monorepo für die Firmware eines ESP32 NodeMCU-32S;
+Aufbau, Werkzeugherkunft und Datenfluss vom Quelltext bis zum Flash beschreibt
+[[arch_build]].

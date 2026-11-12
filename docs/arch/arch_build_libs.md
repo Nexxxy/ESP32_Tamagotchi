@@ -1,0 +1,127 @@
+---
+type: arch
+topic: build
+status: aktuell
+---
+
+# Architektur Build: Libs, SDK und Arduino-Core
+
+Wie `libs/` aufgebaut ist: das vorkompilierte ESP-IDF-SDK (`libs/pIO-IDF`), der
+Arduino-Core (`libs/arduino_esp32`), die Regeln `idf_headers` und `idf_link`
+(`tools/idf/idf.bzl`) und der Vertrag zwischen SDK, Core und Firmware. Hub:
+[[arch_build]]. Verbindliche Regeln: [[spec_build]]. Das Warum steht in
+[[decisions]], Messungen in [[research_build_sdk]] (SDK) und
+[[research_build_core]] (Core).
+
+## Lib-Konvention
+
+Jede Lib ist ein Ordner `libs/<name>/` mit eigenem `BUILD.bazel` und ist als
+Abhängigkeit anziehbar. Eigene Libs haben `src/` und `h/` und werden ohne
+Pfadpräfix eingebunden (`-I`, nicht `-isystem`). Libs aus PlatformIO liegen
+vollständig und mit Original-Struktur im Repo; von uns stammen nur `BUILD.bazel`
+und `VENDOR.md`. Das Sammelziel `//libs` (`filegroup` `:libs`, ESP32-only) fasst
+alle Libs zusammen; `//libs:all` ist Bazels Platzhalter für alle Regeln im Paket
+und baut dasselbe. Ein Ziel namens `all` gibt es bewusst nicht (sonst meldet
+Bazel das Muster als mehrdeutig). Neue Libs werden in `libs/BUILD.bazel` in die
+`srcs` eingetragen.
+
+## Regeln in `tools/idf/idf.bzl`
+
+**`idf_headers`** liefert Header als `CcInfo` mit Include-Pfaden, die als `-I` auf
+der Befehlszeile landen, in der Reihenfolge des Attributs `include_dirs`.
+`cc_library(includes = ...)` würde `-isystem` erzeugen und eine andere
+Suchreihenfolge; die Referenz übergibt `-I`. Attribute: `hdrs`, `include_dirs`
+(relativ zum Paket; `""` ist der Paketordner selbst), `deps` (deren `-I` stehen
+vor den eigenen; Header, Defines und Link-Kontext werden zusammengeführt),
+`defines` (`-D`-Werte wörtlich und in Reihenfolge, gelten auch für Abhängige) und
+`missing_hint`. Die Regel prüft bei der Analyse, dass jeder Include-Ordner Header
+enthält, sonst Abbruch mit dem Hinweis. `//h:headers` benutzt dieselbe Regel für
+eigene Header.
+
+**`idf_link`** liefert die IDF-weiten Link-Flags als `CcInfo` (`user_link_flags`
+eines einzigen `linker_input`, Reihenfolge und Dubletten bleiben erhalten) und
+deklariert alle Archive und Linker-Skripte als Link-Eingaben. Reihenfolge der
+Flags: `-Wl,--wrap=...`, `-Wl,--undefined=...`, `-T <skript>`, `-u <symbol>`,
+`-L<ordner>`, `-Wl,--start-group`, `-l<name>`, `-Wl,--end-group`. Daneben liefert
+sie den Provider **`IdfLinkInfo`** mit denselben Teilen einzeln:
+
+| Feld | Inhalt |
+|---|---|
+| `head_flags` | `--wrap`, `--undefined`, `-T <skript>`, `-u <symbol>` in dieser Reihenfolge |
+| `search_flags` | `-L<ordner>`, Execroot-relativ |
+| `lib_flags` | `-l<name>` wörtlich mit Dubletten, ohne Gruppenklammern |
+| `group_flags` | `-Wl,--start-group`, `lib_flags`, `-Wl,--end-group` |
+| `inputs` | depset aller Archive und Linker-Skripte |
+
+Beide Regeln prüfen bei der Analyse, ob die SDK-Kopie zu den Listen passt (jedes
+`-T`-Skript liegt in einem `-L`-Ordner, jedes `-l` löst auf ein Archiv in einem
+`-L`-Ordner oder auf eine benannte Toolchain-Bibliothek auf). Fehlt die Kopie,
+endet die Analyse mit einem Hinweis auf `setup.ps1`.
+
+## SDK-Paket `libs/pIO-IDF`
+
+Das SDK ist die Teilmenge von `<Framework>/tools/sdk/esp32`, die der ESP32 mit
+Flash-Modus `dio` braucht: `include/`, `lib/`, `ld/`, `dio_qspi/` (komplett), aus
+`bin/` nur `bootloader_dio_40m.elf`, dazu `sdkconfig`. Die Kopie erzeugt
+`setup.ps1` ([[arch_build_umgebung]]); sie ist git-ignoriert. Eingecheckt sind
+`VERSION.yaml`, `SHA256SUMS`, `.gitignore` und `BUILD.bazel`.
+
+Ziele (alle ESP32-only):
+
+| Ziel | Inhalt |
+|---|---|
+| `:idf_headers` | alle SDK-Header, die Include-Ordner als `-I` in der Reihenfolge der Referenz (`tools/ref-pio/lists/includes_core.txt`), keine `-D` |
+| `:sdk` (Alias `:pIO-IDF`, Label `//libs/pIO-IDF`) | Header plus die IDF-weiten Link-Flags aus `idf_link`, alle Archive und Linker-Skripte als Eingaben |
+| `:bootloader` | `bin/bootloader_dio_40m.elf`, Eingabe der Image-Regel |
+| `:sdk_headers_smoke`, `:sdk_smoke` | Smoke-Ziele (Quellen in `tools/idf/`); `sdk_smoke` trägt den Tag `manual` |
+
+Die `-l`-Namen lösen so auf: die meisten aus `lib/`, einige aus `ld/`
+(`btdm_app`, `cat_face_detect`, `human_face_detect`, `color_detect`, `mfn`, `dl`,
+`phy`, `rtc`), `spi_flash` aus `dio_qspi/`, `c`, `m`, `stdc++` und `gcc` aus der
+Toolchain (Multilib `no-rtti`, wegen `-fno-rtti`). Nicht im SDK-Ziel stehen
+`-mlongcalls`, `-Wl,--gc-sections`, `-fno-rtti` und `-fno-lto` (sie kommen aus der
+Toolchain, [[arch_build_toolchain]]) sowie `-Wl,--cref` und `-Wl,-Map` (setzt die
+Link-Regel, [[arch_build_firmware]]).
+
+## Arduino-Core `libs/arduino_esp32`
+
+`cores/esp32` und `variants/nodemcu-32s` des Frameworks liegen vollständig und
+binärgetreu im Repo (Original-Struktur), dazu `SHA256SUMS` (Hashes), `VENDOR.md`
+(Herkunft, Version, Lizenzen je Datei) und `BUILD.bazel`. `.gitattributes`
+(`-text`) hält die Zeilenenden unangetastet, damit `SHA256SUMS` stimmt.
+`tools/ps/vendor-arduino.ps1` prüft die Kopie (ohne Parameter, schreibt nichts)
+oder erneuert sie (`-Update`, nur von Hand, `setup.ps1` ruft es nie auf). Der Core
+wird nie von Hand geändert.
+
+Ziele (alle ESP32-only):
+
+| Ziel | Inhalt |
+|---|---|
+| `:core_headers` | `idf_headers` mit `deps = //libs/pIO-IDF:idf_headers`: nach den SDK-Pfaden `cores/esp32` und `variants/nodemcu-32s` als `-I`, dazu die Board-Defines (`ARDUINO_DEFINES`, Reihenfolge der Referenz, ohne `PLATFORMIO`), die für den Core und alle Abhängigen gelten |
+| `:FrameworkArduino` (Alias `:arduino_esp32`, Label `//libs/arduino_esp32`) | `cc_library` mit den Core-Quellen, Archiv `libFrameworkArduino.a`; `srcs` ordinal nach Pfad sortiert (Mitglieder-Reihenfolge im Archiv wie PlatformIO); `local_defines = ["ARDUINO_CORE_BUILD"]` nur für die eigenen Compiles; `linkopts = -Wl,-u,_Z5setupv, -Wl,-u,_Z4loopv`; hängt an `//libs/pIO-IDF:sdk` |
+| `:core_smoke` | Smoke-Ziel als Abhängiger des Cores (Defines, mbedtls-Konfiguration, `__FILE__`-Pfade) |
+
+Wer `//libs/arduino_esp32` einbindet, bekommt SDK-Header, Core-Header, Defines und
+die Link-Flags des SDK über `CcInfo`. Der Core wird mit `-std=gnu++11` übersetzt
+(Toolchain), eigener Code mit `-std=gnu++17` über `copts`. Die `__FILE__`-Pfade
+der Core-Quellen und der SDK-Header bildet die Toolchain auf die
+PlatformIO-Pfade ab ([[arch_build_toolchain]]).
+
+## Vertrag zwischen SDK, Core und Firmware
+
+- **Linker-Eingaben:** Aus der `CcInfo` des Cores nimmt die Link-Regel das Archiv
+  `libFrameworkArduino.a` (erstes Element der Link-Gruppe) und die `-u`-Symbole aus
+  `linkopts`; die IDF-Flags kommen einzeln aus `IdfLinkInfo` des Ziels
+  `//libs/pIO-IDF:sdk`.
+- **Symbole:** Das SDK erwartet vom Core `app_main` (Mitglied `main.o` aus
+  `cores/esp32/main.cpp`, von FreeRTOS aufgerufen und per `-u` erzwungen) und
+  `log_printfv` (`esp32-hal-uart.c`, gebraucht, sobald `log_printf` aufgerufen
+  wird). Der Core erwartet von der Firmware `setup()` und `loop()`. Die vier
+  `--wrap`-Ziele liefert das SDK selbst. `start_app` und `start_app_other_cores`
+  bleiben undefiniert, ohne den Link zu stören.
+- **Link-Reihenfolge:** Weil `cc_binary` die `user_link_flags` (die SDK-Gruppe)
+  vor die Objekte und Archive der Abhängigen stellt, setzt die Firmware die
+  Link-Zeile mit einer eigenen Regel zusammen ([[arch_build_firmware]]).
+- **Weitere Libs:** Eine weitere Arduino-Lib bekommt einen eigenen Ordner unter
+  `libs/`, einen Eintrag in `//libs` und, wenn ihre Quellen oder Header ins Image
+  gelangen, einen Eintrag in `_FRAMEWORK_PREFIX_MAP` der Toolchain.

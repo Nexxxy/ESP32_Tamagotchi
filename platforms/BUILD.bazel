@@ -1,0 +1,50 @@
+# Plattformen des Repos (Auswahl in .bazelrc: --config=esp32 ist Standard,
+# --config=x86 schaltet um).
+#
+#   //platforms:esp32   ESP32 (NodeMCU-32S): CPU @platforms//cpu:xtensa, OS
+#                       @platforms//os:none (bare metal), MCU //platforms:mcu_esp32.
+#                       Toolchain: Xtensa-gcc aus PlatformIO (//tools/toolchain).
+#   //platforms:x86     PC (x86_64, Windows). Nur als Plattform definiert, das Repo
+#                       bringt noch KEINE Toolchain dafuer mit (Folgeplan:
+#                       Host-Build/-Tests). Die automatische Host-C++-Erkennung ist in
+#                       .bazelrc abgeschaltet (BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1);
+#                       ein C/C++-Build mit --config=x86 endet darum mit "No matching
+#                       toolchains found for types: @@bazel_tools//tools/cpp:toolchain_type".
+#
+# ESP32-only-Ziele markieren:
+#   target_compatible_with = ["//platforms:mcu_esp32"]
+# Fallunterscheidung im BUILD:
+#   select({"//platforms:is_esp32": [...], "//conditions:default": [...]})
+
+package(default_visibility = ["//visibility:public"])
+
+# Mikrocontroller-Familie. Eigenes Setting, weil die CPU (xtensa) allein nicht
+# reicht: ESP32-S2/S3 sind ebenfalls Xtensa, brauchen aber einen anderen gcc.
+constraint_setting(name = "mcu")
+
+constraint_value(
+    name = "mcu_esp32",
+    constraint_setting = ":mcu",
+)
+
+config_setting(
+    name = "is_esp32",
+    constraint_values = [":mcu_esp32"],
+)
+
+platform(
+    name = "esp32",
+    constraint_values = [
+        "@platforms//cpu:xtensa",
+        "@platforms//os:none",
+        ":mcu_esp32",
+    ],
+)
+
+platform(
+    name = "x86",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)

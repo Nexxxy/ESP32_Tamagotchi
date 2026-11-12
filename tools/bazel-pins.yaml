@@ -1,0 +1,8 @@
+# Bazel-Pins: portables Bazel fuer Windows, geladen von setup.ps1 nach tools/bazel/bazel.exe.
+# Flaches YAML: nur key: "value" und #-Kommentare. Gelesen von tools/ps/flat-yaml.ps1.
+# bazel_version muss mit .bazelversion uebereinstimmen, sonst bricht setup.ps1 ab.
+# bazel_sha256 ist der SHA-256 der Windows-Binary (aus der .sha256-Datei desselben Releases).
+# In bazel_url_template wird {version} durch bazel_version ersetzt.
+bazel_version: "9.3.2"
+bazel_sha256: "f395acbf1e6ffa714ef2da9e65403b0633f7cab8db2df90fe3a1ac89bab6ba2e"
+bazel_url_template: "https://github.com/bazelbuild/bazel/releases/download/{version}/bazel-{version}-windows-x86_64.exe"

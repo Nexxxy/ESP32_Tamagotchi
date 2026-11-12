@@ -1,0 +1,443 @@
+<#
+.SYNOPSIS
+    Richtet den Rechner fuer den Bazel-Build ein (Werkzeuge und SDK-Kopie).
+
+.DESCRIPTION
+    Idempotent. Schritte:
+      1. Bazel-Pins lesen (.bazelversion, tools/bazel-pins.yaml) und abgleichen.
+      2. Portables Bazel nach tools/bazel/bazel.exe laden (SHA-256 gepinnt) oder
+         ein vorhandenes pruefen (Hash und "bazel --version").
+      3. PlatformIO-Home und penv pruefen (python.exe, pio.exe).
+      4. Gepinnte PlatformIO-Pakete aus tools/pio-pins.yaml ueber die Version in
+         package.json/platform.json finden (nie ueber Ordnernamen); fehlende per
+         "pio pkg install -g --skip-dependencies" nachinstallieren.
+      5. Gegenproben: gcc --version, esptool.py version, python --version, pio --version.
+      6. COM-Port erkennen (tools/ps/esp-port.ps1): genau eine angeschlossene CH340-
+         USB-UART-Bridge (VID 1A86, PID 7523) -> ESP_PORT = ihr COM-Port (fuer
+         "bz run //src:flash" und "//src:monitor"). Bei keinem oder mehreren Geraeten
+         kein ESP_PORT, nur ein Hinweis (beim Flashen dann --port COMn angeben). Liest
+         nur die Geraeteliste von Windows, oeffnet keinen Port. ESP_PORT ist optional.
+      7. .env.local.ps1 (pc-spezifische Pfade, ggf. ESP_PORT) schreiben, nur wenn sich
+         der Inhalt aendert.
+      8. SDK-Kopie libs/pIO-IDF (tools/ps/idf-sdk.ps1): Teilmenge von
+         <Framework>/tools/sdk/esp32 (include, lib, ld, dio_qspi, bootloader_dio_40m.elf,
+         sdkconfig). Ohne -Update: gegen die Lockfiles VERSION.yaml/SHA256SUMS pruefen,
+         fehlende oder abweichende Dateien aus der (vorher geprueften) Quelle ergaenzen.
+         Mit -Update: Teilmenge abgleichen, Ueberzaehliges loeschen, Lockfiles neu schreiben.
+      9. Bazel-Abhaengigkeiten vendoren (tools/ps/bazel-vendor.ps1): "bz vendor //..."
+         legt die Fremd-Repos aus dem Bazel Central Registry (rules_cc, platforms, ...)
+         und die Registry-Dateien unter vendor/ ab (git-ignoriert, ca. 80 MB, .bazelrc:
+         --vendor_dir=vendor); danach baut Bazel ohne Netz. Eingecheckt ist nur
+         vendor/VENDOR.bazel; sie legt fest, was nicht vendort wird (Pflicht, sonst
+         kaemen die PlatformIO-Repos ins Repo). Ist vendor/ aktuell, laedt Bazel nichts und
+         aendert keine Datei; sonst laedt es Fehlendes in der gelockten Version nach
+         (Netz noetig). Ohne -Update mit --lockfile_mode=error: passt MODULE.bazel.lock
+         nicht zu MODULE.bazel, bricht der Schritt mit Hinweis auf -Update ab.
+
+    Startet in Schritt 9 den Bazel-Server (ueber bz). Fuehrt nie "pio upgrade",
+    "pio pkg update" oder "pio system prune" aus.
+
+.PARAMETER Update
+    SDK-Kopie aus dem gepinnten Framework neu abgleichen und die Lockfiles
+    libs/pIO-IDF/VERSION.yaml und SHA256SUMS neu erzeugen (nach einer Pin-Aenderung).
+    Ausserdem darf "bz vendor" MODULE.bazel.lock aktualisieren und vendor/ neu
+    vendoren (nach einer Aenderung an MODULE.bazel). MODULE.bazel.lock einchecken;
+    vendor/ ist git-ignoriert und wird nicht eingecheckt.
+
+.EXAMPLE
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
+.EXAMPLE
+    pwsh -NoProfile -File .\setup.ps1 -Update
+#>
+[CmdletBinding()]
+param(
+    [switch]$Update
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$RepoRoot = $PSScriptRoot
+. (Join-Path $RepoRoot 'tools\ps\flat-yaml.ps1')
+. (Join-Path $RepoRoot 'tools\ps\pio-pkg.ps1')
+. (Join-Path $RepoRoot 'tools\ps\tool-check.ps1')
+. (Join-Path $RepoRoot 'tools\ps\idf-sdk.ps1')
+. (Join-Path $RepoRoot 'tools\ps\esp-port.ps1')
+. (Join-Path $RepoRoot 'tools\ps\bazel-vendor.ps1')
+
+# ---------------------------------------------------------------------------
+# Hilfsfunktionen
+# ---------------------------------------------------------------------------
+
+function Write-Step {
+    param([string]$Message)
+    Write-Host "[setup] $Message"
+}
+
+# Invoke-Tool, Assert-ToolOutput, Test-BazelVersion, Assert-GccVersion und
+# Assert-PythonVersion liegen in tools\ps\tool-check.ps1 (gemeinsam mit start_env.ps1).
+
+function Get-Sha256 {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+# Read-JsonFile, Get-JsonProperty, Split-PioSpec, Test-PioPackageDir und
+# Find-PioPackage liegen in tools\ps\pio-pkg.ps1 (gemeinsam mit start_env.ps1).
+
+function Assert-Path {
+    param([string]$Path, [string]$What, [switch]$Directory)
+    $type = 'Leaf'
+    if ($Directory) { $type = 'Container' }
+    if (-not (Test-Path -LiteralPath $Path -PathType $type)) {
+        throw "$What nicht gefunden: $Path"
+    }
+}
+
+# Prueft eine bazel.exe: Hash und Ausgabe von "bazel --version" (reiner Client-Aufruf).
+# Liefert $null bei Erfolg, sonst eine Begruendung.
+function Test-BazelBinary {
+    param([string]$Path, [string]$Sha256, [string]$Version)
+    $actual = Get-Sha256 -Path $Path
+    if ($actual -ne $Sha256) {
+        return "SHA-256 weicht ab (ist $actual, Pin $Sha256)"
+    }
+    return (Test-BazelVersion -Path $Path -Version $Version)
+}
+
+# Schreibt eine Textdatei nur, wenn sich der Inhalt aendert. ASCII-Inhalt ohne BOM;
+# enthaelt der Inhalt Nicht-ASCII (z. B. Umlaut im Benutzernamen), UTF-8 mit BOM,
+# damit Windows PowerShell 5.1 die Datei korrekt liest. Liefert $true, wenn geschrieben.
+function Write-FileIfChanged {
+    param([string]$Path, [string]$Content)
+    $isAscii = $true
+    foreach ($ch in $Content.ToCharArray()) {
+        if ([int]$ch -gt 127) { $isAscii = $false; break }
+    }
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    $preamble = [byte[]]@()
+    if (-not $isAscii) { $preamble = [byte[]](0xEF, 0xBB, 0xBF) }
+    $bytes = [byte[]]($preamble + $encoding.GetBytes($Content))
+
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $old = [System.IO.File]::ReadAllBytes($Path)
+        if ($old.Length -eq $bytes.Length) {
+            $same = $true
+            for ($i = 0; $i -lt $old.Length; $i++) {
+                if ($old[$i] -ne $bytes[$i]) { $same = $false; break }
+            }
+            if ($same) { return $false }
+        }
+    }
+    [System.IO.File]::WriteAllBytes($Path, $bytes)
+    return $true
+}
+
+function ConvertTo-PsLiteral {
+    param([string]$Value)
+    return "'" + $Value.Replace("'", "''") + "'"
+}
+
+# ---------------------------------------------------------------------------
+# Schritte
+# ---------------------------------------------------------------------------
+
+function Get-BazelPins {
+    $pinPath = Join-Path $RepoRoot 'tools\bazel-pins.yaml'
+    $pins = Read-FlatYaml -Path $pinPath
+    Assert-FlatYamlKeys -Table $pins -Keys @('bazel_version', 'bazel_sha256', 'bazel_url_template') -Path $pinPath
+
+    $versionFile = Join-Path $RepoRoot '.bazelversion'
+    Assert-Path -Path $versionFile -What '.bazelversion'
+    $raw = [System.IO.File]::ReadAllText($versionFile).Trim()
+    if (-not ($raw -match '^[0-9A-Za-z.\-]+$')) {
+        throw ".bazelversion muss genau eine Versionszeile enthalten, gefunden: '$raw'"
+    }
+    if ($raw -cne $pins['bazel_version']) {
+        throw (".bazelversion ({0}) und bazel_version in {1} ({2}) stimmen nicht ueberein" -f $raw, $pinPath, $pins['bazel_version'])
+    }
+    $sha = $pins['bazel_sha256'].ToLowerInvariant()
+    if (-not ($sha -match '^[0-9a-f]{64}$')) {
+        throw "bazel_sha256 in $pinPath ist kein SHA-256-Hexwert: '$($pins['bazel_sha256'])'"
+    }
+    return [pscustomobject]@{
+        Version = $raw
+        Sha256  = $sha
+        Url     = $pins['bazel_url_template'].Replace('{version}', $raw)
+    }
+}
+
+function Install-Bazel {
+    param($Pins)
+    $bazelDir = Join-Path $RepoRoot 'tools\bazel'
+    $bazelExe = Join-Path $bazelDir 'bazel.exe'
+
+    if (Test-Path -LiteralPath $bazelExe -PathType Leaf) {
+        $problem = Test-BazelBinary -Path $bazelExe -Sha256 $Pins.Sha256 -Version $Pins.Version
+        if ($null -eq $problem) {
+            Write-Step "Bazel $($Pins.Version) vorhanden und geprueft (SHA-256, --version): $bazelExe"
+            return [pscustomobject]@{ Path = $bazelExe; Downloaded = $false }
+        }
+        if ((Get-Sha256 -Path $bazelExe) -eq $Pins.Sha256) {
+            # Hash stimmt, Version nicht: Neuladen hilft nicht, die Pins widersprechen sich.
+            throw "tools\bazel\bazel.exe passt zum Hash-Pin, aber: $problem. Pins in tools\bazel-pins.yaml pruefen."
+        }
+        Write-Step "Vorhandene bazel.exe verworfen: $problem"
+        Remove-Item -LiteralPath $bazelExe -Force
+    }
+
+    if (-not (Test-Path -LiteralPath $bazelDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $bazelDir | Out-Null
+    }
+    $tmp = Join-Path $bazelDir 'bazel-download.tmp.exe'
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+
+    Write-Step "Lade Bazel $($Pins.Version): $($Pins.Url)"
+    $oldProgress = $ProgressPreference
+    try {
+        # PS 5.1: TLS 1.2 erzwingen; Fortschrittsbalken aus (sonst extrem langsam).
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            Invoke-WebRequest -Uri $Pins.Url -OutFile $tmp -UseBasicParsing
+        }
+        catch {
+            throw "Download von $($Pins.Url) fehlgeschlagen: $($_.Exception.Message)"
+        }
+        $ProgressPreference = $oldProgress
+
+        $actual = Get-Sha256 -Path $tmp
+        if ($actual -ne $Pins.Sha256) {
+            throw ("SHA-256 der geladenen Bazel-Datei weicht ab: ist {0}, Pin {1}. Nichts installiert." -f $actual, $Pins.Sha256)
+        }
+        Write-Step "SHA-256 der Bazel-Datei stimmt mit dem Pin ueberein"
+        $problem = Test-BazelBinary -Path $tmp -Sha256 $Pins.Sha256 -Version $Pins.Version
+        if ($null -ne $problem) {
+            throw "Geladene Bazel-Datei ungueltig: $problem. Nichts installiert."
+        }
+        Move-Item -LiteralPath $tmp -Destination $bazelExe -Force
+    }
+    finally {
+        $ProgressPreference = $oldProgress
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+    }
+    Write-Step "Bazel $($Pins.Version) installiert: $bazelExe"
+    return [pscustomobject]@{ Path = $bazelExe; Downloaded = $true }
+}
+
+function Get-PioEnvironment {
+    $pioHome = $env:PLATFORMIO_CORE_DIR
+    if ([string]::IsNullOrWhiteSpace($pioHome)) {
+        $pioHome = Join-Path $env:USERPROFILE '.platformio'
+    }
+    Assert-Path -Path $pioHome -What 'PlatformIO-Home' -Directory
+    $pioHome = (Resolve-Path -LiteralPath $pioHome).ProviderPath
+    $python = Join-Path $pioHome 'penv\Scripts\python.exe'
+    $pio = Join-Path $pioHome 'penv\Scripts\pio.exe'
+    Assert-Path -Path $python -What 'PlatformIO-Python (penv)'
+    Assert-Path -Path $pio -What 'PlatformIO-CLI (penv)'
+    Write-Step "PlatformIO-Home: $pioHome"
+    return [pscustomobject]@{
+        Home   = $pioHome
+        Python = $python
+        Pio    = $pio
+    }
+}
+
+# Findet ein gepinntes Paket; fehlt es, wird genau diese Spezifikation per
+# "pio pkg install -g --skip-dependencies" nachinstalliert und erneut gesucht.
+function Resolve-PioPackage {
+    param($PioEnv, [string]$Spec, [ValidateSet('platform', 'tool')][string]$Kind)
+    $pin = Split-PioSpec -Spec $Spec
+    if ($Kind -eq 'platform') {
+        $baseDir = Join-Path $PioEnv.Home 'platforms'
+        $manifest = 'platform.json'
+        $flag = '-p'
+    }
+    else {
+        $baseDir = Join-Path $PioEnv.Home 'packages'
+        $manifest = 'package.json'
+        $flag = '-t'
+    }
+
+    $dir = Find-PioPackage -BaseDir $baseDir -Pin $pin -ManifestName $manifest
+    if ($null -ne $dir) {
+        Write-Step "Paket ok: $Spec -> $dir"
+        return [pscustomobject]@{ Dir = $dir; Installed = $false }
+    }
+
+    Write-Step "Paket fehlt: $Spec. Installiere: pio pkg install -g --skip-dependencies $flag `"$Spec`""
+    $oldEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        # Ausgabe direkt auf die Konsole, sonst landet sie im Rueckgabewert der Funktion.
+        & $PioEnv.Pio pkg install -g --skip-dependencies $flag $Spec | Out-Host
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $oldEap
+    }
+    if ($code -ne 0) {
+        throw "pio pkg install fuer $Spec fehlgeschlagen (Exit $code)"
+    }
+    $dir = Find-PioPackage -BaseDir $baseDir -Pin $pin -ManifestName $manifest
+    if ($null -eq $dir) {
+        throw "Nach pio pkg install ist $Spec weiterhin nicht unter $baseDir zu finden (Version in $manifest pruefen)"
+    }
+    Write-Step "Paket installiert: $Spec -> $dir"
+    return [pscustomobject]@{ Dir = $dir; Installed = $true }
+}
+
+# COM-Port des Boards (Schritt 6). Liefert 'COMn' oder $null; meldet das Ergebnis.
+# Ein Fehler der Windows-Abfrage bricht setup.ps1 nicht ab (ESP_PORT ist optional).
+function Get-EspPortForEnv {
+    try {
+        $found = Find-EspSerialPort
+    }
+    catch {
+        Write-Host "[setup] WARNUNG: Geraeteliste nicht lesbar ($($_.Exception.Message)); ESP_PORT wird nicht gesetzt." -ForegroundColor Yellow
+        return $null
+    }
+    foreach ($d in $found.WithoutPort) {
+        Write-Host "[setup] Hinweis: CH340 ohne COM-Port im Namen ignoriert: '$($d.Name)' ($($d.DeviceID)); Treiber pruefen." -ForegroundColor Yellow
+    }
+    switch ($found.Status) {
+        'Eins' {
+            $c = $found.Candidates[0]
+            Write-Step "COM-Port: CH340 erkannt, '$($c.Name)' -> ESP_PORT = $($found.Port)"
+            return $found.Port
+        }
+        'Mehrere' {
+            $list = ($found.Candidates | ForEach-Object { "$($_.Port) ('$($_.Name)')" }) -join ', '
+            Write-Host "[setup] COM-Port: $($found.Candidates.Count) CH340-Adapter gefunden: $list. ESP_PORT wird nicht gesetzt; beim Flashen den Port angeben, z. B.: bz run //src:flash '--' --port $($found.Candidates[0].Port)" -ForegroundColor Yellow
+            return $null
+        }
+        default {
+            Write-Host "[setup] COM-Port: kein CH340-Adapter (USB VID 1A86, PID 7523) mit COM-Port gefunden. ESP_PORT wird nicht gesetzt; Board anschliessen und setup.ps1 erneut ausfuehren oder beim Flashen --port COMn angeben." -ForegroundColor Yellow
+            return $null
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Hauptablauf
+# ---------------------------------------------------------------------------
+
+function Invoke-Setup {
+    Write-Step "Repo: $RepoRoot"
+
+    # 1+2: Bazel
+    $bazelPins = Get-BazelPins
+    Write-Step "Bazel-Pin: $($bazelPins.Version), SHA-256 $($bazelPins.Sha256)"
+    $bazel = Install-Bazel -Pins $bazelPins
+
+    # 3: PlatformIO
+    $pioPinPath = Join-Path $RepoRoot 'tools\pio-pins.yaml'
+    $pioPins = Read-FlatYaml -Path $pioPinPath
+    Assert-FlatYamlKeys -Table $pioPins -Path $pioPinPath -Keys @(
+        'platform', 'toolchain', 'framework', 'esptoolpy',
+        'gcc_version', 'gcc_build', 'esptool_version', 'python_version', 'pio_core_version')
+    Write-Step "PlatformIO-Pins gelesen: $pioPinPath"
+    $pioEnv = Get-PioEnvironment
+
+    $r = Invoke-Tool -FilePath $pioEnv.Pio -Arguments @('--version')
+    Assert-ToolOutput -What 'pio --version' -Result $r -Patterns @('version\s+' + [regex]::Escape($pioPins['pio_core_version']) + '\s*$')
+    Write-Step "PlatformIO Core $($pioPins['pio_core_version']) bestaetigt"
+
+    Assert-PythonVersion -Python $pioEnv.Python -Pins $pioPins
+    Write-Step "penv-Python $($pioPins['python_version']) bestaetigt"
+
+    # 4: Pakete
+    $platform = Resolve-PioPackage -PioEnv $pioEnv -Spec $pioPins['platform'] -Kind platform
+    $toolchain = Resolve-PioPackage -PioEnv $pioEnv -Spec $pioPins['toolchain'] -Kind tool
+    $framework = Resolve-PioPackage -PioEnv $pioEnv -Spec $pioPins['framework'] -Kind tool
+    $esptoolpy = Resolve-PioPackage -PioEnv $pioEnv -Spec $pioPins['esptoolpy'] -Kind tool
+
+    # 5: Gegenproben
+    $toolchainBin = Join-Path $toolchain.Dir 'bin'
+    $gcc = Join-Path $toolchainBin 'xtensa-esp32-elf-gcc.exe'
+    Assert-Path -Path $gcc -What 'xtensa-esp32-elf-gcc'
+    $null = Assert-GccVersion -Gcc $gcc -Pins $pioPins
+    Write-Step "gcc $($pioPins['gcc_version']) ($($pioPins['gcc_build'])) bestaetigt"
+
+    $esptool = Join-Path $esptoolpy.Dir 'esptool.py'
+    Assert-Path -Path $esptool -What 'esptool.py'
+    $r = Invoke-Tool -FilePath $pioEnv.Python -Arguments @($esptool, 'version')
+    Assert-ToolOutput -What 'esptool.py version' -Result $r -Patterns @('(?m)^' + [regex]::Escape($pioPins['esptool_version']) + '\s*$')
+    Write-Step "esptool.py $($pioPins['esptool_version']) bestaetigt"
+
+    # 6: COM-Port (optional)
+    $espPort = Get-EspPortForEnv
+
+    # 7: .env.local.ps1
+    $vars = [ordered]@{
+        ESP_PIO_HOME      = $pioEnv.Home
+        ESP_PLATFORM_DIR  = $platform.Dir
+        ESP_TOOLCHAIN_DIR = $toolchain.Dir
+        ESP_TOOLCHAIN_BIN = $toolchainBin
+        ESP_FRAMEWORK_DIR = $framework.Dir
+        ESP_ESPTOOL       = $esptool
+        ESP_PYTHON        = $pioEnv.Python
+        ESP_PIO_EXE       = $pioEnv.Pio
+        ESP_BAZEL_EXE     = $bazel.Path
+    }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('# Erzeugt von setup.ps1 - nicht von Hand aendern, wird beim naechsten Lauf ueberschrieben.')
+    $lines.Add('# PC-spezifische Pfade fuer den Bazel-Build. Laden per Dot-Source (start_env.ps1, bz.ps1).')
+    $lines.Add('# Quelle der Versionen: tools/pio-pins.yaml, tools/bazel-pins.yaml, .bazelversion.')
+    foreach ($name in $vars.Keys) {
+        $value = [string]$vars[$name]
+        if (-not (Test-Path -LiteralPath $value)) {
+            throw "Interner Fehler: Pfad fuer $name existiert nicht: $value"
+        }
+        $lines.Add(('$env:{0} = {1}' -f $name, (ConvertTo-PsLiteral $value)))
+    }
+    if ($null -ne $espPort) {
+        $lines.Add('# Serieller Port des Boards (genau ein CH340 erkannt); optional, --port ueberschreibt.')
+        $lines.Add(('$env:ESP_PORT = {0}' -f (ConvertTo-PsLiteral $espPort)))
+    }
+    $content = ($lines -join "`n") + "`n"
+    $envFile = Join-Path $RepoRoot '.env.local.ps1'
+    $written = Write-FileIfChanged -Path $envFile -Content $content
+    if ($written) {
+        Write-Step ".env.local.ps1 geschrieben: $envFile"
+    }
+    else {
+        Write-Step ".env.local.ps1 unveraendert: $envFile"
+    }
+
+    # 8: SDK-Kopie libs/pIO-IDF (Quelle = ESP_FRAMEWORK_DIR, oben gegen den Pin geprueft)
+    $sdkWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $sdkMode = 'Pruefung'
+    if ($Update) { $sdkMode = 'Update' }
+    Write-Step "SDK-Kopie ($sdkMode): $($framework.Dir) -> libs\pIO-IDF"
+    $sdk = Sync-IdfSdk -FrameworkDir $framework.Dir -TargetDir (Join-Path $RepoRoot 'libs\pIO-IDF') -Pins $pioPins -Update:$Update
+    $sdkWatch.Stop()
+    Write-Step ("SDK-Schritt fertig in {0}" -f (Format-IdfSeconds $sdkWatch))
+
+    # 9: Bazel-Abhaengigkeiten vendoren (letzter Schritt, braucht .env.local.ps1 fuer bz)
+    $vendorWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $vendorMode = 'Pruefung'
+    if ($Update) { $vendorMode = 'Update' }
+    Write-Step "Bazel-Abhaengigkeiten vendoren ($vendorMode): vendor\"
+    $vendor = Sync-BazelVendor -RepoRoot $RepoRoot -Update:$Update
+    $vendorWatch.Stop()
+    Write-Step ("Vendor-Schritt fertig in {0}" -f (Format-IdfSeconds $vendorWatch))
+
+    # Zusammenfassung
+    $installed = @(@($platform, $toolchain, $framework, $esptoolpy) | Where-Object { $_.Installed }).Count
+    $bazelState = 'geprueft'
+    if ($bazel.Downloaded) { $bazelState = 'neu geladen' }
+    $portState = 'nicht gesetzt'
+    if ($null -ne $espPort) { $portState = $espPort }
+    Write-Step "Fertig. Bazel $($bazelPins.Version) ($bazelState), gcc $($pioPins['gcc_version']), esptool $($pioPins['esptool_version']), Python $($pioPins['python_version']); nachinstallierte pio-Pakete: $installed; SDK $($sdk.State) ($($sdk.Files) Dateien); ESP_PORT $portState; vendor/ $($vendor.State) ($($vendor.Files) Dateien)."
+}
+
+try {
+    Invoke-Setup
+}
+catch {
+    Write-Host "[setup] FEHLER: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
+exit 0

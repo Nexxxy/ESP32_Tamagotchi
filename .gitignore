@@ -1,0 +1,38 @@
+# Bazel: Output-Root im Workspace und die Convenience-Links (bazel-bin, bazel-out, ...).
+# Bewusst am Repo-Wurzelverzeichnis verankert, damit nichts tiefer im Baum getroffen wird.
+/_build/
+/bazel-*
+
+# PC-spezifische Umgebung, wird von setup.ps1 erzeugt und von start_env.ps1 geladen.
+/.env.local.ps1
+
+# Portables Bazel (bazel.exe), wird von setup.ps1 geladen und per SHA-256 geprueft.
+# Uebriges unter tools/ (toolchain/, esp/, Pin-Dateien) wird eingecheckt.
+/tools/bazel/
+
+# SDK-Blobs aus PlatformIO (Header, .a, Linker-Skripte), von setup.ps1 kopiert.
+# Eingecheckt sind nur die Lockfiles und die Bazel-Definition.
+/libs/pIO-IDF/*
+!/libs/pIO-IDF/.gitignore
+!/libs/pIO-IDF/VERSION.yaml
+!/libs/pIO-IDF/SHA256SUMS
+!/libs/pIO-IDF/BUILD.bazel
+
+# Lokale Claude-Code-Einstellungen (pc-spezifisch, nicht teilen).
+/.claude/settings.local.json
+
+# VS Code: Die globale Git-Ignore-Datei des Benutzers ignoriert .vscode/ in allen Repos.
+# Fuer dieses Projekt wird die eingecheckte Workspace-Konfiguration wieder freigegeben.
+!/.vscode/
+/.vscode/*
+!/.vscode/settings.json
+
+# Bazel-Abhaengigkeiten aus dem Bazel Central Registry (bazel vendor, ca. 80 MB, ueber 6000
+# Dateien): werden von setup.ps1 (Schritt 9) geholt und NICHT eingecheckt. Eingecheckt ist nur
+# vendor/VENDOR.bazel; sie legt fest, was NICHT vendort wird (sonst wuerden die PlatformIO-Repos
+# ins Repo kopiert). Das schliesst auch die von Bazel angelegte Junction vendor/bazel-external
+# ein (Verweis in den Output-Root, nie einchecken).
+/vendor/*
+!/vendor/VENDOR.bazel
+
+# Nicht ignoriert (Absicht): docs/ (eigene docs/.gitignore).

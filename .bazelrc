@@ -1,0 +1,42 @@
+# Bazel-Einstellungen des Repos. Aufruf immer ueber bz (bz.ps1), das den
+# Output-Root <Repo>\_build als Startup-Parameter setzt.
+
+# Repo-Contents-Cache aus: Er liegt standardmaessig unter <output_user_root>\cache,
+# also in _build im Repo. Bazel 9 bricht dann jeden Befehl (auch "version") ab:
+# "The repo contents cache [...] is inside the main repo [...]". Ein Ort ausserhalb
+# des Repos widerspraeche dem Output-Root _build; Fremd-Repos liegen per
+# bazel vendor im Repo (s. u.).
+common --repo_contents_cache=
+
+# Vendor-Modus: Fremd-Repos aus dem Bazel Central Registry (rules_cc, platforms, ...)
+# und die Registry-Dateien (vendor/_registries) liegen unter vendor/ im Repo-Ordner,
+# sind aber git-ignoriert (ca. 80 MB). Nach setup.ps1 braucht der Build kein Netz.
+# Relativer Pfad = relativ zur Repo-Wurzel. Erzeugt und aktualisiert von setup.ps1
+# (bz vendor //...); eingecheckt ist nur vendor/VENDOR.bazel (was nicht vendort wird).
+common --vendor_dir=vendor
+
+# Keine stillen Updates: Passt MODULE.bazel.lock nicht zu MODULE.bazel, bricht Bazel ab,
+# statt die Lockdatei umzuschreiben. Aktualisiert wird nur ausdruecklich mit
+# setup.ps1 -Update (das uebergibt --lockfile_mode=update).
+common --lockfile_mode=error
+
+# Automatische Erkennung der Host-C++-Toolchain (rules_cc, @local_config_cc) aus.
+# Ein x86-Build ist erst Thema des Folgeplans. Ohne Host-Toolchain bricht er mit
+# "No matching toolchains found" ab, statt je nach installiertem Visual Studio
+# verschieden zu reagieren (MSVC-Build oder "requires Visual C++ build tools").
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+
+# Zielplattform. Standard ist der ESP32 (Xtensa-gcc aus PlatformIO, //tools/toolchain).
+# Die C++-Toolchain wird ueber die Plattform aufgeloest (in Bazel 9 immer so, ein
+# --incompatible_enable_cc_toolchain_resolution gibt es nicht mehr); registriert
+# ist sie in MODULE.bazel.
+build --config=esp32
+build:esp32 --platforms=//platforms:esp32
+
+# PC (x86_64, Windows): nur die Plattform ist definiert, eine eigene Toolchain dafuer
+# gibt es noch nicht (Folgeplan). Die Host-Erkennung ist oben abgeschaltet, darum
+# scheitern C/C++-Ziele mit --config=x86 an der Toolchain-Aufloesung ("No matching
+# toolchains found for types: @@bazel_tools//tools/cpp:toolchain_type"). Bazel
+# meldet bei --config=x86 ausserdem, dass --platforms aus --config=esp32 und
+# --config=x86 kommt (die spaetere gilt).
+build:x86 --platforms=//platforms:x86

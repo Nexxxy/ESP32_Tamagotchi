@@ -1,0 +1,25 @@
+# Steuerung von "bazel vendor" fuer dieses Repo (eingecheckt, von Hand gepflegt).
+# Erzeugt wird vendor/ von setup.ps1 ("bz vendor //..."), siehe .bazelrc.
+#
+# ignore(): Repo wird nie vendort, Bazel holt es auch im Vendor-Modus ueber seine
+# Repo-Regel. Hier die beiden lokalen Repo-Regeln des Projekts: Sie verweisen auf
+# die PlatformIO-Installation des Rechners (Pfade aus ESP_TOOLCHAIN_DIR, ESP_PYTHON,
+# ESP_ESPTOOL, ESP_FRAMEWORK_DIR; Junctions und absolute Pfade mit Benutzername)
+# und pruefen die Versionen gegen tools/pio-pins.yaml. Rechnerabhaengig, laden
+# nichts aus dem Netz.
+#
+# Dazu das von rules_kotlin erzeugte Repo com_github_jetbrains_kotlin: Seine Repo-
+# Regel (kotlin_capabilities_repository) fuellt nur Vorlagen aus dem vendorten
+# rules_kotlin+ aus, laedt nichts. Bazel vermerkt diese Vorlagen in der Marker-Datei
+# aber mit dem Pfad des Output-Roots im Repo (_build/<hash>/external/...), weil
+# _build im Repo liegt. Vendort waere die Marker-Datei rechnerabhaengig.
+#
+# Ohne Eintrag hier nie vendort (Bazel ueberspringt sie selbst): Repo-Regeln mit
+# local = True oder configure = True (z. B. local_config_cc_toolchains,
+# local_config_winsdk, host_platform, local_jdk) und das eingebaute bazel_tools.
+
+ignore(
+    "@@+esp_toolchain+xtensa_gcc",
+    "@@+esp_tools+esp_tools",
+    "@@rules_kotlin++rules_kotlin_extensions+com_github_jetbrains_kotlin",
+)

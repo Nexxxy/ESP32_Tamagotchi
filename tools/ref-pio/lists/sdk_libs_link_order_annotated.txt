@@ -1,0 +1,439 @@
+# -l libraries in link order (from link command, logs/build_verbose.log line 166)
+# columns: position, -l name, occurrence#, resolved file (first -L dir containing lib<name>.a) or TOOLCHAIN/not found
+
+1	esp_ringbuf	1	tools/sdk/esp32/lib/libesp_ringbuf.a
+2	efuse	1	tools/sdk/esp32/lib/libefuse.a
+3	esp_ipc	1	tools/sdk/esp32/lib/libesp_ipc.a
+4	driver	1	tools/sdk/esp32/lib/libdriver.a
+5	esp_pm	1	tools/sdk/esp32/lib/libesp_pm.a
+6	mbedtls	1	tools/sdk/esp32/lib/libmbedtls.a
+7	app_update	1	tools/sdk/esp32/lib/libapp_update.a
+8	bootloader_support	1	tools/sdk/esp32/lib/libbootloader_support.a
+9	spi_flash	1	tools/sdk/esp32/dio_qspi/libspi_flash.a
+10	nvs_flash	1	tools/sdk/esp32/lib/libnvs_flash.a
+11	pthread	1	tools/sdk/esp32/lib/libpthread.a
+12	esp_gdbstub	1	tools/sdk/esp32/lib/libesp_gdbstub.a
+13	espcoredump	1	tools/sdk/esp32/lib/libespcoredump.a
+14	esp_phy	1	tools/sdk/esp32/lib/libesp_phy.a
+15	esp_system	1	tools/sdk/esp32/lib/libesp_system.a
+16	esp_rom	1	tools/sdk/esp32/lib/libesp_rom.a
+17	hal	1	tools/sdk/esp32/lib/libhal.a
+18	vfs	1	tools/sdk/esp32/lib/libvfs.a
+19	esp_eth	1	tools/sdk/esp32/lib/libesp_eth.a
+20	tcpip_adapter	1	tools/sdk/esp32/lib/libtcpip_adapter.a
+21	esp_netif	1	tools/sdk/esp32/lib/libesp_netif.a
+22	esp_event	1	tools/sdk/esp32/lib/libesp_event.a
+23	wpa_supplicant	1	tools/sdk/esp32/lib/libwpa_supplicant.a
+24	esp_wifi	1	tools/sdk/esp32/lib/libesp_wifi.a
+25	console	1	tools/sdk/esp32/lib/libconsole.a
+26	lwip	1	tools/sdk/esp32/lib/liblwip.a
+27	log	1	tools/sdk/esp32/lib/liblog.a
+28	heap	1	tools/sdk/esp32/lib/libheap.a
+29	soc	1	tools/sdk/esp32/lib/libsoc.a
+30	esp_hw_support	1	tools/sdk/esp32/lib/libesp_hw_support.a
+31	xtensa	1	tools/sdk/esp32/lib/libxtensa.a
+32	esp_common	1	tools/sdk/esp32/lib/libesp_common.a
+33	esp_timer	1	tools/sdk/esp32/lib/libesp_timer.a
+34	freertos	1	tools/sdk/esp32/lib/libfreertos.a
+35	newlib	1	tools/sdk/esp32/lib/libnewlib.a
+36	cxx	1	tools/sdk/esp32/lib/libcxx.a
+37	app_trace	1	tools/sdk/esp32/lib/libapp_trace.a
+38	asio	1	tools/sdk/esp32/lib/libasio.a
+39	bt	1	tools/sdk/esp32/lib/libbt.a
+40	cbor	1	tools/sdk/esp32/lib/libcbor.a
+41	unity	1	tools/sdk/esp32/lib/libunity.a
+42	cmock	1	tools/sdk/esp32/lib/libcmock.a
+43	coap	1	tools/sdk/esp32/lib/libcoap.a
+44	nghttp	1	tools/sdk/esp32/lib/libnghttp.a
+45	esp-tls	1	tools/sdk/esp32/lib/libesp-tls.a
+46	esp_adc_cal	1	tools/sdk/esp32/lib/libesp_adc_cal.a
+47	esp_hid	1	tools/sdk/esp32/lib/libesp_hid.a
+48	tcp_transport	1	tools/sdk/esp32/lib/libtcp_transport.a
+49	esp_http_client	1	tools/sdk/esp32/lib/libesp_http_client.a
+50	esp_http_server	1	tools/sdk/esp32/lib/libesp_http_server.a
+51	esp_https_ota	1	tools/sdk/esp32/lib/libesp_https_ota.a
+52	esp_https_server	1	tools/sdk/esp32/lib/libesp_https_server.a
+53	esp_lcd	1	tools/sdk/esp32/lib/libesp_lcd.a
+54	protobuf-c	1	tools/sdk/esp32/lib/libprotobuf-c.a
+55	protocomm	1	tools/sdk/esp32/lib/libprotocomm.a
+56	mdns	1	tools/sdk/esp32/lib/libmdns.a
+57	esp_local_ctrl	1	tools/sdk/esp32/lib/libesp_local_ctrl.a
+58	sdmmc	1	tools/sdk/esp32/lib/libsdmmc.a
+59	esp_serial_slave_link	1	tools/sdk/esp32/lib/libesp_serial_slave_link.a
+60	esp_websocket_client	1	tools/sdk/esp32/lib/libesp_websocket_client.a
+61	expat	1	tools/sdk/esp32/lib/libexpat.a
+62	wear_levelling	1	tools/sdk/esp32/lib/libwear_levelling.a
+63	fatfs	1	tools/sdk/esp32/lib/libfatfs.a
+64	freemodbus	1	tools/sdk/esp32/lib/libfreemodbus.a
+65	jsmn	1	tools/sdk/esp32/lib/libjsmn.a
+66	json	1	tools/sdk/esp32/lib/libjson.a
+67	libsodium	1	tools/sdk/esp32/lib/liblibsodium.a
+68	mqtt	1	tools/sdk/esp32/lib/libmqtt.a
+69	openssl	1	tools/sdk/esp32/lib/libopenssl.a
+70	perfmon	1	tools/sdk/esp32/lib/libperfmon.a
+71	spiffs	1	tools/sdk/esp32/lib/libspiffs.a
+72	ulp	1	tools/sdk/esp32/lib/libulp.a
+73	wifi_provisioning	1	tools/sdk/esp32/lib/libwifi_provisioning.a
+74	rmaker_common	1	tools/sdk/esp32/lib/librmaker_common.a
+75	esp_diagnostics	1	tools/sdk/esp32/lib/libesp_diagnostics.a
+76	rtc_store	1	tools/sdk/esp32/lib/librtc_store.a
+77	esp_insights	1	tools/sdk/esp32/lib/libesp_insights.a
+78	json_parser	1	tools/sdk/esp32/lib/libjson_parser.a
+79	json_generator	1	tools/sdk/esp32/lib/libjson_generator.a
+80	esp_schedule	1	tools/sdk/esp32/lib/libesp_schedule.a
+81	espressif__esp_secure_cert_mgr	1	tools/sdk/esp32/lib/libespressif__esp_secure_cert_mgr.a
+82	esp_rainmaker	1	tools/sdk/esp32/lib/libesp_rainmaker.a
+83	gpio_button	1	tools/sdk/esp32/lib/libgpio_button.a
+84	qrcode	1	tools/sdk/esp32/lib/libqrcode.a
+85	ws2812_led	1	tools/sdk/esp32/lib/libws2812_led.a
+86	esp32-camera	1	tools/sdk/esp32/lib/libesp32-camera.a
+87	esp_littlefs	1	tools/sdk/esp32/lib/libesp_littlefs.a
+88	espressif__esp-dsp	1	tools/sdk/esp32/lib/libespressif__esp-dsp.a
+89	fb_gfx	1	tools/sdk/esp32/lib/libfb_gfx.a
+90	asio	2	tools/sdk/esp32/lib/libasio.a  DUPLICATE(#2)
+91	cmock	2	tools/sdk/esp32/lib/libcmock.a  DUPLICATE(#2)
+92	unity	2	tools/sdk/esp32/lib/libunity.a  DUPLICATE(#2)
+93	coap	2	tools/sdk/esp32/lib/libcoap.a  DUPLICATE(#2)
+94	esp_lcd	2	tools/sdk/esp32/lib/libesp_lcd.a  DUPLICATE(#2)
+95	esp_websocket_client	2	tools/sdk/esp32/lib/libesp_websocket_client.a  DUPLICATE(#2)
+96	expat	2	tools/sdk/esp32/lib/libexpat.a  DUPLICATE(#2)
+97	freemodbus	2	tools/sdk/esp32/lib/libfreemodbus.a  DUPLICATE(#2)
+98	jsmn	2	tools/sdk/esp32/lib/libjsmn.a  DUPLICATE(#2)
+99	libsodium	2	tools/sdk/esp32/lib/liblibsodium.a  DUPLICATE(#2)
+100	perfmon	2	tools/sdk/esp32/lib/libperfmon.a  DUPLICATE(#2)
+101	esp_adc_cal	2	tools/sdk/esp32/lib/libesp_adc_cal.a  DUPLICATE(#2)
+102	esp_hid	2	tools/sdk/esp32/lib/libesp_hid.a  DUPLICATE(#2)
+103	fatfs	2	tools/sdk/esp32/lib/libfatfs.a  DUPLICATE(#2)
+104	wear_levelling	2	tools/sdk/esp32/lib/libwear_levelling.a  DUPLICATE(#2)
+105	openssl	2	tools/sdk/esp32/lib/libopenssl.a  DUPLICATE(#2)
+106	spiffs	2	tools/sdk/esp32/lib/libspiffs.a  DUPLICATE(#2)
+107	esp_insights	2	tools/sdk/esp32/lib/libesp_insights.a  DUPLICATE(#2)
+108	cbor	2	tools/sdk/esp32/lib/libcbor.a  DUPLICATE(#2)
+109	esp_diagnostics	2	tools/sdk/esp32/lib/libesp_diagnostics.a  DUPLICATE(#2)
+110	rtc_store	2	tools/sdk/esp32/lib/librtc_store.a  DUPLICATE(#2)
+111	esp_rainmaker	2	tools/sdk/esp32/lib/libesp_rainmaker.a  DUPLICATE(#2)
+112	esp_local_ctrl	2	tools/sdk/esp32/lib/libesp_local_ctrl.a  DUPLICATE(#2)
+113	esp_https_server	2	tools/sdk/esp32/lib/libesp_https_server.a  DUPLICATE(#2)
+114	wifi_provisioning	2	tools/sdk/esp32/lib/libwifi_provisioning.a  DUPLICATE(#2)
+115	protocomm	2	tools/sdk/esp32/lib/libprotocomm.a  DUPLICATE(#2)
+116	bt	2	tools/sdk/esp32/lib/libbt.a  DUPLICATE(#2)
+117	btdm_app	1	tools/sdk/esp32/ld/libbtdm_app.a
+118	protobuf-c	2	tools/sdk/esp32/lib/libprotobuf-c.a  DUPLICATE(#2)
+119	mdns	2	tools/sdk/esp32/lib/libmdns.a  DUPLICATE(#2)
+120	json	2	tools/sdk/esp32/lib/libjson.a  DUPLICATE(#2)
+121	json_parser	2	tools/sdk/esp32/lib/libjson_parser.a  DUPLICATE(#2)
+122	json_generator	2	tools/sdk/esp32/lib/libjson_generator.a  DUPLICATE(#2)
+123	esp_schedule	2	tools/sdk/esp32/lib/libesp_schedule.a  DUPLICATE(#2)
+124	espressif__esp_secure_cert_mgr	2	tools/sdk/esp32/lib/libespressif__esp_secure_cert_mgr.a  DUPLICATE(#2)
+125	qrcode	2	tools/sdk/esp32/lib/libqrcode.a  DUPLICATE(#2)
+126	rmaker_common	2	tools/sdk/esp32/lib/librmaker_common.a  DUPLICATE(#2)
+127	mqtt	2	tools/sdk/esp32/lib/libmqtt.a  DUPLICATE(#2)
+128	cat_face_detect	1	tools/sdk/esp32/ld/libcat_face_detect.a
+129	human_face_detect	1	tools/sdk/esp32/ld/libhuman_face_detect.a
+130	color_detect	1	tools/sdk/esp32/ld/libcolor_detect.a
+131	mfn	1	tools/sdk/esp32/ld/libmfn.a
+132	dl	1	tools/sdk/esp32/ld/libdl.a
+133	esp_ringbuf	2	tools/sdk/esp32/lib/libesp_ringbuf.a  DUPLICATE(#2)
+134	efuse	2	tools/sdk/esp32/lib/libefuse.a  DUPLICATE(#2)
+135	esp_ipc	2	tools/sdk/esp32/lib/libesp_ipc.a  DUPLICATE(#2)
+136	driver	2	tools/sdk/esp32/lib/libdriver.a  DUPLICATE(#2)
+137	esp_pm	2	tools/sdk/esp32/lib/libesp_pm.a  DUPLICATE(#2)
+138	mbedtls	2	tools/sdk/esp32/lib/libmbedtls.a  DUPLICATE(#2)
+139	app_update	2	tools/sdk/esp32/lib/libapp_update.a  DUPLICATE(#2)
+140	bootloader_support	2	tools/sdk/esp32/lib/libbootloader_support.a  DUPLICATE(#2)
+141	spi_flash	2	tools/sdk/esp32/dio_qspi/libspi_flash.a  DUPLICATE(#2)
+142	nvs_flash	2	tools/sdk/esp32/lib/libnvs_flash.a  DUPLICATE(#2)
+143	pthread	2	tools/sdk/esp32/lib/libpthread.a  DUPLICATE(#2)
+144	esp_gdbstub	2	tools/sdk/esp32/lib/libesp_gdbstub.a  DUPLICATE(#2)
+145	espcoredump	2	tools/sdk/esp32/lib/libespcoredump.a  DUPLICATE(#2)
+146	esp_phy	2	tools/sdk/esp32/lib/libesp_phy.a  DUPLICATE(#2)
+147	esp_system	2	tools/sdk/esp32/lib/libesp_system.a  DUPLICATE(#2)
+148	esp_rom	2	tools/sdk/esp32/lib/libesp_rom.a  DUPLICATE(#2)
+149	hal	2	tools/sdk/esp32/lib/libhal.a  DUPLICATE(#2)
+150	vfs	2	tools/sdk/esp32/lib/libvfs.a  DUPLICATE(#2)
+151	esp_eth	2	tools/sdk/esp32/lib/libesp_eth.a  DUPLICATE(#2)
+152	tcpip_adapter	2	tools/sdk/esp32/lib/libtcpip_adapter.a  DUPLICATE(#2)
+153	esp_netif	2	tools/sdk/esp32/lib/libesp_netif.a  DUPLICATE(#2)
+154	esp_event	2	tools/sdk/esp32/lib/libesp_event.a  DUPLICATE(#2)
+155	wpa_supplicant	2	tools/sdk/esp32/lib/libwpa_supplicant.a  DUPLICATE(#2)
+156	esp_wifi	2	tools/sdk/esp32/lib/libesp_wifi.a  DUPLICATE(#2)
+157	console	2	tools/sdk/esp32/lib/libconsole.a  DUPLICATE(#2)
+158	lwip	2	tools/sdk/esp32/lib/liblwip.a  DUPLICATE(#2)
+159	log	2	tools/sdk/esp32/lib/liblog.a  DUPLICATE(#2)
+160	heap	2	tools/sdk/esp32/lib/libheap.a  DUPLICATE(#2)
+161	soc	2	tools/sdk/esp32/lib/libsoc.a  DUPLICATE(#2)
+162	esp_hw_support	2	tools/sdk/esp32/lib/libesp_hw_support.a  DUPLICATE(#2)
+163	xtensa	2	tools/sdk/esp32/lib/libxtensa.a  DUPLICATE(#2)
+164	esp_common	2	tools/sdk/esp32/lib/libesp_common.a  DUPLICATE(#2)
+165	esp_timer	2	tools/sdk/esp32/lib/libesp_timer.a  DUPLICATE(#2)
+166	freertos	2	tools/sdk/esp32/lib/libfreertos.a  DUPLICATE(#2)
+167	newlib	2	tools/sdk/esp32/lib/libnewlib.a  DUPLICATE(#2)
+168	cxx	2	tools/sdk/esp32/lib/libcxx.a  DUPLICATE(#2)
+169	app_trace	2	tools/sdk/esp32/lib/libapp_trace.a  DUPLICATE(#2)
+170	nghttp	2	tools/sdk/esp32/lib/libnghttp.a  DUPLICATE(#2)
+171	esp-tls	2	tools/sdk/esp32/lib/libesp-tls.a  DUPLICATE(#2)
+172	tcp_transport	2	tools/sdk/esp32/lib/libtcp_transport.a  DUPLICATE(#2)
+173	esp_http_client	2	tools/sdk/esp32/lib/libesp_http_client.a  DUPLICATE(#2)
+174	esp_http_server	2	tools/sdk/esp32/lib/libesp_http_server.a  DUPLICATE(#2)
+175	esp_https_ota	2	tools/sdk/esp32/lib/libesp_https_ota.a  DUPLICATE(#2)
+176	sdmmc	2	tools/sdk/esp32/lib/libsdmmc.a  DUPLICATE(#2)
+177	esp_serial_slave_link	2	tools/sdk/esp32/lib/libesp_serial_slave_link.a  DUPLICATE(#2)
+178	ulp	2	tools/sdk/esp32/lib/libulp.a  DUPLICATE(#2)
+179	mbedtls_2	1	tools/sdk/esp32/lib/libmbedtls_2.a
+180	mbedcrypto	1	tools/sdk/esp32/lib/libmbedcrypto.a
+181	mbedx509	1	tools/sdk/esp32/lib/libmbedx509.a
+182	coexist	1	tools/sdk/esp32/lib/libcoexist.a
+183	core	1	tools/sdk/esp32/lib/libcore.a
+184	espnow	1	tools/sdk/esp32/lib/libespnow.a
+185	mesh	1	tools/sdk/esp32/lib/libmesh.a
+186	net80211	1	tools/sdk/esp32/lib/libnet80211.a
+187	pp	1	tools/sdk/esp32/lib/libpp.a
+188	smartconfig	1	tools/sdk/esp32/lib/libsmartconfig.a
+189	wapi	1	tools/sdk/esp32/lib/libwapi.a
+190	esp_ringbuf	3	tools/sdk/esp32/lib/libesp_ringbuf.a  DUPLICATE(#3)
+191	efuse	3	tools/sdk/esp32/lib/libefuse.a  DUPLICATE(#3)
+192	esp_ipc	3	tools/sdk/esp32/lib/libesp_ipc.a  DUPLICATE(#3)
+193	driver	3	tools/sdk/esp32/lib/libdriver.a  DUPLICATE(#3)
+194	esp_pm	3	tools/sdk/esp32/lib/libesp_pm.a  DUPLICATE(#3)
+195	mbedtls	3	tools/sdk/esp32/lib/libmbedtls.a  DUPLICATE(#3)
+196	app_update	3	tools/sdk/esp32/lib/libapp_update.a  DUPLICATE(#3)
+197	bootloader_support	3	tools/sdk/esp32/lib/libbootloader_support.a  DUPLICATE(#3)
+198	spi_flash	3	tools/sdk/esp32/dio_qspi/libspi_flash.a  DUPLICATE(#3)
+199	nvs_flash	3	tools/sdk/esp32/lib/libnvs_flash.a  DUPLICATE(#3)
+200	pthread	3	tools/sdk/esp32/lib/libpthread.a  DUPLICATE(#3)
+201	esp_gdbstub	3	tools/sdk/esp32/lib/libesp_gdbstub.a  DUPLICATE(#3)
+202	espcoredump	3	tools/sdk/esp32/lib/libespcoredump.a  DUPLICATE(#3)
+203	esp_phy	3	tools/sdk/esp32/lib/libesp_phy.a  DUPLICATE(#3)
+204	esp_system	3	tools/sdk/esp32/lib/libesp_system.a  DUPLICATE(#3)
+205	esp_rom	3	tools/sdk/esp32/lib/libesp_rom.a  DUPLICATE(#3)
+206	hal	3	tools/sdk/esp32/lib/libhal.a  DUPLICATE(#3)
+207	vfs	3	tools/sdk/esp32/lib/libvfs.a  DUPLICATE(#3)
+208	esp_eth	3	tools/sdk/esp32/lib/libesp_eth.a  DUPLICATE(#3)
+209	tcpip_adapter	3	tools/sdk/esp32/lib/libtcpip_adapter.a  DUPLICATE(#3)
+210	esp_netif	3	tools/sdk/esp32/lib/libesp_netif.a  DUPLICATE(#3)
+211	esp_event	3	tools/sdk/esp32/lib/libesp_event.a  DUPLICATE(#3)
+212	wpa_supplicant	3	tools/sdk/esp32/lib/libwpa_supplicant.a  DUPLICATE(#3)
+213	esp_wifi	3	tools/sdk/esp32/lib/libesp_wifi.a  DUPLICATE(#3)
+214	console	3	tools/sdk/esp32/lib/libconsole.a  DUPLICATE(#3)
+215	lwip	3	tools/sdk/esp32/lib/liblwip.a  DUPLICATE(#3)
+216	log	3	tools/sdk/esp32/lib/liblog.a  DUPLICATE(#3)
+217	heap	3	tools/sdk/esp32/lib/libheap.a  DUPLICATE(#3)
+218	soc	3	tools/sdk/esp32/lib/libsoc.a  DUPLICATE(#3)
+219	esp_hw_support	3	tools/sdk/esp32/lib/libesp_hw_support.a  DUPLICATE(#3)
+220	xtensa	3	tools/sdk/esp32/lib/libxtensa.a  DUPLICATE(#3)
+221	esp_common	3	tools/sdk/esp32/lib/libesp_common.a  DUPLICATE(#3)
+222	esp_timer	3	tools/sdk/esp32/lib/libesp_timer.a  DUPLICATE(#3)
+223	freertos	3	tools/sdk/esp32/lib/libfreertos.a  DUPLICATE(#3)
+224	newlib	3	tools/sdk/esp32/lib/libnewlib.a  DUPLICATE(#3)
+225	cxx	3	tools/sdk/esp32/lib/libcxx.a  DUPLICATE(#3)
+226	app_trace	3	tools/sdk/esp32/lib/libapp_trace.a  DUPLICATE(#3)
+227	nghttp	3	tools/sdk/esp32/lib/libnghttp.a  DUPLICATE(#3)
+228	esp-tls	3	tools/sdk/esp32/lib/libesp-tls.a  DUPLICATE(#3)
+229	tcp_transport	3	tools/sdk/esp32/lib/libtcp_transport.a  DUPLICATE(#3)
+230	esp_http_client	3	tools/sdk/esp32/lib/libesp_http_client.a  DUPLICATE(#3)
+231	esp_http_server	3	tools/sdk/esp32/lib/libesp_http_server.a  DUPLICATE(#3)
+232	esp_https_ota	3	tools/sdk/esp32/lib/libesp_https_ota.a  DUPLICATE(#3)
+233	sdmmc	3	tools/sdk/esp32/lib/libsdmmc.a  DUPLICATE(#3)
+234	esp_serial_slave_link	3	tools/sdk/esp32/lib/libesp_serial_slave_link.a  DUPLICATE(#3)
+235	ulp	3	tools/sdk/esp32/lib/libulp.a  DUPLICATE(#3)
+236	mbedtls_2	2	tools/sdk/esp32/lib/libmbedtls_2.a  DUPLICATE(#2)
+237	mbedcrypto	2	tools/sdk/esp32/lib/libmbedcrypto.a  DUPLICATE(#2)
+238	mbedx509	2	tools/sdk/esp32/lib/libmbedx509.a  DUPLICATE(#2)
+239	coexist	2	tools/sdk/esp32/lib/libcoexist.a  DUPLICATE(#2)
+240	core	2	tools/sdk/esp32/lib/libcore.a  DUPLICATE(#2)
+241	espnow	2	tools/sdk/esp32/lib/libespnow.a  DUPLICATE(#2)
+242	mesh	2	tools/sdk/esp32/lib/libmesh.a  DUPLICATE(#2)
+243	net80211	2	tools/sdk/esp32/lib/libnet80211.a  DUPLICATE(#2)
+244	pp	2	tools/sdk/esp32/lib/libpp.a  DUPLICATE(#2)
+245	smartconfig	2	tools/sdk/esp32/lib/libsmartconfig.a  DUPLICATE(#2)
+246	wapi	2	tools/sdk/esp32/lib/libwapi.a  DUPLICATE(#2)
+247	esp_ringbuf	4	tools/sdk/esp32/lib/libesp_ringbuf.a  DUPLICATE(#4)
+248	efuse	4	tools/sdk/esp32/lib/libefuse.a  DUPLICATE(#4)
+249	esp_ipc	4	tools/sdk/esp32/lib/libesp_ipc.a  DUPLICATE(#4)
+250	driver	4	tools/sdk/esp32/lib/libdriver.a  DUPLICATE(#4)
+251	esp_pm	4	tools/sdk/esp32/lib/libesp_pm.a  DUPLICATE(#4)
+252	mbedtls	4	tools/sdk/esp32/lib/libmbedtls.a  DUPLICATE(#4)
+253	app_update	4	tools/sdk/esp32/lib/libapp_update.a  DUPLICATE(#4)
+254	bootloader_support	4	tools/sdk/esp32/lib/libbootloader_support.a  DUPLICATE(#4)
+255	spi_flash	4	tools/sdk/esp32/dio_qspi/libspi_flash.a  DUPLICATE(#4)
+256	nvs_flash	4	tools/sdk/esp32/lib/libnvs_flash.a  DUPLICATE(#4)
+257	pthread	4	tools/sdk/esp32/lib/libpthread.a  DUPLICATE(#4)
+258	esp_gdbstub	4	tools/sdk/esp32/lib/libesp_gdbstub.a  DUPLICATE(#4)
+259	espcoredump	4	tools/sdk/esp32/lib/libespcoredump.a  DUPLICATE(#4)
+260	esp_phy	4	tools/sdk/esp32/lib/libesp_phy.a  DUPLICATE(#4)
+261	esp_system	4	tools/sdk/esp32/lib/libesp_system.a  DUPLICATE(#4)
+262	esp_rom	4	tools/sdk/esp32/lib/libesp_rom.a  DUPLICATE(#4)
+263	hal	4	tools/sdk/esp32/lib/libhal.a  DUPLICATE(#4)
+264	vfs	4	tools/sdk/esp32/lib/libvfs.a  DUPLICATE(#4)
+265	esp_eth	4	tools/sdk/esp32/lib/libesp_eth.a  DUPLICATE(#4)
+266	tcpip_adapter	4	tools/sdk/esp32/lib/libtcpip_adapter.a  DUPLICATE(#4)
+267	esp_netif	4	tools/sdk/esp32/lib/libesp_netif.a  DUPLICATE(#4)
+268	esp_event	4	tools/sdk/esp32/lib/libesp_event.a  DUPLICATE(#4)
+269	wpa_supplicant	4	tools/sdk/esp32/lib/libwpa_supplicant.a  DUPLICATE(#4)
+270	esp_wifi	4	tools/sdk/esp32/lib/libesp_wifi.a  DUPLICATE(#4)
+271	console	4	tools/sdk/esp32/lib/libconsole.a  DUPLICATE(#4)
+272	lwip	4	tools/sdk/esp32/lib/liblwip.a  DUPLICATE(#4)
+273	log	4	tools/sdk/esp32/lib/liblog.a  DUPLICATE(#4)
+274	heap	4	tools/sdk/esp32/lib/libheap.a  DUPLICATE(#4)
+275	soc	4	tools/sdk/esp32/lib/libsoc.a  DUPLICATE(#4)
+276	esp_hw_support	4	tools/sdk/esp32/lib/libesp_hw_support.a  DUPLICATE(#4)
+277	xtensa	4	tools/sdk/esp32/lib/libxtensa.a  DUPLICATE(#4)
+278	esp_common	4	tools/sdk/esp32/lib/libesp_common.a  DUPLICATE(#4)
+279	esp_timer	4	tools/sdk/esp32/lib/libesp_timer.a  DUPLICATE(#4)
+280	freertos	4	tools/sdk/esp32/lib/libfreertos.a  DUPLICATE(#4)
+281	newlib	4	tools/sdk/esp32/lib/libnewlib.a  DUPLICATE(#4)
+282	cxx	4	tools/sdk/esp32/lib/libcxx.a  DUPLICATE(#4)
+283	app_trace	4	tools/sdk/esp32/lib/libapp_trace.a  DUPLICATE(#4)
+284	nghttp	4	tools/sdk/esp32/lib/libnghttp.a  DUPLICATE(#4)
+285	esp-tls	4	tools/sdk/esp32/lib/libesp-tls.a  DUPLICATE(#4)
+286	tcp_transport	4	tools/sdk/esp32/lib/libtcp_transport.a  DUPLICATE(#4)
+287	esp_http_client	4	tools/sdk/esp32/lib/libesp_http_client.a  DUPLICATE(#4)
+288	esp_http_server	4	tools/sdk/esp32/lib/libesp_http_server.a  DUPLICATE(#4)
+289	esp_https_ota	4	tools/sdk/esp32/lib/libesp_https_ota.a  DUPLICATE(#4)
+290	sdmmc	4	tools/sdk/esp32/lib/libsdmmc.a  DUPLICATE(#4)
+291	esp_serial_slave_link	4	tools/sdk/esp32/lib/libesp_serial_slave_link.a  DUPLICATE(#4)
+292	ulp	4	tools/sdk/esp32/lib/libulp.a  DUPLICATE(#4)
+293	mbedtls_2	3	tools/sdk/esp32/lib/libmbedtls_2.a  DUPLICATE(#3)
+294	mbedcrypto	3	tools/sdk/esp32/lib/libmbedcrypto.a  DUPLICATE(#3)
+295	mbedx509	3	tools/sdk/esp32/lib/libmbedx509.a  DUPLICATE(#3)
+296	coexist	3	tools/sdk/esp32/lib/libcoexist.a  DUPLICATE(#3)
+297	core	3	tools/sdk/esp32/lib/libcore.a  DUPLICATE(#3)
+298	espnow	3	tools/sdk/esp32/lib/libespnow.a  DUPLICATE(#3)
+299	mesh	3	tools/sdk/esp32/lib/libmesh.a  DUPLICATE(#3)
+300	net80211	3	tools/sdk/esp32/lib/libnet80211.a  DUPLICATE(#3)
+301	pp	3	tools/sdk/esp32/lib/libpp.a  DUPLICATE(#3)
+302	smartconfig	3	tools/sdk/esp32/lib/libsmartconfig.a  DUPLICATE(#3)
+303	wapi	3	tools/sdk/esp32/lib/libwapi.a  DUPLICATE(#3)
+304	esp_ringbuf	5	tools/sdk/esp32/lib/libesp_ringbuf.a  DUPLICATE(#5)
+305	efuse	5	tools/sdk/esp32/lib/libefuse.a  DUPLICATE(#5)
+306	esp_ipc	5	tools/sdk/esp32/lib/libesp_ipc.a  DUPLICATE(#5)
+307	driver	5	tools/sdk/esp32/lib/libdriver.a  DUPLICATE(#5)
+308	esp_pm	5	tools/sdk/esp32/lib/libesp_pm.a  DUPLICATE(#5)
+309	mbedtls	5	tools/sdk/esp32/lib/libmbedtls.a  DUPLICATE(#5)
+310	app_update	5	tools/sdk/esp32/lib/libapp_update.a  DUPLICATE(#5)
+311	bootloader_support	5	tools/sdk/esp32/lib/libbootloader_support.a  DUPLICATE(#5)
+312	spi_flash	5	tools/sdk/esp32/dio_qspi/libspi_flash.a  DUPLICATE(#5)
+313	nvs_flash	5	tools/sdk/esp32/lib/libnvs_flash.a  DUPLICATE(#5)
+314	pthread	5	tools/sdk/esp32/lib/libpthread.a  DUPLICATE(#5)
+315	esp_gdbstub	5	tools/sdk/esp32/lib/libesp_gdbstub.a  DUPLICATE(#5)
+316	espcoredump	5	tools/sdk/esp32/lib/libespcoredump.a  DUPLICATE(#5)
+317	esp_phy	5	tools/sdk/esp32/lib/libesp_phy.a  DUPLICATE(#5)
+318	esp_system	5	tools/sdk/esp32/lib/libesp_system.a  DUPLICATE(#5)
+319	esp_rom	5	tools/sdk/esp32/lib/libesp_rom.a  DUPLICATE(#5)
+320	hal	5	tools/sdk/esp32/lib/libhal.a  DUPLICATE(#5)
+321	vfs	5	tools/sdk/esp32/lib/libvfs.a  DUPLICATE(#5)
+322	esp_eth	5	tools/sdk/esp32/lib/libesp_eth.a  DUPLICATE(#5)
+323	tcpip_adapter	5	tools/sdk/esp32/lib/libtcpip_adapter.a  DUPLICATE(#5)
+324	esp_netif	5	tools/sdk/esp32/lib/libesp_netif.a  DUPLICATE(#5)
+325	esp_event	5	tools/sdk/esp32/lib/libesp_event.a  DUPLICATE(#5)
+326	wpa_supplicant	5	tools/sdk/esp32/lib/libwpa_supplicant.a  DUPLICATE(#5)
+327	esp_wifi	5	tools/sdk/esp32/lib/libesp_wifi.a  DUPLICATE(#5)
+328	console	5	tools/sdk/esp32/lib/libconsole.a  DUPLICATE(#5)
+329	lwip	5	tools/sdk/esp32/lib/liblwip.a  DUPLICATE(#5)
+330	log	5	tools/sdk/esp32/lib/liblog.a  DUPLICATE(#5)
+331	heap	5	tools/sdk/esp32/lib/libheap.a  DUPLICATE(#5)
+332	soc	5	tools/sdk/esp32/lib/libsoc.a  DUPLICATE(#5)
+333	esp_hw_support	5	tools/sdk/esp32/lib/libesp_hw_support.a  DUPLICATE(#5)
+334	xtensa	5	tools/sdk/esp32/lib/libxtensa.a  DUPLICATE(#5)
+335	esp_common	5	tools/sdk/esp32/lib/libesp_common.a  DUPLICATE(#5)
+336	esp_timer	5	tools/sdk/esp32/lib/libesp_timer.a  DUPLICATE(#5)
+337	freertos	5	tools/sdk/esp32/lib/libfreertos.a  DUPLICATE(#5)
+338	newlib	5	tools/sdk/esp32/lib/libnewlib.a  DUPLICATE(#5)
+339	cxx	5	tools/sdk/esp32/lib/libcxx.a  DUPLICATE(#5)
+340	app_trace	5	tools/sdk/esp32/lib/libapp_trace.a  DUPLICATE(#5)
+341	nghttp	5	tools/sdk/esp32/lib/libnghttp.a  DUPLICATE(#5)
+342	esp-tls	5	tools/sdk/esp32/lib/libesp-tls.a  DUPLICATE(#5)
+343	tcp_transport	5	tools/sdk/esp32/lib/libtcp_transport.a  DUPLICATE(#5)
+344	esp_http_client	5	tools/sdk/esp32/lib/libesp_http_client.a  DUPLICATE(#5)
+345	esp_http_server	5	tools/sdk/esp32/lib/libesp_http_server.a  DUPLICATE(#5)
+346	esp_https_ota	5	tools/sdk/esp32/lib/libesp_https_ota.a  DUPLICATE(#5)
+347	sdmmc	5	tools/sdk/esp32/lib/libsdmmc.a  DUPLICATE(#5)
+348	esp_serial_slave_link	5	tools/sdk/esp32/lib/libesp_serial_slave_link.a  DUPLICATE(#5)
+349	ulp	5	tools/sdk/esp32/lib/libulp.a  DUPLICATE(#5)
+350	mbedtls_2	4	tools/sdk/esp32/lib/libmbedtls_2.a  DUPLICATE(#4)
+351	mbedcrypto	4	tools/sdk/esp32/lib/libmbedcrypto.a  DUPLICATE(#4)
+352	mbedx509	4	tools/sdk/esp32/lib/libmbedx509.a  DUPLICATE(#4)
+353	coexist	4	tools/sdk/esp32/lib/libcoexist.a  DUPLICATE(#4)
+354	core	4	tools/sdk/esp32/lib/libcore.a  DUPLICATE(#4)
+355	espnow	4	tools/sdk/esp32/lib/libespnow.a  DUPLICATE(#4)
+356	mesh	4	tools/sdk/esp32/lib/libmesh.a  DUPLICATE(#4)
+357	net80211	4	tools/sdk/esp32/lib/libnet80211.a  DUPLICATE(#4)
+358	pp	4	tools/sdk/esp32/lib/libpp.a  DUPLICATE(#4)
+359	smartconfig	4	tools/sdk/esp32/lib/libsmartconfig.a  DUPLICATE(#4)
+360	wapi	4	tools/sdk/esp32/lib/libwapi.a  DUPLICATE(#4)
+361	esp_ringbuf	6	tools/sdk/esp32/lib/libesp_ringbuf.a  DUPLICATE(#6)
+362	efuse	6	tools/sdk/esp32/lib/libefuse.a  DUPLICATE(#6)
+363	esp_ipc	6	tools/sdk/esp32/lib/libesp_ipc.a  DUPLICATE(#6)
+364	driver	6	tools/sdk/esp32/lib/libdriver.a  DUPLICATE(#6)
+365	esp_pm	6	tools/sdk/esp32/lib/libesp_pm.a  DUPLICATE(#6)
+366	mbedtls	6	tools/sdk/esp32/lib/libmbedtls.a  DUPLICATE(#6)
+367	app_update	6	tools/sdk/esp32/lib/libapp_update.a  DUPLICATE(#6)
+368	bootloader_support	6	tools/sdk/esp32/lib/libbootloader_support.a  DUPLICATE(#6)
+369	spi_flash	6	tools/sdk/esp32/dio_qspi/libspi_flash.a  DUPLICATE(#6)
+370	nvs_flash	6	tools/sdk/esp32/lib/libnvs_flash.a  DUPLICATE(#6)
+371	pthread	6	tools/sdk/esp32/lib/libpthread.a  DUPLICATE(#6)
+372	esp_gdbstub	6	tools/sdk/esp32/lib/libesp_gdbstub.a  DUPLICATE(#6)
+373	espcoredump	6	tools/sdk/esp32/lib/libespcoredump.a  DUPLICATE(#6)
+374	esp_phy	6	tools/sdk/esp32/lib/libesp_phy.a  DUPLICATE(#6)
+375	esp_system	6	tools/sdk/esp32/lib/libesp_system.a  DUPLICATE(#6)
+376	esp_rom	6	tools/sdk/esp32/lib/libesp_rom.a  DUPLICATE(#6)
+377	hal	6	tools/sdk/esp32/lib/libhal.a  DUPLICATE(#6)
+378	vfs	6	tools/sdk/esp32/lib/libvfs.a  DUPLICATE(#6)
+379	esp_eth	6	tools/sdk/esp32/lib/libesp_eth.a  DUPLICATE(#6)
+380	tcpip_adapter	6	tools/sdk/esp32/lib/libtcpip_adapter.a  DUPLICATE(#6)
+381	esp_netif	6	tools/sdk/esp32/lib/libesp_netif.a  DUPLICATE(#6)
+382	esp_event	6	tools/sdk/esp32/lib/libesp_event.a  DUPLICATE(#6)
+383	wpa_supplicant	6	tools/sdk/esp32/lib/libwpa_supplicant.a  DUPLICATE(#6)
+384	esp_wifi	6	tools/sdk/esp32/lib/libesp_wifi.a  DUPLICATE(#6)
+385	console	6	tools/sdk/esp32/lib/libconsole.a  DUPLICATE(#6)
+386	lwip	6	tools/sdk/esp32/lib/liblwip.a  DUPLICATE(#6)
+387	log	6	tools/sdk/esp32/lib/liblog.a  DUPLICATE(#6)
+388	heap	6	tools/sdk/esp32/lib/libheap.a  DUPLICATE(#6)
+389	soc	6	tools/sdk/esp32/lib/libsoc.a  DUPLICATE(#6)
+390	esp_hw_support	6	tools/sdk/esp32/lib/libesp_hw_support.a  DUPLICATE(#6)
+391	xtensa	6	tools/sdk/esp32/lib/libxtensa.a  DUPLICATE(#6)
+392	esp_common	6	tools/sdk/esp32/lib/libesp_common.a  DUPLICATE(#6)
+393	esp_timer	6	tools/sdk/esp32/lib/libesp_timer.a  DUPLICATE(#6)
+394	freertos	6	tools/sdk/esp32/lib/libfreertos.a  DUPLICATE(#6)
+395	newlib	6	tools/sdk/esp32/lib/libnewlib.a  DUPLICATE(#6)
+396	cxx	6	tools/sdk/esp32/lib/libcxx.a  DUPLICATE(#6)
+397	app_trace	6	tools/sdk/esp32/lib/libapp_trace.a  DUPLICATE(#6)
+398	nghttp	6	tools/sdk/esp32/lib/libnghttp.a  DUPLICATE(#6)
+399	esp-tls	6	tools/sdk/esp32/lib/libesp-tls.a  DUPLICATE(#6)
+400	tcp_transport	6	tools/sdk/esp32/lib/libtcp_transport.a  DUPLICATE(#6)
+401	esp_http_client	6	tools/sdk/esp32/lib/libesp_http_client.a  DUPLICATE(#6)
+402	esp_http_server	6	tools/sdk/esp32/lib/libesp_http_server.a  DUPLICATE(#6)
+403	esp_https_ota	6	tools/sdk/esp32/lib/libesp_https_ota.a  DUPLICATE(#6)
+404	sdmmc	6	tools/sdk/esp32/lib/libsdmmc.a  DUPLICATE(#6)
+405	esp_serial_slave_link	6	tools/sdk/esp32/lib/libesp_serial_slave_link.a  DUPLICATE(#6)
+406	ulp	6	tools/sdk/esp32/lib/libulp.a  DUPLICATE(#6)
+407	mbedtls_2	5	tools/sdk/esp32/lib/libmbedtls_2.a  DUPLICATE(#5)
+408	mbedcrypto	5	tools/sdk/esp32/lib/libmbedcrypto.a  DUPLICATE(#5)
+409	mbedx509	5	tools/sdk/esp32/lib/libmbedx509.a  DUPLICATE(#5)
+410	coexist	5	tools/sdk/esp32/lib/libcoexist.a  DUPLICATE(#5)
+411	core	5	tools/sdk/esp32/lib/libcore.a  DUPLICATE(#5)
+412	espnow	5	tools/sdk/esp32/lib/libespnow.a  DUPLICATE(#5)
+413	mesh	5	tools/sdk/esp32/lib/libmesh.a  DUPLICATE(#5)
+414	net80211	5	tools/sdk/esp32/lib/libnet80211.a  DUPLICATE(#5)
+415	pp	5	tools/sdk/esp32/lib/libpp.a  DUPLICATE(#5)
+416	smartconfig	5	tools/sdk/esp32/lib/libsmartconfig.a  DUPLICATE(#5)
+417	wapi	5	tools/sdk/esp32/lib/libwapi.a  DUPLICATE(#5)
+418	phy	1	tools/sdk/esp32/ld/libphy.a
+419	rtc	1	tools/sdk/esp32/ld/librtc.a
+420	esp_phy	7	tools/sdk/esp32/lib/libesp_phy.a  DUPLICATE(#7)
+421	phy	2	tools/sdk/esp32/ld/libphy.a  DUPLICATE(#2)
+422	rtc	2	tools/sdk/esp32/ld/librtc.a  DUPLICATE(#2)
+423	esp_phy	8	tools/sdk/esp32/lib/libesp_phy.a  DUPLICATE(#8)
+424	phy	3	tools/sdk/esp32/ld/libphy.a  DUPLICATE(#3)
+425	rtc	3	tools/sdk/esp32/ld/librtc.a  DUPLICATE(#3)
+426	xt_hal	1	tools/sdk/esp32/lib/libxt_hal.a
+427	c	1	TOOLCHAIN-or-not-in-L (no libc.a in -L dirs)
+428	m	1	TOOLCHAIN-or-not-in-L (no libm.a in -L dirs)
+429	newlib	7	tools/sdk/esp32/lib/libnewlib.a  DUPLICATE(#7)
+430	stdc++	1	TOOLCHAIN-or-not-in-L (no libstdc++.a in -L dirs)
+431	pthread	7	tools/sdk/esp32/lib/libpthread.a  DUPLICATE(#7)
+432	gcc	1	TOOLCHAIN-or-not-in-L (no libgcc.a in -L dirs)
+433	cxx	7	tools/sdk/esp32/lib/libcxx.a  DUPLICATE(#7)
+
+# total -l entries: 433, distinct: 113, names occurring more than once: 96
+# duplicates: esp_ringbuf x6, efuse x6, esp_ipc x6, driver x6, esp_pm x6, mbedtls x6, app_update x6, bootloader_support x6, spi_flash x6, nvs_flash x6, pthread x7, esp_gdbstub x6, espcoredump x6, esp_phy x8, esp_system x6, esp_rom x6, hal x6, vfs x6, esp_eth x6, tcpip_adapter x6, esp_netif x6, esp_event x6, wpa_supplicant x6, esp_wifi x6, console x6, lwip x6, log x6, heap x6, soc x6, esp_hw_support x6, xtensa x6, esp_common x6, esp_timer x6, freertos x6, newlib x7, cxx x7, app_trace x6, asio x2, bt x2, cbor x2, unity x2, cmock x2, coap x2, nghttp x6, esp-tls x6, esp_adc_cal x2, esp_hid x2, tcp_transport x6, esp_http_client x6, esp_http_server x6, esp_https_ota x6, esp_https_server x2, esp_lcd x2, protobuf-c x2, protocomm x2, mdns x2, esp_local_ctrl x2, sdmmc x6, esp_serial_slave_link x6, esp_websocket_client x2, expat x2, wear_levelling x2, fatfs x2, freemodbus x2, jsmn x2, json x2, libsodium x2, mqtt x2, openssl x2, perfmon x2, spiffs x2, ulp x6, wifi_provisioning x2, rmaker_common x2, esp_diagnostics x2, rtc_store x2, esp_insights x2, json_parser x2, json_generator x2, esp_schedule x2, espressif__esp_secure_cert_mgr x2, esp_rainmaker x2, qrcode x2, mbedtls_2 x5, mbedcrypto x5, mbedx509 x5, coexist x5, core x5, espnow x5, mesh x5, net80211 x5, pp x5, smartconfig x5, wapi x5, phy x3, rtc x3

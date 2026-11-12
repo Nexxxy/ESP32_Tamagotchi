@@ -1,0 +1,73 @@
+core files compiled with xtensa-esp32-elf-g++: 20, distinct flag vectors (ignoring -o and source): 1
+core files compiled with xtensa-esp32-elf-gcc: 26, distinct flag vectors (ignoring -o and source): 1
+
+Diff core C++ (HardwareSerial.cpp) vs src/main.cpp (ignoring -o/source):
+  only in core: ['-DARDUINO_CORE_BUILD']
+  only in main: ['-Isrc']
+  common args in same order: True
+
+Diff core C (esp32-hal-gpio.c) vs core C++ (HardwareSerial.cpp):
+  only in C:   ['xtensa-esp32-elf-gcc', '-std=gnu99', '-Wno-old-style-declaration']
+  only in C++: ['xtensa-esp32-elf-g++', '-std=gnu++11', '-fexceptions', '-fno-rtti']
+
+-DARDUINO_CORE_BUILD present per compile:
+  False src/main.cpp
+  True  cores/esp32/Esp.cpp
+  True  cores/esp32/FirmwareMSC.cpp
+  True  cores/esp32/FunctionalInterrupt.cpp
+  True  cores/esp32/HWCDC.cpp
+  True  cores/esp32/HardwareSerial.cpp
+  True  cores/esp32/IPAddress.cpp
+  True  cores/esp32/IPv6Address.cpp
+  True  cores/esp32/MD5Builder.cpp
+  True  cores/esp32/Print.cpp
+  True  cores/esp32/Stream.cpp
+  True  cores/esp32/StreamString.cpp
+  True  cores/esp32/Tone.cpp
+  True  cores/esp32/USB.cpp
+  True  cores/esp32/USBCDC.cpp
+  True  cores/esp32/USBMSC.cpp
+  True  cores/esp32/WMath.cpp
+  True  cores/esp32/WString.cpp
+  True  cores/esp32/base64.cpp
+  True  cores/esp32/cbuf.cpp
+  True  cores/esp32/esp32-hal-adc.c
+  True  cores/esp32/esp32-hal-bt.c
+  True  cores/esp32/esp32-hal-cpu.c
+  True  cores/esp32/esp32-hal-dac.c
+  True  cores/esp32/esp32-hal-gpio.c
+  True  cores/esp32/esp32-hal-i2c-slave.c
+  True  cores/esp32/esp32-hal-i2c.c
+  True  cores/esp32/esp32-hal-ledc.c
+  True  cores/esp32/esp32-hal-matrix.c
+  True  cores/esp32/esp32-hal-misc.c
+  True  cores/esp32/esp32-hal-psram.c
+  True  cores/esp32/esp32-hal-rgb-led.c
+  True  cores/esp32/esp32-hal-rmt.c
+  True  cores/esp32/esp32-hal-sigmadelta.c
+  True  cores/esp32/esp32-hal-spi.c
+  True  cores/esp32/esp32-hal-time.c
+  True  cores/esp32/esp32-hal-timer.c
+  True  cores/esp32/esp32-hal-tinyusb.c
+  True  cores/esp32/esp32-hal-touch.c
+  True  cores/esp32/esp32-hal-uart.c
+  True  cores/esp32/firmware_msc_fat.c
+  True  cores/esp32/libb64/cdecode.c
+  True  cores/esp32/libb64/cencode.c
+  True  cores/esp32/main.cpp
+  True  cores/esp32/stdlib_noniso.c
+  True  cores/esp32/wiring_pulse.c
+  True  cores/esp32/wiring_shift.c
+
+-MMD     in core cpp: True, core c: True, main: True, link: False
+-MD      in core cpp: False, core c: False, main: False, link: False
+-MF      in core cpp: False, core c: False, main: False, link: False
+-MP      in core cpp: False, core c: False, main: False, link: False
+-g       in core cpp: False, core c: False, main: False, link: False
+-ggdb    in core cpp: True, core c: True, main: True, link: False
+-g3      in core cpp: False, core c: False, main: False, link: False
+-flto    in core cpp: False, core c: False, main: False, link: False
+-fno-lto in core cpp: False, core c: False, main: False, link: True
+-Werror  in core cpp: False, core c: False, main: False, link: False
+-Wall    in core cpp: False, core c: False, main: False, link: False
+-Wextra  in core cpp: False, core c: False, main: False, link: False

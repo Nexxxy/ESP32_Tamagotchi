@@ -1,0 +1,12 @@
+# partitions.bin via gen_esp32part.py
+# Source: logs/build_verbose.log line 21 (verbatim, single line below)
+# Token count: 5
+
+"${PY}" "${FW}\tools\gen_esp32part.py" -q ${FW}\tools\partitions\default.csv .pio\build\nodemcu-32s\partitions.bin
+
+# ---- same command, one argument per line ----
+"${PY}"
+"${FW}\tools\gen_esp32part.py"
+-q
+${FW}\tools\partitions\default.csv
+.pio\build\nodemcu-32s\partitions.bin

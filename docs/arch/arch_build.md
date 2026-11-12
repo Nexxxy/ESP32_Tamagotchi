@@ -1,0 +1,77 @@
+---
+type: arch
+topic: build
+status: aktuell
+---
+
+# Architektur: Build, Toolchain und Firmware-Images
+
+Ist-Stand des Subsystems `build`: Ein Monorepo, das die Firmware für ein
+**ESP32 NodeMCU-32S** (Chip ESP32-D0WD-V3, 4 MB Flash) komplett mit **Bazel**
+baut. PlatformIO liefert nur Werkzeuge und vorkompilierte Teile (Compiler,
+`esptool`, Python, Framework mit SDK-Blobs); der Build selbst und die
+Quellverwaltung gehören dem Repo. Das Warum steht im Log [[decisions]], die
+verbindlichen Regeln in [[spec_build]], Messungen in [[research]] (Befunde zum
+Thema `build`), die Bedienung in [[howto_build_flash]] und [[howto_setup]].
+
+## Gesamtbild
+
+```
+~/.platformio (PlatformIO, nur Werkzeuge)
+  toolchain-xtensa-esp32 (gcc)   tool-esptoolpy + penv-Python   framework-arduinoespressif32
+        |                                |                        (Core, SDK-Blobs, boot_app0,
+        |                                |                         Partitionstabellen)
+setup.ps1 --> .env.local.ps1 (ESP_*-Pfade) ------------------------+--> libs/pIO-IDF/ (SDK-Kopie)
+        |
+   bz.ps1 / start_env.ps1  (laden die ESP_*-Variablen, rufen Bazel)
+        |
+   Bazel: @xtensa_gcc (Toolchain) und @esp_tools (esptool, Framework-Dateien)
+        |
+   libs/pIO-IDF + libs/arduino_esp32 --> //src:app --> //src:firmware (ELF, Map)
+                                                          |
+                                                   //src:image (vier .bin)
+                                                          |
+                              //src:flash (esptool write_flash)   //src:monitor (miniterm)
+```
+
+Bazel bezieht seine eigenen Abhängigkeiten (Regelsätze aus dem Bazel Central
+Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
+
+## Verzeichnislayout
+
+| Pfad | Inhalt |
+|---|---|
+| `src/` | eigene Quellen (`main.cpp`) und `BUILD.bazel` mit den Firmware-Zielen |
+| `h/` | eigene Header (`app_config.h`), Ziel `//h:headers` |
+| `libs/pIO-IDF/` | vorkompiliertes ESP-IDF-SDK (Header, Archive, Linker-Skripte, Bootloader-ELF); Kopie aus PlatformIO, git-ignoriert, eingecheckt sind nur die Lockfiles und `BUILD.bazel` |
+| `libs/arduino_esp32/` | Arduino-Core samt Variante `nodemcu-32s`, binärgetreue Kopie, eingecheckt |
+| `libs/BUILD.bazel` | Sammelziel `//libs` |
+| `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
+| `tools/toolchain/` | Repo-Regel `@xtensa_gcc`, `cc_toolchain`-Konfiguration |
+| `tools/idf/` | Regeln `idf_headers` und `idf_link`, Provider `IdfLinkInfo` |
+| `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln, Repo-Regel `@esp_tools` |
+| `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte |
+| `tools/bazel/` | portables `bazel.exe`, git-ignoriert |
+| `tools/ref-pio/` | PlatformIO-Referenzpaket (Messlatte für Flags und Images) |
+| `tools/*.yaml` | Pins (`pio-pins.yaml`, `bazel-pins.yaml`) |
+| `vendor/` | Bazel-Abhängigkeiten aus `bazel vendor`, git-ignoriert; eingecheckt nur `VENDOR.bazel` |
+| `_build/` | Output-Root von Bazel, git-ignoriert (`bazel-*`-Links an der Wurzel ebenso) |
+| Wurzel | `setup.ps1`, `start_env.ps1`, `bz.ps1`, `.bazelrc`, `.bazelversion`, `.bazelignore`, `MODULE.bazel`, `MODULE.bazel.lock`, `BUILD.bazel`, `.vscode/settings.json`; erzeugt: `.env.local.ps1` |
+
+## Die Teile
+
+- [[arch_build_umgebung]] — Einrichtung (`setup.ps1`), Umgebung (`.env.local.ps1`,
+  `start_env.ps1`, `bz.ps1`), Pins und Lockfiles, `vendor/`, Bazel-Konfiguration.
+- [[arch_build_toolchain]] — Plattformen, Repo-Regeln `@xtensa_gcc` und
+  `@esp_tools`, `cc_toolchain`, Flags in Referenz-Reihenfolge, `__FILE__`-Abbildung.
+- [[arch_build_libs]] — SDK-Paket und Arduino-Core, Regeln `idf_headers` und
+  `idf_link`, Provider-Vertrag zwischen SDK, Core und Firmware.
+- [[arch_build_firmware]] — Link-Regel, Firmware-Ziele, Image-Regel, Flash- und
+  Monitor-Ziel, Image-Prüfung gegen die Referenz.
+
+## Grenzen
+
+Nicht Teil des Builds: OTA-Update, weitere Arduino-Libs außer dem Core und ein
+x86-Build mit Host-Tests; sie stehen als Ideen in [[todo]]. Die Plattform `x86`
+ist nur als Definition vorhanden. Der Build kennt keine Bash: Bazel-Regeln laufen
+über Starlark und `ctx.actions.run` mit dem PlatformIO-Python.

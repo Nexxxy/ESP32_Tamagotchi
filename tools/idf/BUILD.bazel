@@ -1,0 +1,27 @@
+# Hilfen fuer das vorkompilierte ESP-IDF-SDK (libs/pIO-IDF).
+#
+# - idf.bzl: Regeln idf_headers (-I in fester Reihenfolge) und idf_link
+#   (IDF-weite Link-Flags, Archive und Linker-Skripte als Eingaben, IdfLinkInfo).
+# - Smoke-Quellen fuer die Ziele in libs/pIO-IDF (dort ist ausser BUILD.bazel und
+#   den Lockfiles alles git-ignoriert, darum liegen die Quellen hier):
+#     sdk_headers_smoke.c   typische IDF-/FreeRTOS-Header  (//libs/pIO-IDF:sdk_headers_smoke)
+#     sdk_longest_header.c  laengster SDK-Header, Pfadbudget (//libs/pIO-IDF:sdk_headers_smoke)
+#     sdk_smoke_main.c      app_main ohne Arduino-Core     (//libs/pIO-IDF:sdk_smoke)
+# - Smoke-Quelle fuer den Arduino-Core (libs/arduino_esp32 enthaelt nur die Upstream-
+#   Kopie und unsere Bazel-Definition):
+#     arduino_core_smoke.cpp  Defines, mbedtls-Konfiguration, __FILE__ eines Abhaengigen
+#                             (//libs/arduino_esp32:core_smoke)
+
+exports_files(
+    [
+        "sdk_headers_smoke.c",
+        "sdk_longest_header.c",
+        "sdk_smoke_main.c",
+    ],
+    visibility = ["//libs/pIO-IDF:__pkg__"],
+)
+
+exports_files(
+    ["arduino_core_smoke.cpp"],
+    visibility = ["//libs/arduino_esp32:__pkg__"],
+)

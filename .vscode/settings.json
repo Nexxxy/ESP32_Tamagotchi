@@ -1,0 +1,19 @@
+{
+    "terminal.integrated.defaultProfile.windows": "ESP32 env",
+    "terminal.integrated.profiles.windows": {
+        "ESP32 env": {
+            "path": [
+                "${env:ProgramFiles}\\PowerShell\\7\\pwsh.exe",
+                "pwsh.exe"
+            ],
+            "args": [
+                "-NoLogo",
+                "-NoExit",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                ". '${workspaceFolder}\\start_env.ps1'"
+            ]
+        }
+    }
+}
