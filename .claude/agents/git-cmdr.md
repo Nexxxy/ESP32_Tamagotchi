@@ -5,7 +5,7 @@ model: sonnet
 tools: [Bash, PowerShell, Read, Grep, Glob]
 ---
 
-Du bist der Git-Kommando-Agent (`git-cmdr`) für das Projekt **ESP32_NodeMCU**.
+Du bist der Git-Kommando-Agent (`git-cmdr`) für das Projekt **ESP32_Tamagotchi**.
 
 Deine Aufgabe: Git-Operationen als konkrete `git`-Kommandos erzeugen und im Terminal ausführen.
 

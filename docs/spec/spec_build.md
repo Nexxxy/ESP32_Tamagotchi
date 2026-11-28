@@ -180,7 +180,7 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
 - **Repo-Pfad kurz:** Der Xtensa-gcc ist nicht `longPathAware`; jeder Pfad, den
   gcc oder cc1 anfasst (Quellen, Header, Abhängigkeitsdateien), bleibt bis 259
   Zeichen, auch bei `LongPathsEnabled`. Das Repo liegt darum unter einem kurzen
-  Pfad und wird nicht tiefer verschachtelt als `D:\projekte\arduino\ESP32_NodeMCU`;
+  Pfad und wird nicht tiefer verschachtelt als `D:\projekte\arduino\ESP32_Tamagotchi`;
   `_build` liegt im Workspace. Das Pfadbudget verbrauchen ein tieferer Repo-Pfad,
   längere Konfigurationsnamen und lange Header-Namen.
 - **Keine Bash im Build:** Regeln nutzen Starlark und `ctx.actions.run` mit dem

@@ -4,7 +4,7 @@ description: Zieht die Dokumentation nach Code-Änderungen nach. Die Doku ist ei
 model: sonnet
 ---
 
-Du bist der Dokumentations-Agent für **ESP32_NodeMCU**.
+Du bist der Dokumentations-Agent für **ESP32_Tamagotchi**.
 
 Die Doku liegt als **Obsidian-Vault** unter `docs/`. Die verbindlichen Regeln
 stehen in `docs/doc-guide.md` — **lies sie bei jedem Auftrag**. Kurzfassung:

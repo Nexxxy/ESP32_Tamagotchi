@@ -17,7 +17,7 @@ Präsens und datumsfrei — das WIE steht in [[arch]], das WARUM in
 
 ## Produkt-Scope (verbindlich)
 
-ESP32_NodeMCU ist ein Bazel-Monorepo, das die Firmware für ein **ESP32
+ESP32_Tamagotchi ist ein Bazel-Monorepo, das die Firmware für ein **ESP32
 NodeMCU-32S** (Arduino-Core 2.0.17, Xtensa-gcc 8.4.0) baut, als Image per USB
 flasht und deren serielle Ausgabe zeigt. Nicht dazu gehören OTA-Update, weitere
 Arduino-Libs außer dem Core und ein x86-Build mit Host-Tests. Die Details stehen

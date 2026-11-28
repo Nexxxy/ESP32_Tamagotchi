@@ -4,7 +4,7 @@ status: aktuell
 hub: true
 ---
 
-# Architektur: ESP32_NodeMCU
+# Architektur: ESP32_Tamagotchi
 
 Die tatsächlich umgesetzte Software: Schichten, Module, Datenflüsse —
 Ist-Stand, datumsfrei. Das Warum steht im

@@ -1,4 +1,4 @@
-# ESP32_NodeMCU — Arbeitsweise
+# ESP32_Tamagotchi — Arbeitsweise
 
 ## Modell- und Agenten-Aufteilung (verbindliche Baseline)
 
@@ -32,6 +32,6 @@ Regeln für die Hauptsession:
 - Projekt-Umgebung nutzen, nichts global installieren. `pio upgrade`, `pio pkg update`, `pio system prune` nie ausführen; `~/.platformio` wird nur von `setup.ps1` mit gepinnten Versionen ergänzt. Pins (`tools/pio-pins.yaml`, `tools/bazel-pins.yaml`, `.bazelversion`) nicht ohne ausdrücklichen Auftrag ändern.
 - Quellen liegen vollständig im Repo (eingecheckt). Der vendorte Arduino-Core (`libs/arduino_esp32`) wird nie von Hand geändert, nur mit `tools/ps/vendor-arduino.ps1 -Update`. Nicht eingecheckt (git-ignoriert) sind SDK-Blobs (`libs/pIO-IDF`), `vendor/`, `_build/`, `tools/bazel/` und `.env.local.ps1`; `setup.ps1` stellt sie wieder her.
 - Gerätezugriff und lange externe Läufe startet der Nutzer selbst — nur vorbereiten: Flashen (`bz run //src:flash`), serieller Monitor (`bz run //src:monitor`) und jeder Zugriff auf COM-Ports. Agenten prüfen nur im Dry-Run (`'--' --dry-run`). Ausnahme nur, wenn der Nutzer im Einzelfall ausdrücklich freigibt.
-- Repo-Pfad kurz halten: Der Xtensa-gcc kennt keine langen Pfade (Grenze 259 Zeichen), das Repo darf nicht tiefer verschachtelt werden als heute (`D:\projekte\arduino\ESP32_NodeMCU`).
+- Repo-Pfad kurz halten: Der Xtensa-gcc kennt keine langen Pfade (Grenze 259 Zeichen), das Repo darf nicht tiefer verschachtelt werden als heute (`D:\projekte\arduino\ESP32_Tamagotchi`).
 - Doku-Sprache: Deutsch.
 - Doku-Werkzeuge (`docs/_hooks/*.py`) brauchen nur Python mit Standardbibliothek; der Link-Checker läuft als SubagentStop-Hook nach jedem `doc-sync`-Lauf.

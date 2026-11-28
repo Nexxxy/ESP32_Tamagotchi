@@ -6,7 +6,7 @@ hub: true
 
 # Doku-Index
 
-Einstieg in die Projekt-Doku von **ESP32_NodeMCU**. Die Doku ist ein
+Einstieg in die Projekt-Doku von **ESP32_Tamagotchi**. Die Doku ist ein
 Obsidian-Vault, nach **Dokument-Typen** in Ordner geteilt. Jeder Ordner hat
 eine Hub-Note, die ihren Bestand per Base auflistet — Index-Tabellen werden
 nicht von Hand gepflegt.
@@ -55,5 +55,5 @@ liegt in [[topics]].
 | `build` | Bazel-Build, Toolchain, Repo-Layout (`libs/`, `src/`, `h/`, `tools/`), Image-Erzeugung und Flashen |
 | `spiel` | Das Spiel selbst: Spielkonzept und Spiellogik des virtuellen Haustiers (Werte, Lebenszyklus, Aktionen) |
 
-Weitere Topics kommen dazu, sobald die Subsysteme von ESP32_NodeMCU feststehen —
+Weitere Topics kommen dazu, sobald die Subsysteme von ESP32_Tamagotchi feststehen —
 erst hier und in [[topics]] eintragen, dann vergeben.
