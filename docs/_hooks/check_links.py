@@ -99,11 +99,12 @@ TESTZAHL = re.compile(
 # noch " und**" auf eigener Zeile uebrig ist.
 ARTEFAKT = re.compile(r"^\s*(?:,|und\*\*)")
 
-VOCAB_TYPE = {"arch", "spec", "decision", "research", "plan", "howto", "review", "meta"}
+VOCAB_TYPE = {"arch", "spec", "decision", "research", "plan", "howto", "konzept", "review", "meta"}
 VOCAB_STATUS = {"aktuell", "aktiv", "abgeschlossen", "eingefroren"}
 TYPE_FOLDER = {
     "arch": "arch", "spec": "spec", "decision": "decisions",
     "research": "research", "plan": "plan", "howto": "howto",
+    "konzept": "konzept",
 }
 
 TRIGGER_AGENTS = ("doc-sync",)

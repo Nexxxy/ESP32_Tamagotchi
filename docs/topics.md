@@ -19,6 +19,7 @@ dazu liegen in vier verschiedenen Ordnern, tragen aber dasselbe `topic`.
 | `system` | Schichtenübergreifend (Verzeichnisbaum, Import-Regeln, Gesamtarchitektur) |
 | `betrieb` | Betriebsabläufe (Start, Release, Wartung) |
 | `build` | Bazel-Build, Toolchain, Repo-Layout (`libs/`, `src/`, `h/`, `tools/`), Image-Erzeugung und Flashen |
+| `spiel` | Das Spiel selbst: Spielkonzept und Spiellogik des virtuellen Haustiers (Werte, Lebenszyklus, Aktionen) |
 
 Ein neues Topic wird hier und in [[index]] eingetragen, bevor es vergeben
 wird — sonst entstehen Synonyme (`frontend` neben `ui`), und die

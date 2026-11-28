@@ -1,0 +1,15 @@
+filters:
+  and:
+    - file.inFolder("konzept")
+    - file.ext == "md"
+    - file.name != "konzept"
+views:
+  - type: table
+    name: Konzept-Notes
+    order:
+      - file.name
+      - topic
+      - status
+    sort:
+      - property: file.name
+        direction: ASC

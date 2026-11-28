@@ -23,6 +23,7 @@ Die Spielregeln stehen in [[doc-guide]]. Wer daran arbeitet, liest sie zuerst.
 | [[research]] | Was wurde gemessen/gelernt? (9.x-Befunde) | Vergangenheit | ja |
 | [[plan]] | Was kommt? (nur aktive Vorhaben) | Futur | Abschluss-Beleg am erledigten Task |
 | [[howto]] | Wie führe ich X aus? | Imperativ | nein |
+| [[konzept]] | Wie soll das Spiel sein? (Spielidee, Mechaniken, Erlebnis) | Präsens, Zielbild | nein |
 | [[archiv]] | Eingefroren: erledigte Pläne, Reviews | — | bleibt wie eingefroren |
 
 **Historie steht in git**, nicht in der Doku. Es gibt bewusst keinen
@@ -35,6 +36,7 @@ als eine handgepflegte Liste es je könnte.
   [[arch_build]], Bauen und Flashen: [[howto_build_flash]]
 - „Warum ist das so?" → [[decisions]], bei empirischen Fragen [[research]]
 - „Woran wird gearbeitet?" → [[plan]]
+- Spielidee, Mechaniken, Spielerlebnis? → [[konzept_spiel]]
 - Etwas fällt dir auf (Bug, Idee, Schönheitsfehler)? → [[todo]]
 - Wiederkehrender Ablauf? → [[howto]]
 - „Wie pflege ich die Doku?" → [[doc-guide]]
@@ -51,6 +53,7 @@ liegt in [[topics]].
 | `system` | Schichtenübergreifend (Verzeichnisbaum, Import-Regeln, Gesamtarchitektur) |
 | `betrieb` | Betriebsabläufe (Start, Release, Wartung) |
 | `build` | Bazel-Build, Toolchain, Repo-Layout (`libs/`, `src/`, `h/`, `tools/`), Image-Erzeugung und Flashen |
+| `spiel` | Das Spiel selbst: Spielkonzept und Spiellogik des virtuellen Haustiers (Werte, Lebenszyklus, Aktionen) |
 
 Weitere Topics kommen dazu, sobald die Subsysteme von ESP32_NodeMCU feststehen —
 erst hier und in [[topics]] eintragen, dann vergeben.

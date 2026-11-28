@@ -1,6 +1,6 @@
 ---
 name: doc-sync
-description: Zieht die Dokumentation nach Code-Änderungen nach. Die Doku ist ein Obsidian-Vault unter docs/, nach Dokument-Typen in Ordner geteilt (arch/, spec/, decisions/, research/, plan/, howto/, archive/), Regeln in docs/doc-guide.md. Nach jedem Fix/Feature nutzen, damit die Doku synchron bleibt. Läuft auf Sonnet.
+description: Zieht die Dokumentation nach Code-Änderungen nach. Die Doku ist ein Obsidian-Vault unter docs/, nach Dokument-Typen in Ordner geteilt (arch/, spec/, decisions/, research/, plan/, howto/, konzept/, archive/), Regeln in docs/doc-guide.md. Nach jedem Fix/Feature nutzen, damit die Doku synchron bleibt. Läuft auf Sonnet.
 model: sonnet
 ---
 
@@ -24,6 +24,9 @@ stehen in `docs/doc-guide.md` — **lies sie bei jedem Auftrag**. Kurzfassung:
 - `plan/` — NUR aktive Vorhaben. Hub `plan.md` + `plan_<topic>.md`,
   Sammelbecken `todo.md`.
 - `howto/` — Anleitungen (`howto_<topic>.md`).
+- `konzept/` — Spielkonzept aus Spielersicht, ohne Technik. Hub `konzept.md`,
+  Einstieg `konzept_spiel.md`, Teile `konzept_spiel_<teil>.md`. Wird in der
+  Hauptsession erarbeitet; nach Code-Änderungen nicht anfassen.
 - `archive/` — Erledigtes (`plans/`, `reviews/`). Inhaltlich **nicht
   fortschreiben** (kein Aktualisieren, Umformulieren, Ergänzen), aber
   editierbar: kaputte Links dort dürfen und sollen repariert werden.
@@ -39,7 +42,7 @@ einer Änderung gehört nach `decisions/`.
 
 ```yaml
 ---
-type: arch          # arch|spec|decision|research|plan|howto|review|meta
+type: arch          # arch|spec|decision|research|plan|howto|konzept|review|meta
 topic: system       # Vokabular: docs/topics.md
 status: aktuell     # aktuell|aktiv|abgeschlossen|eingefroren
 ---

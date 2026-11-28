@@ -18,6 +18,7 @@ Die verbindlichen Spielregeln für diesen Vault. Einstieg: [[index]].
 | `research` | Was haben wir gemessen/gelernt? | Vergangenheit, mit Datum | `research/` |
 | `plan` | Was kommt? | Futur, Ziel-Status je Task | `plan/` |
 | `howto` | Wie führe ich X aus? | Imperativ | `howto/` |
+| `konzept` | Wie soll das Spiel sein? (Spielidee, Mechaniken, Erlebnis) | Präsens, Zielbild; offene Punkte markiert | `konzept/` |
 | `review` | Abgeschlossene Reviews | eingefroren | `archive/reviews/` |
 | `meta` | Doku über die Doku | — | Wurzel |
 
@@ -73,7 +74,7 @@ Doku.
 
 ```yaml
 ---
-type: arch          # arch|spec|decision|research|plan|howto|review|meta
+type: arch          # arch|spec|decision|research|plan|howto|konzept|review|meta
 topic: system       # Subsystem, s. u. — entfällt bei Hubs
 status: aktuell     # aktuell|aktiv|abgeschlossen|eingefroren
 ---
@@ -84,7 +85,8 @@ status: aktuell     # aktuell|aktiv|abgeschlossen|eingefroren
   Vokabular steht in [[topics]]. Ein neues Topic wird in [[index]] und
   [[topics]] eingetragen, bevor es vergeben wird, sonst entsteht ein
   Synonym-Wildwuchs.
-- **`status`**: `aktuell` für Ist-Stand-Notes, `aktiv` für laufende Pläne,
+- **`status`**: `aktuell` für Ist-Stand-Notes, `aktiv` für laufende Pläne
+  und Konzepte in Arbeit,
   `abgeschlossen` für erledigte, `eingefroren` für alles im Archiv.
 - **`hub: true`** markiert Hub-Notes. Nur die tragen kein `topic`.
 - Kein `updated:`-Feld — Obsidian kennt `file.mtime`, das pflegt niemand
@@ -123,7 +125,9 @@ auf eine andere Bezug nimmt, wird verlinkt — dafür sind Backlinks da.
 
 ## 5. Größe — wann geschnitten wird
 
-Eine Note bleibt unter **rund 400 Zeilen**. Wächst sie darüber, wird sie
+Eine Note bleibt unter **rund 400 Zeilen**. Konzept-Notes werden früher
+geschnitten, sobald ein Abschnitt ein eigenes Thema trägt, nicht erst an der
+Grenze (`konzept_spiel` → `konzept_spiel_<teil>`, s. [[konzept_spiel]]). Wächst sie darüber, wird sie
 entlang ihrer Abschnitte geschnitten; die ursprüngliche Note bleibt unter
 ihrem Namen als **Subsystem-Hub** bestehen und verlinkt die Teile.
 
