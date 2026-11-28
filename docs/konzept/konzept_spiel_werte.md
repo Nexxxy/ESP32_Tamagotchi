@@ -14,18 +14,21 @@ dieselben Werte und Regeln.
 
 | Wert | 100 heißt | 0 heißt | ohne Pflege |
 |---|---|---|---|
-| [[#HP]] | gesund | tot | sinkt beim Verhungern, sonst **[offen]** |
+| [[#HP]] | gesund | tot | sinkt bei jedem Mangel ([[#Was HP kostet]]) |
 | [[#Satt]] | satt | am Verhungern | −1 je 5 min |
 | [[#Fitness]] | ausgeruht | erschöpft | −1 je 5 min |
-| [[#Langeweile]] | nicht gelangweilt | sehr gelangweilt | **[offen]** |
-| [[#Hygiene]] | **[offen]** | **[offen]** | **[offen]** |
-| [[#Krankheit]] | **[offen]** | **[offen]** | Wurf alle 15 min |
+| [[#Spaß]] | ausgelastet | sterbenslangweilig | sinkt, Rate **[offen]** |
+| [[#Hygiene]] | sauber | schmutzig | sinkt durch Häufchen und ohne Baden, Raten **[offen]** |
 
 Alle Werte sind ganze Zahlen von 0 bis 100 und bleiben in diesem Bereich.
+Dazu kommt ein Zustand, der sich aus HP ergibt: [[#Krankheit]].
 
 **Stufengrenzen:** Ein Grenzwert gehört zur besseren Stufe, z. B. zählt
-HP 80 noch als „alles okay“, HP 79 als „noch okay“. **[offen]** Vorschlag,
-bitte bestätigen; alle Tabellen hier sind danach aufgeteilt.
+HP 80 noch als „alles okay“, HP 79 als „noch okay“. Alle Tabellen hier sind
+danach aufgeteilt.
+
+Im Nachtschlaf, in der Betreuung und bei ausgeschaltetem Gerät gelten
+Schutzregeln für die Werte ([[konzept_spiel_tag]]).
 
 ## HP
 
@@ -34,17 +37,37 @@ Die Lebenspunkte. Bei 0 stirbt das Tier.
 | HP | Zustand | Verhalten | Was hilft |
 |---|---|---|---|
 | 100–80 | alles okay | dem Tier geht es gut | — |
-| 79–50 | noch okay | mag nicht spielen | — |
-| 49–20 | schwach | liegt nur herum, bewegt sich kaum, mag nicht spielen; schläft ein, wenn man es in Ruhe lässt; Fitness sinkt schneller | Medizin, Schlaf |
-| 19–1 | im Sterben | wie „schwach“, Fitness sinkt noch schneller | Medizin und Schlaf |
+| 79–50 | noch okay | mag nicht spielen | Zeit ohne Mangel: HP erholt sich langsam |
+| 49–20 | krank, schwach | liegt nur herum, bewegt sich kaum, mag nicht spielen; schläft ein, wenn man es in Ruhe lässt; Fitness sinkt schneller | Medizin, Schlaf |
+| 19–1 | krank, im Sterben | wie „schwach“, Fitness sinkt noch schneller | Medizin und Schlaf |
 | 0 | tot | — | nichts mehr, nur Reset ([[konzept_spiel#Lebenszyklus]]) |
+
+### Was HP kostet
+
+HP sinkt, solange ein Mangel anhält:
+
+- **Hunger:** zu wenig gegessen, am stärksten beim Verhungern (Satt unter 10).
+- **Müdigkeit:** zu lange zu müde gewesen.
+- **Langeweile:** sterbenslangweilig (Spaß unter 10).
+- **Hygiene:** ein Häufchen bleibt zu lange liegen, oder das Tier wurde zu
+  lange nicht gebadet.
+- **Kuchen:** Jede Leckerei hat ihren Preis ([[#Futter]]).
+
+Dazu kommt selten ein Zufall: Das Tier wird krank, obwohl es gut gepflegt ist
+([[#Krankheit]]).
+
+### Wie HP zurückkommt
+
+- **Von selbst:** Besteht kein Mangel, erholt sich HP langsam, in jedem
+  Bereich.
+- **Medizin:** Ist das Tier krank, gibt Medizin einen **Heil-Buff**: Eine
+  Stunde lang regeneriert das Tier deutlich schneller HP.
 
 **[offen]**
 
-- Wodurch sinkt HP außer durch Verhungern? Kandidaten: Krankheit, schlechte
-  Hygiene, Erschöpfung, Langeweile.
-- Wie steigt HP wieder, und wie schnell? Erholt sich das Tier oberhalb von 50
-  von allein?
+- Wie viel HP kostet jeder Mangel, und ab wann zählt er („zu lange“)?
+- Wie schnell erholt sich HP von selbst, wie viel bringt der Heil-Buff in der
+  Stunde? Kann man ihn stapeln oder verlängern?
 - „Medizin und Schlaf“ bei 19–1: Braucht es beides, oder hilft jedes allein
   nur langsamer?
 - Um wie viel schneller sinkt die Fitness bei „schwach“ und bei „im Sterben“?
@@ -59,16 +82,31 @@ Wie satt das Tier ist. Der Wert sinkt mit einer festen Hungerrate
 | 100–80 | satt | frisst nichts |
 | 79–50 | leichter Hunger | bester Zeitpunkt zum Füttern |
 | 49–30 | guter Hunger | alles noch okay |
-| 29–10 | starker Hunger | — |
+| 29–10 | starker Hunger | will nicht spielen (Essen vor Spielen) |
 | 9–0 | am Verhungern | verliert HP |
 
 **[offen]**
 
-- Die Ausgangsangabe überlappt (80–50 / 60–10 / 30–10). Die Tabelle liest
-  „guter Hunger“ als 50–30. Stimmt das?
-- Wie viel Satt bringt eine Fütterung? Gibt es verschiedene Futtersorten?
-- Wie schnell verliert das Tier beim Verhungern HP?
-- Hat starker Hunger schon Folgen fürs Verhalten (Laune, Spielen)?
+- Wie viel Satt bringen die Futtersorten ([[#Futter]])?
+- Wie schnell verliert das Tier bei Hunger und beim Verhungern HP
+  ([[#Was HP kostet]])?
+
+### Futter
+
+Gefüttert wird über ein Futter-Menü ([[konzept_spiel_bedienung#Futter-Menü]]);
+das gewählte Futter wird dem Tier angeboten. Ein sattes Tier (Satt ab 80)
+lehnt jedes Futter ab.
+
+| Futter | Wirkung |
+|---|---|
+| Fisch (Kätzchen) bzw. Knochen (Hund) | die richtige Mahlzeit: viel Satt, sonst nichts |
+| Kuchen | Leckerei: wenig Satt, dafür schnell Spaß; kostet HP (Vorschlag: −10) |
+
+Kuchen ist eine taktische Wahl, z. B. für ein gelangweiltes Tier, aber nie
+umsonst: „gesund oder lecker“. Unter HP 60 nimmt das Tier keinen Kuchen an;
+so kann Kuchen es weder krank machen noch töten.
+
+**[offen]** Wie viel Satt und Spaß bringen die Sorten?
 
 ## Fitness
 
@@ -79,58 +117,71 @@ bedeutet: Fitness sinkt.
 |---|---|---|
 | 100–70 | nicht müde | — |
 | 69–40 | leicht müde | — |
-| 39–0 | müde | will schlafen, will nicht spielen |
+| 39–0 | müde | will schlafen, will nicht spielen; macht tagsüber ein Nickerchen, wenn man es lässt |
 
-Einmal spielen kostet 20 Fitness.
+Einmal spielen kostet 20 Fitness. Zurück kommt Fitness im Nachtschlaf und im
+Nickerchen ([[konzept_spiel_tag#Schlafen und Aufwachen]],
+[[konzept_spiel_tag#Nickerchen am Tag]]).
 
 **[offen]**
 
-- Fitness kommt durch Schlaf zurück: Wie schnell? Wann das Tier einschläft
-  und aufwacht (Licht aus, Aufwachen erst über Fitness 90), steht in
-  [[konzept_spiel_tag#Schlafen und Aufwachen]].
-- Tagsüber macht das Tier Nickerchen, Wecken kostet Fitness
-  ([[konzept_spiel_tag#Nickerchen am Tag]]). Löst „müde“ (unter 40) das
-  Nickerchen aus?
+- Wie schnell kommt Fitness im Schlaf zurück?
 - Hat „leicht müde“ eine sichtbare Wirkung?
-- Was passiert bei Fitness 0 (HP-Verlust, Krankheit)?
+- Ab wann kostet Müdigkeit HP ([[#Was HP kostet]]), schon unter 40 oder erst
+  bei 0?
 
-## Langeweile
+## Spaß
 
-Wie gut unterhalten das Tier ist. Achtung: Die Skala läuft gegen den Namen,
-**100 heißt nicht gelangweilt**.
+Wie gut unterhalten das Tier ist: 100 heißt, es hatte viel Spaß und ist
+ausgelastet, 0 heißt, es ist sterbenslangweilig.
 
-| Langeweile | Zustand | Verhalten |
+| Spaß | Zustand | Verhalten |
 |---|---|---|
-| 100–60 | nicht gelangweilt | — |
-| 59–10 | gelangweilt | kein Problem |
-| 9–0 | sehr gelangweilt | **[offen]** |
+| 100–60 | ausgelastet | — |
+| 59–10 | gelangweilt | will spielen |
+| 9–0 | sterbenslangweilig | verliert HP |
 
-Einmal spielen bringt +50.
+Einmal spielen (ein Minispiel) bringt +30, dazu einen Bonus von bis zu +20 je
+nach Ergebnis, also höchstens +50 ([[konzept_spiel_minispiele#Regeln für alle Minispiele]]).
+Kuchen bringt schnell etwas Spaß ([[#Futter]]).
 
-**[offen]**
-
-- Umbenennen, damit 100 „gut“ heißt (z. B. „Laune“ oder „Unterhaltung“),
-  oder die Skala umdrehen?
-- Wie schnell sinkt der Wert?
-- Was passiert bei „sehr gelangweilt“?
+**[offen]** Wie schnell sinkt der Wert?
 
 ## Hygiene
 
-Das Tier macht Häufchen, die der Spieler wegmachen muss (Aktion Säubern,
-[[konzept_spiel#Aktionen]]).
+Wie sauber das Tier und sein Zimmer sind. Zwei Dinge drücken die Hygiene: Das
+Tier macht Häufchen, die der Spieler wegmachen muss (Aktion Sauber machen),
+und es muss ab und zu gebadet werden (Aktion Baden, [[konzept_spiel#Aktionen]]).
+Bleibt ein Häufchen zu lange liegen oder wird das Tier zu lange nicht gebadet,
+kostet das HP ([[#Was HP kostet]]).
 
-**[offen]** Noch nicht ausgearbeitet: Skala, wann ein Häufchen kommt (mit der
-Zeit, nach dem Fressen?), wie es auf Hygiene wirkt, Folgen (Krankheit?).
+**[offen]** Stufen der Skala; wann ein Häufchen kommt (mit der Zeit, nach dem
+Fressen?); wie oft das Tier gebadet werden will; wie viel Hygiene ein Häufchen
+kostet.
 
 ## Krankheit
 
-Alle 15 Minuten würfelt das Spiel, ob das Tier krank wird. Wie hoch die
-Chance ist, hängt von der Altersstufe ab: Jugendliche und alte Tiere werden
-öfter krank ([[konzept_spiel_leben#Stufen]]).
+Krankheit ist kein eigener Wert, sondern ein Zustand, der sich aus HP ergibt:
+**Unter HP 50 ist das Tier krank.** Krank wird es also vor allem durch
+schlechte Pflege ([[#Was HP kostet]]).
 
-**[offen]** Noch nicht ausgearbeitet: ein Wert von 0 bis 100 oder ein Zustand
-krank/gesund? Was erhöht die Chance außer dem Alter (schlechte Hygiene,
-Verhungern, Erschöpfung?), Wirkung (HP-Verlust?), Heilung durch Medizin.
+**Zufallskrankheit:** Sehr selten wird das Tier auch krank, obwohl es gut
+gepflegt ist. Dann verliert es auf einen Schlag 60 % seiner aktuellen HP. So
+ist es danach immer krank, aber der Zufall tötet nie. Gewürfelt wird alle
+15 Minuten; die Chance ist sehr klein und hängt von der Altersstufe ab,
+Jugendliche und alte Tiere trifft es öfter ([[konzept_spiel_leben#Stufen]]).
+
+**Gesund werden:** Medizin gibt einen Heil-Buff, der eine Stunde lang HP
+regeneriert ([[#Wie HP zurückkommt]]). Steigt HP wieder über eine Schwelle,
+ist das Tier gesund.
+
+**[offen]**
+
+- Die Schwelle zum Gesundwerden: genau 50 oder etwas höher (Vorschlag: 60),
+  damit das Tier nicht an der Grenze ständig zwischen krank und gesund
+  wechselt?
+- Wie selten ist „sehr selten“, z. B. etwa einmal im ganzen Leben?
+- Zeigt das Tier Krankheit mit einem eigenen Symbol?
 
 ## Balancing-Werte
 
@@ -141,9 +192,17 @@ nachjustieren lässt.
 |---|---|
 | Hungerrate | −1 Satt je 5 min |
 | Fitness-Abbau | −1 Fitness je 5 min |
+| Spaß-Abbau, Hygiene-Abbau | **[offen]** |
+| HP-Verlust je Mangel (Hunger, Müdigkeit, Langeweile, Häufchen, nicht gebadet) | **[offen]** |
+| HP-Erholung ohne Mangel | **[offen]** |
 | Spielen: Fitness | −20 |
-| Spielen: Langeweile | +50 |
-| Krankheitswurf | alle 15 min, Chance je Altersstufe **[offen]** |
+| Spielen: Spaß | +30 Grundwert, Bonus bis +20 je nach Ergebnis (höchstens +50) |
+| Spielen möglich | HP ab 80, Fitness ab 40, Satt ab 30 |
+| Fisch/Knochen: Satt | **[offen]** |
+| Kuchen: Satt / Spaß / HP | **[offen]** / **[offen]** / −10 (Vorschlag); nur ab HP 60 |
+| Krank | unter HP 50; gesund ab **[offen]** (Vorschlag 60) |
+| Zufallskrankheit | Wurf alle 15 min, sehr kleine Chance je Altersstufe **[offen]**; Wirkung −60 % der aktuellen HP |
+| Heil-Buff (Medizin) | 1 h, HP-Regeneration **[offen]** |
 | Schwierigkeits-Multiplikator auf Strafen | Normal ×1,00 (Standard), Schwer ×1,10, Ultra ×1,25; s. [[konzept_spiel#Anspruch und Schwierigkeit]] |
 | Stufen-Faktoren (Hunger, Spieltrieb, Krankheit) | **[offen]**, s. [[konzept_spiel_leben#Stufen]] |
 | Ei bis zum Schlüpfen | 15–30 min, zufällig |
@@ -151,6 +210,10 @@ nachjustieren lässt.
 | Minispiel: Höchstdauer | 40 s |
 | Tag (Sonne) / Nacht (Mond) | 7:00–17:59 / 18:00–6:59 |
 | Licht ausschalten möglich | ab 18:00 |
+| Taghell, Lampe geht aus | spätestens 8:00 |
 | Einschlafen nach Licht aus | 3–5 min |
-| Aufwachen | Fitness über 90 und Licht länger als 1 min an |
-| Reset-Kombination | Taste 1 + Taste 3, 10 s halten |
+| Aufwachen | Fitness über 90 und Licht (oder Tageslicht) länger als 1 min |
+| Schonzeit im Nachtschlaf | 18:00–6:59; Werte stark gebremst **[offen]**, HP sinkt nie |
+| Nickerchen | beginnt bei Fitness unter 40, wenn man das Tier lässt |
+| Betreuung | einmal am Tag, höchstens 8 h; Untergrenzen Satt 40, Fitness 40, Spaß **[offen]** (Vorschlag 10) |
+| Reset | nur im Zimmer: L + R 6 s halten, Piepton, dann M 6 s halten (Details **[offen]**) |

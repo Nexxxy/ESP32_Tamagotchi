@@ -7,14 +7,16 @@ status: aktiv
 # Spielkonzept: Minispiele
 
 Teil von [[konzept_spiel]]. Kurze Geschicklichkeitsspiele, die der Spieler mit
-dem Tier spielt. Jedes dauert höchstens 40 Sekunden, und das Ergebnis wirkt
-sich auf die Werte des Tieres aus ([[konzept_spiel_werte]]).
+dem Tier spielt. Jedes dauert höchstens 40 Sekunden, und das Ergebnis
+bestimmt, wie viel Spaß es dem Tier bringt ([[konzept_spiel_werte#Spaß]]).
 
 ## Zusammenfassung
 
-Startet der Spieler das Spielen, wählt das Spiel zufällig eines der
-Minispiele aus. Eine Runde endet spätestens nach 40 s. Aus den Punkten bzw.
-der Distanz ergibt sich, wie satt das Tier danach ist.
+Spielen heißt: ein Minispiel spielen. Startet der Spieler das Spielen, wählt
+das Spiel zufällig eines der Minispiele aus. Eine Runde endet spätestens nach
+40 s. Jede Runde bringt Spaß, ein gutes Ergebnis noch mehr. Satt macht ein
+Minispiel nicht, dafür ist allein das Füttern da. Daneben sind auch Sauber
+machen und Baden kurze Minispiele.
 
 ## Regeln für alle Minispiele
 
@@ -22,23 +24,27 @@ der Distanz ergibt sich, wie satt das Tier danach ist.
   Minispiel.
 - **Höchstdauer 40 s:** Danach ist die Runde vorbei, auch wenn der Spieler
   noch nicht verloren hat.
-- **Ergebnis zählt:** Punkte oder Distanz bestimmen den Satt-Gewinn.
+- **Wirkung:** Jede Runde bringt +30 Spaß als Grundwert, dazu einen
+  Bonus von bis zu +20 je nach Punkten oder Distanz, zusammen also höchstens
+  +50. Fitness kostet jede Runde 20, unabhängig vom Ergebnis.
+- **Nur Spaß:** Minispiele wirken nicht auf Satt.
+- **Wann gespielt werden kann:** HP ab 80, Fitness ab 40, Satt ab 30
+  ([[konzept_spiel#Aktionen]]). Aus voller Fitness reicht das für höchstens
+  vier Runden am Stück.
 
-**[offen]** Das Ergebnis wirkt auf **Satt**, die Aktion Spielen in
-[[konzept_spiel#Aktionen]] dagegen auf Fitness und Langeweile. Bringt ein
-Minispiel beides, oder ersetzt das Minispiel das Füttern (das Tier „erspielt“
-sein Futter)? Und wie rechnen sich Punkte in Satt um?
+**[offen]** Wie rechnen sich Punkte bzw. Distanz je Spiel in den Bonus um?
 
 ## Die Spiele
 
 ### Wolken-Schießen
 
-Schüsse fallen von oben durch eine Wolkendecke nach unten; wer sie richtig
-durch die Wolken bringt, bekommt Punkte. Angelehnt an klassische
-Weltraum-Schießspiele.
+Der Spieler lässt Schüsse von oben nach unten fallen. Dazwischen liegt eine
+Wolkendecke mit Lücken; ein Schuss, der durch eine Lücke trifft, gibt Punkte.
+Es ist ein Schießspiel mit umgekehrter Richtung: von oben nach unten statt
+von unten nach oben.
 
-**[offen]** Was steuert der Spieler genau (Position, Zeitpunkt), was ist ein
-Treffer, und was bringen die Wolken ins Spiel?
+**[offen]** Was steuert der Spieler genau (Position, Zeitpunkt), worauf zielt
+er unter den Wolken, und bewegen sich die Wolken?
 
 ### Hindernislauf
 
@@ -52,11 +58,19 @@ Das Tier fliegt durch eine Folge von Lücken; ein Tastendruck lässt es
 aufsteigen, sonst sinkt es. Auch hier höchstens 40 s, die geflogene Distanz
 ist das Ergebnis.
 
+## Pflege-Minispiele
+
+Auch Sauber machen und Baden laufen als kurze Minispiele, nicht nur als
+Animation ([[konzept_spiel_bedienung#Aktionsmenü]]). Sie gehören nicht zur
+Zufallsauswahl des Spielens und bringen keinen Spaß, sondern machen das
+Häufchen weg bzw. das Tier sauber.
+
+**[offen]** Wie die beiden ablaufen, wie lange sie dauern und ob das Ergebnis
+zählt (z. B. mehr Hygiene bei gutem Ergebnis).
+
 ## Offene Fragen
 
 - Welche Tasten bedienen die Minispiele (springen, ducken, flattern)?
 - Hängt die Schwierigkeit von der Altersstufe oder den Werten ab (z. B.
   langsameres Tier bei niedriger Fitness)?
-- Darf der Spieler beliebig oft hintereinander spielen, oder gibt es eine
-  Grenze (Fitness-Kosten)?
 - Gibt es einen Highscore?

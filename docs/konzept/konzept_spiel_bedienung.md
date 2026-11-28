@@ -1,0 +1,108 @@
+---
+type: konzept
+topic: spiel
+status: aktiv
+---
+
+# Spielkonzept: Bedienung
+
+Teil von [[konzept_spiel]]. Wie der Spieler das Spiel mit drei Tasten bedient:
+welche Taste wo was tut und wie die Screens zusammenhängen. Das vollständige
+Tasten-Diagramm liegt als Arbeitsgrundlage unter
+[tools/html-helper/spielablauf_tasten_diagramm.md](../../tools/html-helper/spielablauf_tasten_diagramm.md).
+
+## Zusammenfassung
+
+Drei Tasten: **L** (Taste 1), **M** (Taste 2), **R** (Taste 3). Im Zimmer
+öffnet L den Status, M das Aktionsmenü, R schaltet das Licht. Menüs sind
+Ringe: L und R wandern durch die Einträge, M wählt aus, und ein eigener
+Eintrag „Zurück“ führt eine Ebene hinauf. Der Reset geht nur im Zimmer und
+ist bewusst schwer auszulösen.
+
+## Start und Ei-Auswahl
+
+- Ohne Spielstand zeigt das Spiel „Neu“; M startet die Ei-Auswahl.
+- Die Ei-Auswahl zeigt ein Ei: L zeigt das Kätzchen-Ei, R das Hunde-Ei, M
+  wählt das gezeigte Ei und führt ins Zimmer
+  ([[konzept_spiel_leben#Ei-Auswahl]]). Die Ei-Auswahl ist kein Ring und hat
+  kein „Zurück“.
+
+## Zimmer
+
+Der Hauptbildschirm ([[konzept_spiel#Präsentation]]). Ei-Phase, Schlaf,
+Nickerchen, Betreuung (leeres Zimmer), Engel und Tot sind Varianten des
+Zimmers, keine eigenen Screens.
+
+| Taste | Wirkung |
+|---|---|
+| L | Status-Ansicht: die Balken der Werte; jede Taste führt zurück ins Zimmer |
+| M | öffnet das Aktionsmenü, Auswahl steht auf „Spielen“ |
+| R | Licht an/aus umschalten; ausschalten geht erst ab 18 Uhr ([[konzept_spiel_tag#Das Licht]]) |
+
+## Aktionsmenü
+
+Ein Ring mit sieben Einträgen; L und R wandern in beide Richtungen, am Ende
+geht es auf der anderen Seite weiter. M wählt aus.
+
+```mermaid
+flowchart LR
+    Spielen <--> Füttern <--> Sauber["Sauber machen"] <--> Baden <--> Medizin <--> Betreuung <--> Zurück <--> Spielen
+```
+
+| Eintrag | M führt zu |
+|---|---|
+| Spielen | ein zufälliges Minispiel ([[konzept_spiel_minispiele]]) |
+| Füttern | das Futter-Menü ([[#Futter-Menü]]) |
+| Sauber machen | das Saubermach-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]) |
+| Baden | das Bade-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]) |
+| Medizin | „Pille anbieten“ |
+| Betreuung | gibt das Tier in die Betreuung ([[#Betreuung und Sperrcode]]) |
+| Zurück | zurück ins Zimmer |
+
+Geht eine Aktion gerade nicht (z. B. Spielen bei HP unter 80, Kuchen unter
+HP 60), lehnt das Tier ab.
+
+## Futter-Menü
+
+Ein Ring mit drei Einträgen: **Fisch** (Kätzchen) bzw. **Knochen** (Hund),
+**Kuchen** und **Zurück**. Beim Öffnen steht die Auswahl auf Fisch bzw.
+Knochen. M bietet das gewählte Futter dem Tier an; „Zurück“ führt ins
+Aktionsmenü, die Auswahl steht dann auf „Füttern“. Was die Sorten bewirken:
+[[konzept_spiel_werte#Futter]].
+
+## Betreuung und Sperrcode
+
+Ist die Betreuung aktiv, holt nur ein Sperrcode das Tier zurück: **L, dann R,
+dann M**. Jede falsche Taste setzt den Code auf Anfang. So holt man das Tier
+nicht aus Versehen ab, z. B. wenn das Gerät in der Schultasche liegt
+([[konzept_spiel_tag#Betreuung]]).
+
+## Reset
+
+Der Reset beendet das laufende Leben und führt zu „Neu“. Er geht nur im
+Zimmer, auch im Engel- und im Tot-Bild, und ist bewusst schwer auszulösen,
+damit er nicht aus Versehen passiert:
+
+1. L und R zusammen 6 s halten,
+2. ein Piepton bestätigt,
+3. dann M 6 s halten.
+
+**[offen]** Die Details des Ablaufs (Anzeige während des Haltens, was beim
+Loslassen passiert).
+
+## Offene Fragen
+
+- **Ausgänge:** Wohin führen Minispiel, Saubermach- und Bade-Minispiel, „wird
+  dem Tier angeboten“ und „Pille anbieten“, wenn sie fertig sind? Vorschlag:
+  ein kurzes Ergebnis (frisst / lehnt ab, Punkte), dann ins Zimmer. Und
+  „Betreuung deaktiviert“: Abhol-Animation, dann ins Zimmer?
+- **Tasten in den Zimmer-Varianten:** Welche Tasten gelten in Ei-Phase,
+  Schlaf, Nickerchen und Betreuung (im Engel- und Tot-Bild nur der Reset)?
+- **Licht tagsüber:** Wie zeigt das Spiel, dass sich das Licht vor 18 Uhr
+  nicht ausschalten lässt (z. B. das Tier schüttelt den Kopf)?
+- **Ablehnungen:** Wie zeigt das Tier dem Kind, warum eine Aktion nicht geht?
+- **Betreuung aus Versehen:** Braucht die Abgabe eine Rückfrage, damit ein
+  versehentliches M nicht die Betreuung des Tages verbraucht?
+- **Einstellungen:** Wo stellt der Spieler den Schwierigkeitsgrad ein, und wie
+  läuft die Ersteinrichtung der Uhr?
+- **Minispiele:** die Belegung von L, M und R je Spiel.

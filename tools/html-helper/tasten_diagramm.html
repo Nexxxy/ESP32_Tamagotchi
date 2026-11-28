@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasten-Diagramm</title>
+<!--
+  Tasten-Diagramm-Editor fuer das ESP32-Tamagotchi (Tasten L / M / R).
+  Eigenstaendige Datei: reines HTML + CSS + Vanilla-JS, keine externen
+  Abhaengigkeiten, laeuft offline per Doppelklick (file://).
+
+  Aufbau des Skripts:
+    1. <script id="md-core">  Markdown-Parser/-Serializer (DOM-frei, auch unter
+                              Node.js lauffaehig -> module.exports)
+    2. <script>               Anwendung: Konstanten, Modell, Geometrie,
+                              Rendering, Eingabe-Zustandsmaschine,
+                              Dialoge/Menues, Import/Export/Autosave
+-->
+<style>
+  :root {
+    --bg: #121418;
+    --panel: #1a1d23;
+    --panel-2: #20242c;
+    --border: #2d323c;
+    --border-2: #3a404c;
+    --text: #d8dce3;
+    --muted: #8a919d;
+    --accent: #7aa2f7;
+    --danger: #e3747c;
+    --key-L: #56B4E9;
+    --key-M: #F0E442;
+    --key-R: #EF7A3C;
+    --toolbar-h: 42px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  /* ---------- Toolbar ---------- */
+  #toolbar {
+    position: fixed; top: 0; left: 0; right: 0; height: var(--toolbar-h);
+    display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    user-select: none; z-index: 10;
+  }
+  #toolbar .brand { font-weight: 600; color: #e9ecf1; margin-right: 6px; white-space: nowrap; }
+  .btn {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--border-2); border-radius: 6px;
+    padding: 5px 11px; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { background: #2a2f39; border-color: #4a5160; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn.primary { background: #2f4a80; border-color: #45619c; color: #f2f5fb; }
+  .btn.primary:hover { background: #3a5893; }
+  .btn.danger { color: var(--danger); border-color: #5a3438; background: #2a1e21; }
+  .btn.danger:hover { background: #3a2428; }
+  .legend { display: flex; gap: 8px; margin-left: 8px; color: var(--muted); white-space: nowrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .chip {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 17px; height: 17px; border-radius: 50%;
+    font-size: 11px; font-weight: 700; color: #111;
+  }
+  .chip.L { background: var(--key-L); } .chip.M { background: var(--key-M); } .chip.R { background: var(--key-R); }
+  #help {
+    flex: 1; min-width: 0; margin-left: 10px; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
+  }
+
+  /* ---------- Zeichenflaeche ---------- */
+  #stage { position: fixed; top: var(--toolbar-h); left: 0; right: 0; bottom: 0; }
+  #canvas { display: block; width: 100%; height: 100%; outline: none; }
+  body[data-cur="grabbing"], body[data-cur="grabbing"] * { cursor: grabbing !important; }
+  body[data-cur="crosshair"], body[data-cur="crosshair"] * { cursor: crosshair !important; }
+  body[data-cur="move"], body[data-cur="move"] * { cursor: move !important; }
+
+  /* ---------- Tooltip ---------- */
+  #tooltip {
+    position: fixed; z-index: 30; pointer-events: none; display: none;
+    max-width: 340px; padding: 7px 10px; border-radius: 6px;
+    background: rgba(34, 38, 46, 0.97); border: 1px solid var(--border-2);
+    color: var(--text); font-size: 12.5px; white-space: pre-wrap; word-wrap: break-word;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  }
+
+  /* ---------- Kontextmenue ---------- */
+  #menu {
+    position: fixed; z-index: 40; min-width: 160px; padding: 4px;
+    background: #1e222a; border: 1px solid var(--border-2); border-radius: 8px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); user-select: none;
+  }
+  #menu[hidden] { display: none; }
+  #menu .item {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    font: inherit; color: var(--text); background: none; border: 0; border-radius: 5px;
+    padding: 6px 12px; text-align: left; cursor: pointer;
+  }
+  #menu .item:hover { background: #2b313c; }
+  #menu .item:focus { outline: none; }
+  #menu .item:focus-visible { background: #2b313c; box-shadow: inset 0 0 0 1px #4a5160; }
+  #menu .item.danger { color: var(--danger); }
+  #menu .item.disabled { opacity: 0.38; cursor: not-allowed; }
+  #menu .item.disabled:hover { background: none; }
+  #menu .sep { height: 1px; margin: 4px 6px; background: var(--border); }
+  #menu .chip { width: 14px; height: 14px; font-size: 9px; }
+
+  /* ---------- Dialoge ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(6, 7, 9, 0.55);
+  }
+  .dialog {
+    width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+    padding: 18px 20px 16px; border-radius: 10px;
+    background: #1c2027; border: 1px solid var(--border-2);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  }
+  .dialog h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; color: #eef1f5; }
+  .dialog label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
+  .dialog input[type="text"], .dialog textarea {
+    width: 100%; font: inherit; color: var(--text);
+    background: #12151a; border: 1px solid #343a46; border-radius: 6px; padding: 7px 9px;
+  }
+  .dialog textarea { min-height: 120px; resize: vertical; font-family: inherit; }
+  .dialog input:focus, .dialog textarea:focus { outline: none; border-color: var(--accent); }
+  .dialog .msg { white-space: pre-wrap; word-wrap: break-word; margin: 0; }
+  .dialog .sub { color: var(--muted); margin: -4px 0 12px; }
+  .dialog .error { color: var(--danger); min-height: 18px; margin: 8px 0 0; font-size: 12px; }
+  .dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  .dialog .actions .left { margin-right: auto; }
+  .keyrow { display: flex; gap: 14px; justify-content: center; margin: 6px 0 4px; }
+  .keybtn {
+    width: 70px; height: 70px; border-radius: 12px; border: 2px solid transparent;
+    font: 700 28px/1 "Segoe UI", system-ui, sans-serif; color: #111; cursor: pointer;
+  }
+  .keybtn:hover { filter: brightness(1.12); }
+  .keybtn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .keybtn.L { background: var(--key-L); } .keybtn.M { background: var(--key-M); } .keybtn.R { background: var(--key-R); }
+  .keybtn.disabled { opacity: 0.22; filter: grayscale(1); cursor: not-allowed; }
+  .keybtn small { display: block; font-size: 10px; font-weight: 600; margin-top: 4px; opacity: 0.75; }
+  .dialog .sub.center { text-align: center; margin: 6px 0 0; }
+  .dialog textarea.event-text { min-height: 52px; }
+  .event-box {
+    margin-top: 16px; padding: 10px 12px 4px; border-radius: 8px;
+    border: 1px dashed #4a515e; background: #181b21;
+  }
+  .event-title { color: #c3c9d3; font-weight: 600; margin-bottom: 6px; }
+  .event-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .event-hint { flex: 1; color: var(--muted); font-size: 11.5px; }
+  .legend .dash { display: inline-block; width: 18px; border-top: 2px dashed #B9C0CC; }
+
+  /* ---------- Toast & Drop-Hinweis ---------- */
+  #toast {
+    position: fixed; left: 50%; bottom: 22px; z-index: 60; transform: translate(-50%, 8px);
+    padding: 8px 14px; border-radius: 7px; max-width: calc(100vw - 32px);
+    background: #262b34; border: 1px solid var(--border-2); color: var(--text);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #drophint {
+    position: fixed; top: calc(var(--toolbar-h) + 10px); left: 10px; right: 10px; bottom: 10px;
+    z-index: 45; display: none; align-items: center; justify-content: center;
+    border: 2px dashed var(--accent); border-radius: 12px; background: rgba(122, 162, 247, 0.08);
+    color: #c9d6f7; font-size: 16px; pointer-events: none;
+  }
+  #drophint.show { display: flex; }
+</style>
+</head>
+<body>
+
+<header id="toolbar">
+  <div class="brand">Tasten-Diagramm</div>
+  <button class="btn" id="btn-import" title="Markdown-Datei laden (ersetzt das aktuelle Diagramm)">Importieren (.md)</button>
+  <button class="btn" id="btn-export" title="Diagramm als tasten_diagramm.md herunterladen">Exportieren (.md)</button>
+  <button class="btn" id="btn-new" title="Diagramm leeren">Neu</button>
+  <div class="legend">
+    <span><i class="chip L">L</i>links</span>
+    <span><i class="chip M">M</i>mitte</span>
+    <span><i class="chip R">R</i>rechts</span>
+    <span><i class="dash"></i>Ereignis</span>
+  </div>
+  <div id="help"></div>
+</header>
+
+<div id="stage"><canvas id="canvas"></canvas></div>
+<div id="tooltip"></div>
+<div id="menu" hidden></div>
+<div id="toast"></div>
+<div id="drophint">.md-Datei hier ablegen zum Importieren</div>
+<input type="file" id="file-input" accept=".md,.markdown,text/markdown,text/plain" hidden>
+
+<!-- =====================================================================
+     1. MARKDOWN-PARSER / -SERIALIZER (DOM-frei)
+     ===================================================================== -->
+<script id="md-core">
+/*
+ * Format (rundlauffaehig, menschenlesbar):
+ *
+ *   ---
+ *   type: tasten-diagramm
+ *   ---
+ *   # Tasten-Diagramm
+ *
+ *   ## Knoten
+ *
+ *   ### <Name>
+ *   - pos: <x>, <y>
+ *
+ *   <Beschreibung, beliebig viele Zeilen>
+ *
+ *   ## Übergänge
+ *
+ *   | Quelle | Taste | Ziel | Beschreibung |
+ *   |---|---|---|---|
+ *   | <Name> | L | <Name> |  |
+ *   | <Name> | - | <Name> | <Ereignistext> |
+ *
+ * Taste: L, M, R oder '-' (= Ereignis-Uebergang, Beschreibung ist Pflicht).
+ * Bei Tasten-Uebergaengen bleibt die Beschreibung leer (Import ignoriert sie).
+ * Dreispaltige Tabellen (ohne Beschreibung) werden beim Import akzeptiert.
+ *
+ * Escaping:
+ *   - Beschreibungszeilen, die (nach evtl. Backslashes) mit '#' beginnen,
+ *     bekommen beim Export einen zusaetzlichen fuehrenden Backslash; der Import
+ *     entfernt genau einen. So kann eine Beschreibung nie als Ueberschrift
+ *     missverstanden werden und der Rundlauf bleibt exakt.
+ *   - Tabellenzellen: '\' -> '\\' und '|' -> '\|'.
+ *   - Ereignistext zusaetzlich: Zeilenumbruch -> '<br>'; ein woertliches
+ *     '<br>' im Text wird als '\<br>' geschrieben, damit es beim Import nicht
+ *     zum Zeilenumbruch wird.
+ */
+var TastenMD = (function () {
+  'use strict';
+
+  var KEYS = ['L', 'M', 'R'];
+
+  /** CRLF/CR -> LF. */
+  function normalizeNewlines(s) {
+    return String(s == null ? '' : s).replace(/\r\n?/g, '\n');
+  }
+
+  /** Entfernt fuehrende und abschliessende Leerzeilen (nur ganze Leerzeilen). */
+  function trimBlankLines(lines) {
+    var a = 0, b = lines.length;
+    while (a < b && /^\s*$/.test(lines[a])) a++;
+    while (b > a && /^\s*$/.test(lines[b - 1])) b--;
+    return lines.slice(a, b);
+  }
+
+  /** Kanonische Form einer Beschreibung (LF, ohne Rand-Leerzeilen). */
+  function normalizeDescription(text) {
+    return trimBlankLines(normalizeNewlines(text).split('\n')).join('\n');
+  }
+
+  /** Kanonische Form eines Namens (einzeilig, getrimmt). */
+  function normalizeName(text) {
+    return normalizeNewlines(text).replace(/\n+/g, ' ').trim();
+  }
+
+  function escapeDescLine(line) {
+    return /^\\*#/.test(line) ? '\\' + line : line;
+  }
+
+  function unescapeDescLine(line) {
+    return /^\\+#/.test(line) ? line.slice(1) : line;
+  }
+
+  /** Kanonische Form eines Ereignistextes (LF, aussen getrimmt, darf mehrzeilig sein). */
+  function normalizeEventText(text) {
+    return normalizeNewlines(text).trim();
+  }
+
+  /** Zelle fuer Knotennamen escapen. */
+  function escapeCell(s) {
+    return String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+  }
+
+  /** Zelle fuer Ereignistext escapen (zusaetzlich '<br>' und Zeilenumbrueche). */
+  function escapeTextCell(s) {
+    return escapeCell(s)
+      .replace(/<br\s*\/?>/gi, function (m) { return '\\' + m; })
+      .replace(/\n/g, '<br>');
+  }
+
+  /**
+   * Zerlegt eine Tabellenzeile in rohe Zellen (getrimmt, Escapes noch enthalten).
+   * Getrennt wird nur an '|', vor dem kein escapender Backslash steht.
+   */
+  function splitRowRaw(line) {
+    var s = line.trim();
+    if (s.charAt(0) === '|') s = s.slice(1);
+    var cells = [], cur = '', endedWithSep = false;
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      endedWithSep = false;
+      if (ch === '\\' && i + 1 < s.length) {   // Escape-Paar unveraendert uebernehmen
+        cur += ch + s.charAt(i + 1);
+        i++;
+        continue;
+      }
+      if (ch === '|') {
+        cells.push(cur.trim());
+        cur = '';
+        endedWithSep = true;
+        continue;
+      }
+      cur += ch;
+    }
+    if (!endedWithSep || cur.trim() !== '') cells.push(cur.trim());
+    return cells;
+  }
+
+  /**
+   * Rohe Zelle entschaerfen: '\\' -> '\', '\|' -> '|', '\<' -> '<';
+   * mit allowBr zusaetzlich unescaptes '<br>' / '<br/>' -> Zeilenumbruch.
+   * Andere Backslashes bleiben stehen (tolerant fuer handgeschriebene Dateien).
+   */
+  function decodeCell(raw, allowBr) {
+    var out = '';
+    for (var i = 0; i < raw.length; i++) {
+      var ch = raw.charAt(i);
+      if (ch === '\\' && i + 1 < raw.length && '\\|<'.indexOf(raw.charAt(i + 1)) >= 0) {
+        out += raw.charAt(i + 1);
+        i++;
+        continue;
+      }
+      if (allowBr && ch === '<') {
+        var m = /^<br\s*\/?>/i.exec(raw.slice(i));
+        if (m) { out += '\n'; i += m[0].length - 1; continue; }
+      }
+      out += ch;
+    }
+    return out;
+  }
+
+  /** Tabellenzeile in entschaerfte Zellen zerlegen (ohne <br>-Umwandlung). */
+  function splitRow(line) {
+    return splitRowRaw(line).map(function (c) { return decodeCell(c, false); });
+  }
+
+  function fmtNum(v) {
+    var r = Math.round(Number(v) || 0);
+    return String(r === 0 ? 0 : r);
+  }
+
+  function classifySection(title) {
+    var t = title.toLowerCase();
+    if (/(ü|ue|u)berg(ä|ae|a)nge|transition/.test(t)) return 'transitions';
+    if (/knoten|node|zust(ä|ae|a)nd|state/.test(t)) return 'nodes';
+    return 'other';
+  }
+
+  /** Sortierrang eines Uebergangs innerhalb einer Quell-Node: L, M, R, dann Ereignisse. */
+  function kindRank(t) {
+    return t.kind === 'event' ? KEYS.length : KEYS.indexOf(t.button);
+  }
+
+  /** Gueltiger Uebergang (Tasten-Uebergang mit L/M/R oder Ereignis mit Text)? */
+  function validTransition(t) {
+    if (t.kind === 'event') return normalizeEventText(t.text) !== '';
+    return KEYS.indexOf(t.button) >= 0;
+  }
+
+  /**
+   * Diagramm -> Markdown.
+   * diagram = { nodes: [{id, name, description, x, y}],
+   *             transitions: [{from, to, kind: 'button'|'event', button?, text?}] }
+   * (fehlt kind, gilt 'button')
+   * Reihenfolge: Knoten in Modell-Reihenfolge; Uebergaenge nach Quellknoten
+   * (Modell-Reihenfolge), dann L, M, R, dann Ereignisse in Modell-Reihenfolge
+   * (stabile Sortierung) -> deterministisch.
+   */
+  function serialize(diagram) {
+    var nodes = (diagram && diagram.nodes) || [];
+    var trans = (diagram && diagram.transitions) || [];
+    var byId = new Map(), order = new Map();
+    nodes.forEach(function (n, i) { byId.set(n.id, n); order.set(n.id, i); });
+
+    var out = ['---', 'type: tasten-diagramm', '---', '# Tasten-Diagramm', '', '## Knoten', ''];
+    nodes.forEach(function (n) {
+      out.push('### ' + normalizeName(n.name));
+      out.push('- pos: ' + fmtNum(n.x) + ', ' + fmtNum(n.y));
+      out.push('');
+      var desc = normalizeDescription(n.description);
+      if (desc) {
+        desc.split('\n').forEach(function (l) { out.push(escapeDescLine(l)); });
+        out.push('');
+      }
+    });
+
+    out.push('## Übergänge', '', '| Quelle | Taste | Ziel | Beschreibung |', '|---|---|---|---|');
+    trans
+      .map(function (t, idx) { return { t: t, idx: idx }; })
+      .filter(function (o) { return byId.has(o.t.from) && byId.has(o.t.to) && validTransition(o.t); })
+      .sort(function (a, b) {
+        return (order.get(a.t.from) - order.get(b.t.from)) || (kindRank(a.t) - kindRank(b.t)) || (a.idx - b.idx);
+      })
+      .forEach(function (o) {
+        var t = o.t;
+        var isEvent = t.kind === 'event';
+        out.push('| ' + escapeCell(normalizeName(byId.get(t.from).name)) +
+                 ' | ' + (isEvent ? '-' : t.button) +
+                 ' | ' + escapeCell(normalizeName(byId.get(t.to).name)) +
+                 ' | ' + (isEvent ? escapeTextCell(normalizeEventText(t.text)) + ' |' : '|'));
+      });
+    return out.join('\n') + '\n';
+  }
+
+  /**
+   * Markdown -> Diagramm (tolerant).
+   * Rueckgabe: { nodes: [{id, name, description, x, y}],
+   *              transitions: [{id, from, to, kind, button? | text?}],
+   *              skipped: [{line, text, reason}],   // uebersprungene Uebergaenge
+   *              warnings: [string],                // z. B. umbenannte Duplikate
+   *              autoPlaced: number }               // Knoten ohne pos (Raster)
+   */
+  function parse(text) {
+    var lines = normalizeNewlines(text).replace(/^﻿/, '').split('\n');
+    var i = 0;
+
+    // Frontmatter ueberspringen (nur wenn sie geschlossen wird).
+    if (lines.length && /^---\s*$/.test(lines[0])) {
+      for (var j = 1; j < lines.length; j++) {
+        if (/^---\s*$/.test(lines[j])) { i = j + 1; break; }
+      }
+    }
+
+    var section = null;        // null | 'nodes' | 'transitions' | 'other'
+    var rawNodes = [], rawTrans = [], warnings = [], skipped = [];
+    var cur = null;            // Knoten, der gerade gelesen wird
+
+    function finishNode() {
+      if (!cur) return;
+      cur.description = trimBlankLines(cur.descLines).join('\n');
+      rawNodes.push(cur);
+      cur = null;
+    }
+
+    for (; i < lines.length; i++) {
+      var line = lines[i];
+      var lineNo = i + 1;
+
+      // Ueberschriften der Ebenen 1-3 (in Spalte 0) beenden einen Knoten.
+      var hm = /^(#{1,3})(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
+      if (hm) {
+        finishNode();
+        var level = hm[1].length;
+        var title = (hm[2] || '').trim();
+        if (level === 2) section = classifySection(title);
+        if (level === 3 && section !== 'transitions' && section !== 'other' && title) {
+          cur = { name: title, x: null, y: null, descLines: [], expectPos: true, line: lineNo };
+        }
+        continue;
+      }
+
+      if (cur) {
+        if (cur.expectPos) {
+          if (/^\s*$/.test(line)) continue;
+          cur.expectPos = false;
+          var pm = /^\s*[-*]\s*pos\s*:\s*(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)\s*$/i.exec(line);
+          if (pm) {
+            cur.x = Math.round(parseFloat(pm[1]));
+            cur.y = Math.round(parseFloat(pm[2]));
+            continue;
+          }
+          // keine pos-Zeile: diese Zeile gehoert schon zur Beschreibung
+        }
+        cur.descLines.push(unescapeDescLine(line));
+        continue;
+      }
+
+      if (section === 'transitions') {
+        var t = line.trim();
+        if (t.charAt(0) !== '|') continue;                                         // unbekannte Zeile
+        if (/^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(t)) continue;           // Trennzeile
+        var raw = splitRowRaw(t);
+        var cells = raw.map(function (c) { return decodeCell(c, false); });
+        if (cells.length >= 2 && cells[1].toLowerCase() === 'taste') continue;     // Kopfzeile
+        rawTrans.push({ cells: cells, desc: raw.length >= 4 ? decodeCell(raw[3], true) : '', line: lineNo, text: t });
+      }
+      // alles andere wird ignoriert
+    }
+    finishNode();
+
+    // Knoten anlegen, doppelte Namen eindeutig machen.
+    var nameMap = new Map();
+    var nodes = [];
+    rawNodes.forEach(function (rn) {
+      var name = normalizeName(rn.name);
+      if (nameMap.has(name)) {
+        var k = 2;
+        while (nameMap.has(name + ' (' + k + ')')) k++;
+        var nn = name + ' (' + k + ')';
+        warnings.push('Zeile ' + rn.line + ': doppelter Knotenname „' + name + '“ umbenannt in „' + nn + '“');
+        name = nn;
+      }
+      var node = { id: nodes.length + 1, name: name, description: rn.description, x: rn.x, y: rn.y };
+      nameMap.set(name, node);
+      nodes.push(node);
+    });
+
+    // Rasterlayout fuer Knoten ohne pos.
+    var placed = nodes.filter(function (n) { return n.x !== null; });
+    var startY = placed.length ? Math.max.apply(null, placed.map(function (n) { return n.y; })) + 140 : 0;
+    var col = 0, row = 0, autoPlaced = 0;
+    nodes.forEach(function (n) {
+      if (n.x === null) {
+        n.x = col * 220;
+        n.y = startY + row * 110;
+        autoPlaced++;
+        if (++col >= 4) { col = 0; row++; }
+      }
+    });
+
+    // Uebergaenge aufloesen und pruefen.
+    var used = new Set();
+    var transitions = [];
+    rawTrans.forEach(function (r) {
+      var c = r.cells;
+      function skip(reason) { skipped.push({ line: r.line, text: r.text, reason: reason }); }
+      if (c.length < 3) return skip('unvollständige Zeile');
+      var key = c[1].toUpperCase();
+      var isEvent = /^[-–—]?$/.test(key);   // '-' (tolerant auch Gedankenstrich/leer) = Ereignis
+      if (!isEvent && KEYS.indexOf(key) < 0) return skip('ungültige Taste „' + c[1] + '“');
+      var from = nameMap.get(c[0]);
+      if (!from) return skip('unbekannter Knoten „' + c[0] + '“');
+      var to = nameMap.get(c[2]);
+      if (!to) return skip('unbekannter Knoten „' + c[2] + '“');
+      if (isEvent) {
+        var text = normalizeEventText(r.desc);
+        if (!text) return skip('Ereignis ohne Beschreibung');
+        transitions.push({ id: transitions.length + 1, from: from.id, to: to.id, kind: 'event', text: text });
+        return;
+      }
+      var uk = from.id + '|' + key;
+      if (used.has(uk)) return skip('„' + from.name + '“ hat Taste ' + key + ' bereits belegt');
+      used.add(uk);
+      transitions.push({ id: transitions.length + 1, from: from.id, to: to.id, kind: 'button', button: key });
+    });
+
+    return { nodes: nodes, transitions: transitions, skipped: skipped, warnings: warnings, autoPlaced: autoPlaced };
+  }
+
+  return {
+    KEYS: KEYS,
+    serialize: serialize,
+    parse: parse,
+    normalizeDescription: normalizeDescription,
+    normalizeName: normalizeName,
+    normalizeEventText: normalizeEventText,
+    splitRow: splitRow,
+    escapeCell: escapeCell,
+    escapeTextCell: escapeTextCell
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
+</script>
+
+<!-- =====================================================================
+     2. ANWENDUNG
+     ===================================================================== -->
+<script>
+(function () {
+  'use strict';
+
+  /* ===================================================================
+     Konstanten
+     =================================================================== */
+  var KEYS = TastenMD.KEYS;
+  // Farben nach Okabe-Ito-Idee: Blau / Gelb / Orange-Zinnober -> auch bei
+  // Rot-Gruen-Schwaeche ueber Farbton UND Helligkeit unterscheidbar.
+  var KEY_COLORS = { L: '#56B4E9', M: '#F0E442', R: '#EF7A3C' };
+  var KEY_NAMES = { L: 'links', M: 'mitte', R: 'rechts' };
+  // Ereignis-Uebergaenge: neutrales Hellgrau, gestrichelt, Text-Badge
+  var EVENT_COLOR = '#B9C0CC';
+  var EVENT_DASH = [7, 5];
+  var EVENT_LABEL_MAX = 28;   // Zeichen im Badge, danach "…"
+  var EVENT_FONT = '600 11px "Segoe UI", system-ui, sans-serif';
+  var EVENT_BADGE_H = 18;
+
+  var NODE_H = 38;
+  var NODE_MIN_W = 96;
+  var NODE_PAD_X = 18;
+  var NODE_RADIUS = 9;
+  var NODE_FONT = '600 14px "Segoe UI", system-ui, -apple-system, sans-serif';
+  var BADGE_FONT = '700 11px "Segoe UI", system-ui, sans-serif';
+  var BADGE_R = 9;
+  var ARROW_LEN = 10;
+  var CLICK_TOL = 4;        // px: darunter gilt Down/Up als Klick
+  var EDGE_HIT = 8;         // px: Trefferflaeche fuer Uebergaenge
+  var FAN_SPACING = 30;     // px: Abstand gefaecherter Uebergaenge (Kurvenmitte)
+  var GRID = 24;
+  var STORAGE_KEY = 'esp32-tamagotchi.tasten-diagramm.v1';
+
+  var COL = {
+    bg: '#121418',
+    grid: '#1f232a',
+    node: '#232831',
+    nodeHover: '#283040',
+    nodeBorder: '#3a414e',
+    nodeBorderHover: '#5c6679',
+    nodeText: '#e6e9ef',
+    descDot: '#6f7888',
+    edge: 'rgba(170, 178, 192, 0.55)',
+    accent: '#7aa2f7',
+    hint: '#5a6170'
+  };
+
+  var HELP_TEXT =
+    'Klick auf Node: bearbeiten · Node ziehen: Übergang anlegen · Shift+Ziehen: Node verschieben · ' +
+    'Klick auf Pfeil: markieren · Rechtsklick: Menü · Rechts gedrückt ziehen / Mausrad: Ansicht verschieben';
+
+  /* ===================================================================
+     DOM-Referenzen
+     =================================================================== */
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('canvas');
+  var ctx = canvas.getContext('2d');
+  var tooltipEl = document.getElementById('tooltip');
+  var menuEl = document.getElementById('menu');
+  var toastEl = document.getElementById('toast');
+  var dropHintEl = document.getElementById('drophint');
+  var fileInput = document.getElementById('file-input');
+  var helpEl = document.getElementById('help');
+  helpEl.textContent = HELP_TEXT;
+  helpEl.title = HELP_TEXT;
+
+  /* ===================================================================
+     Modell
+     =================================================================== */
+  // Node: { id, name, description, x, y }   (x/y = Mittelpunkt, Weltkoordinaten)
+  // Transition: { id, from, to, kind: 'button', button: 'L'|'M'|'R' }
+  //             Invariante: je Quell-Node hoechstens 1 Tasten-Uebergang je Taste
+  //           | { id, from, to, kind: 'event', text }
+  //             Ereignis (z. B. "Tier stirbt"), Text nicht leer, beliebig viele je Node
+  var model = { nodes: [], transitions: [], nextId: 1 };
+  // Ansicht: Bildschirm = Welt + Offset (kein Zoom, Pan unbegrenzt)
+  var view = { ox: 0, oy: 0 };
+
+  var selectedTransitionId = null;
+  var hoverNodeId = null;
+  var hoverTransitionId = null;
+
+  function findNode(id) {
+    for (var i = 0; i < model.nodes.length; i++) if (model.nodes[i].id === id) return model.nodes[i];
+    return null;
+  }
+  function findTransition(id) {
+    for (var i = 0; i < model.transitions.length; i++) if (model.transitions[i].id === id) return model.transitions[i];
+    return null;
+  }
+  function nodeByName(name, exceptId) {
+    for (var i = 0; i < model.nodes.length; i++) {
+      var n = model.nodes[i];
+      if (n.name === name && n.id !== exceptId) return n;
+    }
+    return null;
+  }
+  function isEvent(t) { return t.kind === 'event'; }
+  /** Ist die Taste an der Quell-Node schon vergeben (optional ausser Uebergang exceptId)? */
+  function keyUsed(fromId, key, exceptId) {
+    return model.transitions.some(function (t) {
+      return t.from === fromId && !isEvent(t) && t.button === key && t.id !== exceptId;
+    });
+  }
+  function isEmpty() { return model.nodes.length === 0 && model.transitions.length === 0; }
+
+  function addNode(name, description, x, y) {
+    var n = { id: model.nextId++, name: name, description: description, x: x, y: y };
+    model.nodes.push(n);
+    return n;
+  }
+  function deleteNode(id) {
+    model.nodes = model.nodes.filter(function (n) { return n.id !== id; });
+    model.transitions = model.transitions.filter(function (t) { return t.from !== id && t.to !== id; });
+    if (selectedTransitionId !== null && !findTransition(selectedTransitionId)) selectedTransitionId = null;
+    if (hoverNodeId === id) hoverNodeId = null;
+    hoverTransitionId = null;
+  }
+  function addTransition(from, to, key) {
+    if (keyUsed(from, key)) return null;   // Invariante schuetzen
+    var t = { id: model.nextId++, from: from, to: to, kind: 'button', button: key };
+    model.transitions.push(t);
+    return t;
+  }
+  function addEventTransition(from, to, text) {
+    text = TastenMD.normalizeEventText(text);
+    if (!text) return null;
+    var t = { id: model.nextId++, from: from, to: to, kind: 'event', text: text };
+    model.transitions.push(t);
+    return t;
+  }
+  /**
+   * Setzt die Taste eines Uebergangs (wandelt ein Ereignis ggf. in einen
+   * Tasten-Uebergang um); bei Konflikt oder gleicher Taste passiert nichts.
+   */
+  function setTransitionKey(id, key) {
+    var t = findTransition(id);
+    if (!t || (!isEvent(t) && t.button === key) || keyUsed(t.from, key, t.id)) return false;
+    t.kind = 'button';
+    t.button = key;
+    delete t.text;
+    return true;
+  }
+  /** Macht einen Uebergang zum Ereignis bzw. aendert dessen Text. */
+  function setTransitionEvent(id, text) {
+    var t = findTransition(id);
+    text = TastenMD.normalizeEventText(text);
+    if (!t || !text) return false;
+    t.kind = 'event';
+    t.text = text;
+    delete t.button;
+    return true;
+  }
+  function removeTransition(id) {
+    model.transitions = model.transitions.filter(function (t) { return t.id !== id; });
+    if (selectedTransitionId === id) selectedTransitionId = null;
+    if (hoverTransitionId === id) hoverTransitionId = null;
+  }
+  /** Ersetzt das Modell durch ein Parser-Ergebnis. */
+  function applyParsed(res) {
+    model.nodes = res.nodes.map(function (n) {
+      return { id: n.id, name: n.name, description: n.description, x: n.x, y: n.y };
+    });
+    model.transitions = res.transitions.map(function (t) {
+      return t.kind === 'event'
+        ? { id: t.id, from: t.from, to: t.to, kind: 'event', text: t.text }
+        : { id: t.id, from: t.from, to: t.to, kind: 'button', button: t.button };
+    });
+    var maxId = 0;
+    model.nodes.forEach(function (n) { maxId = Math.max(maxId, n.id); });
+    model.transitions.forEach(function (t) { maxId = Math.max(maxId, t.id); });
+    model.nextId = maxId + 1;
+    selectedTransitionId = hoverNodeId = hoverTransitionId = null;
+  }
+  function clearModel() {
+    model.nodes = [];
+    model.transitions = [];
+    model.nextId = 1;
+    selectedTransitionId = hoverNodeId = hoverTransitionId = null;
+  }
+
+  /* ===================================================================
+     Persistenz (Autosave im localStorage, als Markdown + Ansicht)
+     =================================================================== */
+  var saveTimer = null;
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        v: 1, md: TastenMD.serialize(model), ox: Math.round(view.ox), oy: Math.round(view.oy)
+      }));
+    } catch (e) { /* localStorage evtl. nicht verfuegbar - ignorieren */ }
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 300);
+  }
+  function loadSaved() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var data = JSON.parse(raw);
+      applyParsed(TastenMD.parse(data.md || ''));
+      if (isFinite(data.ox) && isFinite(data.oy)) { view.ox = data.ox; view.oy = data.oy; }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  /** Nach jeder Modell-/Ansichtsaenderung aufrufen. */
+  function changed() {
+    requestRender();
+    scheduleSave();
+  }
+
+  /* ===================================================================
+     Geometrie
+     =================================================================== */
+  var widthCache = new Map();
+  function nodeWidth(n) {
+    var w = widthCache.get(n.name);
+    if (w === undefined) {
+      ctx.font = NODE_FONT;
+      w = Math.max(NODE_MIN_W, Math.ceil(ctx.measureText(n.name).width) + 2 * NODE_PAD_X);
+      widthCache.set(n.name, w);
+    }
+    return w;
+  }
+  function nodeContains(n, p) {
+    var hw = nodeWidth(n) / 2, hh = NODE_H / 2;
+    return p.x >= n.x - hw && p.x <= n.x + hw && p.y >= n.y - hh && p.y <= n.y + hh;
+  }
+  /** Schnittpunkt des Strahls vom Node-Mittelpunkt in Richtung (dx,dy) mit dem Rechteckrand. */
+  function borderPoint(n, dx, dy) {
+    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return { x: n.x, y: n.y };
+    var hw = nodeWidth(n) / 2, hh = NODE_H / 2;
+    var sx = Math.abs(dx) > 1e-9 ? hw / Math.abs(dx) : Infinity;
+    var sy = Math.abs(dy) > 1e-9 ? hh / Math.abs(dy) : Infinity;
+    var s = Math.min(sx, sy);
+    return { x: n.x + dx * s, y: n.y + dy * s };
+  }
+  function quadAt(p0, c, p2, t) {
+    var u = 1 - t;
+    return { x: u * u * p0.x + 2 * u * t * c.x + t * t * p2.x, y: u * u * p0.y + 2 * u * t * c.y + t * t * p2.y };
+  }
+  function cubicAt(p0, c1, c2, p3, t) {
+    var u = 1 - t;
+    var a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return { x: a * p0.x + b * c1.x + c * c2.x + d * p3.x, y: a * p0.y + b * c1.y + c * c2.y + d * p3.y };
+  }
+  function unit(v) {
+    var l = Math.hypot(v.x, v.y) || 1;
+    return { x: v.x / l, y: v.y / l };
+  }
+  function distToSegment(p, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var l2 = dx * dx + dy * dy;
+    var t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+
+  /** Sortierrang innerhalb einer Gruppe: L, M, R, dann Ereignisse. */
+  function transRank(t) { return isEvent(t) ? KEYS.length : KEYS.indexOf(t.button); }
+
+  /** Kurzlabel eines Ereignisses fuers Badge (einzeilig, max. EVENT_LABEL_MAX Zeichen). */
+  function eventLabel(text) {
+    var chars = Array.from(String(text).replace(/\s*\n\s*/g, ' '));
+    return chars.length > EVENT_LABEL_MAX
+      ? chars.slice(0, EVENT_LABEL_MAX - 1).join('').replace(/\s+$/, '') + '…'
+      : chars.join('');
+  }
+  var labelWidthCache = new Map();
+  function eventBadgeWidth(label) {
+    var w = labelWidthCache.get(label);
+    if (w === undefined) {
+      ctx.font = EVENT_FONT;
+      w = Math.ceil(ctx.measureText(label).width) + 14;
+      labelWidthCache.set(label, w);
+    }
+    return w;
+  }
+
+  /** Geometrie einer Selbstschleife (Index i = Verschachtelung oberhalb der Node). */
+  function loopGeometry(n, i) {
+    var top = n.y - NODE_H / 2;
+    var s = Math.min(12 + i * 9, nodeWidth(n) / 2 - 6), dx = 16 + i * 8, h = 38 + i * 26;
+    return {
+      type: 'cubic',
+      p0: { x: n.x - s, y: top },
+      c1: { x: n.x - s - dx, y: top - h },
+      c2: { x: n.x + s + dx, y: top - h },
+      p3: { x: n.x + s, y: top }
+    };
+  }
+
+  /**
+   * Berechnet die Zeichen-/Treffergeometrie aller Uebergaenge.
+   * Uebergaenge zwischen demselben Node-Paar (beide Richtungen, mehrere Tasten)
+   * werden symmetrisch um die Verbindungslinie gefaechert.
+   */
+  function computeEdges() {
+    var edges = [];
+    var pairs = new Map();   // "lo|hi" -> [transitions]
+    var loops = new Map();   // nodeId -> [transitions]
+    model.transitions.forEach(function (t) {
+      if (!findNode(t.from) || !findNode(t.to)) return;
+      if (t.from === t.to) {
+        if (!loops.has(t.from)) loops.set(t.from, []);
+        loops.get(t.from).push(t);
+      } else {
+        var lo = Math.min(t.from, t.to), hi = Math.max(t.from, t.to);
+        var k = lo + '|' + hi;
+        if (!pairs.has(k)) pairs.set(k, []);
+        pairs.get(k).push(t);
+      }
+    });
+
+    pairs.forEach(function (list, k) {
+      var ids = k.split('|').map(Number);
+      var A = findNode(ids[0]), B = findNode(ids[1]);
+      list.sort(function (p, q) {
+        return ((p.from === A.id ? 0 : 1) - (q.from === A.id ? 0 : 1)) ||
+               (transRank(p) - transRank(q)) || (p.id - q.id);
+      });
+      var nrm = unit({ x: -(B.y - A.y), y: B.x - A.x });   // Normale der kanonischen Richtung A->B
+      var cnt = list.length;
+      list.forEach(function (t, idx) {
+        var S = findNode(t.from), T = findNode(t.to);
+        var off = (idx - (cnt - 1) / 2) * FAN_SPACING;
+        // Kontrollpunkt mit doppeltem Versatz -> Kurvenmitte liegt genau 'off' neben der Geraden
+        var c = { x: (S.x + T.x) / 2 + nrm.x * off * 2, y: (S.y + T.y) / 2 + nrm.y * off * 2 };
+        var p0 = borderPoint(S, c.x - S.x, c.y - S.y);
+        var p2 = borderPoint(T, c.x - T.x, c.y - T.y);
+        if (Math.hypot(p2.x - p0.x, p2.y - p0.y) < 1) return;   // Nodes liegen aufeinander
+        var e = { t: t, type: 'quad', p0: p0, c: c, p2: p2 };
+        e.label = quadAt(p0, c, p2, 0.5);
+        e.tip = p2;
+        e.dir = unit({ x: p2.x - c.x, y: p2.y - c.y });
+        e.poly = [];
+        for (var s = 0; s <= 24; s++) e.poly.push(quadAt(p0, c, p2, s / 24));
+        edges.push(e);
+      });
+    });
+
+    loops.forEach(function (list, nodeId) {
+      var n = findNode(nodeId);
+      list.sort(function (p, q) { return (transRank(p) - transRank(q)) || (p.id - q.id); });
+      list.forEach(function (t, idx) {
+        var g = loopGeometry(n, idx);
+        var e = { t: t, type: 'cubic', p0: g.p0, c1: g.c1, c2: g.c2, p3: g.p3 };
+        e.label = cubicAt(g.p0, g.c1, g.c2, g.p3, 0.5);
+        e.tip = g.p3;
+        e.dir = unit({ x: g.p3.x - g.c2.x, y: g.p3.y - g.c2.y });
+        e.poly = [];
+        for (var s = 0; s <= 24; s++) e.poly.push(cubicAt(g.p0, g.c1, g.c2, g.p3, s / 24));
+        edges.push(e);
+      });
+    });
+
+    // Badge-Abmessungen: Kreis fuer Tasten, Text-Rechteck fuer Ereignisse
+    edges.forEach(function (e) {
+      if (isEvent(e.t)) {
+        var label = eventLabel(e.t.text);
+        e.badge = { label: label, w: eventBadgeWidth(label), h: EVENT_BADGE_H };
+      } else {
+        e.badge = { label: e.t.button, w: BADGE_R * 2, h: BADGE_R * 2 };
+      }
+    });
+    return edges;
+  }
+
+  /** Abstand eines Punkts zum Badge (<= 0 = innerhalb). */
+  function badgeDistance(e, w) {
+    if (!isEvent(e.t)) return Math.hypot(w.x - e.label.x, w.y - e.label.y) - BADGE_R;
+    var dx = Math.max(Math.abs(w.x - e.label.x) - e.badge.w / 2, 0);
+    var dy = Math.max(Math.abs(w.y - e.label.y) - e.badge.h / 2, 0);
+    return Math.hypot(dx, dy);
+  }
+
+  /* ===================================================================
+     Hit-Testing (Reihenfolge: Node vor Uebergang vor leerer Flaeche)
+     =================================================================== */
+  function nodeAt(w) {
+    // oben gezeichnete Nodes zuerst (gezogene Node liegt ganz oben)
+    if (input.state === 'dragNode' && input.node && nodeContains(input.node, w)) return input.node;
+    for (var i = model.nodes.length - 1; i >= 0; i--) {
+      if (nodeContains(model.nodes[i], w)) return model.nodes[i];
+    }
+    return null;
+  }
+  function edgeAt(w) {
+    var best = null, bestD = Infinity;
+    computeEdges().forEach(function (e) {
+      var d = badgeDistance(e, w);
+      for (var i = 1; i < e.poly.length; i++) d = Math.min(d, distToSegment(w, e.poly[i - 1], e.poly[i]));
+      if (d <= EDGE_HIT && d < bestD) { bestD = d; best = e; }
+    });
+    return best;
+  }
+  function hitTest(w) {
+    var n = nodeAt(w);
+    if (n) return { kind: 'node', node: n };
+    var e = edgeAt(w);
+    if (e) return { kind: 'edge', transition: e.t };
+    return { kind: 'empty' };
+  }
+
+  /* ===================================================================
+     Rendering
+     =================================================================== */
+  var dpr = 1;
+  var renderQueued = false;
+
+  function resizeCanvas() {
+    dpr = window.devicePixelRatio || 1;
+    var r = stage.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.round(r.width * dpr));
+    canvas.height = Math.max(1, Math.round(r.height * dpr));
+    requestRender();
+  }
+  function viewSize() { return { w: canvas.width / dpr, h: canvas.height / dpr }; }
+
+  function requestRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(render);
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+  }
+
+  function drawArrowHead(tip, dir, size) {
+    var bx = tip.x - dir.x * size, by = tip.y - dir.y * size, w = size * 0.55;
+    ctx.beginPath();
+    ctx.moveTo(tip.x, tip.y);
+    ctx.lineTo(bx - dir.y * w, by + dir.x * w);
+    ctx.lineTo(bx + dir.y * w, by - dir.x * w);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawGrid(w, h) {
+    ctx.fillStyle = COL.grid;
+    var sx = ((view.ox % GRID) + GRID) % GRID, sy = ((view.oy % GRID) + GRID) % GRID;
+    for (var x = sx; x < w; x += GRID) {
+      for (var y = sy; y < h; y += GRID) ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+  }
+
+  function transColor(t) { return isEvent(t) ? EVENT_COLOR : KEY_COLORS[t.button]; }
+
+  /** Linie + Pfeilspitze eines Uebergangs. mode: 'normal' | 'hover' | 'selected' */
+  function drawEdgeLine(e, mode) {
+    var color = transColor(e.t);
+    var lw = mode === 'selected' ? 3.5 : mode === 'hover' ? 2.4 : 1.6;
+    var arrow = ARROW_LEN + (mode === 'selected' ? 3 : 0);
+    // Linie kurz vor der Spitze enden lassen, damit sie nicht durch die Pfeilspitze sticht
+    var end = { x: e.tip.x - e.dir.x * arrow * 0.7, y: e.tip.y - e.dir.y * arrow * 0.7 };
+    ctx.save();
+    ctx.strokeStyle = mode === 'normal' ? hexAlpha(color, 0.72) : color;
+    ctx.fillStyle = mode === 'normal' ? hexAlpha(color, 0.85) : color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    if (mode === 'selected') { ctx.shadowColor = color; ctx.shadowBlur = 14; }
+    if (isEvent(e.t)) ctx.setLineDash(EVENT_DASH);   // Ereignis: gestrichelt
+    ctx.beginPath();
+    ctx.moveTo(e.p0.x, e.p0.y);
+    if (e.type === 'quad') ctx.quadraticCurveTo(e.c.x, e.c.y, end.x, end.y);
+    else ctx.bezierCurveTo(e.c1.x, e.c1.y, e.c2.x, e.c2.y, end.x, end.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawArrowHead(e.tip, e.dir, arrow);
+    ctx.restore();
+  }
+
+  /** Text-Badge eines Ereignis-Uebergangs. */
+  function drawEventBadge(e, mode) {
+    var b = e.badge;
+    var sel = mode === 'selected';
+    var w = b.w + (sel ? 4 : 0), h = b.h + (sel ? 4 : 0);
+    ctx.save();
+    if (sel) { ctx.shadowColor = EVENT_COLOR; ctx.shadowBlur = 16; }
+    roundRect(e.label.x - w / 2, e.label.y - h / 2, w, h, h / 2);
+    ctx.fillStyle = sel ? '#3a404c' : '#262b33';
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = sel ? 2 : 1.2;
+    ctx.setLineDash(sel ? [] : [3, 2]);
+    ctx.strokeStyle = sel ? '#ffffff' : EVENT_COLOR;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = sel ? '#ffffff' : '#dde2ea';
+    ctx.font = EVENT_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.label, e.label.x, e.label.y + 0.5);
+    ctx.restore();
+  }
+
+  function drawBadge(e, mode) {
+    if (isEvent(e.t)) { drawEventBadge(e, mode); return; }
+    var color = KEY_COLORS[e.t.button];
+    var r = mode === 'selected' ? BADGE_R + 2 : BADGE_R;
+    ctx.save();
+    if (mode === 'selected') { ctx.shadowColor = color; ctx.shadowBlur = 16; }
+    ctx.beginPath();
+    ctx.arc(e.label.x, e.label.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = mode === 'selected' ? '#ffffff' : COL.bg;
+    ctx.stroke();
+    ctx.fillStyle = '#111';
+    ctx.font = BADGE_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(e.t.button, e.label.x, e.label.y + 0.5);
+    ctx.restore();
+  }
+
+  /** Node zeichnen. hl: null | { color, glow, width } */
+  function drawNode(n, hl, hover) {
+    var w = nodeWidth(n), x = n.x - w / 2, y = n.y - NODE_H / 2;
+    ctx.save();
+    if (input.state === 'dragNode' && input.node === n) {
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 4;
+    }
+    roundRect(x, y, w, NODE_H, NODE_RADIUS);
+    ctx.fillStyle = hover ? COL.nodeHover : COL.node;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    if (hl) {
+      if (hl.glow) { ctx.shadowColor = hl.color; ctx.shadowBlur = 12; }
+      ctx.strokeStyle = hl.color;
+      ctx.lineWidth = hl.width || 2;
+    } else {
+      ctx.strokeStyle = hover ? COL.nodeBorderHover : COL.nodeBorder;
+      ctx.lineWidth = 1.2;
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = COL.nodeText;
+    ctx.font = NODE_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(n.name, n.x, n.y + 0.5);
+    if (n.description) {   // dezenter Hinweis: es gibt einen Tooltip
+      ctx.fillStyle = COL.descDot;
+      ctx.beginPath();
+      ctx.arc(x + w - 7, y + 7, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawRubberBand() {
+    var S = input.node;
+    if (!S) return;
+    var m = toWorld(input.mouse);
+    var T = input.connectTarget;
+    ctx.save();
+    ctx.strokeStyle = COL.accent;
+    ctx.fillStyle = COL.accent;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([6, 5]);
+    if (T === S) {
+      // Vorschau Selbstschleife
+      var loopsHere = model.transitions.filter(function (t) { return t.from === S.id && t.to === S.id; }).length;
+      var g = loopGeometry(S, Math.min(loopsHere, 2));
+      ctx.beginPath();
+      ctx.moveTo(g.p0.x, g.p0.y);
+      ctx.bezierCurveTo(g.c1.x, g.c1.y, g.c2.x, g.c2.y, g.p3.x, g.p3.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrowHead(g.p3, unit({ x: g.p3.x - g.c2.x, y: g.p3.y - g.c2.y }), ARROW_LEN);
+    } else {
+      var end = T ? borderPoint(T, S.x - T.x, S.y - T.y) : m;
+      var start = borderPoint(S, end.x - S.x, end.y - S.y);
+      if (Math.hypot(end.x - start.x, end.y - start.y) > 2) {
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawArrowHead(end, unit({ x: end.x - start.x, y: end.y - start.y }), ARROW_LEN);
+      }
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    renderQueued = false;
+    var vs = viewSize();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = COL.bg;
+    ctx.fillRect(0, 0, vs.w, vs.h);
+    drawGrid(vs.w, vs.h);
+
+    ctx.save();
+    ctx.translate(view.ox, view.oy);
+
+    var edges = computeEdges();
+    var sel = null;
+    edges.forEach(function (e) { if (e.t.id === selectedTransitionId) sel = e; });
+
+    edges.forEach(function (e) {
+      if (e !== sel) drawEdgeLine(e, e.t.id === hoverTransitionId ? 'hover' : 'normal');
+    });
+    if (sel) drawEdgeLine(sel, 'selected');
+    if (input.state === 'connect') drawRubberBand();
+    edges.forEach(function (e) { if (e !== sel) drawBadge(e, 'normal'); });
+    if (sel) drawBadge(sel, 'selected');
+
+    // Hervorhebungen fuer Nodes bestimmen
+    var hl = new Map();
+    if (sel) {
+      var c = transColor(sel.t);
+      hl.set(sel.t.from, { color: c, glow: true, width: 2 });
+      hl.set(sel.t.to, { color: c, glow: true, width: 2 });
+    }
+    if (input.state === 'connect' && input.node) {
+      hl.set(input.node.id, { color: COL.accent, glow: false, width: 1.8 });
+      if (input.connectTarget) hl.set(input.connectTarget.id, { color: COL.accent, glow: true, width: 2.4 });
+    }
+
+    var dragged = input.state === 'dragNode' ? input.node : null;
+    model.nodes.forEach(function (n) {
+      if (n !== dragged) drawNode(n, hl.get(n.id) || null, input.state === 'idle' && n.id === hoverNodeId);
+    });
+    if (dragged) drawNode(dragged, hl.get(dragged.id) || null, true);
+    ctx.restore();
+
+    if (model.nodes.length === 0) {
+      ctx.fillStyle = COL.hint;
+      ctx.font = '14px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Leeres Diagramm – Rechtsklick → „Create Node“ oder eine .md-Datei importieren / hierher ziehen',
+        vs.w / 2, vs.h / 2);
+    }
+  }
+
+  function hexAlpha(hex, a) {
+    var v = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((v >> 16) & 255) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + a + ')';
+  }
+
+  /** Ansicht so verschieben, dass alle Nodes mittig sichtbar sind. */
+  function fitView() {
+    var vs = viewSize();
+    if (!model.nodes.length) { view.ox = Math.round(vs.w / 2); view.oy = Math.round(vs.h / 2); return; }
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    model.nodes.forEach(function (n) {
+      var hw = nodeWidth(n) / 2;
+      var hasLoop = model.transitions.some(function (t) { return t.from === n.id && t.to === n.id; });
+      minX = Math.min(minX, n.x - hw);
+      maxX = Math.max(maxX, n.x + hw);
+      minY = Math.min(minY, n.y - NODE_H / 2 - (hasLoop ? 80 : 0));
+      maxY = Math.max(maxY, n.y + NODE_H / 2);
+    });
+    view.ox = Math.round(vs.w / 2 - (minX + maxX) / 2);
+    view.oy = Math.round(vs.h / 2 - (minY + maxY) / 2);
+  }
+
+  /* ===================================================================
+     Eingabe-Zustandsmaschine
+     -------------------------------------------------------------------
+     idle         keine Taste gedrueckt (Hover/Tooltip aktiv)
+     pendingNode  links auf Node gedrueckt, noch < CLICK_TOL bewegt
+                  -> Up: Klick (Edit-Dialog) | Bewegung: connect bzw. dragNode (Shift)
+     dragNode     Node wird verschoben (Shift + Ziehen)
+     connect      Gummiband-Pfeil von Source-Node zur Maus
+     pendingRight rechts gedrueckt, noch < CLICK_TOL bewegt
+                  -> Up: Kontextmenue | Bewegung: pan
+     pan          Ansicht wird verschoben (kein Kontextmenue beim Loslassen)
+     =================================================================== */
+  var input = {
+    state: 'idle',
+    down: { x: 0, y: 0 },          // Bildschirmposition beim Druecken (Canvas-relativ)
+    downClient: { x: 0, y: 0 },    // Client-Position (fuer Menues)
+    mouse: { x: 0, y: 0 },         // aktuelle Mausposition (Canvas-relativ)
+    mouseClient: { x: 0, y: 0 },
+    shift: false,
+    node: null,                    // betroffene Node (pendingNode/dragNode/connect)
+    shiftAtDown: false,
+    grab: { x: 0, y: 0 },          // Versatz Mausposition -> Node-Mittelpunkt
+    orig: { x: 0, y: 0 },          // Ursprungsposition (fuer Esc beim Verschieben)
+    connectTarget: null,
+    rightHit: null,                // Treffer beim Rechtsklick
+    rightWorld: null,              // Weltposition beim Rechtsklick
+    panStart: { x: 0, y: 0 },
+    swallowLeft: false             // Linksklick, der nur ein Menue schliesst
+  };
+
+  function canvasPoint(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function insideCanvas(p) {
+    var r = canvas.getBoundingClientRect();
+    return p.x >= 0 && p.y >= 0 && p.x <= r.width && p.y <= r.height;
+  }
+  function toWorld(p) { return { x: p.x - view.ox, y: p.y - view.oy }; }
+  function movedBeyondTol() {
+    return Math.hypot(input.mouse.x - input.down.x, input.mouse.y - input.down.y) > CLICK_TOL;
+  }
+
+  function setState(s) {
+    input.state = s;
+    updateCursor();
+    requestRender();
+  }
+  function resetInput() {
+    input.node = null;
+    input.connectTarget = null;
+    input.rightHit = null;
+    input.rightWorld = null;
+    setState('idle');
+  }
+  /** Laufende Interaktion beenden. restore=true: verschobene Node zuruecksetzen. */
+  function endInteraction(restore) {
+    if (input.state === 'dragNode' && input.node) {
+      if (restore) { input.node.x = input.orig.x; input.node.y = input.orig.y; }
+      changed();
+    } else if (input.state === 'pan') {
+      scheduleSave();
+    }
+    resetInput();
+  }
+
+  function updateCursor() {
+    var c = 'default';
+    switch (input.state) {
+      case 'pan': c = 'grabbing'; break;
+      case 'connect': c = 'crosshair'; break;
+      case 'dragNode': c = 'move'; break;
+      case 'pendingNode': c = input.shiftAtDown ? 'move' : 'pointer'; break;
+      case 'idle':
+        if (hoverNodeId !== null) c = input.shift ? 'move' : 'pointer';
+        else if (hoverTransitionId !== null) c = 'pointer';
+        break;
+    }
+    canvas.style.cursor = c;
+    // waehrend Pan/Verbinden/Verschieben gilt der Cursor auch ausserhalb des Canvas
+    var global = (input.state === 'pan' || input.state === 'connect' || input.state === 'dragNode') ? c : '';
+    if (global) document.body.setAttribute('data-cur', global);
+    else document.body.removeAttribute('data-cur');
+  }
+
+  /** Hover-Zustand (nur im idle) aktualisieren, inkl. Tooltip. */
+  function updateHover(overCanvas) {
+    var hn = null, ht = null;
+    if (overCanvas && !dialogOpen() && !menuOpen()) {
+      var h = hitTest(toWorld(input.mouse));
+      if (h.kind === 'node') hn = h.node.id;
+      else if (h.kind === 'edge') ht = h.transition.id;
+    }
+    if (hn !== hoverNodeId || ht !== hoverTransitionId) {
+      hoverNodeId = hn;
+      hoverTransitionId = ht;
+      requestRender();
+    }
+    updateCursor();
+    // Tooltip: Node-Beschreibung bzw. voller Ereignistext
+    var n = hn !== null ? findNode(hn) : null;
+    var t = ht !== null ? findTransition(ht) : null;
+    var tip = n ? n.description : (t && isEvent(t) ? 'Ereignis: ' + t.text : '');
+    if (tip) showTooltip(tip, input.mouseClient.x, input.mouseClient.y);
+    else hideTooltip();
+  }
+  function clearHover() {
+    if (hoverNodeId !== null || hoverTransitionId !== null) {
+      hoverNodeId = hoverTransitionId = null;
+      requestRender();
+    }
+    hideTooltip();
+    updateCursor();
+  }
+
+  canvas.addEventListener('mousedown', function (e) {
+    if (dialogOpen()) return;
+    if (input.swallowLeft && e.button === 0) { input.swallowLeft = false; e.preventDefault(); return; }
+    input.swallowLeft = false;
+    if (input.state !== 'idle') return;          // zweite Maustaste waehrend einer Aktion ignorieren
+    var p = canvasPoint(e);
+    input.down = p;
+    input.mouse = p;
+    input.downClient = { x: e.clientX, y: e.clientY };
+    input.mouseClient = { x: e.clientX, y: e.clientY };
+    input.shift = e.shiftKey;
+    hideTooltip();
+    var w = toWorld(p);
+
+    if (e.button === 0) {
+      e.preventDefault();                        // keine Textauswahl
+      canvas.focus();
+      var hit = hitTest(w);
+      if (hit.kind === 'node') {
+        input.node = hit.node;
+        input.shiftAtDown = e.shiftKey;
+        input.grab = { x: w.x - hit.node.x, y: w.y - hit.node.y };
+        input.orig = { x: hit.node.x, y: hit.node.y };
+        setState('pendingNode');
+      } else {
+        // Klick auf Uebergang markiert ihn, Klick auf leere Flaeche hebt Markierung auf
+        selectedTransitionId = hit.kind === 'edge' ? hit.transition.id : null;
+        requestRender();
+      }
+    } else if (e.button === 2) {
+      e.preventDefault();
+      input.rightHit = hitTest(w);
+      input.rightWorld = w;
+      input.panStart = { x: view.ox, y: view.oy };
+      setState('pendingRight');
+    }
+  });
+
+  window.addEventListener('mousemove', function (e) {
+    var p = canvasPoint(e);
+    input.mouse = p;
+    input.mouseClient = { x: e.clientX, y: e.clientY };
+    input.shift = e.shiftKey;
+    var leftHeld = (e.buttons & 1) !== 0, rightHeld = (e.buttons & 2) !== 0;
+
+    switch (input.state) {
+      case 'pendingNode':
+        if (!leftHeld) { resetInput(); break; }   // Loslassen ging verloren
+        if (movedBeyondTol()) {
+          if (input.shiftAtDown) {
+            setState('dragNode');
+            moveDraggedNode();
+          } else {
+            input.connectTarget = nodeAt(toWorld(p));
+            setState('connect');
+          }
+        }
+        break;
+      case 'dragNode':
+        if (!leftHeld) { endInteraction(false); break; }
+        moveDraggedNode();
+        break;
+      case 'connect':
+        if (!leftHeld) { resetInput(); break; }
+        input.connectTarget = insideCanvas(p) ? nodeAt(toWorld(p)) : null;
+        requestRender();
+        break;
+      case 'pendingRight':
+        if (!rightHeld) { resetInput(); break; }
+        if (movedBeyondTol()) {
+          closeMenu();
+          setState('pan');
+          applyPan();
+        }
+        break;
+      case 'pan':
+        if (!rightHeld) { endInteraction(false); break; }
+        applyPan();
+        break;
+      default: // idle
+        updateHover(e.target === canvas);
+    }
+  });
+
+  function moveDraggedNode() {
+    var w = toWorld(input.mouse);
+    input.node.x = w.x - input.grab.x;
+    input.node.y = w.y - input.grab.y;
+    requestRender();
+  }
+  function applyPan() {
+    view.ox = input.panStart.x + (input.mouse.x - input.down.x);
+    view.oy = input.panStart.y + (input.mouse.y - input.down.y);
+    requestRender();
+  }
+
+  window.addEventListener('mouseup', function (e) {
+    var p = canvasPoint(e);
+    input.mouse = p;
+    var st = input.state;
+
+    if (e.button === 0) {
+      if (st === 'pendingNode') {
+        var node = input.node;
+        resetInput();
+        openNodeDialog({ mode: 'edit', node: node });   // Klick ohne Ziehen (auch mit Shift)
+      } else if (st === 'dragNode') {
+        endInteraction(false);
+      } else if (st === 'connect') {
+        var source = input.node;
+        var target = insideCanvas(p) ? nodeAt(toWorld(p)) : null;
+        resetInput();
+        if (source && target) requestTransition(source, target);
+        // Loslassen auf leerer Flaeche: Abbruch, nichts passiert
+      }
+    } else if (e.button === 2) {
+      if (st === 'pendingRight') {
+        var hit = input.rightHit, world = input.rightWorld;
+        resetInput();
+        openContextMenuFor(hit, world, e.clientX, e.clientY);
+      } else if (st === 'pan') {
+        endInteraction(false);
+      }
+    }
+  });
+
+  canvas.addEventListener('mouseleave', function () {
+    if (input.state === 'idle') clearHover();
+  });
+
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    if (dialogOpen()) return;
+    closeMenu();
+    hideTooltip();
+    var f = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewSize().h : 1;
+    var dx = e.deltaX * f, dy = e.deltaY * f;
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    view.ox -= dx;
+    view.oy -= dy;
+    if (input.state === 'pan' || input.state === 'pendingRight') {
+      input.panStart.x -= dx;
+      input.panStart.y -= dy;
+    }
+    changed();
+  }, { passive: false });
+
+  // Natives Kontextmenue ueberall ausser in Eingabefeldern unterdruecken.
+  document.addEventListener('contextmenu', function (e) {
+    if (!(e.target.closest && e.target.closest('input, textarea'))) e.preventDefault();
+  });
+
+  window.addEventListener('keydown', function (e) {
+    if (dialogStack.length) { dialogStack[dialogStack.length - 1].onKey(e); return; }
+    if (e.key === 'Shift') { input.shift = true; updateCursor(); return; }
+    if (e.key === 'Escape') {
+      if (menuOpen()) { closeMenu(); return; }
+      if (input.state !== 'idle') { endInteraction(true); return; }
+      if (selectedTransitionId !== null) { selectedTransitionId = null; requestRender(); }
+    }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (e.key === 'Shift') { input.shift = false; updateCursor(); }
+  });
+  window.addEventListener('blur', function () {
+    if (input.state !== 'idle') endInteraction(false);
+    input.shift = false;
+    hideTooltip();
+  });
+  window.addEventListener('resize', function () {
+    closeMenu();
+    resizeCanvas();
+  });
+
+  /**
+   * Nach dem Verbinden: Dialog "Welche Taste?" - erscheint immer, auch wenn
+   * L/M/R alle belegt sind (dann bleibt nur "Ereignis").
+   */
+  function requestTransition(source, target) {
+    openKeyDialog(source, target);
+  }
+
+  /* ===================================================================
+     Tooltip & Toast
+     =================================================================== */
+  function showTooltip(text, cx, cy) {
+    if (input.state !== 'idle' || dialogOpen() || menuOpen()) { hideTooltip(); return; }
+    tooltipEl.textContent = text;
+    tooltipEl.style.display = 'block';
+    var tw = tooltipEl.offsetWidth, th = tooltipEl.offsetHeight;
+    var x = cx + 14, y = cy + 18;
+    if (x + tw > window.innerWidth - 8) x = Math.max(8, cx - tw - 10);
+    if (y + th > window.innerHeight - 8) y = Math.max(8, cy - th - 12);
+    tooltipEl.style.left = x + 'px';
+    tooltipEl.style.top = y + 'px';
+  }
+  function hideTooltip() { tooltipEl.style.display = 'none'; }
+
+  var toastTimer = null;
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 3200);
+  }
+
+  /* ===================================================================
+     Kontextmenue
+     =================================================================== */
+  function menuOpen() { return !menuEl.hidden; }
+  function closeMenu() {
+    if (!menuOpen()) return;
+    menuEl.hidden = true;
+    menuEl.innerHTML = '';
+  }
+  /** items: [{ label, chip?, disabled?, title?, danger?, onClick } | { separator: true }] */
+  function openMenu(cx, cy, items) {
+    closeMenu();
+    hideTooltip();
+    items.forEach(function (it) {
+      if (it.separator) {
+        var sep = document.createElement('div');
+        sep.className = 'sep';
+        menuEl.appendChild(sep);
+        return;
+      }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'item' + (it.disabled ? ' disabled' : '') + (it.danger ? ' danger' : '');
+      if (it.disabled) b.setAttribute('aria-disabled', 'true');
+      if (it.title) b.title = it.title;
+      if (it.chip) {
+        var chip = document.createElement('i');
+        chip.className = 'chip ' + it.chip;
+        chip.textContent = it.chip;
+        b.appendChild(chip);
+      }
+      b.appendChild(document.createTextNode(it.label));
+      b.addEventListener('click', function () {
+        if (it.disabled) return;              // ausgegraut: es passiert nichts
+        closeMenu();
+        it.onClick();
+      });
+      menuEl.appendChild(b);
+    });
+    menuEl.hidden = false;
+    var mw = menuEl.offsetWidth, mh = menuEl.offsetHeight;
+    var x = Math.min(cx + 2, window.innerWidth - mw - 6);
+    var y = Math.min(cy + 2, window.innerHeight - mh - 6);
+    menuEl.style.left = Math.max(6, x) + 'px';
+    menuEl.style.top = Math.max(6, y) + 'px';
+    var first = menuEl.querySelector('.item:not(.disabled)');
+    if (first) first.focus({ preventScroll: true });
+  }
+  // Klick ausserhalb schliesst das Menue; ein Linksklick auf den Canvas loest dann nichts weiter aus.
+  window.addEventListener('mousedown', function (e) {
+    if (!menuOpen() || menuEl.contains(e.target)) return;
+    closeMenu();
+    if (e.target === canvas && e.button === 0) input.swallowLeft = true;
+  }, true);
+
+  function openContextMenuFor(hit, world, cx, cy) {
+    if (!hit) return;
+    if (hit.kind === 'edge') {
+      var t = hit.transition;
+      selectedTransitionId = t.id;
+      requestRender();
+      var ev = isEvent(t);
+      var items = [];
+      if (ev) {
+        items.push({
+          label: 'edit Text…',
+          onClick: function () {
+            openEventTextDialog('Ereignistext bearbeiten', t.text, 'OK', function (text) {
+              if (setTransitionEvent(t.id, text)) changed();
+            });
+          }
+        });
+        items.push({ separator: true });
+      }
+      KEYS.forEach(function (k) {
+        var current = !ev && t.button === k;
+        var taken = !current && keyUsed(t.from, k, t.id);
+        items.push({
+          label: 'set ' + k,
+          chip: k,
+          disabled: current || taken,
+          title: current ? 'bereits gesetzt' : taken ? 'bereits belegt' : 'Taste ' + k + ' (' + KEY_NAMES[k] + ')',
+          onClick: function () { if (setTransitionKey(t.id, k)) changed(); }
+        });
+      });
+      if (!ev) {
+        items.push({
+          label: 'set Ereignis…',
+          title: 'In einen Ereignis-Übergang (ohne Taste) umwandeln',
+          onClick: function () {
+            openEventTextDialog('In Ereignis umwandeln', '', 'Umwandeln', function (text) {
+              if (setTransitionEvent(t.id, text)) changed();
+            });
+          }
+        });
+      }
+      items.push({ separator: true });
+      items.push({ label: 'remove', danger: true, onClick: function () { removeTransition(t.id); changed(); } });
+      openMenu(cx, cy, items);
+    } else if (hit.kind === 'node') {
+      var n = hit.node;
+      openMenu(cx, cy, [
+        { label: 'Bearbeiten …', onClick: function () { openNodeDialog({ mode: 'edit', node: n }); } },
+        { label: 'Node löschen', danger: true, onClick: function () { confirmDeleteNode(n, null); } }
+      ]);
+    } else {
+      openMenu(cx, cy, [
+        { label: 'Create Node', onClick: function () { openNodeDialog({ mode: 'create', x: world.x, y: world.y }); } },
+        { separator: true },
+        { label: 'Alles anzeigen', disabled: !model.nodes.length, onClick: function () { fitView(); changed(); } }
+      ]);
+    }
+  }
+
+  /* ===================================================================
+     Dialoge (eigene HTML-Overlays, gestapelt)
+     =================================================================== */
+  var dialogStack = [];
+  function dialogOpen() { return dialogStack.length > 0; }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  /**
+   * Generischer Dialog.
+   * opts: { title, sub?, body?: Element, buttons: [{label, kind?, left?, onClick}], onCancel, onKey?, focus?: Element }
+   * Ein onClick, das false zurueckgibt, laesst den Dialog offen.
+   */
+  function openDialog(opts) {
+    closeMenu();
+    hideTooltip();
+    if (input.state !== 'idle') resetInput();
+    var overlay = el('div', 'overlay');
+    var box = el('div', 'dialog');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.appendChild(el('h2', '', opts.title));
+    if (opts.sub) box.appendChild(el('p', 'sub', opts.sub));
+    if (opts.body) box.appendChild(opts.body);
+    var actions = el('div', 'actions');
+    var handle = {
+      close: function () {
+        var i = dialogStack.indexOf(handle);
+        if (i >= 0) dialogStack.splice(i, 1);
+        overlay.remove();
+        if (!dialogStack.length) canvas.focus();
+      },
+      cancel: function () { handle.close(); if (opts.onCancel) opts.onCancel(); },
+      onKey: function (e) {
+        if (opts.onKey && opts.onKey(e) === true) return;
+        if (e.key === 'Escape') { e.preventDefault(); handle.cancel(); }
+      },
+      buttons: []
+    };
+    (opts.buttons || []).forEach(function (b) {
+      var btn = el('button', 'btn' + (b.kind ? ' ' + b.kind : '') + (b.left ? ' left' : ''), b.label);
+      btn.type = 'button';
+      btn.addEventListener('click', function () {
+        if (b.onClick && b.onClick() === false) return;
+        handle.close();
+      });
+      actions.appendChild(btn);
+      handle.buttons.push(btn);
+    });
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    // Mausereignisse nicht an Canvas/Fenster-Logik durchreichen
+    overlay.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    document.body.appendChild(overlay);
+    dialogStack.push(handle);
+    var f = opts.focus || handle.buttons[handle.buttons.length - 1];
+    if (f) setTimeout(function () { f.focus(); if (f.select) f.select(); }, 0);
+    return handle;
+  }
+
+  function messageDialog(title, message) {
+    openDialog({ title: title, body: el('p', 'msg', message), buttons: [{ label: 'OK', kind: 'primary' }] });
+  }
+
+  function confirmDialog(title, message, okLabel, danger, onOk) {
+    openDialog({
+      title: title,
+      body: el('p', 'msg', message),
+      buttons: [
+        { label: 'Abbrechen' },
+        { label: okLabel, kind: danger ? 'danger' : 'primary', onClick: function () { onOk(); } }
+      ]
+    });
+  }
+
+  /** Name-/Beschreibungsdialog. opts: { mode: 'create'|'edit', node?, x?, y? } */
+  function openNodeDialog(opts) {
+    var editing = opts.mode === 'edit';
+    var node = opts.node;
+    if (editing && !findNode(node.id)) return;
+    var body = el('div');
+    var lName = el('label', '', 'Name');
+    var inName = document.createElement('input');
+    inName.type = 'text';
+    inName.maxLength = 80;
+    inName.id = 'dlg-name';
+    lName.htmlFor = 'dlg-name';
+    inName.value = editing ? node.name : '';
+    var lDesc = el('label', '', 'Beschreibung');
+    var inDesc = document.createElement('textarea');
+    inDesc.id = 'dlg-desc';
+    lDesc.htmlFor = 'dlg-desc';
+    inDesc.placeholder = 'optional, mehrzeilig – erscheint als Tooltip';
+    inDesc.value = editing ? node.description : '';
+    var err = el('p', 'error', '');
+    body.appendChild(lName); body.appendChild(inName);
+    body.appendChild(lDesc); body.appendChild(inDesc);
+    body.appendChild(err);
+
+    function submit() {
+      var name = TastenMD.normalizeName(inName.value);
+      var desc = TastenMD.normalizeDescription(inDesc.value);
+      if (!name) { err.textContent = 'Der Name darf nicht leer sein.'; inName.focus(); return false; }
+      if (nodeByName(name, editing ? node.id : undefined)) {
+        err.textContent = 'Der Name „' + name + '“ ist bereits vergeben – Namen müssen eindeutig sein.';
+        inName.focus();
+        inName.select();
+        return false;
+      }
+      if (editing) {
+        node.name = name;
+        node.description = desc;
+      } else {
+        addNode(name, desc, opts.x, opts.y);
+      }
+      changed();
+      return true;
+    }
+
+    var buttons = [];
+    if (editing) {
+      buttons.push({
+        label: 'Node löschen', kind: 'danger', left: true,
+        onClick: function () { confirmDeleteNode(node, handle); return false; }
+      });
+    }
+    buttons.push({ label: 'Abbrechen' });
+    buttons.push({ label: 'OK', kind: 'primary', onClick: submit });
+
+    var handle = openDialog({
+      title: editing ? 'Node bearbeiten' : 'Neue Node',
+      body: body,
+      buttons: buttons,
+      focus: inName,
+      onKey: function (e) {
+        var ok = (e.key === 'Enter' && e.target === inName) ||
+                 (e.key === 'Enter' && (e.ctrlKey || e.metaKey));
+        if (ok) {
+          e.preventDefault();
+          if (submit()) handle.close();
+          return true;
+        }
+        return false;
+      }
+    });
+    inName.addEventListener('input', function () { err.textContent = ''; });
+  }
+
+  /** Node loeschen (mit Bestaetigung). parentDialog wird bei Erfolg mitgeschlossen. */
+  function confirmDeleteNode(node, parentDialog) {
+    var cnt = model.transitions.filter(function (t) { return t.from === node.id || t.to === node.id; }).length;
+    var msg = 'Node „' + node.name + '“ wirklich löschen?' +
+      (cnt ? '\nDabei ' + (cnt === 1 ? 'wird 1 zugehöriger Übergang' : 'werden ' + cnt + ' zugehörige Übergänge') +
+             ' mit gelöscht.' : '');
+    confirmDialog('Node löschen', msg, 'Löschen', true, function () {
+      deleteNode(node.id);
+      if (parentDialog) parentDialog.close();
+      changed();
+    });
+  }
+
+  /** Textfeld fuer Ereignistexte: Enter = bestaetigen, Shift+Enter = neue Zeile. */
+  function makeEventTextarea(value) {
+    var ta = document.createElement('textarea');
+    ta.className = 'event-text';
+    ta.rows = 2;
+    ta.placeholder = 'z. B. Tier stirbt';
+    ta.value = value || '';
+    return ta;
+  }
+
+  /** Dialog fuer den Text eines Ereignis-Uebergangs. onOk(text) mit nicht-leerem Text. */
+  function openEventTextDialog(title, initial, okLabel, onOk) {
+    var body = el('div');
+    var lab = el('label', '', 'Ereignis-Beschreibung');
+    var ta = makeEventTextarea(initial);
+    ta.id = 'dlg-event';
+    lab.htmlFor = 'dlg-event';
+    var hint = el('p', 'sub', 'Enter = übernehmen, Shift+Enter = neue Zeile');
+    hint.style.margin = '6px 0 0';
+    var err = el('p', 'error', '');
+    body.appendChild(lab); body.appendChild(ta); body.appendChild(hint); body.appendChild(err);
+    function submit() {
+      var text = TastenMD.normalizeEventText(ta.value);
+      if (!text) { err.textContent = 'Der Text darf nicht leer sein.'; ta.focus(); return false; }
+      onOk(text);
+      return true;
+    }
+    var handle = openDialog({
+      title: title,
+      body: body,
+      buttons: [{ label: 'Abbrechen' }, { label: okLabel, kind: 'primary', onClick: submit }],
+      focus: ta,
+      onKey: function (e) {
+        if (e.key === 'Enter' && e.target === ta && !e.shiftKey) {
+          e.preventDefault();
+          if (submit()) handle.close();
+          return true;
+        }
+        return false;
+      }
+    });
+    ta.addEventListener('input', function () { err.textContent = ''; });
+  }
+
+  /** Dialog "Welche Taste?" nach dem Verbinden (L / M / R oder Ereignis). */
+  function openKeyDialog(source, target) {
+    var body = el('div');
+    var row = el('div', 'keyrow');
+    var handle;
+    function choose(k) {
+      if (keyUsed(source.id, k)) return;     // belegt: nichts tun
+      addTransition(source.id, target.id, k);
+      changed();
+      handle.close();
+    }
+    var firstFree = null;
+    KEYS.forEach(function (k) {
+      var b = el('button', 'keybtn ' + k);
+      b.type = 'button';
+      b.appendChild(document.createTextNode(k));
+      b.appendChild(el('small', '', KEY_NAMES[k]));
+      if (keyUsed(source.id, k)) {
+        b.classList.add('disabled');
+        b.setAttribute('aria-disabled', 'true');
+        b.title = 'bereits belegt';
+      } else {
+        b.title = 'Taste ' + k + ' (' + KEY_NAMES[k] + ')';
+        if (!firstFree) firstFree = b;
+      }
+      b.addEventListener('click', function () { choose(k); });
+      row.appendChild(b);
+    });
+    body.appendChild(row);
+    if (!firstFree) body.appendChild(el('p', 'sub center', 'L, M und R sind an dieser Node bereits belegt.'));
+
+    // Bereich "Ereignis": Uebergang ohne Taste, nur mit Beschreibung
+    var evBox = el('div', 'event-box');
+    evBox.appendChild(el('div', 'event-title', 'Ereignis (ohne Taste)'));
+    var ta = makeEventTextarea('');
+    ta.setAttribute('aria-label', 'Ereignis-Beschreibung');
+    evBox.appendChild(ta);
+    var evRow = el('div', 'event-row');
+    evRow.appendChild(el('span', 'event-hint', 'Enter = anlegen, Shift+Enter = neue Zeile'));
+    var evBtn = el('button', 'btn', 'Als Ereignis anlegen');
+    evBtn.type = 'button';
+    evRow.appendChild(evBtn);
+    evBox.appendChild(evRow);
+    var err = el('p', 'error', '');
+    evBox.appendChild(err);
+    body.appendChild(evBox);
+    function createEvent() {
+      var text = TastenMD.normalizeEventText(ta.value);
+      if (!text) { err.textContent = 'Bitte eine Beschreibung eingeben (leerer Text ist nicht erlaubt).'; ta.focus(); return; }
+      addEventTransition(source.id, target.id, text);
+      changed();
+      handle.close();
+    }
+    evBtn.addEventListener('click', createEvent);
+    ta.addEventListener('input', function () { err.textContent = ''; });
+
+    var sub = source === target
+      ? '„' + source.name + '“ → „' + source.name + '“ (Selbstschleife)'
+      : '„' + source.name + '“ → „' + target.name + '“';
+    handle = openDialog({
+      title: 'Welche Taste?',
+      sub: sub,
+      body: body,
+      buttons: [{ label: 'Abbrechen' }],
+      focus: firstFree || ta,
+      onKey: function (e) {
+        if (e.target === ta) {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); createEvent(); return true; }
+          return false;                          // Tippen im Textfeld waehlt keine Taste
+        }
+        var k = (e.key || '').toUpperCase();
+        if (KEYS.indexOf(k) >= 0 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          e.preventDefault();
+          choose(k);
+          return true;
+        }
+        return false;
+      }
+    });
+  }
+
+  /* ===================================================================
+     Import / Export / Neu
+     =================================================================== */
+  function exportMarkdown() {
+    var md = TastenMD.serialize(model);
+    var blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'tasten_diagramm.md';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    toast('Exportiert: ' + model.nodes.length + ' Knoten, ' + model.transitions.length + ' Übergänge.');
+  }
+
+  function importFile(file) {
+    if (!file) return;
+    if (dialogOpen()) { toast('Bitte zuerst den offenen Dialog schließen.'); return; }
+    if (!/\.(md|markdown|txt)$/i.test(file.name)) { toast('Bitte eine .md-Datei wählen.'); return; }
+    var reader = new FileReader();
+    reader.onload = function () { importText(String(reader.result)); };
+    reader.onerror = function () { messageDialog('Import fehlgeschlagen', 'Die Datei konnte nicht gelesen werden.'); };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function importText(text) {
+    var res = TastenMD.parse(text);
+    if (!res.nodes.length) {
+      messageDialog('Import abgebrochen', 'In der Datei wurden keine Knoten (###-Überschriften) gefunden.\nDas aktuelle Diagramm bleibt unverändert.');
+      return;
+    }
+    function apply() {
+      applyParsed(res);
+      fitView();
+      changed();
+      var head = 'Importiert: ' + res.nodes.length + ' Knoten, ' + res.transitions.length + ' Übergänge.';
+      var notes = [];
+      if (res.autoPlaced) notes.push(res.autoPlaced + ' Knoten ohne Position wurden automatisch angeordnet.');
+      res.warnings.forEach(function (w) { notes.push(w); });
+      if (res.skipped.length) {
+        notes.push(res.skipped.length + ' Übergänge übersprungen: ' + res.skipped.map(function (s) {
+          return '\n• Zeile ' + s.line + ': ' + s.reason + '  (' + s.text + ')';
+        }).join(''));
+      }
+      if (notes.length) messageDialog('Import abgeschlossen', head + '\n\n' + notes.join('\n'));
+      else toast(head);
+    }
+    if (isEmpty()) apply();
+    else confirmDialog('Importieren', 'Das aktuelle Diagramm wird durch den Import ersetzt. Fortfahren?', 'Ersetzen', false, apply);
+  }
+
+  document.getElementById('btn-import').addEventListener('click', function () {
+    fileInput.value = '';
+    fileInput.click();
+  });
+  fileInput.addEventListener('change', function () {
+    if (fileInput.files && fileInput.files[0]) importFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+  document.getElementById('btn-export').addEventListener('click', exportMarkdown);
+  document.getElementById('btn-new').addEventListener('click', function () {
+    if (isEmpty()) { toast('Das Diagramm ist bereits leer.'); return; }
+    confirmDialog('Neues Diagramm', 'Alle Knoten und Übergänge werden gelöscht. Fortfahren?', 'Leeren', true, function () {
+      clearModel();
+      fitView();
+      changed();
+    });
+  });
+  // Toolbar-Buttons sollen keinen Fokus-Rahmen nach Mausklick behalten
+  Array.prototype.forEach.call(document.querySelectorAll('#toolbar .btn'), function (b) {
+    b.addEventListener('mouseup', function () { b.blur(); });
+  });
+
+  // Drag & Drop einer .md-Datei auf die Seite
+  function hasFiles(e) {
+    var types = e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.prototype.indexOf.call(types, 'Files') >= 0;
+  }
+  window.addEventListener('dragover', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    dropHintEl.classList.add('show');
+  });
+  window.addEventListener('dragleave', function (e) {
+    if (!e.relatedTarget) dropHintEl.classList.remove('show');
+  });
+  window.addEventListener('drop', function (e) {
+    dropHintEl.classList.remove('show');
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    importFile(e.dataTransfer.files[0]);
+  });
+
+  window.addEventListener('beforeunload', saveNow);
+
+  /* ===================================================================
+     Start
+     =================================================================== */
+  canvas.tabIndex = 0;
+  resizeCanvas();
+  if (!loadSaved()) fitView();
+  if (document.fonts && document.fonts.ready) {
+    // Schriftbreiten nach dem Laden der Schrift neu messen
+    document.fonts.ready.then(function () { widthCache.clear(); requestRender(); });
+  }
+  requestRender();
+
+  // Fuer Tests/Debugging in der Konsole
+  window.__tastenDiagramm = {
+    model: model,
+    view: view,
+    importText: importText,
+    serialize: function () { return TastenMD.serialize(model); },
+    edges: computeEdges,
+    state: function () { return input.state; },
+    selected: function () { return selectedTransitionId; }
+  };
+})();
+</script>
+</body>
+</html>

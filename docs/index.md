@@ -37,6 +37,8 @@ als eine handgepflegte Liste es je könnte.
 - „Warum ist das so?" → [[decisions]], bei empirischen Fragen [[research]]
 - „Woran wird gearbeitet?" → [[plan]]
 - Spielidee, Mechaniken, Spielerlebnis? → [[konzept_spiel]]
+- Zustands-/Tastendiagramm des Spiels zeichnen? → [[howto_tasten_diagramm]],
+  Dateiformat [[spec_tasten_diagramm]]
 - Etwas fällt dir auf (Bug, Idee, Schönheitsfehler)? → [[todo]]
 - Wiederkehrender Ablauf? → [[howto]]
 - „Wie pflege ich die Doku?" → [[doc-guide]]
