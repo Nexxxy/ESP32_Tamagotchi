@@ -27,8 +27,9 @@ Dazu kommt ein Zustand, der sich aus HP ergibt: [[#Krankheit]].
 HP 80 noch als „alles okay“, HP 79 als „noch okay“. Alle Tabellen hier sind
 danach aufgeteilt.
 
-Im Nachtschlaf, in der Betreuung und bei ausgeschaltetem Gerät gelten
-Schutzregeln für die Werte ([[konzept_spiel_tag]]).
+Im Nachtschlaf, in der unruhigen Nacht, in der Betreuung, wenn das Tier allein
+gelassen ist, und bei ausgeschaltetem Gerät gelten Schutzregeln für die Werte
+([[konzept_spiel_tag]]).
 
 ## HP
 
@@ -53,6 +54,16 @@ HP sinkt, solange ein Mangel anhält:
   lange nicht gebadet.
 - **Kuchen:** Jede Leckerei hat ihren Preis ([[#Futter]]).
 
+Die Verluste je Stunde: Verhungern 7 HP, Müdigkeit, Langeweile, ein zu lange
+liegendes Häufchen und Schmutz je 4 HP. Der Schwierigkeitsgrad vervielfacht sie
+je nach Stufe (Normal 100 %, Schwer 165 %, Ultra 200 %,
+[[konzept_spiel#Anspruch und Schwierigkeit]]).
+
+Zwei Schutzregeln dämpfen die Verluste: In der unruhigen Nacht kosten Mängel
+nur 25 % und HP fällt nicht unter 40; wer das Tier zwei Stunden allein lässt,
+zahlt nur 50 % und HP fällt nicht unter 30 ([[konzept_spiel_tag#Unruhige Nacht]],
+[[konzept_spiel_tag#Allein gelassen]]).
+
 Dazu kommt selten ein Zufall: Das Tier wird krank, obwohl es gut gepflegt ist
 ([[#Krankheit]]).
 
@@ -65,7 +76,7 @@ Dazu kommt selten ein Zufall: Das Tier wird krank, obwohl es gut gepflegt ist
 
 **[offen]**
 
-- Wie viel HP kostet jeder Mangel, und ab wann zählt er („zu lange“)?
+- Ab wann zählt ein Mangel („zu lange“)?
 - Wie schnell erholt sich HP von selbst, wie viel bringt der Heil-Buff in der
   Stunde? Kann man ihn stapeln oder verlängern?
 - „Medizin und Schlaf“ bei 19–1: Braucht es beides, oder hilft jedes allein
@@ -88,8 +99,8 @@ Wie satt das Tier ist. Der Wert sinkt mit einer festen Hungerrate
 **[offen]**
 
 - Wie viel Satt bringen die Futtersorten ([[#Futter]])?
-- Wie schnell verliert das Tier bei Hunger und beim Verhungern HP
-  ([[#Was HP kostet]])?
+- Ab welchem Satt-Wert kostet Hunger HP, und wie viel schon vor dem
+  Verhungern ([[#Was HP kostet]])?
 
 ### Futter
 
@@ -145,7 +156,9 @@ Einmal spielen (ein Minispiel) bringt +30, dazu einen Bonus von bis zu +20 je
 nach Ergebnis, also höchstens +50 ([[konzept_spiel_minispiele#Regeln für alle Minispiele]]).
 Kuchen bringt schnell etwas Spaß ([[#Futter]]).
 
-**[offen]** Wie schnell sinkt der Wert?
+**[offen]** Wie schnell sinkt der Wert? Zur Wechselwirkung von
+Langeweile und der Spielbedingung „HP ab 80“: Simulationsbefund
+[[research_spiel_erstwerte#^9-31]].
 
 ## Hygiene
 
@@ -193,7 +206,9 @@ nachjustieren lässt.
 | Hungerrate | −1 Satt je 5 min |
 | Fitness-Abbau | −1 Fitness je 5 min |
 | Spaß-Abbau, Hygiene-Abbau | **[offen]** |
-| HP-Verlust je Mangel (Hunger, Müdigkeit, Langeweile, Häufchen, nicht gebadet) | **[offen]** |
+| HP-Verlust je Mangel | Verhungern 7 HP/h; Müdigkeit, Langeweile, Häufchen zu lange, dreckig je 4 HP/h |
+| Unruhige Nacht (Licht an) | 21:00–6:59; Abbau Satt 60 %, Spaß 75 %, Hygiene 75 %, Fitness 25 % der Tagesrate; HP-Verlust 25 %; HP-Boden 40 (bzw. Stand bei Beginn); s. [[konzept_spiel_tag#Unruhige Nacht]] |
+| Allein gelassen | nach 2 h ohne Interaktion, höchstens 6 h je Tag; HP-Verlust 50 %; HP-Boden 30 (bzw. Stand bei Beginn); s. [[konzept_spiel_tag#Allein gelassen]] |
 | HP-Erholung ohne Mangel | **[offen]** |
 | Spielen: Fitness | −20 |
 | Spielen: Spaß | +30 Grundwert, Bonus bis +20 je nach Ergebnis (höchstens +50) |
@@ -203,8 +218,8 @@ nachjustieren lässt.
 | Krank | unter HP 50; gesund ab **[offen]** (Vorschlag 60) |
 | Zufallskrankheit | Wurf alle 15 min, sehr kleine Chance je Altersstufe **[offen]**; Wirkung −60 % der aktuellen HP |
 | Heil-Buff (Medizin) | 1 h, HP-Regeneration **[offen]** |
-| Schwierigkeits-Multiplikator auf Strafen | Normal ×1,00 (Standard), Schwer ×1,10, Ultra ×1,25; s. [[konzept_spiel#Anspruch und Schwierigkeit]] |
-| Stufen-Faktoren (Hunger, Spieltrieb, Krankheit) | **[offen]**, s. [[konzept_spiel_leben#Stufen]] |
+| Schwierigkeitsstufen: Faktoren Abbau / HP-Verlust / Krankheitschance | Normal 100 / 100 / 100 % (Standard), Schwer 110 / 165 / 200 %, Ultra 115 / 200 / 200 %; Kuchen-HP, Wecken, Aktionswirkungen und HP-Erholung bleiben gleich; s. [[konzept_spiel#Anspruch und Schwierigkeit]] |
+| Stufen-Faktoren (Hunger, Spieltrieb, Krankheit, Portion, Häufchen, Hygiene) | Baby: Hunger 180 %, Spieltrieb 50 %, Portion 50 %, Häufchen 50 %, Hygiene 200 %; übrige Stufen Portion, Häufchen, Hygiene 100 %; die weiteren Faktoren **[offen]**, s. [[konzept_spiel_leben#Stufen]] |
 | Ei bis zum Schlüpfen | 15–30 min, zufällig |
 | Dauer der Altersstufen | s. [[konzept_spiel_leben#Stufen]] |
 | Minispiel: Höchstdauer | 40 s |

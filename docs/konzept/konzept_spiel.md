@@ -49,7 +49,8 @@ alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
 
 1. **Fordernd, aber fair.** Bedürfnisse entstehen regelmäßig, die Balken
    sinken aber langsam, sodass Zeit zum Reagieren bleibt. Betreuung und
-   Ausschalten töten nie. Der Engel ist eine echte Leistung.
+   Ausschalten töten nie, ein vergessenes Licht auch nicht. Der Engel ist eine
+   echte Leistung.
 2. **Ruhig.** Das Tier ruft nie, der Spieler sieht selbst nach. Töne gibt es
    nur als Rückmeldung.
 3. **Einfach, auch für Kinder.** Jedes Bedürfnis hat seine Hauptaktion;
@@ -135,7 +136,9 @@ Handlung des Spielers. Der **Nachtschlaf** von 18 bis 7 Uhr ist die
 Schonzeit: Die Werte sinken stark gebremst, HP sinkt nie. Ab 7 Uhr laufen die
 Werte normal, auch wenn das Tier noch schläft; spätestens um 8 Uhr ist es
 taghell, und das Tageslicht weckt ein ausgeschlafenes Tier. Ausschlafen hat
-also seinen Preis.
+also seinen Preis. Bleibt das Licht an und das Tier wach, gibt es keine
+Schonzeit, aber eine **unruhige Nacht** mit gedämpften Regeln: Das Tier ist am
+Morgen hungrig und müde, aber am Leben ([[konzept_spiel_tag#Unruhige Nacht]]).
 
 Tagsüber macht ein müdes Tier ein **Nickerchen**, wenn man es lässt, und holt
 dabei Fitness auf. Aktionen wie Füttern, Baden oder Spielen wecken es und
@@ -143,7 +146,10 @@ kosten etwas Fitness. Details: [[konzept_spiel_tag]].
 
 Für die Schule gibt der Spieler das Tier in die **Betreuung**: Dort wird es
 versorgt und stirbt nicht, vermisst den Spieler aber und verliert Spaß
-([[konzept_spiel_tag#Betreuung]]).
+([[konzept_spiel_tag#Betreuung]]). Sieht der Spieler zwei Stunden lang nicht
+nach dem Tier, gilt es als **allein gelassen**: Mängel kosten dann weniger HP,
+und HP hat einen Boden, begrenzt auf sechs Stunden am Tag
+([[konzept_spiel_tag#Allein gelassen]]).
 
 Bei **ausgeschaltetem Gerät** stirbt das Tier nicht, altert nicht und wird
 nicht müder; HP bleibt unverändert. Hunger, Häufchen und Langeweile wachsen
@@ -172,36 +178,43 @@ sofort ([[konzept_spiel_werte#Krankheit]]).
 
 Das Tier ist fordernd: Es will alle ein bis zwei Stunden etwas, wer es einen
 halben Tag allein lässt, riskiert seinen Tod. Schutz gibt es nur im
-Nachtschlaf, in der Betreuung und bei ausgeschaltetem Gerät, und jeder dieser
-Schutz ist begrenzt. Den Engel zu erreichen ist eine echte Leistung.
+Nachtschlaf, in der unruhigen Nacht, in der Betreuung, beim Alleinsein (mit
+Boden und Tageslimit) und bei ausgeschaltetem Gerät, und jeder dieser Schutz
+ist begrenzt. Den Engel zu erreichen ist eine echte Leistung.
 
 Wie viel Aufmerksamkeit das Tier braucht, hängt von der Altersstufe ab
-([[konzept_spiel_leben#Stufen]]). Am meisten fordert das Baby: Als Ziel
-entsteht etwa alle 10 bis 20 Minuten ein Bedürfnis, damit der Spieler gleich
-nach dem Start etwas zu tun hat.
+([[konzept_spiel_leben#Stufen]]). Am meisten fordert das Baby: Ein
+aufmerksamer Spieler muss etwa alle 20 Minuten etwas tun, damit er gleich nach
+dem Start etwas zu tun hat.
 
 „Fordernd“ heißt: Ein Bedürfnis **entsteht** in diesem Takt, es eilt aber
 nicht sofort. Die Balken sinken langsam, der Spieler hat genug Zeit zu
 reagieren. Das Tier ruft nicht; der Spieler sieht selbst nach
 ([[#Präsentation]]).
 
-**Schwierigkeitsgrad:** Ein Multiplikator auf alle Strafen verschärft das
-Spiel, ohne die Regeln zu ändern.
+**Schwierigkeitsgrad:** Drei Stufen verschärfen das Spiel, ohne die Regeln zu
+ändern. Jede Stufe hat für jede Art von Strafe einen eigenen Faktor:
 
-| Stufe | Multiplikator |
-|---|---|
-| Normal (Standard) | ×1,00 |
-| Schwer | ×1,10 |
-| Ultra | ×1,25 |
+| Stufe | Abbau | HP-Verlust | Krankheitschance |
+|---|---|---|---|
+| Normal (Standard) | 100 % | 100 % | 100 % |
+| Schwer | 110 % | 165 % | 200 % |
+| Ultra | 115 % | 200 % | 200 % |
+
+Als Strafe zählen: der **Abbau** (Satt, Fitness, Spaß, Hygiene und die
+Hygiene-Kosten eines Häufchens), die **HP-Verluste aus Mängeln** und die
+**Chance der Zufallskrankheit**. Nicht berührt werden der HP-Preis des Kuchens,
+das Wecken, die Wirkung der Aktionen (Füttern, Medizin, Schlaf) und die
+HP-Erholung. Der HP-Verlust ist der Hebel; der Abbau steigt nur leicht, damit
+der Takt beim Baby kaum schneller wird. Die Stufen trennen deutlich: In der
+Simulation stirbt das Tier eines normal aufmerksamen Kindes in Normal selten
+(etwa jedes zwanzigste), in Schwer etwa jedes vierte und in Ultra etwa jedes
+zweite Mal ([[research_spiel_balancing#^9-38]], [[decisions]]).
 
 **[offen]**
 
-- Was zählt als Strafe? Vorschlag: alles, was dem Tier schadet, also die
-  Abbauraten der Werte, der HP-Verlust und die Chance der Zufallskrankheit.
-  Die Wirkung von Aktionen (Füttern, Medizin, Schlaf) bleibt gleich.
-- Wie und wann der Spieler den Schwierigkeitsgrad einstellt.
-- Welches Bedürfnis den Takt des Babys trägt (Hunger, Häufchen), wenn die
-  Raten feststehen.
+- Wie und wann der Spieler den Schwierigkeitsgrad einstellt. Härter wird das
+  Spiel über diesen Grad, nicht über andere HP-Verluste.
 
 ## Minispiele und Beschäftigung
 
@@ -254,6 +267,7 @@ Die Hardware begrenzt das Gameplay:
 - Plattform ist ein ESP32-Board; die technischen Details stehen in [[arch]].
 
 **[offen]** Wie oft man draufschaut und wie lange eine Sitzung dauert.
+Erste Simulationsbefunde dazu: [[research_spiel]].
 
 ## Offene Fragen
 
@@ -261,7 +275,7 @@ Die Hardware begrenzt das Gameplay:
 
 - Hygiene: Häufchen und Baden im Detail ([[konzept_spiel_werte#Hygiene]]).
 - Stufenwechsel und Engel-Ende: [[konzept_spiel_leben#Offene Fragen]].
-- Härtefälle der Nacht (Licht bleibt an): [[konzept_spiel_tag#Offene Fragen]].
+- Nachtaktionen und Wecken: [[konzept_spiel_tag#Offene Fragen]].
 - Ausgänge der Screens, Zustände des Zimmers, Einstellungen, Reset-Ablauf:
   [[konzept_spiel_bedienung#Offene Fragen]].
 - Spannungsbogen: Die letzten zehn Tage (Erwachsen, Alt) sind die ruhigsten.

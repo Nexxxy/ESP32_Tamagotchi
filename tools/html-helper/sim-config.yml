@@ -1,0 +1,399 @@
+# Pflege-Simulator ESP32-Tamagotchi – Konfiguration
+# Laden und Speichern mit tools/html-helper/pflege_sim.html. Beim Laden wird
+# jeder Wert auf min–max geklemmt und auf die Schrittweite gerundet; fehlende
+# Schlüssel bekommen den Standardwert. Uhrzeiten als "HH:MM".
+version: 1  # Format-Version der Datei
+
+# === Simulation ===
+# Umfang und Startpunkt der Simulation.
+simulation:
+  laeufe: 100             # Läufe je Profil, 10–500 in 10er-Schritten
+  seed: 1                 # Seed, 1–9999
+  start_wochentag: 0      # Start-Wochentag (0 = Mo … 6 = So)
+  start_uhrzeit: "15:00"  # Startuhrzeit (HH:MM, Schritt 15 min)
+
+# === Schwierigkeit ===
+# Drei Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle drei mit
+# denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat
+# eigene Faktoren je Strafart; die Standardwerte sind die Konzeptwerte, in
+# Prozent für Abbau/HP-Verlust/Krankheit: Normal 100/100/100, Schwer
+# 110/165/200, Ultra 115/200/200. Die Faktoren wirken getrennt: Abbau =
+# Abbauraten Satt, Fitness, Spaß, Hygiene und Hygiene-Kosten eines
+# Häufchens; HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der
+# Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen und die
+# HP-Erholung bleiben gleich (Konzept).
+schwierigkeit:
+  stufe: 0  # Stufe (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle)
+
+  # --- Stufe Normal: eigene Faktoren je Strafart in Prozent ---
+  normal:
+    abbau: 100       # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 100  # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 100   # Krankheit [%], 50–300 in 5er-Schritten
+
+  # --- Stufe Schwer: eigene Faktoren je Strafart in Prozent ---
+  schwer:
+    abbau: 110       # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 165  # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 200   # Krankheit [%], 50–300 in 5er-Schritten
+
+  # --- Stufe Ultra: eigene Faktoren je Strafart in Prozent ---
+  ultra:
+    abbau: 115       # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 200  # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 200   # Krankheit [%], 50–300 in 5er-Schritten
+
+# === Tagesabschnitte ===
+# Tagesablauf des Kindes; gilt für alle Profile und die Auswertung. Die
+# Grenzen sind aufsteigend. Nacht = vor „Morgen ab“ und ab „Nacht ab“.
+# Schule nur Mo–Fr; am Wochenende heißt der Abschnitt „Vormittag“.
+tagesabschnitte:
+  morgen_ab: "06:30"      # Morgen ab (HH:MM, Schritt 15 min)
+  schule_ab: "07:30"      # Schule / Vormittag ab (HH:MM, Schritt 15 min)
+  mittag_ab: "13:00"      # Mittag ab (HH:MM, Schritt 15 min)
+  nachmittag_ab: "14:00"  # Nachmittag ab (HH:MM, Schritt 15 min)
+  abend_ab: "16:00"       # Abend ab (HH:MM, Schritt 15 min)
+  nacht_ab: "20:00"       # Nacht ab (HH:MM, Schritt 15 min)
+
+# === Zeitaufwand ===
+# Minuten, die das Kind je Aktion braucht. Während das Kind beschäftigt ist,
+# gibt es keine neuen Blicke.
+zeitaufwand:
+  fuettern: 2        # Füttern [min], 0–15 in 0,5er-Schritten
+  sauber: 2          # Sauber machen [min], 0–15 in 0,5er-Schritten
+  baden: 2           # Baden [min], 0–15 in 0,5er-Schritten
+  medizin: 2         # Medizin [min], 0–15 in 0,5er-Schritten
+  spielen: 5         # Spielen (je Runde) [min], 0–15 in 0,5er-Schritten
+  licht: 0.5         # Licht an/aus [min], 0–15 in 0,5er-Schritten
+  betreuung: 1       # Betreuung (je Weg) [min], 0–15 in 0,5er-Schritten
+  draufschauen: 0.5  # Nur draufschauen [min], 0–15 in 0,5er-Schritten
+
+# === Tier – Abbau ===
+# Abbau der Werte am Tag in Minuten je Punkt; verrechnet mit Altersfaktor
+# und dem Abbau-Faktor der Schwierigkeitsstufe.
+abbau:
+  satt: 5      # Satt −1 je [min], 1–60
+  fitness: 5   # Fitness −1 je [min], 1–60
+  spass: 6     # Spaß −1 je [min], 1–60
+  hygiene: 10  # Hygiene −1 je [min], 1–60
+
+# === Tier – Häufchen & Hygiene ===
+# Häufchen nach Mahlzeiten, Sauber machen und Baden.
+hygiene:
+  haeufchen_nach: 60      # Häufchen nach Mahlzeit [min], 15–240 in 15er-Schritten
+  haeufchen_kosten: 10    # Häufchen kostet Hygiene [Pkt.], 0–50 in 5er-Schritten
+  haeufchen_toleranz: 60  # Häufchen liegt bis HP-Verlust [min], 0–240 in 15er-Schritten
+  sauber: 10              # Sauber machen: Hygiene [Pkt.], 0–50 in 5er-Schritten
+  baden: 50               # Baden: Hygiene [Pkt.], 10–100 in 5er-Schritten
+  baden_unter: 80         # Baden möglich unter [Hyg.], 10–100 in 5er-Schritten
+  dreckig_unter: 20       # Dreckig unter [Hyg.], 0–50 in 5er-Schritten
+
+# === Tier – HP ===
+# HP-Verlust je Mangel und Stunde (× HP-Verlust-Faktor der
+# Schwierigkeitsstufe), Erholung, Krankheit und Medizin. Im Nachtschlaf
+# (Schonzeit) und in der Betreuung sinkt HP nie.
+hp:
+  verhungern_unter: 10     # Verhungern unter [Satt], 0–50 in 5er-Schritten
+  verlust_hunger: 7        # HP-Verlust Verhungern [HP/h], 0–30
+  muede_unter: 10          # Müdigkeit unter [Fit.], 0–50 in 5er-Schritten
+  verlust_muede: 4         # HP-Verlust Müdigkeit [HP/h], 0–30
+  langeweile_unter: 10     # Langeweile unter [Spaß], 0–50 in 5er-Schritten
+  verlust_langeweile: 4    # HP-Verlust Langeweile [HP/h], 0–30
+  verlust_haeufchen: 4     # HP-Verlust Häufchen [HP/h], 0–30
+  verlust_dreckig: 4       # HP-Verlust Schmutz [HP/h], 0–30
+  erholung: 2              # HP-Erholung ohne Mangel [HP/h], 0–20
+  krank_unter: 50          # Krank unter [HP], 10–90 in 5er-Schritten
+  gesund_ab: 60            # Gesund ab [HP], 10–100 in 5er-Schritten
+  sterben_unter: 20        # Im Sterben unter [HP], 5–50 in 5er-Schritten
+  fitness_schwach: 150     # Fitness-Abbau schwach [%], 100–300 in 10er-Schritten
+  fitness_sterben: 200     # Fitness-Abbau im Sterben [%], 100–400 in 10er-Schritten
+  medizin_dauer: 60        # Heil-Buff Dauer [min], 15–240 in 15er-Schritten
+  medizin_hp: 30           # Heil-Buff [HP/h], 5–100 in 5er-Schritten
+  krankheit_intervall: 15  # Zufallskrankheit: Wurf alle [min], 5–60 in 5er-Schritten
+  krankheit_chance: 6      # Zufallskrankheit: Chance [/10 000], 0–50
+  krankheit_verlust: 60    # Zufallskrankheit: HP-Verlust [%], 10–90 in 5er-Schritten
+
+# === Tier – Aktionen ===
+# Wirkung und Voraussetzungen der Aktionen.
+aktionen:
+  fuettern_unter: 80      # Füttern möglich unter [Satt], 10–100 in 5er-Schritten
+  fisch_satt: 40          # Fisch/Knochen: Satt [Pkt.], 5–100 in 5er-Schritten
+  kuchen_satt: 10         # Kuchen: Satt [Pkt.], 0–50 in 5er-Schritten
+  kuchen_spass: 20        # Kuchen: Spaß [Pkt.], 0–50 in 5er-Schritten
+  kuchen_hp: 10           # Kuchen: HP-Kosten [HP], 0–50 in 5er-Schritten
+  kuchen_ab_hp: 60        # Kuchen nur ab [HP], 0–100 in 5er-Schritten
+  spielen_fitness: 20     # Spielen: Fitness-Kosten [Pkt.], 0–50 in 5er-Schritten
+  spielen_spass: 30       # Spielen: Spaß [Pkt.], 0–100 in 5er-Schritten
+  spielen_bonus: 20       # Spielen: Bonus bis [Pkt.], 0–50 in 5er-Schritten
+  spielen_ab_hp: 80       # Spielen erst ab HP [HP], 0–100 in 5er-Schritten
+  spielen_ab_fitness: 40  # Spielen erst ab Fitness [Fit.], 0–100 in 5er-Schritten
+  spielen_ab_satt: 30     # Spielen erst ab Satt [Satt], 0–100 in 5er-Schritten
+
+# === Tier – Schlaf ===
+# Nachtschlaf (Schonzeit), Licht und Nickerchen. Die Zeiten hier sind die
+# des Tieres, getrennt von den Tagesabschnitten des Kindes.
+schlaf:
+  schonzeit_ab: "18:00"   # Nacht/Schonzeit ab (HH:MM, Schritt 15 min)
+  schonzeit_bis: "07:00"  # Nacht/Schonzeit bis (HH:MM, Schritt 15 min)
+  schonzeit_abbau: 25     # Abbau in der Schonzeit [%], 0–100 in 5er-Schritten
+  fitness_nacht: 10       # Fitness im Nachtschlaf [Pkt./h], 0–50
+  licht_aus_ab: "18:00"   # Licht aus möglich ab (HH:MM, Schritt 15 min)
+  taghell_ab: "08:00"     # Taghell ab (HH:MM, Schritt 15 min)
+  einschlafen: 4          # Einschlafen nach Licht aus [min], 1–30
+  aufwachen_fitness: 90   # Aufwachen über Fitness [Fit.], 50–100 in 5er-Schritten
+  aufwachen_licht: 1      # Aufwachen: Licht an länger als [min], 0–15
+  nickerchen_unter: 40    # Nickerchen unter Fitness [Fit.], 0–100 in 5er-Schritten
+  nickerchen_ruhe: 5      # Nickerchen nach Ruhe von [min], 1–60
+  fitness_nickerchen: 20  # Fitness im Nickerchen [Pkt./h], 0–60
+  nickerchen_bis: 70      # Nickerchen endet ab Fitness [Fit.], 10–100 in 5er-Schritten
+  wecken_kosten: 5        # Wecken kostet Fitness [Pkt.], 0–30
+
+  # --- Tier – Unruhige Nacht ---
+  # Das Tier ist nachts wach, meist weil das Licht noch brennt (Licht aus
+  # vergessen). Von „Unruhig ab“ bis zum Ende der Schonzeit gelten dann
+  # gedämpfte Regeln statt der vollen Tagesregeln: Abbau in Prozent der
+  # Tagesrate, weniger HP-Verlust und ein HP-Boden. Nicht in der Betreuung.
+  # Alte Regel (volle Tagesregeln): Abbau und HP-Verlust je 100 %, Boden 0.
+  unruhig:
+    ab: "21:00"     # Unruhig ab (HH:MM, Schritt 15 min)
+    satt: 60        # Satt-Abbau [%], 0–200 in 5er-Schritten
+    spass: 75       # Spaß-Abbau [%], 0–200 in 5er-Schritten
+    hygiene: 75     # Hygiene-Abbau [%], 0–200 in 5er-Schritten
+    fitness: 25     # Fitness-Abbau [%], 0–200 in 5er-Schritten
+    hp_verlust: 25  # HP-Verlust aus Mängeln [%], 0–200 in 5er-Schritten
+    hp_boden: 40    # HP-Boden [HP], 0–100 in 5er-Schritten
+
+# === Tier – Betreuung ===
+# Betreuung (z. B. während der Schule): einmal am Tag, Häufchen werden
+# weggeräumt, Hygiene bleibt unverändert, HP sinkt nicht, kein
+# Krankheitswurf.
+betreuung:
+  max_dauer: 8     # Höchstdauer [h], 1–12 in 0,5er-Schritten
+  satt_min: 40     # Untergrenze Satt [Satt], 0–80 in 5er-Schritten
+  fitness_min: 40  # Untergrenze Fitness [Fit.], 0–80 in 5er-Schritten
+  spass_min: 10    # Untergrenze Spaß [Spaß], 0–80 in 5er-Schritten
+
+# === Tier – Allein gelassen ===
+# Hat das Kind seit „Allein ab“ nicht mehr draufgeschaut (jeder Blick, auch
+# Abend-Ritual und Abgabe in die Betreuung, setzt die Uhr zurück), gilt das
+# Tier als allein gelassen – z. B. Schule ohne Betreuung. Nicht in der
+# Betreuung, im Nachtschlaf in der Schonzeit und in der unruhigen Nacht.
+# Dann kosten Mängel weniger HP und HP hat einen Boden, höchstens „Schutz je
+# Tag“ Minuten pro Kalendertag. Der Schutz endet mit dem nächsten Blick.
+# Alte Regel: HP-Verlust 100 %, Boden 0.
+allein:
+  ab: 120           # Allein ab [min], 30–480 in 15er-Schritten
+  hp_verlust: 50    # HP-Verlust aus Mängeln [%], 0–200 in 5er-Schritten
+  hp_boden: 30      # HP-Boden [HP], 0–100 in 5er-Schritten
+  max_pro_tag: 360  # Schutz je Tag höchstens [min], 0–720 in 30er-Schritten
+
+# === Tier – Startwerte ===
+# Werte direkt nach dem Schlüpfen.
+start:
+  hp: 100       # HP, 5–100 in 5er-Schritten
+  satt: 100     # Satt, 0–100 in 5er-Schritten
+  fitness: 100  # Fitness, 0–100 in 5er-Schritten
+  spass: 100    # Spaß, 0–100 in 5er-Schritten
+  hygiene: 100  # Hygiene, 0–100 in 5er-Schritten
+
+# === Altersstufen ===
+# Dauer in Stunden, Faktoren in Prozent; Hunger = Faktor auf den Satt-Abbau,
+# Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance
+# der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen
+# = Faktor auf die Zeit von der Mahlzeit bis zum Häufchen (kleiner =
+# schneller), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte: beim
+# Baby Hunger 180 % und Spieltrieb 50 %; Portion, Häufchen und Hygiene beim
+# Baby 50/50/200 %, sonst 100 %. Die übrigen Faktoren sind Vorschlag (im
+# Konzept offen): erhöht ×1,5, hoch ×2, niedrig ×0,5. Nach „Alt“ fliegt das
+# Tier als Engel davon.
+alter:
+  ei_min: 15  # Schlüpfen frühestens nach [min], 5–120 in 5er-Schritten
+  ei_max: 30  # Schlüpfen spätestens nach [min], 5–120 in 5er-Schritten
+
+  # --- Baby ---
+  # frisst oft kleine Portionen, macht schnell Häufchen, wird schnell
+  # schmutzig, will wenig spielen (Konzept: 20–25 h).
+  baby:
+    dauer: 24       # Dauer [h], 1–240
+    hunger: 180     # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 50  # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 100  # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 50     # Portion [%], 10–400 in 10er-Schritten
+    haeufchen: 50   # Häufchen [%], 10–400 in 10er-Schritten
+    hygiene: 200    # Hygiene [%], 10–400 in 10er-Schritten
+
+  # --- Kind ---
+  # normaler Hunger, will viel spielen (Konzept: ca. 3 Tage).
+  kind:
+    dauer: 72        # Dauer [h], 1–240
+    hunger: 100      # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 150  # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 100   # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100     # Portion [%], 10–400 in 10er-Schritten
+    haeufchen: 100   # Häufchen [%], 10–400 in 10er-Schritten
+    hygiene: 100     # Hygiene [%], 10–400 in 10er-Schritten
+
+  # --- Jugend ---
+  # viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage).
+  jugend:
+    dauer: 72        # Dauer [h], 1–240
+    hunger: 200      # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 200  # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 200   # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100     # Portion [%], 10–400 in 10er-Schritten
+    haeufchen: 100   # Häufchen [%], 10–400 in 10er-Schritten
+    hygiene: 100     # Hygiene [%], 10–400 in 10er-Schritten
+
+  # --- Erwachsen ---
+  # die ruhige Phase (Konzept: ca. 5 Tage).
+  erwachsen:
+    dauer: 120       # Dauer [h], 1–240
+    hunger: 100      # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 100  # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 100   # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100     # Portion [%], 10–400 in 10er-Schritten
+    haeufchen: 100   # Häufchen [%], 10–400 in 10er-Schritten
+    hygiene: 100     # Hygiene [%], 10–400 in 10er-Schritten
+
+  # --- Alt ---
+  # wenig Hunger, wenig Spieltrieb, oft krank (Konzept: ca. 5 Tage); danach
+  # Engel.
+  alt:
+    dauer: 120      # Dauer [h], 1–240
+    hunger: 50      # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 50  # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 200  # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100    # Portion [%], 10–400 in 10er-Schritten
+    haeufchen: 100  # Häufchen [%], 10–400 in 10er-Schritten
+    hygiene: 100    # Hygiene [%], 10–400 in 10er-Schritten
+
+# === Auswertung ===
+# Schwellen, ab denen ein Bedarfs-Ereignis zählt („das Tier braucht jetzt
+# Aufmerksamkeit“), unabhängig vom Kind. Außerdem zählen immer: ein Häufchen
+# erscheint, das Tier wird krank (ohne laufenden Heil-Buff). Ein Bedarf gilt
+# als versorgt, sobald die Bedingung endet.
+auswertung:
+  bedarf_satt: 50     # Bedarf Hunger unter [Satt], 0–100 in 5er-Schritten
+  bedarf_spass: 60    # Bedarf Langeweile unter [Spaß], 0–100 in 5er-Schritten
+  bedarf_hygiene: 80  # Bedarf Hygiene unter [Hyg.], 0–100 in 5er-Schritten
+
+# === Kinder-Profile ===
+# Drei Profile mit identischem Parametersatz; nur die Werte unterscheiden
+# sich.
+profile:
+  # --- Profil Aktiv: hat immer Zeit, sogar nachts ---
+  aktiv:
+    name: "Aktiv"  # Anzeigename
+
+    # Draufschau-Intervalle
+    # Mittlerer Abstand zwischen zwei Blicken je Tagesabschnitt (0 = nie).
+    # Blicke kommen zufällig (Poisson-Prozess, Wahrscheinlichkeit 1/Intervall je
+    # Minute).
+    blick:
+      nacht: 120        # Nacht [min], 0–480 in 5er-Schritten
+      morgen: 15        # Morgen [min], 0–480 in 5er-Schritten
+      schule: 30        # Schule (Mo–Fr) [min], 0–480 in 5er-Schritten
+      vormittag_we: 20  # Vormittag (Sa/So) [min], 0–480 in 5er-Schritten
+      mittag: 15        # Mittag [min], 0–480 in 5er-Schritten
+      nachmittag: 20    # Nachmittag [min], 0–480 in 5er-Schritten
+      abend: 15         # Abend [min], 0–480 in 5er-Schritten
+
+    # Reaktion & Geschick
+    # Wann das Kind beim Blick handelt. Rangfolge: Medizin, Häufchen, Baden,
+    # Füttern, Spielen (Kuchen, wenn Spielen nicht geht).
+    reaktion:
+      fuettern_unter: 70     # Füttert, wenn Satt unter [Satt], 0–100 in 5er-Schritten
+      spielen_unter: 60      # Spielt, wenn Spaß unter [Spaß], 0–100 in 5er-Schritten
+      baden_unter: 60        # Badet, wenn Hygiene unter [Hyg.], 0–100 in 5er-Schritten
+      spiel_ziel: 90         # Spielt bis Spaß [Spaß], 10–100 in 5er-Schritten
+      max_runden: 3          # Max. Spielrunden je Blick, 1–4
+      geschick: 70           # Minispiel-Geschick [%], 0–100 in 5er-Schritten
+      geschick_streuung: 15  # Geschick-Streuung [%], 0–50 in 5er-Schritten
+
+    # Verhalten
+    # Vergessen, Routinen und Gewohnheiten.
+    verhalten:
+      vergessen: 0          # Übersieht nötige Aktion [%], 0–100 in 5er-Schritten
+      medizin_vergessen: 0  # Vergisst Medizin [%], 0–100 in 5er-Schritten
+      licht_vergessen: 0    # Vergisst Licht aus [%], 0–100 in 5er-Schritten
+      betreuung: 0          # Betreuung vor der Schule [%], 0–100 in 5er-Schritten
+      kuchen: 10            # Kuchen statt Spielen [%], 0–100 in 5er-Schritten
+      schlaf_respekt: 90    # Lässt Tier tagsüber schlafen [%], 0–100 in 5er-Schritten
+
+  # --- Profil Normal: tagsüber Zeit, außer in der Schulzeit; 14–16 Uhr sporadischer ---
+  normal:
+    name: "Normal"  # Anzeigename
+
+    # Draufschau-Intervalle
+    # Mittlerer Abstand zwischen zwei Blicken je Tagesabschnitt (0 = nie).
+    # Blicke kommen zufällig (Poisson-Prozess, Wahrscheinlichkeit 1/Intervall je
+    # Minute).
+    blick:
+      nacht: 0          # Nacht [min], 0–480 in 5er-Schritten
+      morgen: 30        # Morgen [min], 0–480 in 5er-Schritten
+      schule: 0         # Schule (Mo–Fr) [min], 0–480 in 5er-Schritten
+      vormittag_we: 45  # Vormittag (Sa/So) [min], 0–480 in 5er-Schritten
+      mittag: 30        # Mittag [min], 0–480 in 5er-Schritten
+      nachmittag: 120   # Nachmittag [min], 0–480 in 5er-Schritten
+      abend: 30         # Abend [min], 0–480 in 5er-Schritten
+
+    # Reaktion & Geschick
+    # Wann das Kind beim Blick handelt. Rangfolge: Medizin, Häufchen, Baden,
+    # Füttern, Spielen (Kuchen, wenn Spielen nicht geht).
+    reaktion:
+      fuettern_unter: 50     # Füttert, wenn Satt unter [Satt], 0–100 in 5er-Schritten
+      spielen_unter: 50      # Spielt, wenn Spaß unter [Spaß], 0–100 in 5er-Schritten
+      baden_unter: 50        # Badet, wenn Hygiene unter [Hyg.], 0–100 in 5er-Schritten
+      spiel_ziel: 80         # Spielt bis Spaß [Spaß], 10–100 in 5er-Schritten
+      max_runden: 2          # Max. Spielrunden je Blick, 1–4
+      geschick: 50           # Minispiel-Geschick [%], 0–100 in 5er-Schritten
+      geschick_streuung: 15  # Geschick-Streuung [%], 0–50 in 5er-Schritten
+
+    # Verhalten
+    # Vergessen, Routinen und Gewohnheiten.
+    verhalten:
+      vergessen: 10          # Übersieht nötige Aktion [%], 0–100 in 5er-Schritten
+      medizin_vergessen: 10  # Vergisst Medizin [%], 0–100 in 5er-Schritten
+      licht_vergessen: 10    # Vergisst Licht aus [%], 0–100 in 5er-Schritten
+      betreuung: 90          # Betreuung vor der Schule [%], 0–100 in 5er-Schritten
+      kuchen: 20             # Kuchen statt Spielen [%], 0–100 in 5er-Schritten
+      schlaf_respekt: 70     # Lässt Tier tagsüber schlafen [%], 0–100 in 5er-Schritten
+
+  # --- Profil Faul: schaut viel zu selten, vergisst einiges ---
+  faul:
+    name: "Faul"  # Anzeigename
+
+    # Draufschau-Intervalle
+    # Mittlerer Abstand zwischen zwei Blicken je Tagesabschnitt (0 = nie).
+    # Blicke kommen zufällig (Poisson-Prozess, Wahrscheinlichkeit 1/Intervall je
+    # Minute).
+    blick:
+      nacht: 0           # Nacht [min], 0–480 in 5er-Schritten
+      morgen: 0          # Morgen [min], 0–480 in 5er-Schritten
+      schule: 0          # Schule (Mo–Fr) [min], 0–480 in 5er-Schritten
+      vormittag_we: 180  # Vormittag (Sa/So) [min], 0–480 in 5er-Schritten
+      mittag: 120        # Mittag [min], 0–480 in 5er-Schritten
+      nachmittag: 240    # Nachmittag [min], 0–480 in 5er-Schritten
+      abend: 120         # Abend [min], 0–480 in 5er-Schritten
+
+    # Reaktion & Geschick
+    # Wann das Kind beim Blick handelt. Rangfolge: Medizin, Häufchen, Baden,
+    # Füttern, Spielen (Kuchen, wenn Spielen nicht geht).
+    reaktion:
+      fuettern_unter: 30     # Füttert, wenn Satt unter [Satt], 0–100 in 5er-Schritten
+      spielen_unter: 30      # Spielt, wenn Spaß unter [Spaß], 0–100 in 5er-Schritten
+      baden_unter: 30        # Badet, wenn Hygiene unter [Hyg.], 0–100 in 5er-Schritten
+      spiel_ziel: 60         # Spielt bis Spaß [Spaß], 10–100 in 5er-Schritten
+      max_runden: 1          # Max. Spielrunden je Blick, 1–4
+      geschick: 30           # Minispiel-Geschick [%], 0–100 in 5er-Schritten
+      geschick_streuung: 15  # Geschick-Streuung [%], 0–50 in 5er-Schritten
+
+    # Verhalten
+    # Vergessen, Routinen und Gewohnheiten.
+    verhalten:
+      vergessen: 35          # Übersieht nötige Aktion [%], 0–100 in 5er-Schritten
+      medizin_vergessen: 40  # Vergisst Medizin [%], 0–100 in 5er-Schritten
+      licht_vergessen: 40    # Vergisst Licht aus [%], 0–100 in 5er-Schritten
+      betreuung: 50          # Betreuung vor der Schule [%], 0–100 in 5er-Schritten
+      kuchen: 40             # Kuchen statt Spielen [%], 0–100 in 5er-Schritten
+      schlaf_respekt: 40     # Lässt Tier tagsüber schlafen [%], 0–100 in 5er-Schritten

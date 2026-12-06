@@ -56,4 +56,16 @@ Die Tabelle erzeugt `_hooks/befunde.py` — nicht von Hand ändern.
 | 9.24 | [[research_build_betrieb#^9-24\|`bazel vendor`: Inhalt und Reproduzierbarkeit]] | [[research_build_betrieb]] |
 | 9.25 | [[research_build_betrieb#^9-25\|Netzfreier Build und Gegenprobe]] | [[research_build_betrieb]] |
 | 9.26 | [[research_build_betrieb#^9-26\|Update-Weg für Bazel-Abhängigkeiten und Nebenbefunde]] | [[research_build_betrieb]] |
+| 9.27 | [[research_spiel_erstwerte#^9-27\|Kennzahlen je Profil]] | [[research_spiel_erstwerte]] |
+| 9.28 | [[research_spiel_erstwerte#^9-28\|Licht vergessen: der Härtefall der Nacht]] | [[research_spiel_erstwerte]] |
+| 9.29 | [[research_spiel_erstwerte#^9-29\|Takt und Aufwand je Altersstufe]] | [[research_spiel_erstwerte]] |
+| 9.30 | [[research_spiel_erstwerte#^9-30\|Tageszeit-Spitzen des Bedarfs]] | [[research_spiel_erstwerte]] |
+| 9.31 | [[research_spiel_erstwerte#^9-31\|Langeweile-Spirale: Spielen erst ab HP 80]] | [[research_spiel_erstwerte]] |
+| 9.32 | [[research_spiel_balancing#^9-32\|Kennzahlen mit den neuen Standardwerten]] | [[research_spiel_balancing]] |
+| 9.33 | [[research_spiel_balancing#^9-33\|Unruhige Nacht: Zustand am Morgen]] | [[research_spiel_balancing]] |
+| 9.34 | [[research_spiel_balancing#^9-34\|Allein-Schutz: Schultag ohne Betreuung]] | [[research_spiel_balancing]] |
+| 9.35 | [[research_spiel_balancing#^9-35\|Baby-Takt mit den neuen Stufen-Faktoren]] | [[research_spiel_balancing]] |
+| 9.36 | [[research_spiel_balancing#^9-36\|HP-Verluste und Schwierigkeits-Hebel]] | [[research_spiel_balancing]] |
+| 9.37 | [[research_spiel_balancing#^9-37\|Kennzahlen mit den aktuellen Standardwerten, Stufe Normal]] | [[research_spiel_balancing]] |
+| 9.38 | [[research_spiel_balancing#^9-38\|Schwierigkeitsstufen: Faktoren je Strafart]] | [[research_spiel_balancing]] |
 <!-- BEFUNDE:END -->

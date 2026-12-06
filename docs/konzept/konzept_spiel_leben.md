@@ -27,25 +27,28 @@ bewusst aus.
 
 ## Stufen
 
-| Stufe | Dauer | Hunger | Spieltrieb | Krankheitsrate |
-|---|---|---|---|---|
-| Ei | 15–30 min, zufällig | — | — | — |
-| Baby | 20–25 h | erhöht, frisst viel | niedrig | normal |
-| Kind | ca. 3 Tage | normal | erhöht | normal |
-| Jugendlicher | ca. 3 Tage | hoch | hoch | hoch |
-| Erwachsen | ca. 5 Tage | normal | normal | normal |
-| Alt | ca. 5 Tage | niedrig | niedrig | hoch |
-| Engel | endlos | — | — | — |
+| Stufe | Dauer | Hunger | Spieltrieb | Krankheitsrate | Portion | Häufchen | Hygiene |
+|---|---|---|---|---|---|---|---|
+| Ei | 15–30 min, zufällig | — | — | — | — | — | — |
+| Baby | 20–25 h | erhöht (180 %), frisst viel | niedrig (50 %) | normal | 50 % | 50 % | 200 % |
+| Kind | ca. 3 Tage | normal | erhöht | normal | 100 % | 100 % | 100 % |
+| Jugendlicher | ca. 3 Tage | hoch | hoch | hoch | 100 % | 100 % | 100 % |
+| Erwachsen | ca. 5 Tage | normal | normal | normal | 100 % | 100 % | 100 % |
+| Alt | ca. 5 Tage | niedrig | niedrig | hoch | 100 % | 100 % | 100 % |
+| Engel | endlos | — | — | — | — | — | — |
 
 - **Ei:** Nach dem Start liegt das Ei 15 bis 30 Minuten da, dann schlüpft
   das Tier. Den genauen Zeitpunkt würfelt das Spiel.
-- **Baby:** frisst viel, will dafür wenig spielen. Die forderndste Stufe:
-  Als Ziel entsteht etwa alle 10 bis 20 Minuten ein neues Bedürfnis, damit
-  der Spieler gleich nach dem Start etwas zu tun hat; sofort reagieren muss
-  er nicht ([[konzept_spiel#Anspruch und Schwierigkeit]]).
+- **Baby:** frisst oft kleine Portionen, macht schnell ein Häufchen, wird
+  schnell schmutzig und will dafür wenig spielen. Die forderndste Stufe: Ein
+  aufmerksamer Spieler muss beim Baby etwa alle 20 Minuten etwas tun, damit er
+  gleich nach dem Start etwas zu tun hat; sofort reagieren muss er nicht
+  ([[konzept_spiel#Anspruch und Schwierigkeit]]). Ein Baby-Tag kostet das
+  aktive Kind in der Simulation etwa 90 Minuten Pflege
+  ([[research_spiel_balancing#^9-35]]).
 - **Kind:** normaler Hunger, will viel spielen.
-- **Jugendlicher:** nach dem Baby die anstrengendste Stufe: viel Hunger,
-  viel Spieltrieb, wird oft krank.
+- **Jugendlicher:** nach dem Baby die anstrengendste Stufe (in der Simulation
+  ähnlich anstrengend): viel Hunger, viel Spieltrieb, wird oft krank.
 - **Erwachsen:** alles normal, die ruhige Phase.
 - **Alt:** wenig Hunger, wenig Spieltrieb, wird oft krank.
 
@@ -55,8 +58,18 @@ So wirken die Stufen auf die Werte:
 - **Spieltrieb** ist ein Faktor darauf, wie schnell der Spaß sinkt.
 - **Krankheitsrate** ist ein Faktor auf die Chance der Zufallskrankheit
   ([[konzept_spiel_werte#Krankheit]]).
+- **Portion** ist ein Faktor darauf, wie viel Satt eine Mahlzeit bringt
+  (50 % heißt halbe Portion, das Tier muss öfter fressen).
+- **Häufchen** ist ein Faktor auf die Zeit von der Mahlzeit bis zum Häufchen
+  (50 % heißt: nach halb so langer Zeit, beim Baby etwa 30 Minuten nach dem
+  Essen).
+- **Hygiene** ist ein Faktor darauf, wie schnell die Hygiene sinkt (200 %
+  heißt doppelt so schnell).
 
-**[offen]** Die Faktoren (Vorschlag: erhöht ×1,5, hoch ×2, niedrig ×0,5).
+Portion, Häufchen und Hygiene sind außerhalb des Babys 100 %.
+
+**[offen]** Die übrigen Faktoren (Vorschlag: erhöht ×1,5, hoch ×2, niedrig
+×0,5); beim Baby stehen Hunger 180 % und Spieltrieb 50 % fest.
 
 ## Enden
 

@@ -16,9 +16,11 @@ Durch ein Fenster im Hintergrund sieht der Spieler tagsüber die Sonne, nachts
 den Mond. Ab 18 Uhr kann er das Licht ausschalten; dann schläft das Tier nach
 wenigen Minuten ein. Der Nachtschlaf ist bis 7 Uhr Schonzeit. Morgens weckt
 das Licht, spätestens das Tageslicht um 8 Uhr, ein ausgeschlafenes Tier.
-Tagsüber macht ein müdes Tier ein Nickerchen, wenn man es lässt. Für die
-Schule gibt der Spieler es in die Betreuung. Ist das Gerät aus, stirbt und
-altert das Tier nicht.
+Tagsüber macht ein müdes Tier ein Nickerchen, wenn man es lässt. Bleibt das
+Licht nachts an, wird die Nacht unruhig: Das Tier ist am Morgen hungrig und
+müde, aber am Leben. Für die Schule gibt der Spieler es in die Betreuung; wer
+das Tier lange nicht ansieht, riskiert es, aber nicht sofort. Ist das Gerät
+aus, stirbt und altert das Tier nicht.
 
 ## Tag und Nacht
 
@@ -66,6 +68,30 @@ Ausschlafen hat also seinen Preis.
 **[offen]** Wie stark gebremst die Werte sinken und wie schnell die Fitness
 steigt.
 
+## Unruhige Nacht
+
+Bleibt das Tier nachts wach, weil das Licht nicht ausgeschaltet wurde, gibt es
+keine Schonzeit. Statt der vollen Tagesregeln gilt von 21 Uhr bis 7 Uhr eine
+eigene, gedämpfte Regel; vor 21 Uhr gelten die normalen Regeln. Schläft das
+Tier ein, weil das Licht doch noch ausgeht, gilt wieder die Schonzeit.
+
+| Wert | in der unruhigen Nacht |
+|---|---|
+| Satt | sinkt mit 60 % der Tagesrate |
+| Spaß | sinkt mit 75 % der Tagesrate |
+| Hygiene | sinkt mit 75 % der Tagesrate |
+| Fitness | sinkt leicht (25 % der Tagesrate), statt sich zu erholen |
+| HP-Verlust | Mängel kosten nur 25 % der sonst fälligen HP |
+| HP-Boden | HP fällt in dieser Nacht nicht unter 40; lag sie bei Beginn schon darunter, nicht unter den Stand bei Beginn |
+
+Am Morgen findet das Kind ein hungriges, schmutziges, gelangweiltes,
+übermüdetes Tier: Es lebt, braucht aber viel Pflege. In der Simulation sind
+das bei einem normalen Kind etwa HP 56, Satt 8, Hygiene 16, Spaß 7 und Fitness 7
+([[research_spiel_balancing#^9-37]]). Ein vergessenes Licht ist damit teuer, aber kein
+Todesurteil ([[decisions]]).
+
+Ab 7 Uhr gelten die normalen Tagesregeln, auch wenn das Tier noch wach ist.
+
 ## Nickerchen am Tag
 
 Das Tier hat einen eigenen Rhythmus: Ist es tagsüber müde (Fitness unter 40)
@@ -103,6 +129,26 @@ braucht es einen Sperrcode, damit es nicht aus Versehen geschieht
 
 **[offen]** Die Untergrenze für Spaß (Vorschlag: 10).
 
+## Allein gelassen
+
+Hat der Spieler zwei Stunden lang nicht nach dem Tier gesehen (keine
+Interaktion), gilt es als allein gelassen, z. B. an einem Schultag ohne
+Betreuung. Das gilt nicht in der Betreuung, im Nachtschlaf und in der
+unruhigen Nacht, dort greifen deren eigene Regeln.
+
+- **Weniger HP-Verlust:** Mängel kosten nur 50 % der sonst fälligen HP.
+- **HP-Boden:** HP fällt nicht unter 30; lag sie bei Beginn schon darunter,
+  nicht unter den Stand bei Beginn.
+- **Begrenzt:** höchstens 6 Stunden je Tag. Der Schutz endet mit der nächsten
+  Interaktion; danach gelten wieder die vollen Strafen.
+
+Das ist ein Risiko, kein Todesurteil: Ein normales Kind verliert das Tier
+trotzdem manchmal, und danach ist viel Pflege nötig. Faule Pflege bleibt
+tödlich, das ist gewollt ([[research_spiel_balancing#^9-34]], [[decisions]]).
+
+**[offen]** Ob schon der Blick auf den Status als Interaktion zählt. Der
+Simulator zählt jeden Blick.
+
 ## Wenn das Gerät aus ist
 
 Beim Einschalten rechnet das Spiel die vergangene Zeit nach, mit festen
@@ -121,8 +167,5 @@ Schutzregeln:
 
 ## Offene Fragen
 
-- Was passiert, wenn das Licht die ganze Nacht anbleibt? Das Tier bleibt
-  wach, wird erschöpft, und Müdigkeit kostet HP. Härtefall gegen „fair“
-  prüfen.
 - Welche Aktionen gehen nachts, während das Tier schläft, und welche wecken
   es? Wacht es nachts auf, wenn es dringend etwas braucht?

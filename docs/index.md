@@ -34,11 +34,14 @@ als eine handgepflegte Liste es je könnte.
 
 - Neu im Projekt? → [[arch]] (System), dann [[spec]] (Scope); der Build:
   [[arch_build]], Bauen und Flashen: [[howto_build_flash]]
+- Schaltplan, Pinbelegung, Stromversorgung? → [[arch_hardware]]
 - „Warum ist das so?" → [[decisions]], bei empirischen Fragen [[research]]
 - „Woran wird gearbeitet?" → [[plan]]
 - Spielidee, Mechaniken, Spielerlebnis? → [[konzept_spiel]]
 - Zustands-/Tastendiagramm des Spiels zeichnen? → [[howto_tasten_diagramm]],
   Dateiformat [[spec_tasten_diagramm]]
+- Pflege des Tieres durchrechnen (Pflege-Simulator)? → [[howto_pflege_sim]],
+  Konfigurationsformat [[spec_pflege_sim]], Befunde [[research_spiel]]
 - Etwas fällt dir auf (Bug, Idee, Schönheitsfehler)? → [[todo]]
 - Wiederkehrender Ablauf? → [[howto]]
 - „Wie pflege ich die Doku?" → [[doc-guide]]
@@ -56,6 +59,7 @@ liegt in [[topics]].
 | `betrieb` | Betriebsabläufe (Start, Release, Wartung) |
 | `build` | Bazel-Build, Toolchain, Repo-Layout (`libs/`, `src/`, `h/`, `tools/`), Image-Erzeugung und Flashen |
 | `spiel` | Das Spiel selbst: Spielkonzept und Spiellogik des virtuellen Haustiers (Werte, Lebenszyklus, Aktionen) |
+| `hardware` | Die Geräte-Hardware: Schaltplan, Pinbelegung, Stromversorgung, Board-Layouts |
 
 Weitere Topics kommen dazu, sobald die Subsysteme von ESP32_Tamagotchi feststehen —
 erst hier und in [[topics]] eintragen, dann vergeben.
