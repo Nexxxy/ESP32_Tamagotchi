@@ -1,0 +1,206 @@
+---
+type: arch
+topic: hardware
+status: aktuell
+---
+
+# Hardware: Verdrahtung und Stromversorgung
+
+Ist-Stand der Schaltung: welche Bauteile an welchen Pins des ESP32 hängen und
+wie das Gerät mit Strom versorgt wird. Präsens, datumsfrei. Was nicht gesichert
+ist, steht gekennzeichnet in [[#Offene Punkte]] — nicht als Tatsache. Die
+Display-Verdrahtung ist am Aufbau des Schwesterprojekts „ESP32 PV-Monitor“
+(gleiches Board, gleiches Display) bestätigt. Die Tasten L, M und R aus Spielersicht beschreibt
+[[konzept_spiel_bedienung]]; das Build-Target und die Firmware-Seite stehen in
+[[arch_build_firmware]].
+
+Die interaktive Darstellung (SVG-Schaltplan mit Umschalter für beide
+Board-Layouts, Bewertung, Pinbelegung) liegt als eigenständige Seite neben
+dieser Note: [schaltplan.html](schaltplan.html) — Doppelklick im Browser, keine
+Installation, keine Netzverbindung. Diese Seite ist das Original des Schaltplans;
+diese Note gibt ihren Inhalt als Text wieder. Der Schaltplan wurde aus einem KiCad-Bild gelesen; Stellen, die dort nicht
+eindeutig zu erkennen waren, sind unten als offen markiert.
+
+## Bauteile
+
+| Bauteil | Aufgabe |
+|---|---|
+| ESP32-Board (NodeMCU-32S, Modul ESP32-WROOM-32) | Liest die Taster, steuert das Display, schickt dem MP3-Modul Befehle |
+| 3 Taster | Verbinden beim Drücken den Pin mit GND; je ein 10-kΩ-Widerstand nach 3,3 V hält den Pin sonst auf HIGH |
+| TFT-Display ST7789 | Farbbildschirm; Bilddaten über SPI (Daten und Takt) plus vier Steuerleitungen |
+| MP3-Modul | Spielt Tondateien von einer SD-Karte ab, eingebauter Verstärker für den Lautsprecher |
+| Lautsprecher | Nur an SPK+ und SPK− des MP3-Moduls; 4 bis 8 Ω, höchstens 3 W |
+| Akku (3,7 V) und Lademodul (USB-C) | Lädt und schützt den Akku; Ausgang ist die Akkuspannung (3,0 bis 4,2 V), kein 5-V-Ausgang |
+| Kondensator 3,3 µF am Pin EN | Automatischer Reset beim Flashen; bei einem Elko liegt der Plus-Pol an EN |
+
+Das maßgebliche Board ist das **NodeMCU-32S mit 2 × 19 = 38 Pins** (klassischer
+ESP32, kein S3). Das **30-Pin-Layout (2 × 15, ESP32 DevKit)** dient nur dem
+Vergleich, siehe [[#Board-Layouts]].
+
+## Pinbelegung
+
+Gilt für beide Board-Layouts, denn die GPIO-Nummern sind gleich.
+
+| ESP32-Pin | Geht an | Aufgabe |
+|---|---|---|
+| GPIO39 | Taster (Zuordnung offen) | Eingang, 10 kΩ nach 3,3 V |
+| GPIO34 | Taster (Zuordnung offen) | Eingang, 10 kΩ nach 3,3 V |
+| GPIO35 | Taster (Zuordnung offen) | Eingang, 10 kΩ nach 3,3 V |
+| GPIO23 | Display SDA | Bilddaten (SPI MOSI) |
+| GPIO18 | Display SCL | Takt (SPI SCK) |
+| GPIO22 | Display BLK | Hintergrundbeleuchtung (an bei HIGH) |
+| GPIO4 | Display RES | Display zurücksetzen |
+| GPIO2 | Display DC | Umschalten Befehl / Bilddaten |
+| GPIO15 | Display CS | Display auswählen |
+| GPIO17 (TX2) | MP3-Modul RX | Befehle an das MP3-Modul |
+| GPIO16 (RX2) | MP3-Modul TX | Antworten vom MP3-Modul |
+| EN | 3,3 µF nach GND | Automatischer Reset beim Flashen |
+| 3V3 | Display VCC, Taster-Widerstände | 3,3-V-Versorgung |
+| 5V (beim DevKit „VIN") | 5-V-Netz, MP3-Modul VCC | Versorgung des MP3-Moduls |
+| GND | alle Bauteile | gemeinsame Masse |
+
+Die Verdrahtung im Einzelnen:
+
+- **Taster:** GPIO34, 35 und 39 sind reine Eingangspins ohne internen Pull-up.
+  Die drei externen 10-kΩ-Widerstände nach 3,3 V sind deshalb nötig. Ungedrückt
+  liest der ESP32 HIGH, gedrückt LOW (Taster schaltet nach GND). Diese Pins
+  können den ESP32 aus dem Tiefschlaf wecken.
+- **Display:** SDA an GPIO23 (MOSI) und SCL an GPIO18 (SCK) sind die schnellen
+  SPI-Pins des ESP32 (Port VSPI). VCC liegt an 3V3, GND an Masse. Die vier
+  Steuerleitungen: CS an GPIO15, DC an GPIO2, RES an GPIO4, BLK an GPIO22 (die
+  Beleuchtung ist bei HIGH an). MISO ist nicht verdrahtet, das Display wird nur
+  beschrieben, nie gelesen. Die Belegung ist am Aufbau des PV-Monitor-Projekts
+  bestätigt, Details in [[#Display]].
+- **MP3-Modul:** hängt an der zweiten seriellen Schnittstelle (UART2). Die
+  Leitungen laufen über Kreuz: TX2 (GPIO17) an RX des Moduls, RX2 (GPIO16) an
+  TX. VCC liegt am 5-V-Netz. Der USB-Anschluss zum Flashen bleibt frei.
+- **Lautsprecher:** beide Drähte ausschließlich an SPK+ und SPK− des
+  MP3-Moduls, keiner an GND (eine Verbindung zu GND kann den Verstärker des
+  Moduls beschädigen).
+- **Start-Pins:** GPIO2 und GPIO15 liest der ESP32 beim Einschalten aus
+  (Strapping-Pins). Mit einem Display daran funktioniert das normalerweise. An
+  GPIO2 hängt zusätzlich die blaue LED des Boards, sie flackert mit. Startet
+  das Flashen einmal nicht, ist GPIO2 der erste Verdächtige.
+
+## Display
+
+Panel und Ansteuerung sind am funktionierenden Aufbau des Schwesterprojekts
+„ESP32 PV-Monitor“ bestätigt (gleiches Board, gleiches Display, dort
+`h/tft_setup.h`). Die Tamagotchi-Firmware bindet das Display noch nicht ein; die
+Software-Einstellungen unten sind **bewährte Einstellungen aus dem
+PV-Monitor-Projekt**, kein Ist-Stand dieser Firmware.
+
+**Panel (bestätigt):**
+
+- ST7789 mit **240 × 280 Pixel**. Es nutzt die GRAM-Zeilen 20 bis 299 der
+  üblichen 240 × 320 des Controllers.
+- Die Glasfläche hat gerundete Ecken, Radius auf rund 26 px geschätzt.
+- Display-VCC liegt an 3,3 V, die Hintergrundbeleuchtung (BLK) an GPIO22, an bei
+  HIGH.
+
+**Bewährte Software-Einstellungen** (Bibliothek TFT_eSPI 2.5.43):
+
+| Einstellung | Wert |
+|---|---|
+| Treiber | `ST7789_DRIVER` |
+| Größe | `TFT_WIDTH 240`, `TFT_HEIGHT 280` (die Bibliothek setzt die Zeilen-Offsets daraus selbst) |
+| Farbreihenfolge | `TFT_BGR` (am Panel verifiziert, mit RGB waren Rot und Blau vertauscht) |
+| Invertierung | Standard der Bibliothek (an, `INVON`) |
+| SPI-Takt | 40 MHz |
+| Pins | MOSI 23, SCLK 18, CS 15, DC 2, RST 4, BL 22 (aktiv HIGH), MISO −1 |
+
+**Befund: Backlight-Flackern bei WLAN-Modem-Sleep.** Ist beim WLAN der
+Modem-Sleep aktiv (Standard des Cores), bricht die 3,3-V-Versorgung durch die
+periodischen Aufwachspitzen ein, und das Backlight flackert sichtbar: Display-VCC
+und BLK hängen an dieser 3,3-V-Versorgung bzw. an GPIO22. Ohne Modem-Sleep
+(`WiFi.setSleep(false)`) verschwindet das Flackern. Für Firmware mit WLAN und
+diesem Display ist das relevant.
+
+## Stromversorgung
+
+**Betrieb am USB-Kabel.** Die Schaltung funktioniert wie gezeichnet: Der
+Spannungsregler auf dem Board macht aus den 5 V vom USB-Anschluss 3,3 V. Der
+5V-Pin liefert dann etwa 4,7 V, der 3V3-Pin 3,3 V. Display und
+Taster-Widerstände hängen am 3V3-Pin, das MP3-Modul am 5V-Pin. Grenzen: Am
+3V3-Pin sind höchstens etwa 250 mA für Zusatzteile einzuplanen (das Display
+braucht nur einen Bruchteil); am 5V-Pin begrenzt der USB-Anschluss auf rund
+500 mA, das reicht für das MP3-Modul bei normaler Lautstärke.
+
+**Akkubetrieb ist nicht vollständig.** Das Lademodul gibt am Ausgang die
+Akkuspannung aus (3,0 bis 4,2 V). ESP32 und MP3-Modul hängen aber am 5-V-Netz,
+und dieses Netz hat im Plan keine Quelle; das 4,2-V-Netz des Lademoduls führt
+nirgendwohin. Es fehlen:
+
+- ein **5-V-Step-up-Wandler** zwischen OUT+ des Lademoduls und dem 5-V-Netz
+  (Empfehlung der Schaltplan-Seite: z. B. MT3608, mindestens 1 A),
+- ein **Ein/Aus-Schalter** in dieser Leitung.
+
+Den Akku direkt an den 5V-Pin zu legen reicht nicht: Der Regler auf dem Board
+braucht typisch mindestens etwa 4,5 V, sonst stürzt der ESP32 bei etwas
+leererem Akku ab.
+
+## Board-Layouts
+
+Auf beiden Boards sitzt derselbe Baustein (ESP32-WROOM-32). Die GPIO-Nummern
+sind gleich, deshalb sind Verdrahtung und Firmware identisch und es gibt ein
+einziges Build-Target. Unterschiedlich sind nur Pin-Positionen und Aufdrucke.
+Beim Verdrahten gilt der Aufdruck auf dem Board, nicht die Position im
+KiCad-Plan (der nutzt ein 30-poliges Symbol).
+
+| | 30 Pins · ESP32 DevKit | 38 Pins · NodeMCU-32S |
+|---|---|---|
+| 3,3-V-Pin | unten rechts | oben links |
+| 5-V-Pin | unten links, beschriftet „VIN" | unten links, beschriftet „5V" |
+| GND | je einer unten links und rechts | drei: links Mitte, rechts oben, rechts Mitte |
+| Aufdruck | „D23", „VN", „TX2", „RX2" | „P23" oder „23", „SVN", „17", „16" |
+| Zusätzliche Pins | keine | GPIO0 und sechs Flash-Pins (SD0–SD3, CMD, CLK) |
+
+An die sechs Flash-Pins des 38er-Boards darf nichts angeschlossen werden, sie
+gehören zum internen Speicher. Für diese Schaltung sind auf beiden Boards alle
+benötigten Pins vorhanden.
+
+Pin-Reihenfolge des NodeMCU-32S (von oben, Antenne, nach unten, USB-Buchse);
+fett die in dieser Schaltung belegten Pins:
+
+| | Linke Reihe | Rechte Reihe |
+|---|---|---|
+| 1 | **3V3** | **GND** |
+| 2 | **EN** | **GPIO23** |
+| 3 | GPIO36 (SVP) | **GPIO22** |
+| 4 | **GPIO39** (SVN) | TX |
+| 5 | **GPIO34** | RX |
+| 6 | **GPIO35** | GPIO21 |
+| 7 | GPIO32 | GND |
+| 8 | GPIO33 | GPIO19 |
+| 9 | GPIO25 | **GPIO18** |
+| 10 | GPIO26 | GPIO5 |
+| 11 | GPIO27 | **GPIO17** |
+| 12 | GPIO14 | **GPIO16** |
+| 13 | GPIO12 | **GPIO4** |
+| 14 | **GND** | GPIO0 |
+| 15 | GPIO13 | **GPIO2** |
+| 16 | SD2 | **GPIO15** |
+| 17 | SD3 | SD1 |
+| 18 | CMD | SD0 |
+| 19 | **5V** | CLK |
+
+## Offene Punkte
+
+Diese Punkte sind **nicht gesichert**.
+
+| Punkt | Stand | Was zu prüfen ist |
+|---|---|---|
+| Taster-Zuordnung | Aus einem unscharfen Bild abgelesen: Taster 1/2/3 an GPIO39/34/35 | Welcher Taster an welchem GPIO hängt und welche Taste (L/M/R) welcher Taster ist, ist nicht gesichert |
+| Lautsprecher-Anschluss | Im Original-KiCad-Plan sah es aus, als läge Minus an GND | Richtig ist nur SPK+/SPK−, kein Draht an GND; am Original prüfen |
+| Typ des Lademoduls | Unbekannt | Es gibt Lademodule mit eingebautem 5-V-Wandler; ist das eingesetzte so eines, stimmt nur die Beschriftung „4,2 V" im Plan nicht |
+| 5-V-Wandler und Schalter | Fehlen im Plan | Für Akkubetrieb ergänzen, siehe [[#Stromversorgung]] |
+
+## Empfehlungen aus der Schaltplan-Seite
+
+Diese Maßnahmen sind **nicht verbaut**, sondern Hinweise zur Absicherung:
+
+- **Elko 470 µF** direkt zwischen VCC und GND des MP3-Moduls: Bei lautem Ton
+  zieht das Modul kurzzeitig viel Strom, die Spannung kann einbrechen und den
+  ESP32 neu starten.
+- **1-kΩ-Widerstand** in der Leitung von GPIO17 zum RX-Pin des Moduls
+  verringert Störgeräusche.

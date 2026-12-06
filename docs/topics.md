@@ -20,6 +20,7 @@ dazu liegen in vier verschiedenen Ordnern, tragen aber dasselbe `topic`.
 | `betrieb` | Betriebsabläufe (Start, Release, Wartung) |
 | `build` | Bazel-Build, Toolchain, Repo-Layout (`libs/`, `src/`, `h/`, `tools/`), Image-Erzeugung und Flashen |
 | `spiel` | Das Spiel selbst: Spielkonzept und Spiellogik des virtuellen Haustiers (Werte, Lebenszyklus, Aktionen) |
+| `hardware` | Die Geräte-Hardware: Schaltplan, Pinbelegung, Stromversorgung, Board-Layouts |
 
 Ein neues Topic wird hier und in [[index]] eingetragen, bevor es vergeben
 wird — sonst entstehen Synonyme (`frontend` neben `ui`), und die

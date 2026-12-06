@@ -1,0 +1,462 @@
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Tamagotchi-Schaltplan</title>
+<style>
+  /* Layout: eine Lesespalte; der Schaltplan darf breiter sein und scrollt in seinem eigenen Rahmen. */
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --border: #d5d9e0;
+    --fg: #1c2027;
+    --muted: #626a78;
+    --accent: #2f6fd0;      /* Display-Leitungen */
+    --audio: #8a4fd0;       /* MP3-Leitungen */
+    --key: #1f8f55;         /* Taster-Leitungen */
+    --v5: #cf3f4a;          /* 5 V */
+    --v33: #c9741a;         /* 3,3 V */
+    --gnd: #5c6470;         /* Masse */
+    --bad: #c8323e;
+    --warn: #a86a00;
+    --good: #1f8f55;
+    --bad-bg: #fbe6e8;
+    --warn-bg: #fbf0d6;
+    --good-bg: #e0f3e8;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121418; --panel: #1a1d23; --border: #2d323c; --fg: #d8dce3; --muted: #8a919d;
+      --accent: #7aa2f7; --audio: #b693f5; --key: #5fcf8f; --v5: #ef7a84; --v33: #f0a04e; --gnd: #8a919d;
+      --bad: #f08891; --warn: #e6b450; --good: #6fd69a;
+      --bad-bg: #3a1c21; --warn-bg: #352a12; --good-bg: #16301f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121418; --panel: #1a1d23; --border: #2d323c; --fg: #d8dce3; --muted: #8a919d;
+    --accent: #7aa2f7; --audio: #b693f5; --key: #5fcf8f; --v5: #ef7a84; --v33: #f0a04e; --gnd: #8a919d;
+    --bad: #f08891; --warn: #e6b450; --good: #6fd69a;
+    --bad-bg: #3a1c21; --warn-bg: #352a12; --good-bg: #16301f;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .page {
+    max-width: 1240px; margin: 0 auto; padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 36px;
+  }
+  .col { max-width: 760px; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.01em; text-wrap: balance; }
+  h2 { font-size: 19px; margin: 0 0 12px; text-wrap: balance; }
+  p { margin: 0 0 10px; }
+  .lead { font-size: 17px; }
+  .muted { color: var(--muted); }
+
+  /* Board-Umschalter */
+  .boards { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+  .boards span { font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--panel); }
+  .seg button { font: 600 14px var(--sans); color: var(--fg); background: transparent; border: 0; padding: 7px 14px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+  .seg button:focus-visible { outline: 2px solid var(--fg); outline-offset: -3px; }
+
+  /* Schaltplan */
+  figure { margin: 0; }
+  .sheet { overflow-x: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
+  .sheet svg { display: block; width: 100%; min-width: 980px; height: auto; }
+  figcaption { color: var(--muted); font-size: 13.5px; margin-top: 8px; max-width: 760px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .legend li { display: flex; align-items: center; gap: 7px; }
+  .legend i { width: 22px; height: 0; border-top: 3px solid var(--c); }
+  .legend i.dash { border-top-style: dashed; }
+
+  svg text { font: 11px var(--mono); fill: var(--fg); }
+  svg .t-sans { font: 600 12px var(--sans); }
+  svg .t-big { font: 700 21px var(--sans); }
+  svg .t-mut { fill: var(--muted); }
+  svg .t-bad { fill: var(--bad); font: 600 11.5px var(--sans); }
+  svg .part { fill: var(--bg); stroke: var(--fg); stroke-width: 1.5; }
+  svg .w { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  svg .disp { stroke: var(--accent); } svg .aud { stroke: var(--audio); } svg .key { stroke: var(--key); }
+  svg .p5 { stroke: var(--v5); } svg .p33 { stroke: var(--v33); } svg .pg { stroke: var(--gnd); }
+  svg .q { stroke-dasharray: 6 4; }
+  svg .tick { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  svg .screen { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  svg .tag rect { fill: var(--panel); stroke-width: 1.5; }
+  svg .tag text { text-anchor: middle; font-weight: 700; }
+  svg .tag.p5 text { fill: var(--v5); } svg .tag.p33 text { fill: var(--v33); } svg .tag.pg text { fill: var(--gnd); }
+  svg .f-key { fill: var(--key); } svg .f-aud { fill: var(--audio); }
+  svg .gap { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 3 4; fill: none; }
+  svg .gapmark { fill: var(--panel); stroke: var(--bad); stroke-width: 2; }
+
+  /* Bewertung */
+  .findings { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+  .findings li { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 4px 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .findings h3 { font-size: 15.5px; margin: 0 0 4px; }
+  .findings p:last-child { margin-bottom: 0; }
+  .pill { justify-self: start; align-self: start; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+  .pill.bad { color: var(--bad); background: var(--bad-bg); }
+  .pill.warn { color: var(--warn); background: var(--warn-bg); }
+  .pill.good { color: var(--good); background: var(--good-bg); }
+  @media (max-width: 520px) { .findings li { grid-template-columns: minmax(0, 1fr); } }
+
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td:first-child { font-family: var(--mono); white-space: nowrap; }
+  table.cmp td:first-child { font-family: var(--sans); font-weight: 600; }
+  dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; }
+  dt { font-weight: 600; }
+  dd { margin: 0; }
+  @media (max-width: 520px) { dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } dd { margin-bottom: 10px; } }
+</style>
+
+<div class="page">
+
+  <header class="col">
+    <h1>Tamagotchi-Schaltplan</h1>
+    <p class="lead">Die Signalleitungen passen: Taster, Display und MP3-Modul hängen an sinnvollen Pins. Am USB-Kabel läuft die Schaltung so, wie sie gezeichnet ist. Ein echtes Problem gibt es nur im Akkubetrieb: Der Akku kann das Gerät nicht versorgen, weil ein 5-V-Wandler fehlt.</p>
+    <p class="muted">Gelesen aus dem KiCad-Bild. Die Display-Verdrahtung ist am laufenden PV-Monitor-Projekt bestätigt. Die Taster-Zuordnung und der Lautsprecher-Anschluss waren im Bild nicht eindeutig zu erkennen; sie sind unten als „prüfen“ markiert.</p>
+  </header>
+
+  <figure>
+    <div class="boards">
+      <span id="boards-label">Board:</span>
+      <div class="seg" role="group" aria-labelledby="boards-label">
+        <button type="button" id="btn-b30" data-board="b30" aria-pressed="false">30 Pins (2 × 15) · ESP32 DevKit</button>
+        <button type="button" id="btn-b38" data-board="b38" aria-pressed="true">38 Pins (2 × 19) · NodeMCU-32S</button>
+      </div>
+    </div>
+    <div class="sheet" id="sheet"></div>
+    <ul class="legend">
+      <li><i style="--c: var(--key)"></i>Taster</li>
+      <li><i style="--c: var(--accent)"></i>Display</li>
+      <li><i style="--c: var(--audio)"></i>MP3 und Ton</li>
+      <li><i style="--c: var(--v5)"></i>5 V</li>
+      <li><i style="--c: var(--v33)"></i>3,3 V und Akkuspannung</li>
+      <li><i style="--c: var(--gnd)"></i>Masse (GND)</li>
+    </ul>
+    <figcaption>Die Pins stehen in der Reihenfolge, in der sie auf dem Board sitzen (Antenne oben, USB-Buchse unten). Gleiche Schildchen sind miteinander verbunden: Alle „GND“ gehören zusammen, alle „3V3“ und alle „5V“ ebenso. Das „4,2 V“-Schildchen vom Lademodul hat kein Gegenstück, an dieser Stelle fehlt der Wandler.</figcaption>
+  </figure>
+
+  <section class="col">
+    <h2>Unterschiede zwischen den beiden Boards</h2>
+    <p>Auf beiden sitzt derselbe Baustein (ESP32-WROOM-32). Die GPIO-Nummern sind gleich, deshalb bleiben Verdrahtung und Firmware identisch. Anders ist nur, wo die Pins auf der Platine sitzen und wie sie beschriftet sind.</p>
+    <div class="tablewrap">
+      <table class="cmp">
+        <thead><tr><th></th><th>30 Pins · ESP32 DevKit</th><th>38 Pins · NodeMCU-32S</th></tr></thead>
+        <tbody>
+          <tr><td>3,3-V-Pin</td><td>unten rechts</td><td>oben links</td></tr>
+          <tr><td>5-V-Pin</td><td>unten links, beschriftet „VIN“</td><td>unten links, beschriftet „5V“</td></tr>
+          <tr><td>GND</td><td>je einer unten links und rechts</td><td>drei: links Mitte, rechts oben, rechts Mitte</td></tr>
+          <tr><td>Aufdruck</td><td>„D23“, „VN“, „TX2“, „RX2“</td><td>„P23“ oder „23“, „SVN“, „17“, „16“</td></tr>
+          <tr><td>Zusätzliche Pins</td><td>keine</td><td>GPIO0 und sechs Flash-Pins (SD0–SD3, CMD, CLK)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top: 10px">An die sechs Flash-Pins des 38er-Boards darf nichts angeschlossen werden, sie gehören zum internen Speicher. Für diese Schaltung sind auf beiden Boards alle benötigten Pins vorhanden.</p>
+  </section>
+
+  <section class="col">
+    <h2>Bewertung</h2>
+    <ul class="findings">
+      <li>
+        <span class="pill bad">Problem</span>
+        <div>
+          <h3>Der Akku kann das Gerät so nicht versorgen</h3>
+          <p>Das Lademodul gibt am Ausgang die Akkuspannung aus, also 3,0 bis 4,2 V. Der ESP32 und das MP3-Modul hängen aber am 5-V-Netz, und das hat im Plan keine Quelle. Das 4,2-V-Netz führt nirgendwohin.</p>
+          <p>Den Akku direkt an den 5V-Pin zu legen reicht nicht: Der Spannungsregler auf dem Board braucht typisch mindestens etwa 4,5 V, sonst stürzt der ESP32 ab, sobald der Akku etwas leerer wird.</p>
+          <p><strong>Lösung:</strong> ein Step-up-Wandler auf 5 V (z. B. MT3608, mindestens 1 A) zwischen OUT+ des Lademoduls und dem 5-V-Netz. Es gibt auch Lademodule, die den 5-V-Wandler schon eingebaut haben. Falls eures so eines ist, stimmt nur die Beschriftung „4,2 V“ nicht. Ein Ein/Aus-Schalter in dieser Leitung fehlt ebenfalls.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill warn">Prüfen</span>
+        <div>
+          <h3>Lautsprecher nur an SPK+ und SPK−</h3>
+          <p>Im Bild sieht es so aus, als wäre der Minus-Draht des Lautsprechers mit GND verbunden. Das darf nicht sein: Beide Lautsprecher-Drähte gehören ausschließlich an die zwei Lautsprecher-Pins des MP3-Moduls. Eine Verbindung zu GND kann den Verstärker des Moduls beschädigen. Passend ist ein Lautsprecher mit 4 bis 8 Ω und höchstens 3 W.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill warn">Prüfen</span>
+        <div>
+          <h3>Taster-Zuordnung bitte am Original nachsehen</h3>
+          <p>Dass die drei Taster an GPIO39, 34 und 35 hängen, ist aus dem unscharfen Bild abgelesen. Welcher Taster an welchem der drei Pins sitzt und welcher davon die Taste L, M oder R ist, steht noch nicht fest. Elektrisch ist jede Verteilung in Ordnung, sie muss nur zur Firmware passen.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill warn">Hinweis</span>
+        <div>
+          <h3>Erst Pins zählen, dann verdrahten</h3>
+          <p>Der KiCad-Plan nutzt ein 30-poliges Symbol, das NodeMCU-32S hat 38 Pins. Zähle die Pins an deinem Board und wähle oben das passende Layout. Beim Verdrahten immer nach den aufgedruckten Namen gehen, nicht nach der Position im KiCad-Plan.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill warn">Hinweis</span>
+        <div>
+          <h3>MP3-Modul zieht kurzzeitig viel Strom</h3>
+          <p>Bei lautem Ton kann die Spannung kurz einbrechen und der ESP32 neu starten. Dagegen hilft ein Elko mit 470 µF direkt zwischen VCC und GND des Moduls. Ein 1-kΩ-Widerstand in der Leitung von GPIO17 zum RX-Pin verringert Störgeräusche.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill warn">Hinweis</span>
+        <div>
+          <h3>GPIO2 und GPIO15 sind Start-Pins</h3>
+          <p>Der ESP32 liest beide beim Einschalten aus. Mit einem Display daran funktioniert das normalerweise. An GPIO2 hängt außerdem die blaue LED des Boards, sie flackert dann mit. Falls das Flashen einmal nicht startet, ist GPIO2 der erste Verdächtige.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill good">Passt</span>
+        <div>
+          <h3>Display-Verdrahtung ist bestätigt</h3>
+          <p>Genau diese Belegung läuft im PV-Monitor-Projekt: SDA an GPIO23, SCL an GPIO18, CS an GPIO15, DC an GPIO2, RES an GPIO4, BLK an GPIO22. Die Beleuchtung ist an, wenn GPIO22 auf HIGH liegt.</p>
+          <p>Das Panel dort hat 240 × 280 Pixel mit gerundeten Ecken. Es läuft mit der Bibliothek TFT_eSPI, Farbreihenfolge BGR und 40 MHz SPI-Takt. Bei eingeschaltetem WLAN kann die Beleuchtung flackern, wenn der ESP32 den WLAN-Stromsparmodus nutzt.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill good">Passt</span>
+        <div>
+          <h3>Betrieb am USB-Kabel</h3>
+          <p>Das Board hat einen Spannungsregler, der aus den 5 V vom USB-Anschluss 3,3 V macht. Steckt das USB-Kabel, liefert der 5V-Pin etwa 4,7 V und der 3V3-Pin 3,3 V. Display und Taster-Widerstände am 3V3-Pin sowie das MP3-Modul am 5V-Pin sind so richtig angeschlossen.</p>
+          <p>Grenzen: Am 3V3-Pin höchstens etwa 250 mA für Zusatzteile einplanen, das Display braucht davon nur einen Bruchteil. Am 5V-Pin begrenzt der USB-Anschluss auf rund 500 mA. Das reicht für das MP3-Modul bei normaler Lautstärke.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill good">Passt</span>
+        <div>
+          <h3>Taster mit 10-kΩ-Widerständen</h3>
+          <p>GPIO34, 35 und 39 sind reine Eingänge ohne eingebauten Pull-up. Die drei Widerstände nach 3,3 V sind deshalb nötig und richtig. Ungedrückt liest der ESP32 „HIGH“, gedrückt „LOW“. Diese Pins können den ESP32 auch aus dem Tiefschlaf wecken, was für ein Tamagotchi praktisch ist.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill good">Passt</span>
+        <div>
+          <h3>MP3-Modul an der zweiten seriellen Schnittstelle</h3>
+          <p>TX2 (GPIO17) geht an RX des Moduls, RX2 (GPIO16) an TX. Über Kreuz ist korrekt. Der USB-Anschluss zum Flashen bleibt frei.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill good">Passt</span>
+        <div>
+          <h3>Kondensator am EN-Pin und Display an 3,3 V</h3>
+          <p>Der 3,3-µF-Kondensator zwischen EN und GND sorgt dafür, dass das Flashen ohne Tastendruck klappt. Bei einem Elko gehört der Plus-Pol an EN. Das Display bekommt 3,3 V, das ist die richtige Spannung.</p>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="col">
+    <h2>Pinbelegung</h2>
+    <p class="muted">Gilt für beide Boards.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>ESP32-Pin</th><th>Geht an</th><th>Aufgabe</th></tr></thead>
+        <tbody>
+          <tr><td>GPIO39</td><td>Taster 1</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
+          <tr><td>GPIO34</td><td>Taster 2</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
+          <tr><td>GPIO35</td><td>Taster 3</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
+          <tr><td>GPIO23</td><td>Display SDA</td><td>Bilddaten (SPI MOSI)</td></tr>
+          <tr><td>GPIO18</td><td>Display SCL</td><td>Takt (SPI SCK)</td></tr>
+          <tr><td>GPIO22</td><td>Display BLK</td><td>Hintergrundbeleuchtung</td></tr>
+          <tr><td>GPIO4</td><td>Display RES</td><td>Display zurücksetzen</td></tr>
+          <tr><td>GPIO2</td><td>Display DC</td><td>Umschalten Befehl / Bilddaten</td></tr>
+          <tr><td>GPIO15</td><td>Display CS</td><td>Display auswählen</td></tr>
+          <tr><td>GPIO17 (TX2)</td><td>MP3 RX</td><td>Befehle an das MP3-Modul</td></tr>
+          <tr><td>GPIO16 (RX2)</td><td>MP3 TX</td><td>Antworten vom MP3-Modul</td></tr>
+          <tr><td>EN</td><td>3,3 µF nach GND</td><td>Automatischer Reset beim Flashen</td></tr>
+          <tr><td>3V3</td><td>Display VCC, Taster-Widerstände</td><td>3,3-V-Versorgung</td></tr>
+          <tr><td>5V / VIN</td><td>5-V-Netz, MP3 VCC</td><td>Versorgung, Quelle fehlt bei Akkubetrieb</td></tr>
+          <tr><td>GND</td><td>Alle Bauteile</td><td>Gemeinsame Masse</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="col">
+    <h2>Die Bauteile kurz erklärt</h2>
+    <dl>
+      <dt>ESP32-Board</dt><dd>Der kleine Computer. Er liest die Taster, zeichnet das Bild und sagt dem MP3-Modul, was es spielen soll.</dd>
+      <dt>Taster</dt><dd>Verbinden beim Drücken den Pin mit Masse. Der Widerstand hält den Pin sonst sauber auf 3,3 V.</dd>
+      <dt>TFT-Display</dt><dd>Farbbildschirm, der seine Bilddaten über zwei schnelle Leitungen (Daten und Takt) plus vier Steuerleitungen bekommt.</dd>
+      <dt>MP3-Modul</dt><dd>Spielt Tondateien von einer SD-Karte ab und hat einen kleinen Verstärker für den Lautsprecher eingebaut.</dd>
+      <dt>Lademodul und Akku</dt><dd>Das Modul lädt den Akku über USB-C und schützt ihn. Es macht aus der Akkuspannung keine 5 V, dafür braucht es den Wandler.</dd>
+    </dl>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  // Pins je Seite in Board-Reihenfolge von oben (Antenne) nach unten (USB).
+  // [Beschriftung, Netz] - ohne Netz ist der Pin in dieser Schaltung unbenutzt.
+  var BOARDS = {
+    b30: {
+      name: 'DevKit · 30 Pins',
+      aria: '30-poliges ESP32-DevKit',
+      left: [['EN', 'EN'], ['GPIO36 · VP'], ['GPIO39 · VN', '39'], ['GPIO34', '34'], ['GPIO35', '35'], ['GPIO32'], ['GPIO33'],
+             ['GPIO25'], ['GPIO26'], ['GPIO27'], ['GPIO14'], ['GPIO12'], ['GPIO13'], ['GND', 'GND'], ['VIN (5 V)', '5V']],
+      right: [['GPIO23', '23'], ['GPIO22', '22'], ['TX0'], ['RX0'], ['GPIO21'], ['GPIO19'], ['GPIO18', '18'], ['GPIO5'],
+              ['GPIO17 · TX2', '17'], ['GPIO16 · RX2', '16'], ['GPIO4', '4'], ['GPIO2', '2'], ['GPIO15', '15'], ['GND', 'GND'], ['3V3', '3V3']]
+    },
+    b38: {
+      name: 'NodeMCU-32S · 38 Pins',
+      aria: '38-poliges NodeMCU-32S',
+      left: [['3V3', '3V3'], ['EN', 'EN'], ['GPIO36 · SVP'], ['GPIO39 · SVN', '39'], ['GPIO34', '34'], ['GPIO35', '35'], ['GPIO32'],
+             ['GPIO33'], ['GPIO25'], ['GPIO26'], ['GPIO27'], ['GPIO14'], ['GPIO12'], ['GND', 'GND'], ['GPIO13'],
+             ['SD2'], ['SD3'], ['CMD'], ['5V', '5V']],
+      right: [['GND', 'GND'], ['GPIO23', '23'], ['GPIO22', '22'], ['TX'], ['RX'], ['GPIO21'], ['GND'], ['GPIO19'], ['GPIO18', '18'],
+              ['GPIO5'], ['GPIO17', '17'], ['GPIO16', '16'], ['GPIO4', '4'], ['GPIO0'], ['GPIO2', '2'], ['GPIO15', '15'],
+              ['SD1'], ['SD0'], ['CLK']]
+    }
+  };
+  var PITCH = 34, Y0 = 120;
+
+  function tag(x, y, cls, txt) {
+    return '<g class="tag ' + cls + '"><rect class="' + cls + '" x="' + x + '" y="' + (y - 9) + '" width="44" height="18" rx="3"/>' +
+           '<text x="' + (x + 22) + '" y="' + (y + 4) + '">' + txt + '</text></g>';
+  }
+
+  function taster(n, R, sig) {
+    var U = R - 28;
+    return tag(200, R, 'pg', 'GND') +
+      '<path class="w pg" d="M244 ' + R + 'H272"/>' +
+      '<path class="w key" d="M278 ' + R + 'L303 ' + (R - 11) + 'M312 ' + U + 'H350V' + R + sig + '"/>' +
+      '<circle class="w key" cx="275" cy="' + R + '" r="3"/><circle class="w key" cx="305" cy="' + R + '" r="3"/>' +
+      tag(200, U, 'p33', '3V3') +
+      '<path class="w p33" d="M244 ' + U + 'H268"/>' +
+      '<rect class="part" x="268" y="' + (U - 6) + '" width="44" height="12"/>' +
+      '<text x="290" y="' + (U - 11) + '" text-anchor="middle">10 kΩ</text>' +
+      '<circle class="f-key" cx="350" cy="' + R + '" r="3.5"/>' +
+      '<text class="t-sans" x="190" y="' + (R - 9) + '" text-anchor="end">Taster ' + n + '</text>';
+  }
+
+  function render(id) {
+    var b = BOARDS[id], s = '';
+    var y = function (i) { return Y0 + PITCH * i; };
+    var at = function (side, net) {
+      for (var i = 0; i < b[side].length; i++) if (b[side][i][1] === net) return y(i);
+      return null;
+    };
+    var rows = Math.max(b.left.length, b.right.length);
+    var boxBottom = y(rows - 1) + 30;
+
+    // ESP32-Board
+    s += '<rect class="part" x="420" y="86" width="260" height="' + (boxBottom - 86) + '" rx="4"/>';
+    var ticks = '';
+    b.left.forEach(function (p, i) {
+      ticks += 'M412 ' + y(i) + 'h8';
+      s += '<text' + (p[1] ? '' : ' class="t-mut"') + ' x="428" y="' + (y(i) + 4) + '">' + p[0] + '</text>';
+    });
+    b.right.forEach(function (p, i) {
+      ticks += 'M680 ' + y(i) + 'h8';
+      s += '<text' + (p[1] ? '' : ' class="t-mut"') + ' x="672" y="' + (y(i) + 4) + '" text-anchor="end">' + p[0] + '</text>';
+    });
+    s += '<path class="tick" d="' + ticks + '"/>';
+    var mid = (86 + boxBottom) / 2;
+    s += '<text class="t-big" transform="translate(548 ' + mid + ') rotate(-90)" text-anchor="middle">ESP32</text>';
+    s += '<text class="t-mut" transform="translate(567 ' + mid + ') rotate(-90)" text-anchor="middle">' + b.name + '</text>';
+
+    // USB-Buchse am unteren Rand: speist bei USB-Betrieb das 5-V-Netz und den 3,3-V-Regler
+    s += '<rect class="part" x="505" y="' + (boxBottom - 13) + '" width="90" height="24" rx="3"/>' +
+         '<text class="t-sans" x="550" y="' + (boxBottom + 3) + '" text-anchor="middle">USB · 5 V</text>';
+
+    // EN-Kondensator
+    var yEN = at('left', 'EN');
+    s += '<polyline class="w pg" points="420,' + yEN + ' 402,' + yEN + ' 402,50 326,50"/>' +
+         '<path class="w pg" d="M326 40v20M318 40v20M318 50H288"/>' +
+         '<text x="322" y="34" text-anchor="middle">3,3 µF</text><text class="t-mut" x="333" y="46">+</text>' +
+         tag(244, 50, 'pg', 'GND');
+
+    // Taster
+    var y39 = at('left', '39'), y34 = at('left', '34'), y35 = at('left', '35');
+    s += taster(1, y34 - 110, 'M308 ' + (y34 - 110) + 'H384V' + y39 + 'H420');
+    s += taster(2, y34, 'M308 ' + y34 + 'H420');
+    s += taster(3, y34 + 102, 'M308 ' + (y34 + 102) + 'H384V' + y35 + 'H420');
+
+    // Versorgungspins am Board
+    var yGl = at('left', 'GND'), y5 = at('left', '5V'), yGr = at('right', 'GND');
+    s += '<path class="w pg" d="M384 ' + yGl + 'H420"/>' + tag(340, yGl, 'pg', 'GND');
+    s += '<path class="w p5" d="M384 ' + y5 + 'H420"/>' + tag(340, y5, 'p5', '5V');
+    s += '<path class="w pg" d="M680 ' + yGr + 'H700"/>' + tag(700, yGr, 'pg', 'GND');
+    var y3l = at('left', '3V3'), y3r = at('right', '3V3');
+    if (y3r !== null) s += '<path class="w p33" d="M680 ' + y3r + 'H700"/>' + tag(700, y3r, 'p33', '3V3');
+    if (y3l !== null) s += '<polyline class="w p33" points="420,' + y3l + ' 411,' + y3l + ' 411,66 436,66"/>' + tag(436, 66, 'p33', '3V3');
+
+    // Akku und Lademodul
+    var c = y5 + 54;
+    s += '<rect class="part" x="30" y="' + (c + 6) + '" width="62" height="72" rx="4"/>' +
+         '<text class="t-sans" x="61" y="' + (c + 39) + '" text-anchor="middle">Akku</text>' +
+         '<text x="61" y="' + (c + 54) + '" text-anchor="middle">3,7 V</text>' +
+         '<path class="w p33" d="M92 ' + (c + 26) + 'H130M290 ' + (c + 26) + 'H340"/>' +
+         '<path class="w pg" d="M92 ' + (c + 62) + 'H130M290 ' + (c + 62) + 'H340"/>' +
+         '<rect class="part" x="130" y="' + c + '" width="160" height="84" rx="4"/>' +
+         '<text x="138" y="' + (c + 30) + '">BAT+</text><text x="138" y="' + (c + 66) + '">BAT−</text>' +
+         '<text x="282" y="' + (c + 30) + '" text-anchor="end">OUT+</text><text x="282" y="' + (c + 66) + '" text-anchor="end">OUT−</text>' +
+         '<text class="t-sans" x="210" y="' + (c + 48) + '" text-anchor="middle">Lademodul</text>' +
+         '<text class="t-mut" x="210" y="' + (c + 78) + '" text-anchor="middle">USB-C</text>' +
+         tag(340, c + 26, 'p33', '4,2 V') + tag(340, c + 62, 'pg', 'GND') +
+         '<path class="gap" d="M362 ' + (c + 17) + 'V' + (y5 + 9) + '"/>' +
+         '<circle class="gapmark" cx="362" cy="' + (y5 + 40) + '" r="10"/>' +
+         '<text class="t-bad" x="362" y="' + (y5 + 44) + '" text-anchor="middle">?</text>' +
+         '<text class="t-bad" x="346" y="' + (y5 + 36) + '" text-anchor="end">5-V-Wandler</text>' +
+         '<text class="t-bad" x="346" y="' + (y5 + 50) + '" text-anchor="end">fehlt</text>';
+
+    // Display
+    var d = at('right', '23'), y22 = at('right', '22'), y18 = at('right', '18'),
+        y4 = at('right', '4'), y2 = at('right', '2'), y15 = at('right', '15');
+    s += '<path class="w disp" d="M680 ' + d + 'H1040"/>' +
+         '<path class="w disp" d="M680 ' + y22 + 'H1040"/>' +
+         '<polyline class="w disp" points="680,' + y18 + ' 980,' + y18 + ' 980,' + (d + 68) + ' 1040,' + (d + 68) + '"/>' +
+         '<polyline class="w disp" points="680,' + y4 + ' 995,' + y4 + ' 995,' + (d + 102) + ' 1040,' + (d + 102) + '"/>' +
+         '<polyline class="w disp" points="680,' + y2 + ' 1010,' + y2 + ' 1010,' + (d + 136) + ' 1040,' + (d + 136) + '"/>' +
+         '<polyline class="w disp" points="680,' + y15 + ' 1025,' + y15 + ' 1025,' + (d + 170) + ' 1040,' + (d + 170) + '"/>' +
+         '<text class="t-mut" x="860" y="' + (d - 6) + '" text-anchor="middle">Bilddaten</text>' +
+         '<text class="t-mut" x="860" y="' + (y22 - 6) + '" text-anchor="middle">Beleuchtung</text>' +
+         '<text class="t-mut" x="830" y="' + (y18 - 6) + '" text-anchor="middle">Takt</text>' +
+         '<rect class="part" x="1040" y="' + (d - 80) + '" width="150" height="272" rx="4"/>';
+    [['VCC', -54], ['GND', -24], ['SDA', 0], ['BLK', 34], ['SCL', 68], ['RES', 102], ['DC', 136], ['CS', 170]].forEach(function (p) {
+      s += '<text x="1048" y="' + (d + p[1] + 4) + '">' + p[0] + '</text>';
+    });
+    s += '<rect class="screen" x="1096" y="' + d + '" width="80" height="80" rx="3"/>' +
+         '<text class="t-sans" x="1040" y="' + (d + 212) + '">TFT-Display ST7789</text>' +
+         '<path class="w p33" d="M1030 ' + (d - 54) + 'H1040"/>' + tag(986, d - 54, 'p33', '3V3') +
+         '<path class="w pg" d="M1030 ' + (d - 24) + 'H1040"/>' + tag(986, d - 24, 'pg', 'GND');
+
+    // MP3-Modul und Lautsprecher
+    var m = at('right', '17'), y16 = at('right', '16');
+    s += '<path class="w aud" d="M680 ' + m + 'H740M680 ' + y16 + 'H740"/>' +
+         '<polygon class="f-aud" points="740,' + m + ' 731,' + (m - 4.5) + ' 731,' + (m + 4.5) + '"/>' +
+         '<polygon class="f-aud" points="688,' + y16 + ' 697,' + (y16 - 4.5) + ' 697,' + (y16 + 4.5) + '"/>' +
+         '<rect class="part" x="740" y="' + (m - 46) + '" width="120" height="96" rx="4"/>' +
+         '<text class="t-sans" x="748" y="' + (m - 28) + '">MP3-Modul</text>' +
+         '<text x="748" y="' + (m + 4) + '">RX</text><text x="748" y="' + (y16 + 4) + '">TX</text>' +
+         '<g text-anchor="end"><text x="852" y="' + (m - 24) + '">VCC</text><text x="852" y="' + (m - 4) + '">GND</text>' +
+         '<text x="852" y="' + (m + 16) + '">SPK+</text><text x="852" y="' + (m + 36) + '">SPK−</text></g>' +
+         '<path class="w p5" d="M860 ' + (m - 28) + 'H872"/>' + tag(872, m - 28, 'p5', '5V') +
+         '<path class="w pg" d="M860 ' + (m - 8) + 'H872"/>' + tag(872, m - 8, 'pg', 'GND') +
+         '<path class="w aud" d="M860 ' + (m + 12) + 'H930M860 ' + (m + 32) + 'H930"/>' +
+         '<rect class="part" x="930" y="' + (m + 6) + '" width="12" height="32"/>' +
+         '<polygon class="part" points="942,' + (m + 6) + ' 962,' + (m - 6) + ' 962,' + (m + 50) + ' 942,' + (m + 38) + '"/>' +
+         '<text class="t-mut" x="924" y="' + (m - 12) + '">Lautsprecher</text>';
+
+    var h = c + 84 + 10 - 22;
+    var label = 'Verdrahtung für das ' + b.aria + ': drei Taster an GPIO39, 34 und 35, Display an GPIO23, 22, 18, 4, 2 und 15, ' +
+                'MP3-Modul an GPIO17 und 16. Zwischen dem Akku-Lademodul (4,2 V) und dem 5-V-Eingang des Boards fehlt ein Wandler.';
+    document.getElementById('sheet').innerHTML =
+      '<svg viewBox="20 22 1180 ' + h + '" role="img" aria-label="' + label + '">' + s + '</svg>';
+    var btns = document.querySelectorAll('.seg button');
+    for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', String(btns[i].getAttribute('data-board') === id));
+  }
+
+  var btns = document.querySelectorAll('.seg button');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].addEventListener('click', function () { render(this.getAttribute('data-board')); });
+  }
+  render('b38');
+})();
+</script>
