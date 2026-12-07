@@ -58,16 +58,16 @@ Knochen = Hund
 - pos: 1212, -126
 
 ### wird Tier angeboten
-- pos: 1081, -303
+- pos: 1085, -274
 
 ### saubermach minigame
 - pos: 1207, 225
 
 ### Bade-minigame
-- pos: 730, 501
+- pos: 714, 514
 
 ### Pille anbieten
-- pos: -296, 500
+- pos: -296, 514
 
 ### Betreuungsmodus aktiv
 - pos: -353, 46
@@ -82,7 +82,7 @@ Knochen = Hund
 - pos: -608, 29
 
 ### Status ansicht
-- pos: -244, -363
+- pos: -293, -414
 
 ### F_Zurück
 - pos: 1087, 26
@@ -111,7 +111,7 @@ Knochen = Hund
 ### Minigame
 - pos: 1262, -430
 
-### start Betreuung
+### Betreuung anbieten
 - pos: -300, 182
 
 ### T_zurück
@@ -119,6 +119,15 @@ Knochen = Hund
 
 ### Eulen Ei
 - pos: 275, -676
+
+### Difficulty : Normal
+- pos: 103, -974
+
+### Difficulty : Hard
+- pos: 328, -842
+
+### Difficulty : Ultra
+- pos: 625, -915
 
 ## Übergänge
 
@@ -135,6 +144,7 @@ Knochen = Hund
 | Zimmer | M | Spielen | |
 | Zimmer | R | Licht an/aus toggle | |
 | Zimmer | - | Neu | RESET |
+| Licht an/aus toggle | - | Licht an/aus toggle | Licht umgeschaltet: zurück zum Zimmer |
 | Spielen | L | Zurück | |
 | Spielen | M | Minigame anbieten | |
 | Spielen | R | Füttern | |
@@ -157,7 +167,7 @@ Knochen = Hund
 | Minigame anbieten | M | Minigame | |
 | Minigame anbieten | R | M_zurück | |
 | Betreuung | L | Medizin geben | |
-| Betreuung | M | start Betreuung | |
+| Betreuung | M | Betreuung anbieten | |
 | Betreuung | R | Zurück | |
 | Fisch/Knochen | L | F_Zurück | |
 | Fisch/Knochen | M | wird Tier angeboten | |
@@ -165,9 +175,15 @@ Knochen = Hund
 | Kuchen | L | Fisch/Knochen | |
 | Kuchen | M | wird Tier angeboten | |
 | Kuchen | R | F_Zurück | |
+| wird Tier angeboten | - | wird Tier angeboten | zurück zum Zimmer |
+| saubermach minigame | - | saubermach minigame | zurück zum Zimmer |
+| Bade-minigame | - | Bade-minigame | zurück zum Zimmer |
+| Pille anbieten | - | Pille anbieten | zurück zum Zimmer |
 | Betreuungsmodus aktiv | L | BM - Lock 1 | |
 | Betreuungsmodus aktiv | M | Betreuungsmodus aktiv | |
 | Betreuungsmodus aktiv | R | Betreuungsmodus aktiv | |
+| Betreuungsmodus aktiv | - | Betreuungsmodus aktiv | Timer 8 h abgelaufen: zurück zum Zimmer |
+| Betreuung deaktiviert | - | Betreuung deaktiviert | zurück zum Zimmer |
 | BM - Lock 1 | L | Betreuungsmodus aktiv | |
 | BM - Lock 1 | M | Betreuungsmodus aktiv | |
 | BM - Lock 1 | R | BM - Lock 2 | |
@@ -201,12 +217,23 @@ Knochen = Hund
 | M_zurück | L | Minigame anbieten | |
 | M_zurück | M | Spielen | |
 | M_zurück | R | Minigame anbieten | |
-| start Betreuung | L | T_zurück | |
-| start Betreuung | M | Betreuungsmodus aktiv | |
-| start Betreuung | R | T_zurück | |
-| T_zurück | L | start Betreuung | |
+| Minigame | - | Minigame | zurück zum Zimmer |
+| Betreuung anbieten | L | T_zurück | |
+| Betreuung anbieten | M | Betreuungsmodus aktiv | |
+| Betreuung anbieten | R | T_zurück | |
+| T_zurück | L | Betreuung anbieten | |
 | T_zurück | M | Betreuung | |
-| T_zurück | R | start Betreuung | |
+| T_zurück | R | Betreuung anbieten | |
 | Eulen Ei | L | Hunde Ei | |
 | Eulen Ei | M | Zimmer | |
 | Eulen Ei | R | Kätzchen Ei | |
+| Eulen Ei | - | Difficulty : Normal | L + R - 5 Sec gedrückt |
+| Difficulty : Normal | L | Difficulty : Ultra | |
+| Difficulty : Normal | M | Eulen Ei | |
+| Difficulty : Normal | R | Difficulty : Hard | |
+| Difficulty : Hard | L | Difficulty : Normal | |
+| Difficulty : Hard | M | Eulen Ei | |
+| Difficulty : Hard | R | Difficulty : Ultra | |
+| Difficulty : Ultra | L | Difficulty : Hard | |
+| Difficulty : Ultra | M | Eulen Ei | |
+| Difficulty : Ultra | R | Difficulty : Normal | |
