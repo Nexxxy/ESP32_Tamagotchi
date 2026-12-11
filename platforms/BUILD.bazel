@@ -4,12 +4,17 @@
 #   //platforms:esp32   ESP32 (NodeMCU-32S): CPU @platforms//cpu:xtensa, OS
 #                       @platforms//os:none (bare metal), MCU //platforms:mcu_esp32.
 #                       Toolchain: Xtensa-gcc aus PlatformIO (//tools/toolchain).
-#   //platforms:x86     PC (x86_64, Windows). Nur als Plattform definiert, das Repo
-#                       bringt noch KEINE Toolchain dafuer mit (Folgeplan:
-#                       Host-Build/-Tests). Die automatische Host-C++-Erkennung ist in
-#                       .bazelrc abgeschaltet (BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1);
-#                       ein C/C++-Build mit --config=x86 endet darum mit "No matching
-#                       toolchains found for types: @@bazel_tools//tools/cpp:toolchain_type".
+#   //platforms:x86     PC (x86_64, Windows). Toolchain: MSYS2-GCC aus HOST_CC_DIR
+#                       (@host_gcc, //tools/toolchain:host_x86_64_windows). PC-Programme
+#                       kommen per Plattform-Uebergang hierher (host_binary bzw.
+#                       host_cc_binary aus //tools/toolchain:host_binary.bzl), auch
+#                       unter der Standard-Konfiguration esp32. Die automatische
+#                       Host-C++-Erkennung bleibt in .bazelrc abgeschaltet
+#                       (BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1).
+#
+# Nur-PC-Ziele markieren:
+#   target_compatible_with = ["@platforms//cpu:x86_64", "@platforms//os:windows"]
+#   (HOST_ONLY aus //tools/toolchain:host_binary.bzl)
 #
 # ESP32-only-Ziele markieren:
 #   target_compatible_with = ["//platforms:mcu_esp32"]

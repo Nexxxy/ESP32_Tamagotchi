@@ -1,4 +1,4 @@
-# Bazel-Abhaengigkeiten vendoren (setup.ps1, Schritt 9).
+# Bazel-Abhaengigkeiten vendoren (setup.ps1, Schritt 10).
 # Laden per Dot-Source:  . (Join-Path $RepoRoot 'tools\ps\bazel-vendor.ps1')
 #
 # vendor/ (git-ignoriert, ca. 80 MB) enthaelt die Fremd-Repos aus dem Bazel Central

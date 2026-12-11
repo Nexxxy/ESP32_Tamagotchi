@@ -1,4 +1,4 @@
-# SDK-Kopie libs/pIO-IDF (setup.ps1, Schritt 7).
+# SDK-Kopie libs/pIO-IDF (setup.ps1, Schritt 9).
 # Laden per Dot-Source NACH flat-yaml.ps1 und pio-pkg.ps1:
 #   . (Join-Path $RepoRoot 'tools\ps\idf-sdk.ps1')
 #

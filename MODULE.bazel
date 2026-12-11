@@ -23,4 +23,14 @@ esp_tools = use_repo_rule("//tools/esp:esp_tools.bzl", "esp_tools")
 
 esp_tools(name = "esp_tools")
 
-register_toolchains("//tools/toolchain:xtensa_esp32")
+# PC-Compiler (MSYS2-GCC) fuer PC-Programme (Simulator, Tests): Pfad aus HOST_CC_DIR
+# (bz.ps1, von setup.ps1 gesucht), Mindestversion gegen tools/host-pins.yaml geprueft
+# (tools/toolchain/host_toolchain.bzl).
+host_toolchain = use_repo_rule("//tools/toolchain:host_toolchain.bzl", "host_toolchain")
+
+host_toolchain(name = "host_gcc")
+
+register_toolchains(
+    "//tools/toolchain:xtensa_esp32",
+    "//tools/toolchain:host_x86_64_windows",
+)

@@ -7,15 +7,19 @@
     in der Sitzung:
         . .\start_env.ps1
 
-    - laedt .env.local.ps1 (von setup.ps1 erzeugt, PC-spezifische Pfade ESP_*)
+    - laedt .env.local.ps1 (von setup.ps1 erzeugt, PC-spezifische Pfade ESP_* und
+      HOST_CC_*)
     - prueft die Pins billig: Manifest-Versionen von platform, toolchain, framework
       und esptoolpy gegen tools\pio-pins.yaml, dazu gcc --version, python --version
-      und bazel --version (keine Hashes); bei Abweichung laute Meldung, die
-      Umgebung wird dann NICHT aktiviert
+      und bazel --version (keine Hashes); PC-Compiler (MSYS2-GCC in HOST_CC_DIR):
+      g++ -dumpmachine und Mindestversion aus tools\host-pins.yaml; bei Abweichung
+      laute Meldung, die Umgebung wird dann NICHT aktiviert
     - stellt PATH voran: System32 (cmd.exe vor der Datei "cmd" aus MSYS2),
       Repo-Wurzel (Befehl bz), ESP_TOOLCHAIN_BIN
       (tools\bazel bewusst nicht: Bazel nur ueber bz, sonst Standard-Output-Root
       im Benutzerprofil)
+    - haengt HOST_CC_BIN (g++/gcc des PC-Compilers) HINTEN an den PATH, damit es
+      keine Windows-Programme und nicht die Xtensa-Toolchain verdeckt
     - Prompt-Prefix "(esp32) ", Kurzinfo beim Laden
     - deactivate-esp stellt PATH, Prompt und Variablen wieder her
 
@@ -93,6 +97,6 @@
         Write-Host '[esp32] Umgebung deaktiviert.'
     }
 
-    Write-Host ("[esp32] Umgebung aktiv: Bazel {0} | {1} | Plattform esp32" -f $result.BazelVersion, $result.GccVersionLine)
+    Write-Host ("[esp32] Umgebung aktiv: Bazel {0} | {1} | PC-Compiler GCC {2} | Plattform esp32" -f $result.BazelVersion, $result.GccVersionLine, $result.HostGccVersion)
     Write-Host '[esp32] Bauen mit "bz <befehl>" (Bazel nur ueber bz), beenden mit "deactivate-esp".'
 } $MyInvocation.InvocationName $PSScriptRoot

@@ -12,19 +12,27 @@
          package.json/platform.json finden (nie ueber Ordnernamen); fehlende per
          "pio pkg install -g --skip-dependencies" nachinstallieren.
       5. Gegenproben: gcc --version, esptool.py version, python --version, pio --version.
-      6. COM-Port erkennen (tools/ps/esp-port.ps1): genau eine angeschlossene CH340-
+      6. PC-Compiler (MSYS2-GCC, tools/ps/host-gcc.ps1) fuer PC-Programme (Simulator,
+         Tests) suchen: -Msys2Root bzw. MSYS2_ROOT, sonst Registry (Deinstallations-
+         Eintrag MSYS2), g++/gcc im PATH (in ucrt64\bin bzw. mingw64\bin),
+         <Laufwerk>:\msys64; je MSYS2-Ordner bevorzugt ucrt64, sonst mingw64. Pruefen:
+         g++ -dumpmachine = x86_64-w64-mingw32, Hauptversion >= gcc_min_major aus
+         tools/host-pins.yaml, Testprogramm statisch bauen und ohne MSYS2 im PATH
+         ausfuehren. Ergebnis: HOST_CC_DIR (z. B. <MSYS2>\ucrt64) und HOST_CC_BIN.
+         Fehlt der Compiler, bricht setup.ps1 mit Anleitung ab (.env.local.ps1 bleibt).
+      7. COM-Port erkennen (tools/ps/esp-port.ps1): genau eine angeschlossene CH340-
          USB-UART-Bridge (VID 1A86, PID 7523) -> ESP_PORT = ihr COM-Port (fuer
          "bz run //src:flash" und "//src:monitor"). Bei keinem oder mehreren Geraeten
          kein ESP_PORT, nur ein Hinweis (beim Flashen dann --port COMn angeben). Liest
          nur die Geraeteliste von Windows, oeffnet keinen Port. ESP_PORT ist optional.
-      7. .env.local.ps1 (pc-spezifische Pfade, ggf. ESP_PORT) schreiben, nur wenn sich
-         der Inhalt aendert.
-      8. SDK-Kopie libs/pIO-IDF (tools/ps/idf-sdk.ps1): Teilmenge von
+      8. .env.local.ps1 (pc-spezifische Pfade ESP_* und HOST_CC_*, ggf. ESP_PORT)
+         schreiben, nur wenn sich der Inhalt aendert.
+      9. SDK-Kopie libs/pIO-IDF (tools/ps/idf-sdk.ps1): Teilmenge von
          <Framework>/tools/sdk/esp32 (include, lib, ld, dio_qspi, bootloader_dio_40m.elf,
          sdkconfig). Ohne -Update: gegen die Lockfiles VERSION.yaml/SHA256SUMS pruefen,
          fehlende oder abweichende Dateien aus der (vorher geprueften) Quelle ergaenzen.
          Mit -Update: Teilmenge abgleichen, Ueberzaehliges loeschen, Lockfiles neu schreiben.
-      9. Bazel-Abhaengigkeiten vendoren (tools/ps/bazel-vendor.ps1): "bz vendor //..."
+     10. Bazel-Abhaengigkeiten vendoren (tools/ps/bazel-vendor.ps1): "bz vendor //..."
          legt die Fremd-Repos aus dem Bazel Central Registry (rules_cc, platforms, ...)
          und die Registry-Dateien unter vendor/ ab (git-ignoriert, ca. 80 MB, .bazelrc:
          --vendor_dir=vendor); danach baut Bazel ohne Netz. Eingecheckt ist nur
@@ -34,8 +42,13 @@
          (Netz noetig). Ohne -Update mit --lockfile_mode=error: passt MODULE.bazel.lock
          nicht zu MODULE.bazel, bricht der Schritt mit Hinweis auf -Update ab.
 
-    Startet in Schritt 9 den Bazel-Server (ueber bz). Fuehrt nie "pio upgrade",
-    "pio pkg update" oder "pio system prune" aus.
+    Startet in Schritt 10 den Bazel-Server (ueber bz). Fuehrt nie "pio upgrade",
+    "pio pkg update" oder "pio system prune" aus; installiert nichts in MSYS2.
+
+.PARAMETER Msys2Root
+    MSYS2-Ordner (z. B. C:\msys64) oder direkt dessen Umgebung (z. B. C:\msys64\ucrt64)
+    fuer den PC-Compiler (Schritt 6). Ohne Angabe gilt die Umgebungsvariable MSYS2_ROOT,
+    sonst wird gesucht. Ein angegebener Ordner ohne geeigneten GCC ist ein Fehler.
 
 .PARAMETER Update
     SDK-Kopie aus dem gepinnten Framework neu abgleichen und die Lockfiles
@@ -48,10 +61,13 @@
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 .EXAMPLE
     pwsh -NoProfile -File .\setup.ps1 -Update
+.EXAMPLE
+    pwsh -NoProfile -File .\setup.ps1 -Msys2Root D:\tools\msys64
 #>
 [CmdletBinding()]
 param(
-    [switch]$Update
+    [switch]$Update,
+    [string]$Msys2Root
 )
 
 Set-StrictMode -Version Latest
@@ -64,6 +80,7 @@ $RepoRoot = $PSScriptRoot
 . (Join-Path $RepoRoot 'tools\ps\idf-sdk.ps1')
 . (Join-Path $RepoRoot 'tools\ps\esp-port.ps1')
 . (Join-Path $RepoRoot 'tools\ps\bazel-vendor.ps1')
+. (Join-Path $RepoRoot 'tools\ps\host-gcc.ps1')
 
 # ---------------------------------------------------------------------------
 # Hilfsfunktionen
@@ -288,7 +305,24 @@ function Resolve-PioPackage {
     return [pscustomobject]@{ Dir = $dir; Installed = $true }
 }
 
-# COM-Port des Boards (Schritt 6). Liefert 'COMn' oder $null; meldet das Ergebnis.
+# PC-Compiler (Schritt 6): suchen, pruefen, Testprogramm. Wirft mit Anleitung.
+function Get-HostGccForEnv {
+    param([string]$Msys2Root)
+    $pins = Read-HostPins -RepoRoot $RepoRoot
+    $info = Find-HostGcc -Msys2Root $Msys2Root -Pins $pins
+    Write-Step "PC-Compiler gefunden ueber $($info.Source): $($info.Dir)"
+    Write-Step "PC-Compiler: $($info.VersionLine), $($info.Machine) (Mindestversion $($pins.MinMajor))"
+    try {
+        Test-HostGccCompile -Info $info
+    }
+    catch {
+        throw ("PC-Compiler {0}: {1}.{2}" -f $info.Dir, $_.Exception.Message, $HostGccHelp)
+    }
+    Write-Step "PC-Compiler: Testprogramm gebaut (statisch) und ohne MSYS2 im PATH ausgefuehrt"
+    return $info
+}
+
+# COM-Port des Boards (Schritt 7). Liefert 'COMn' oder $null; meldet das Ergebnis.
 # Ein Fehler der Windows-Abfrage bricht setup.ps1 nicht ab (ESP_PORT ist optional).
 function Get-EspPortForEnv {
     try {
@@ -366,10 +400,13 @@ function Invoke-Setup {
     Assert-ToolOutput -What 'esptool.py version' -Result $r -Patterns @('(?m)^' + [regex]::Escape($pioPins['esptool_version']) + '\s*$')
     Write-Step "esptool.py $($pioPins['esptool_version']) bestaetigt"
 
-    # 6: COM-Port (optional)
+    # 6: PC-Compiler (MSYS2-GCC); bricht vor dem Schreiben von .env.local.ps1 ab
+    $hostGcc = Get-HostGccForEnv -Msys2Root $Msys2Root
+
+    # 7: COM-Port (optional)
     $espPort = Get-EspPortForEnv
 
-    # 7: .env.local.ps1
+    # 8: .env.local.ps1
     $vars = [ordered]@{
         ESP_PIO_HOME      = $pioEnv.Home
         ESP_PLATFORM_DIR  = $platform.Dir
@@ -380,11 +417,14 @@ function Invoke-Setup {
         ESP_PYTHON        = $pioEnv.Python
         ESP_PIO_EXE       = $pioEnv.Pio
         ESP_BAZEL_EXE     = $bazel.Path
+        HOST_CC_DIR       = $hostGcc.Dir
+        HOST_CC_BIN       = $hostGcc.Bin
     }
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('# Erzeugt von setup.ps1 - nicht von Hand aendern, wird beim naechsten Lauf ueberschrieben.')
     $lines.Add('# PC-spezifische Pfade fuer den Bazel-Build. Laden per Dot-Source (start_env.ps1, bz.ps1).')
-    $lines.Add('# Quelle der Versionen: tools/pio-pins.yaml, tools/bazel-pins.yaml, .bazelversion.')
+    $lines.Add('# Quelle der Versionen: tools/pio-pins.yaml, tools/bazel-pins.yaml, .bazelversion,')
+    $lines.Add('# PC-Compiler (HOST_CC_*, MSYS2-GCC): Mindestversion aus tools/host-pins.yaml.')
     foreach ($name in $vars.Keys) {
         $value = [string]$vars[$name]
         if (-not (Test-Path -LiteralPath $value)) {
@@ -406,7 +446,7 @@ function Invoke-Setup {
         Write-Step ".env.local.ps1 unveraendert: $envFile"
     }
 
-    # 8: SDK-Kopie libs/pIO-IDF (Quelle = ESP_FRAMEWORK_DIR, oben gegen den Pin geprueft)
+    # 9: SDK-Kopie libs/pIO-IDF (Quelle = ESP_FRAMEWORK_DIR, oben gegen den Pin geprueft)
     $sdkWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $sdkMode = 'Pruefung'
     if ($Update) { $sdkMode = 'Update' }
@@ -415,7 +455,7 @@ function Invoke-Setup {
     $sdkWatch.Stop()
     Write-Step ("SDK-Schritt fertig in {0}" -f (Format-IdfSeconds $sdkWatch))
 
-    # 9: Bazel-Abhaengigkeiten vendoren (letzter Schritt, braucht .env.local.ps1 fuer bz)
+    # 10: Bazel-Abhaengigkeiten vendoren (letzter Schritt, braucht .env.local.ps1 fuer bz)
     $vendorWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $vendorMode = 'Pruefung'
     if ($Update) { $vendorMode = 'Update' }
@@ -430,7 +470,7 @@ function Invoke-Setup {
     if ($bazel.Downloaded) { $bazelState = 'neu geladen' }
     $portState = 'nicht gesetzt'
     if ($null -ne $espPort) { $portState = $espPort }
-    Write-Step "Fertig. Bazel $($bazelPins.Version) ($bazelState), gcc $($pioPins['gcc_version']), esptool $($pioPins['esptool_version']), Python $($pioPins['python_version']); nachinstallierte pio-Pakete: $installed; SDK $($sdk.State) ($($sdk.Files) Dateien); ESP_PORT $portState; vendor/ $($vendor.State) ($($vendor.Files) Dateien)."
+    Write-Step "Fertig. Bazel $($bazelPins.Version) ($bazelState), gcc $($pioPins['gcc_version']), esptool $($pioPins['esptool_version']), Python $($pioPins['python_version']), PC-Compiler GCC $($hostGcc.Version) ($($hostGcc.Dir)); nachinstallierte pio-Pakete: $installed; SDK $($sdk.State) ($($sdk.Files) Dateien); ESP_PORT $portState; vendor/ $($vendor.State) ($($vendor.Files) Dateien)."
 }
 
 try {

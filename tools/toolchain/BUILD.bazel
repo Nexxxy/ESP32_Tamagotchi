@@ -6,8 +6,33 @@
 # - toolchain_repo.BUILD.tpl: Vorlage fuer das BUILD.bazel von @xtensa_gcc.
 # - xtensa_esp32: toolchain()-Eintrag, registriert in MODULE.bazel; gilt fuer
 #   Ziele der Plattform //platforms:esp32, ausgefuehrt auf Windows x86_64.
+#
+# PC-Compiler (MSYS2-GCC) fuer PC-Programme:
+# - host_toolchain.bzl: Repo-Regel, erzeugt @host_gcc aus HOST_CC_DIR (Pruefung gegen
+#   tools/host-pins.yaml), eingebunden in MODULE.bazel.
+# - host_cc_toolchain_config.bzl: Features und Flags (gnu++17, -ffp-contract=off,
+#   statisch gelinkt, .exe).
+# - host_toolchain_repo.BUILD.tpl: Vorlage fuer das BUILD.bazel von @host_gcc.
+# - host_binary.bzl: Plattform-Uebergang auf //platforms:x86 (host_binary,
+#   host_cc_binary), damit "bz build //..." PC-Programme mitbaut.
+# - host_x86_64_windows: toolchain()-Eintrag, registriert in MODULE.bazel; gilt fuer
+#   Ziele der Plattform //platforms:x86, ausgefuehrt auf Windows x86_64.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+toolchain(
+    name = "host_x86_64_windows",
+    exec_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+    toolchain = "@host_gcc//:cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
 
 toolchain(
     name = "xtensa_esp32",
@@ -26,8 +51,8 @@ toolchain(
 
 # Smoke-Test / Regressionstest der Toolchain:  bz build //tools/toolchain:smoke
 # Erzeugt smoke.o (C), smoke.o (C++) unter _objs/smoke und das Archiv libsmoke.a,
-# jeweils ELF fuer Xtensa (e_machine 0x5e). Bewusst ohne target_compatible_with,
-# damit --config=x86 die Toolchain-Aufloesung fuer x86 zeigt (s. platforms/BUILD.bazel).
+# jeweils ELF fuer Xtensa (e_machine 0x5e). Bewusst ohne target_compatible_with:
+# mit --config=x86 baut dieselbe Bibliothek mit dem PC-Compiler (@host_gcc).
 # Flags gegen die PlatformIO-Referenz (tools/ref-pio/flags/compile_core_*.txt):
 # gleiche Flags in gleicher Reihenfolge; zusaetzlich nur Bazels -MD -MF <d> (statt
 # -MMD) und -iquote-Pfade, dazu Ein-/Ausgabepfade. Objekte ohne Debug-Sektionen sind

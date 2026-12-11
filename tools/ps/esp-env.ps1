@@ -3,7 +3,9 @@
 #
 # Enable-EspEnvironment laedt .env.local.ps1 (von setup.ps1 erzeugt), prueft die
 # Pins billig (Manifest-Versionen und schnelle Versionsabfragen, keine Hashes),
-# stellt PATH-Eintraege voran und setzt die Marker-Variable ESP_ENV_ACTIVE.
+# prueft den PC-Compiler (HOST_CC_*, Mindestversion aus tools/host-pins.yaml),
+# stellt PATH-Eintraege voran, haengt HOST_CC_BIN hinten an und setzt die
+# Marker-Variable ESP_ENV_ACTIVE.
 # Schlaegt etwas fehl, wird der vorherige Zustand wiederhergestellt und eine
 # Ausnahme mit deutscher Meldung geworfen. Restore-EspEnvironment macht die
 # Aktivierung rueckgaengig. Prompt und deactivate-esp gehoeren zu start_env.ps1.
@@ -13,12 +15,15 @@ $__espLibDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 . (Join-Path $__espLibDir 'flat-yaml.ps1')
 . (Join-Path $__espLibDir 'pio-pkg.ps1')
 . (Join-Path $__espLibDir 'tool-check.ps1')
+. (Join-Path $__espLibDir 'host-gcc.ps1')
 Remove-Variable -Name __espLibDir
 
 # Variablen, die .env.local.ps1 setzen muss (Pfad muss existieren).
+# HOST_CC_DIR/HOST_CC_BIN: PC-Compiler (MSYS2-GCC, tools/ps/host-gcc.ps1).
 $EspEnvRequiredVars = @(
     'ESP_PIO_HOME', 'ESP_PLATFORM_DIR', 'ESP_TOOLCHAIN_DIR', 'ESP_TOOLCHAIN_BIN',
-    'ESP_FRAMEWORK_DIR', 'ESP_ESPTOOL', 'ESP_PYTHON', 'ESP_PIO_EXE', 'ESP_BAZEL_EXE')
+    'ESP_FRAMEWORK_DIR', 'ESP_ESPTOOL', 'ESP_PYTHON', 'ESP_PIO_EXE', 'ESP_BAZEL_EXE',
+    'HOST_CC_DIR', 'HOST_CC_BIN')
 
 # Absoluter Pfad ohne abschliessenden Backslash. Die Gross-/Kleinschreibung bleibt;
 # Vergleiche laufen ueber Get-EspPathKey (Bazel normalisiert unter Windows selbst
@@ -146,6 +151,20 @@ function Enable-EspEnvironment {
             throw "Bazel passt nicht zu .bazelversion: $problem. setup.ps1 erneut ausfuehren."
         }
 
+        # PC-Compiler (MSYS2-GCC): HOST_CC_BIN = HOST_CC_DIR\bin, Maschine und
+        # Mindestversion aus tools\host-pins.yaml (schnell, kein Testprogramm).
+        $expectedHostBin = Join-Path $env:HOST_CC_DIR 'bin'
+        if ((Get-EspPathKey $env:HOST_CC_BIN) -ne (Get-EspPathKey $expectedHostBin)) {
+            throw "HOST_CC_BIN ($env:HOST_CC_BIN) liegt nicht in HOST_CC_DIR. setup.ps1 erneut ausfuehren."
+        }
+        $hostPins = Read-HostPins -RepoRoot $RepoRoot
+        try {
+            $hostGcc = Assert-HostGcc -CcDir $env:HOST_CC_DIR -Pins $hostPins
+        }
+        catch {
+            throw ("PC-Compiler (HOST_CC_DIR) ungeeignet: {0}. setup.ps1 erneut ausfuehren (ggf. mit -Msys2Root)." -f $_.Exception.Message)
+        }
+
         # PATH: System32, Repo-Wurzel (bz) und Toolchain-bin voranstellen (in dieser
         # Reihenfolge); bereits vorhandene gleiche Eintraege vorher entfernen (kein
         # doppeltes Verlaengern).
@@ -158,6 +177,11 @@ function Enable-EspEnvironment {
         # tools\bazel kommt absichtlich NICHT in den PATH: ein direktes "bazel ..."
         # wuerde bz umgehen und in den Standard-Output-Root im Benutzerprofil
         # schreiben. Bazel nur ueber bz (nutzt ESP_BAZEL_EXE).
+        # HOST_CC_BIN (MSYS2-GCC) kommt dagegen ans ENDE: g++/gcc sind so in der Sitzung
+        # aufrufbar, aber die vielen Programme dort (make, python, ...) verdecken weder
+        # Windows-Programme noch die Xtensa-Toolchain. Steht der Ordner schon im PATH,
+        # bleibt er an seiner Stelle. Bazel braucht ihn nicht im PATH (die Toolchain
+        # setzt den PATH ihrer Aktionen selbst).
         $systemRoot = $env:SystemRoot
         if ([string]::IsNullOrEmpty($systemRoot)) {
             $system32 = [System.Environment]::SystemDirectory
@@ -176,7 +200,14 @@ function Enable-EspEnvironment {
                 $rest += $p
             }
         }
-        $env:PATH = (@($front) + $rest) -join ';'
+        $hostBinKey = Get-EspPathKey $env:HOST_CC_BIN
+        $hasHostBin = $false
+        foreach ($p in $rest) {
+            if ((Get-EspPathKey $p) -eq $hostBinKey) { $hasHostBin = $true; break }
+        }
+        $back = @()
+        if (-not $hasHostBin) { $back = @($env:HOST_CC_BIN) }
+        $env:PATH = (@($front) + $rest + $back) -join ';'
         $env:ESP_ENV_ACTIVE = $RepoRoot
     }
     catch {
@@ -189,5 +220,6 @@ function Enable-EspEnvironment {
         Snapshot       = $snapshot
         BazelVersion   = $bazelVersion
         GccVersionLine = $gccLine
+        HostGccVersion = $hostGcc.Version
     }
 }

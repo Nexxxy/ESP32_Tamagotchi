@@ -21,9 +21,9 @@ common --vendor_dir=vendor
 common --lockfile_mode=error
 
 # Automatische Erkennung der Host-C++-Toolchain (rules_cc, @local_config_cc) aus.
-# Ein x86-Build ist erst Thema des Folgeplans. Ohne Host-Toolchain bricht er mit
-# "No matching toolchains found" ab, statt je nach installiertem Visual Studio
-# verschieden zu reagieren (MSVC-Build oder "requires Visual C++ build tools").
+# Der PC-Compiler ist eine eigene Toolchain (MSYS2-GCC aus HOST_CC_DIR,
+# //tools/toolchain:host_x86_64_windows); ohne diese Abschaltung koennte je nach
+# installiertem Visual Studio eine MSVC-Toolchain dazwischenkommen.
 common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 
 # Zielplattform. Standard ist der ESP32 (Xtensa-gcc aus PlatformIO, //tools/toolchain).
@@ -33,10 +33,9 @@ common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 build --config=esp32
 build:esp32 --platforms=//platforms:esp32
 
-# PC (x86_64, Windows): nur die Plattform ist definiert, eine eigene Toolchain dafuer
-# gibt es noch nicht (Folgeplan). Die Host-Erkennung ist oben abgeschaltet, darum
-# scheitern C/C++-Ziele mit --config=x86 an der Toolchain-Aufloesung ("No matching
-# toolchains found for types: @@bazel_tools//tools/cpp:toolchain_type"). Bazel
-# meldet bei --config=x86 ausserdem, dass --platforms aus --config=esp32 und
-# --config=x86 kommt (die spaetere gilt).
+# PC (x86_64, Windows) mit dem MSYS2-GCC (@host_gcc). Noetig nur, um alles fuer den PC
+# zu bauen; PC-Programme (host_binary/host_cc_binary) schalten selbst per
+# Plattform-Uebergang auf //platforms:x86 und bauen auch unter esp32 mit. Bazel meldet
+# bei --config=x86, dass --platforms aus --config=esp32 und --config=x86 kommt (die
+# spaetere gilt).
 build:x86 --platforms=//platforms:x86

@@ -1,0 +1,13 @@
+# PC-Compiler (Host-Toolchain): MSYS2-GCC fuer PC-Programme (Simulator, Tests).
+# Flaches YAML: nur key: "value" und #-Kommentare (Mini-Parser wie tools/pio-pins.yaml).
+# Gelesen von setup.ps1 und tools/ps/host-gcc.ps1 (Suche, Pruefung), start_env.ps1/bz.ps1
+# (Pruefung beim Aktivieren) und tools/toolchain/host_toolchain.bzl (Bazel-Repo-Regel).
+#
+# MSYS2 wird nicht gepinnt (pacman aktualisiert GCC selbst); geprueft wird nur eine
+# Mindestversion (nur die Hauptversion). Der Code nutzt -std=gnu++17, das kann jeder
+# GCC ab 8; 13 haelt bewusst Abstand nach unten, damit keine jahrealte MSYS2-Installation
+# mit abweichendem Standardbibliotheks-Verhalten unbemerkt benutzt wird (aktuelle
+# MSYS2-Pakete liegen darueber). Aeltere Installation: pacman -Syu.
+# Maschine: x86_64 mit MinGW-w64-Laufzeit (UCRT64 oder MINGW64, nicht MSYS/Cygwin).
+gcc_min_major: "13"
+gcc_machine: "x86_64-w64-mingw32"
