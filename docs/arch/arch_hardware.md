@@ -19,7 +19,8 @@ Board-Layouts, Bewertung, Pinbelegung) liegt als eigenständige Seite neben
 dieser Note: [schaltplan.html](schaltplan.html) — Doppelklick im Browser, keine
 Installation, keine Netzverbindung. Diese Seite ist das Original des Schaltplans;
 diese Note gibt ihren Inhalt als Text wieder. Der Schaltplan wurde aus einem KiCad-Bild gelesen; Stellen, die dort nicht
-eindeutig zu erkennen waren, sind unten als offen markiert.
+eindeutig zu erkennen waren, sind unten als offen markiert. Das Uhr-Modul steht
+nicht im KiCad-Bild; die Schaltplan-Seite führt es zusätzlich.
 
 ## Bauteile
 
@@ -30,6 +31,7 @@ eindeutig zu erkennen waren, sind unten als offen markiert.
 | TFT-Display ST7789 | Farbbildschirm; Bilddaten über SPI (Daten und Takt) plus vier Steuerleitungen |
 | MP3-Modul | Spielt Tondateien von einer SD-Karte ab, eingebauter Verstärker für den Lautsprecher |
 | Lautsprecher | Nur an SPK+ und SPK− des MP3-Moduls; 4 bis 8 Ω, höchstens 3 W |
+| Uhr-Modul (RTC) DS3231, Bauform ZS-042, mit Knopfzelle | Echtzeituhr, läuft bei ausgeschaltetem Gerät weiter (nötig für Tag und Nacht und für die Dauer der Aus-Zeit, s. [[konzept_spiel_tag#Wenn das Gerät aus ist]]); temperaturkompensiert, rund ±2 ppm; I²C-Adressen 0x68 (Uhr) und 0x57 (EEPROM AT24C32 auf dem Modul); SQW und 32K unbeschaltet |
 | Akku (3,7 V) und Lademodul (USB-C) | Lädt und schützt den Akku; Ausgang ist die Akkuspannung (3,0 bis 4,2 V), kein 5-V-Ausgang |
 | Kondensator 3,3 µF am Pin EN | Automatischer Reset beim Flashen; bei einem Elko liegt der Plus-Pol an EN |
 
@@ -54,8 +56,10 @@ Gilt für beide Board-Layouts, denn die GPIO-Nummern sind gleich.
 | GPIO15 | Display CS | Display auswählen |
 | GPIO17 (TX2) | MP3-Modul RX | Befehle an das MP3-Modul |
 | GPIO16 (RX2) | MP3-Modul TX | Antworten vom MP3-Modul |
+| GPIO21 | Uhr-Modul SDA | I²C-Daten der Uhr |
+| GPIO19 | Uhr-Modul SCL | I²C-Takt der Uhr |
 | EN | 3,3 µF nach GND | Automatischer Reset beim Flashen |
-| 3V3 | Display VCC, Taster-Widerstände | 3,3-V-Versorgung |
+| 3V3 | Display VCC, Taster-Widerstände, Uhr-Modul VCC | 3,3-V-Versorgung |
 | 5V (beim DevKit „VIN") | 5-V-Netz, MP3-Modul VCC | Versorgung des MP3-Moduls |
 | GND | alle Bauteile | gemeinsame Masse |
 
@@ -74,6 +78,12 @@ Die Verdrahtung im Einzelnen:
 - **MP3-Modul:** hängt an der zweiten seriellen Schnittstelle (UART2). Die
   Leitungen laufen über Kreuz: TX2 (GPIO17) an RX des Moduls, RX2 (GPIO16) an
   TX. VCC liegt am 5-V-Netz. Der USB-Anschluss zum Flashen bleibt frei.
+- **Uhr-Modul (RTC):** hängt am I²C-Bus, SDA an GPIO21, SCL an GPIO19; VCC liegt
+  an 3V3, GND an Masse. GPIO22, der Arduino-Standard für SCL, bleibt dem
+  Display-BLK vorbehalten. VCC gehört an 3V3, nicht an 5V: Das Modul hat eigene
+  Pull-ups an SDA und SCL, an 3,3 V ziehen sie die Leitungen nur auf 3,3 V, das
+  verträgt der ESP32. Die Wahl der Pins und des Bausteins steht in
+  [[decisions]].
 - **Lautsprecher:** beide Drähte ausschließlich an SPK+ und SPK− des
   MP3-Moduls, keiner an GND (eine Verbindung zu GND kann den Verstärker des
   Moduls beschädigen).
@@ -120,7 +130,7 @@ diesem Display ist das relevant.
 
 **Betrieb am USB-Kabel.** Die Schaltung funktioniert wie gezeichnet: Der
 Spannungsregler auf dem Board macht aus den 5 V vom USB-Anschluss 3,3 V. Der
-5V-Pin liefert dann etwa 4,7 V, der 3V3-Pin 3,3 V. Display und
+5V-Pin liefert dann etwa 4,7 V, der 3V3-Pin 3,3 V. Display, Uhr-Modul und
 Taster-Widerstände hängen am 3V3-Pin, das MP3-Modul am 5V-Pin. Grenzen: Am
 3V3-Pin sind höchstens etwa 250 mA für Zusatzteile einzuplanen (das Display
 braucht nur einen Bruchteil); am 5V-Pin begrenzt der USB-Anschluss auf rund
@@ -169,9 +179,9 @@ fett die in dieser Schaltung belegten Pins:
 | 3 | GPIO36 (SVP) | **GPIO22** |
 | 4 | **GPIO39** (SVN) | TX |
 | 5 | **GPIO34** | RX |
-| 6 | **GPIO35** | GPIO21 |
+| 6 | **GPIO35** | **GPIO21** |
 | 7 | GPIO32 | GND |
-| 8 | GPIO33 | GPIO19 |
+| 8 | GPIO33 | **GPIO19** |
 | 9 | GPIO25 | **GPIO18** |
 | 10 | GPIO26 | GPIO5 |
 | 11 | GPIO27 | **GPIO17** |
@@ -194,6 +204,7 @@ Diese Punkte sind **nicht gesichert**.
 | Lautsprecher-Anschluss | Im Original-KiCad-Plan sah es aus, als läge Minus an GND | Richtig ist nur SPK+/SPK−, kein Draht an GND; am Original prüfen |
 | Typ des Lademoduls | Unbekannt | Es gibt Lademodule mit eingebautem 5-V-Wandler; ist das eingesetzte so eines, stimmt nur die Beschriftung „4,2 V" im Plan nicht |
 | 5-V-Wandler und Schalter | Fehlen im Plan | Für Akkubetrieb ergänzen, siehe [[#Stromversorgung]] |
+| Uhr-Modul | Im Schaltplan als Zielverdrahtung eingezeichnet, noch nicht verbaut | Welche Knopfzelle das Modul mitbringt (CR2032 oder LIR2032), ist zu prüfen; davon hängt die Ladeschaltung ab, siehe [[#Empfehlungen aus der Schaltplan-Seite]] |
 
 ## Empfehlungen aus der Schaltplan-Seite
 
@@ -204,3 +215,9 @@ Diese Maßnahmen sind **nicht verbaut**, sondern Hinweise zur Absicherung:
   ESP32 neu starten.
 - **1-kΩ-Widerstand** in der Leitung von GPIO17 zum RX-Pin des Moduls
   verringert Störgeräusche.
+- **Ladeschaltung des Uhr-Moduls** (200-Ω-Widerstand und Diode von VCC zur
+  Knopfzelle) bei einer CR2032 auslöten: Sie ist für einen Akku vom Typ LIR2032
+  gedacht, eine CR2032 darf nicht geladen werden. An 3,3 V wird eine LIR2032
+  ohnehin nie voll.
+- **Vorwiderstand der Power-LED des Uhr-Moduls** für den Akkubetrieb auslöten:
+  Die LED leuchtet ständig und verbraucht dauerhaft Strom.

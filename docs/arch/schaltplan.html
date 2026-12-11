@@ -12,6 +12,7 @@
     --accent: #2f6fd0;      /* Display-Leitungen */
     --audio: #8a4fd0;       /* MP3-Leitungen */
     --key: #1f8f55;         /* Taster-Leitungen */
+    --rtc: #0a8799;         /* Uhr-Leitungen (I2C) */
     --v5: #cf3f4a;          /* 5 V */
     --v33: #c9741a;         /* 3,3 V */
     --gnd: #5c6470;         /* Masse */
@@ -27,7 +28,7 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #121418; --panel: #1a1d23; --border: #2d323c; --fg: #d8dce3; --muted: #8a919d;
-      --accent: #7aa2f7; --audio: #b693f5; --key: #5fcf8f; --v5: #ef7a84; --v33: #f0a04e; --gnd: #8a919d;
+      --accent: #7aa2f7; --audio: #b693f5; --key: #5fcf8f; --rtc: #4cc3d3; --v5: #ef7a84; --v33: #f0a04e; --gnd: #8a919d;
       --bad: #f08891; --warn: #e6b450; --good: #6fd69a;
       --bad-bg: #3a1c21; --warn-bg: #352a12; --good-bg: #16301f;
       color-scheme: dark;
@@ -35,7 +36,7 @@
   }
   :root[data-theme="dark"] {
     --bg: #121418; --panel: #1a1d23; --border: #2d323c; --fg: #d8dce3; --muted: #8a919d;
-    --accent: #7aa2f7; --audio: #b693f5; --key: #5fcf8f; --v5: #ef7a84; --v33: #f0a04e; --gnd: #8a919d;
+    --accent: #7aa2f7; --audio: #b693f5; --key: #5fcf8f; --rtc: #4cc3d3; --v5: #ef7a84; --v33: #f0a04e; --gnd: #8a919d;
     --bad: #f08891; --warn: #e6b450; --good: #6fd69a;
     --bad-bg: #3a1c21; --warn-bg: #352a12; --good-bg: #16301f;
     color-scheme: dark;
@@ -82,7 +83,7 @@
   svg .t-bad { fill: var(--bad); font: 600 11.5px var(--sans); }
   svg .part { fill: var(--bg); stroke: var(--fg); stroke-width: 1.5; }
   svg .w { fill: none; stroke-width: 2; stroke-linejoin: round; }
-  svg .disp { stroke: var(--accent); } svg .aud { stroke: var(--audio); } svg .key { stroke: var(--key); }
+  svg .disp { stroke: var(--accent); } svg .aud { stroke: var(--audio); } svg .key { stroke: var(--key); } svg .rtc { stroke: var(--rtc); }
   svg .p5 { stroke: var(--v5); } svg .p33 { stroke: var(--v33); } svg .pg { stroke: var(--gnd); }
   svg .q { stroke-dasharray: 6 4; }
   svg .tick { fill: none; stroke: var(--muted); stroke-width: 1.5; }
@@ -121,8 +122,8 @@
 
   <header class="col">
     <h1>Tamagotchi-Schaltplan</h1>
-    <p class="lead">Die Signalleitungen passen: Taster, Display und MP3-Modul hängen an sinnvollen Pins. Am USB-Kabel läuft die Schaltung so, wie sie gezeichnet ist. Ein echtes Problem gibt es nur im Akkubetrieb: Der Akku kann das Gerät nicht versorgen, weil ein 5-V-Wandler fehlt.</p>
-    <p class="muted">Gelesen aus dem KiCad-Bild. Die Display-Verdrahtung ist am laufenden PV-Monitor-Projekt bestätigt. Die Taster-Zuordnung und der Lautsprecher-Anschluss waren im Bild nicht eindeutig zu erkennen; sie sind unten als „prüfen“ markiert.</p>
+    <p class="lead">Die Signalleitungen passen: Taster, Display, MP3-Modul und Uhr-Modul hängen an sinnvollen Pins. Am USB-Kabel läuft die Schaltung so, wie sie gezeichnet ist. Ein echtes Problem gibt es nur im Akkubetrieb: Der Akku kann das Gerät nicht versorgen, weil ein 5-V-Wandler fehlt.</p>
+    <p class="muted">Gelesen aus dem KiCad-Bild. Die Display-Verdrahtung ist am laufenden PV-Monitor-Projekt bestätigt. Die Taster-Zuordnung und der Lautsprecher-Anschluss waren im Bild nicht eindeutig zu erkennen; sie sind unten als „prüfen“ markiert. Das Uhr-Modul (RTC) steht nicht im KiCad-Bild; es ist hier ergänzt.</p>
   </header>
 
   <figure>
@@ -138,6 +139,7 @@
       <li><i style="--c: var(--key)"></i>Taster</li>
       <li><i style="--c: var(--accent)"></i>Display</li>
       <li><i style="--c: var(--audio)"></i>MP3 und Ton</li>
+      <li><i style="--c: var(--rtc)"></i>Uhr (RTC)</li>
       <li><i style="--c: var(--v5)"></i>5 V</li>
       <li><i style="--c: var(--v33)"></i>3,3 V und Akkuspannung</li>
       <li><i style="--c: var(--gnd)"></i>Masse (GND)</li>
@@ -206,6 +208,15 @@
       <li>
         <span class="pill warn">Hinweis</span>
         <div>
+          <h3>Uhr-Modul an 3,3 V, zwei Umbauten empfohlen</h3>
+          <p>Das Uhr-Modul (ZS-042) gehört an 3V3, nicht an 5V, auch wenn die Arduino-Anleitungen des Händlers 5 V zeigen. Das Modul hat eigene Pull-up-Widerstände an SDA und SCL. An 3,3 V ziehen sie die Leitungen nur auf 3,3 V hoch, das verträgt der ESP32. An 5 V lägen die Pins des ESP32 an zu hoher Spannung.</p>
+          <p><strong>Empfehlung 1:</strong> Auf dem Modul sitzt eine Ladeschaltung für die Knopfzelle (ein 200-Ω-Widerstand und eine Diode von VCC zur Batterie). Sie ist für einen Akku vom Typ LIR2032 gedacht. Eine normale CR2032 darf nicht geladen werden: Dann den Widerstand oder die Diode auslöten. Eine LIR2032 würde an 3,3 V ohnehin nie voll geladen.</p>
+          <p><strong>Empfehlung 2:</strong> Die Betriebs-LED des Moduls leuchtet ständig und verbraucht dauerhaft Strom. Für den Akkubetrieb ihren Vorwiderstand auslöten. Beide Umbauten sind noch nicht gemacht.</p>
+        </div>
+      </li>
+      <li>
+        <span class="pill warn">Hinweis</span>
+        <div>
           <h3>GPIO2 und GPIO15 sind Start-Pins</h3>
           <p>Der ESP32 liest beide beim Einschalten aus. Mit einem Display daran funktioniert das normalerweise. An GPIO2 hängt außerdem die blaue LED des Boards, sie flackert dann mit. Falls das Flashen einmal nicht startet, ist GPIO2 der erste Verdächtige.</p>
         </div>
@@ -268,8 +279,10 @@
           <tr><td>GPIO15</td><td>Display CS</td><td>Display auswählen</td></tr>
           <tr><td>GPIO17 (TX2)</td><td>MP3 RX</td><td>Befehle an das MP3-Modul</td></tr>
           <tr><td>GPIO16 (RX2)</td><td>MP3 TX</td><td>Antworten vom MP3-Modul</td></tr>
+          <tr><td>GPIO21</td><td>RTC SDA</td><td>I²C-Daten der Uhr</td></tr>
+          <tr><td>GPIO19</td><td>RTC SCL</td><td>I²C-Takt der Uhr</td></tr>
           <tr><td>EN</td><td>3,3 µF nach GND</td><td>Automatischer Reset beim Flashen</td></tr>
-          <tr><td>3V3</td><td>Display VCC, Taster-Widerstände</td><td>3,3-V-Versorgung</td></tr>
+          <tr><td>3V3</td><td>Display VCC, Taster-Widerstände, RTC VCC</td><td>3,3-V-Versorgung</td></tr>
           <tr><td>5V / VIN</td><td>5-V-Netz, MP3 VCC</td><td>Versorgung, Quelle fehlt bei Akkubetrieb</td></tr>
           <tr><td>GND</td><td>Alle Bauteile</td><td>Gemeinsame Masse</td></tr>
         </tbody>
@@ -284,6 +297,7 @@
       <dt>Taster</dt><dd>Verbinden beim Drücken den Pin mit Masse. Der Widerstand hält den Pin sonst sauber auf 3,3 V.</dd>
       <dt>TFT-Display</dt><dd>Farbbildschirm, der seine Bilddaten über zwei schnelle Leitungen (Daten und Takt) plus vier Steuerleitungen bekommt.</dd>
       <dt>MP3-Modul</dt><dd>Spielt Tondateien von einer SD-Karte ab und hat einen kleinen Verstärker für den Lautsprecher eingebaut.</dd>
+      <dt>Uhr-Modul (RTC)</dt><dd>Eine Echtzeituhr mit eigener Knopfzelle. Sie läuft weiter, wenn das Gerät aus ist. So weiß das Tamagotchi nach dem Einschalten, wie spät es ist. Der Baustein DS3231 gleicht Temperaturschwankungen aus und geht nur etwa ±2 ppm falsch, das ist rund eine Minute im Jahr. Der ESP32 spricht über zwei Leitungen mit ihr (I²C: Daten und Takt). Die Uhr hat die Adresse 0x68, der kleine Speicher auf dem Modul (EEPROM AT24C32) die Adresse 0x57.</dd>
       <dt>Lademodul und Akku</dt><dd>Das Modul lädt den Akku über USB-C und schützt ihn. Es macht aus der Akkuspannung keine 5 V, dafür braucht es den Wandler.</dd>
     </dl>
   </section>
@@ -300,7 +314,7 @@
       aria: '30-poliges ESP32-DevKit',
       left: [['EN', 'EN'], ['GPIO36 · VP'], ['GPIO39 · VN', '39'], ['GPIO34', '34'], ['GPIO35', '35'], ['GPIO32'], ['GPIO33'],
              ['GPIO25'], ['GPIO26'], ['GPIO27'], ['GPIO14'], ['GPIO12'], ['GPIO13'], ['GND', 'GND'], ['VIN (5 V)', '5V']],
-      right: [['GPIO23', '23'], ['GPIO22', '22'], ['TX0'], ['RX0'], ['GPIO21'], ['GPIO19'], ['GPIO18', '18'], ['GPIO5'],
+      right: [['GPIO23', '23'], ['GPIO22', '22'], ['TX0'], ['RX0'], ['GPIO21', '21'], ['GPIO19', '19'], ['GPIO18', '18'], ['GPIO5'],
               ['GPIO17 · TX2', '17'], ['GPIO16 · RX2', '16'], ['GPIO4', '4'], ['GPIO2', '2'], ['GPIO15', '15'], ['GND', 'GND'], ['3V3', '3V3']]
     },
     b38: {
@@ -309,7 +323,7 @@
       left: [['3V3', '3V3'], ['EN', 'EN'], ['GPIO36 · SVP'], ['GPIO39 · SVN', '39'], ['GPIO34', '34'], ['GPIO35', '35'], ['GPIO32'],
              ['GPIO33'], ['GPIO25'], ['GPIO26'], ['GPIO27'], ['GPIO14'], ['GPIO12'], ['GND', 'GND'], ['GPIO13'],
              ['SD2'], ['SD3'], ['CMD'], ['5V', '5V']],
-      right: [['GND', 'GND'], ['GPIO23', '23'], ['GPIO22', '22'], ['TX'], ['RX'], ['GPIO21'], ['GND'], ['GPIO19'], ['GPIO18', '18'],
+      right: [['GND', 'GND'], ['GPIO23', '23'], ['GPIO22', '22'], ['TX'], ['RX'], ['GPIO21', '21'], ['GND'], ['GPIO19', '19'], ['GPIO18', '18'],
               ['GPIO5'], ['GPIO17', '17'], ['GPIO16', '16'], ['GPIO4', '4'], ['GPIO0'], ['GPIO2', '2'], ['GPIO15', '15'],
               ['SD1'], ['SD0'], ['CLK']]
     }
@@ -444,9 +458,25 @@
          '<polygon class="part" points="942,' + (m + 6) + ' 962,' + (m - 6) + ' 962,' + (m + 50) + ' 942,' + (m + 38) + '"/>' +
          '<text class="t-mut" x="924" y="' + (m - 12) + '">Lautsprecher</text>';
 
+    // Uhr-Modul (RTC, DS3231 auf ZS-042) über I2C; SQW und 32K bleiben frei
+    var r = at('right', '21'), y19 = at('right', '19');
+    s += '<path class="w rtc" d="M680 ' + r + 'H852M680 ' + y19 + 'H852"/>' +
+         '<text class="t-mut" x="740" y="' + (r - 6) + '" text-anchor="middle">I²C-Daten</text>' +
+         '<text class="t-mut" x="740" y="' + (y19 - 6) + '" text-anchor="middle">I²C-Takt</text>' +
+         '<rect class="part" x="852" y="' + (r - 84) + '" width="114" height="' + (y19 - r + 98) + '" rx="4"/>' +
+         '<text class="t-sans" x="860" y="' + (r - 66) + '">Uhr (RTC)</text>' +
+         '<text class="t-mut" x="860" y="' + (r - 52) + '">DS3231 · ZS-042</text>' +
+         '<text x="860" y="' + (r - 36) + '">VCC</text><text x="860" y="' + (r - 16) + '">GND</text>' +
+         '<text x="860" y="' + (r + 4) + '">SDA</text><text x="860" y="' + (y19 + 4) + '">SCL</text>' +
+         '<g text-anchor="end"><text class="t-mut" x="958" y="' + (r - 36) + '">SQW</text>' +
+         '<text class="t-mut" x="958" y="' + (r - 16) + '">32K</text></g>' +
+         '<path class="w p33" d="M842 ' + (r - 40) + 'H852"/>' + tag(798, r - 40, 'p33', '3V3') +
+         '<path class="w pg" d="M842 ' + (r - 20) + 'H852"/>' + tag(798, r - 20, 'pg', 'GND');
+
     var h = c + 84 + 10 - 22;
     var label = 'Verdrahtung für das ' + b.aria + ': drei Taster an GPIO39, 34 und 35, Display an GPIO23, 22, 18, 4, 2 und 15, ' +
-                'MP3-Modul an GPIO17 und 16. Zwischen dem Akku-Lademodul (4,2 V) und dem 5-V-Eingang des Boards fehlt ein Wandler.';
+                'MP3-Modul an GPIO17 und 16, Uhr-Modul (RTC) an GPIO21 und 19. ' +
+                'Zwischen dem Akku-Lademodul (4,2 V) und dem 5-V-Eingang des Boards fehlt ein Wandler.';
     document.getElementById('sheet').innerHTML =
       '<svg viewBox="20 22 1180 ' + h + '" role="img" aria-label="' + label + '">' + s + '</svg>';
     var btns = document.querySelectorAll('.seg button');
