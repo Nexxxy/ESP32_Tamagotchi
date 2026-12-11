@@ -22,10 +22,10 @@ ist bewusst schwer auszulösen.
 ## Start und Ei-Auswahl
 
 - Ohne Spielstand zeigt das Spiel „Neu“; M startet die Ei-Auswahl.
-- Die Ei-Auswahl zeigt ein Ei: L zeigt das Kätzchen-Ei, R das Hunde-Ei, M
-  wählt das gezeigte Ei und führt ins Zimmer
-  ([[konzept_spiel_leben#Ei-Auswahl]]). Die Ei-Auswahl ist kein Ring und hat
-  kein „Zurück“.
+- Die Ei-Auswahl zeigt ein Ei: L und R blättern zwischen Kätzchen-, Hunde- und
+  Eulen-Ei, am Ende geht es auf der anderen Seite weiter; M wählt das
+  gezeigte Ei und führt ins Zimmer ([[konzept_spiel_leben#Ei-Auswahl]]). Die
+  Ei-Auswahl hat kein „Zurück“.
 
 ## Zimmer
 
@@ -64,9 +64,9 @@ HP 60), lehnt das Tier ab.
 
 ## Futter-Menü
 
-Ein Ring mit drei Einträgen: **Fisch** (Kätzchen) bzw. **Knochen** (Hund),
-**Kuchen** und **Zurück**. Beim Öffnen steht die Auswahl auf Fisch bzw.
-Knochen. M bietet das gewählte Futter dem Tier an; „Zurück“ führt ins
+Ein Ring mit drei Einträgen: **Fisch** (Kätzchen), **Knochen** (Hund) bzw.
+das Futter der Eule (**[offen]**), dazu **Kuchen** und **Zurück**. Beim
+Öffnen steht die Auswahl auf der Mahlzeit des Tieres. M bietet das gewählte Futter dem Tier an; „Zurück“ führt ins
 Aktionsmenü, die Auswahl steht dann auf „Füttern“. Was die Sorten bewirken:
 [[konzept_spiel_werte#Futter]].
 
@@ -76,6 +76,18 @@ Ist die Betreuung aktiv, holt nur ein Sperrcode das Tier zurück: **L, dann R,
 dann M**. Jede falsche Taste setzt den Code auf Anfang. So holt man das Tier
 nicht aus Versehen ab, z. B. wenn das Gerät in der Schultasche liegt
 ([[konzept_spiel_tag#Betreuung]]).
+
+## Display aus
+
+Nach 2 Minuten ohne Tastendruck geht das Display aus, damit das Gerät
+Strom spart. Das Tier lebt in dieser Zeit ganz normal weiter. Jede Taste
+schaltet das Display wieder ein und zeigt das Zimmer (in der Betreuung das
+leere Zimmer); dieser erste Druck löst sonst nichts aus, ein offenes Menü
+ist danach geschlossen. Das Aufwecken zählt als Blick aufs Tier
+([[konzept_spiel_tag#Allein gelassen]]).
+
+Das gilt in jedem Screen, auch in einem Minispiel: Es wird dann abgebrochen
+und zählt nicht (kein Spaß, keine Fitness-Kosten).
 
 ## Reset
 
@@ -104,5 +116,6 @@ Loslassen passiert).
 - **Betreuung aus Versehen:** Braucht die Abgabe eine Rückfrage, damit ein
   versehentliches M nicht die Betreuung des Tages verbraucht?
 - **Einstellungen:** Wo stellt der Spieler den Schwierigkeitsgrad ein, und wie
-  läuft die Ersteinrichtung der Uhr?
+  sieht ein Screen zum Stellen der Uhr aus? Bis dahin zeigt das Gerät bei
+  ungültiger Uhr „Uhr stellen“, gestellt wird über den PC ([[decisions]]).
 - **Minispiele:** die Belegung von L, M und R je Spiel.

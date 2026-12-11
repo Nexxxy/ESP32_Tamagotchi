@@ -40,7 +40,8 @@ Feinplanung (Zahlen, Detailregeln, Ablauf einzelner Screens).
 
 ## Vision
 
-Der Spieler wählt ein Ei, daraus schlüpft ein Kätzchen oder ein Hund. Er hält
+Der Spieler wählt ein Ei, daraus schlüpft ein Kätzchen, ein Hund oder eine
+Eule. Er hält
 das Tier am Leben, indem er sich um seine Werte kümmert: füttern, spielen,
 schlafen lassen, sauber machen, baden, bei Bedarf Medizin geben. Wer es durch
 alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
@@ -79,13 +80,13 @@ alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
 
 ## Das Tier
 
-Es gibt ein Kätzchen und einen Hund. Das Aussehen ist rein kosmetisch: Beide
-haben dieselben Werte, Regeln und Aktionen.
+Es gibt ein Kätzchen, einen Hund und eine Eule. Das Aussehen ist rein
+kosmetisch: Alle drei haben dieselben Werte, Regeln und Aktionen.
 
 ## Lebenszyklus
 
-1. **Ei-Auswahl:** Das Spiel beginnt mit der Wahl zwischen zwei Eiern; am
-   Muster erkennt man, ob ein Kätzchen oder ein Hund schlüpft.
+1. **Ei-Auswahl:** Das Spiel beginnt mit der Wahl zwischen drei Eiern; am
+   Muster erkennt man, ob ein Kätzchen, ein Hund oder eine Eule schlüpft.
 2. **Schlüpfen:** Nach 15 bis 30 Minuten schlüpft das Tier.
 3. **Altersstufen:** Baby, Kind, Jugendlicher, Erwachsen, Alt. Jede Stufe
    ändert Hunger, Spieltrieb und Krankheitsrate; zusammen dauern sie etwa
@@ -114,7 +115,7 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 
 | Aktion | Wirkung | Geht nur, wenn |
 |---|---|---|
-| Füttern | Fisch (Kätzchen) bzw. Knochen (Hund): viel Satt. Kuchen: wenig Satt, schnell Spaß, kostet HP ([[konzept_spiel_werte#Futter]]) | Satt unter 80; Kuchen nur ab HP 60 |
+| Füttern | Fisch (Kätzchen), Knochen (Hund) bzw. das Futter der Eule (**[offen]**): viel Satt. Kuchen: wenig Satt, schnell Spaß, kostet HP ([[konzept_spiel_werte#Futter]]) | Satt unter 80; Kuchen nur ab HP 60 |
 | Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness −20, Spaß +30 plus Bonus bis +20 je nach Ergebnis | HP mindestens 80, Fitness mindestens 40, Satt mindestens 30 |
 | Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg (Wirkung auf Hygiene **[offen]**) | ein Häufchen liegt da |
 | Baden | ein kurzes Minispiel; Hygiene steigt (Menge **[offen]**) | **[offen]** |
@@ -157,7 +158,8 @@ aber weiter ([[konzept_spiel_tag#Wenn das Gerät aus ist]]).
 
 ## Entwicklung und Persönlichkeit
 
-Die Pflege prägt das Tier nicht: Jedes Kätzchen wird gleich, jeder Hund auch.
+Die Pflege prägt das Tier nicht: Jedes Kätzchen wird gleich, jeder Hund
+und jede Eule auch.
 Pflege entscheidet nur, ob das Tier überlebt und den Engel erreicht. Es gibt
 keine Verzweigungen, Formen oder Charakterzüge; je Tier und Altersstufe
 genügt ein Satz Grafiken.

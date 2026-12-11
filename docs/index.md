@@ -43,6 +43,7 @@ als eine handgepflegte Liste es je könnte.
 - Pflege des Tieres durchrechnen (Pflege-Simulator)? → [[howto_pflege_sim]],
   Konfigurationsformat [[spec_pflege_sim]], Befunde [[research_spiel]]
 - Etwas fällt dir auf (Bug, Idee, Schönheitsfehler)? → [[todo]]
+- „Was ist noch offen, was muss ich beantworten?" → [[open-questions]], interaktiv per `/quest` ([[howto_quest]])
 - Wiederkehrender Ablauf? → [[howto]]
 - „Wie pflege ich die Doku?" → [[doc-guide]]
 

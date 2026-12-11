@@ -21,8 +21,8 @@ HP vorher auf 0, stirbt es.
 
 ## Ei-Auswahl
 
-Zur Wahl stehen zwei Eier, die man an ihrem Muster erkennt: Pfoten und Streifen
-für das Kätzchen, Knochen für den Hund. Der Spieler sucht sich sein Tier also
+Zur Wahl stehen drei Eier, die man an ihrem Muster erkennt: Pfoten und Streifen
+für das Kätzchen, Knochen für den Hund, Federn für die Eule. Der Spieler sucht sich sein Tier also
 bewusst aus.
 
 ## Stufen

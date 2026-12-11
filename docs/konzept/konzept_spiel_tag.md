@@ -146,8 +146,9 @@ Das ist ein Risiko, kein Todesurteil: Ein normales Kind verliert das Tier
 trotzdem manchmal, und danach ist viel Pflege nötig. Faule Pflege bleibt
 tödlich, das ist gewollt ([[research_spiel_balancing#^9-34]], [[decisions]]).
 
-**[offen]** Ob schon der Blick auf den Status als Interaktion zählt. Der
-Simulator zählt jeden Blick.
+Als Interaktion zählt jeder Tastendruck, auch ein Blick auf den Status und
+das Aufwecken des dunklen Displays ([[konzept_spiel_bedienung#Display aus]]);
+der Simulator zählt jeden Blick genauso.
 
 ## Wenn das Gerät aus ist
 
@@ -164,6 +165,20 @@ Schutzregeln:
 - **Bedürfnisse wachsen:** Satt, Hygiene und Spaß sinken weiter. Das Tier
   kann beim Einschalten am Verhungern sein, ein Häufchen gemacht haben oder
   sich langweilen, und von da an kostet jeder Mangel wieder HP.
+- **Nachts gebremst:** Fällt die Aus-Zeit in die Nacht (18 bis 7 Uhr), sinken
+  diese Werte für die Nachtstunden nur so stark wie in der Schonzeit des
+  Nachtschlafs, für die Tagstunden mit der Tagesrate. Ein über Nacht
+  ausgeschaltetes Gerät bestraft also nicht ([[decisions]]).
+- **Uhren des Tieres pausieren:** Die Brutzeit des Eis, der Heil-Buff, das
+  Einschlafen und das Nickerchen laufen wie das Alter nur bei
+  eingeschaltetem Gerät. Nach der echten Uhr gehen dagegen die Regeln für
+  einen Kalendertag („einmal am Tag“, „höchstens 6 h je Tag“) und das Ende
+  der Betreuung nach 8 Stunden: Wer länger ausschaltet, findet das Tier
+  danach im Zimmer. Das Einschalten zählt als Interaktion.
+
+Davon zu unterscheiden ist das **dunkle Display**
+([[konzept_spiel_bedienung#Display aus]]): Dann ist das Gerät an, und das
+Tier lebt nach den normalen Regeln weiter.
 
 ## Offene Fragen
 

@@ -7,8 +7,8 @@ status: aktiv
 # Spielkonzept: Werte des Tieres
 
 Teil von [[konzept_spiel]]. Die Werte bestimmen, wie es dem Tier geht, wie es
-sich verhält und was der Spieler tun kann. Für Kätzchen und Hund gelten
-dieselben Werte und Regeln.
+sich verhält und was der Spieler tun kann. Für Kätzchen, Hund und Eule
+gelten dieselben Werte und Regeln.
 
 ## Überblick
 
@@ -110,7 +110,7 @@ lehnt jedes Futter ab.
 
 | Futter | Wirkung |
 |---|---|
-| Fisch (Kätzchen) bzw. Knochen (Hund) | die richtige Mahlzeit: viel Satt, sonst nichts |
+| Fisch (Kätzchen), Knochen (Hund) bzw. das Futter der Eule (**[offen]**) | die richtige Mahlzeit: viel Satt, sonst nichts |
 | Kuchen | Leckerei: wenig Satt, dafür schnell Spaß; kostet HP (Vorschlag: −10) |
 
 Kuchen ist eine taktische Wahl, z. B. für ein gelangweiltes Tier, aber nie
