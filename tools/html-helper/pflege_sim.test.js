@@ -116,24 +116,28 @@ test('normalize: "Unruhig ab" wird ins Schonzeit-Fenster geklemmt', () => {
   ok(/schlaf\.unruhig\.ab.*geklemmt/.test(r16.warnings.join('\n')), 'Klemmen nicht gemeldet');
 });
 
-// Neue Schluessel (unruhige Nacht, allein gelassen, Stufenfaktoren) und alter Baby-Hunger
+// Neue Schluessel (unruhige Nacht, allein gelassen, Stufenfaktoren, Haeufchen-Uhr, Haeufchen nach Mahlzeit)
+// und alter Baby-Hunger
 const NEW_PATHS = S.SCHEMA.map(e => e.path).filter(p =>
-  /^schlaf\.unruhig\./.test(p) || /^allein\./.test(p) || /^alter\.[a-z]+\.(portion|haeufchen|hygiene)$/.test(p));
+  /^schlaf\.unruhig\./.test(p) || /^allein\./.test(p) || /^alter\.[a-z]+\.(portion|haeufchen_alle|hygiene)$/.test(p) ||
+  p === 'hygiene.haeufchen_streuung' || p === 'hygiene.haeufchen_nach_mahlzeit');
 const STAGES = ['baby', 'kind', 'jugend', 'erwachsen', 'alt'];
 
 test('Rueckwaertskompatibel: alte sim-config ohne neue Schluessel laedt mit Standardwerten', () => {
-  eq(NEW_PATHS.length, 7 + 4 + 15, 'Anzahl neuer Schluessel');
+  eq(NEW_PATHS.length, 7 + 4 + 15 + 2, 'Anzahl neuer Schluessel');
   // alte Datei nachbauen: heutige Standard-YAML ohne die neuen Schluessel, Baby-Hunger 150
   const data = Y.parse(S.configToYaml(S.defaults())).data;
   delete data.schlaf.unruhig;
   delete data.allein;
-  STAGES.forEach(k => { delete data.alter[k].portion; delete data.alter[k].haeufchen; delete data.alter[k].hygiene; });
+  delete data.hygiene.haeufchen_streuung;
+  delete data.hygiene.haeufchen_nach_mahlzeit;
+  STAGES.forEach(k => { delete data.alter[k].portion; delete data.alter[k].haeufchen_alle; delete data.alter[k].hygiene; });
   data.alter.baby.hunger = 150;
   const text = Y.serialize(data, {});
   const r = S.configFromYaml(text);
   eq(r.errors, [], 'Fehler beim Laden');
   eq(r.warnings.length, 1, 'mehr als die Fehlend-Warnung: ' + r.warnings.join(' | '));
-  ok(/26 Schlüssel fehlten/.test(r.warnings[0]), 'Fehlend-Warnung: ' + r.warnings[0]);
+  ok(/28 Schlüssel fehlten/.test(r.warnings[0]), 'Fehlend-Warnung: ' + r.warnings[0]);
   const want = S.defaults();
   want.alter.baby.hunger = 150;
   eq(r.config, want);
@@ -143,9 +147,30 @@ test('Rueckwaertskompatibel: alte sim-config ohne neue Schluessel laedt mit Stan
   ok(S.runAll(small).normal.summary.runs === 10, 'Simulation mit alter Konfiguration');
 });
 
+test('Rueckwaertskompatibel: altes Haeufchen-Modell (haeufchen_nach, %-Faktor je Stufe) laedt, alte Schluessel ignoriert', () => {
+  // alte Datei nachbauen: Standard-YAML mit den Schluesseln des Haeufchens je Mahlzeit statt der Haeufchen-Uhr
+  const data = Y.parse(S.configToYaml(S.defaults())).data;
+  delete data.hygiene.haeufchen_streuung;
+  delete data.hygiene.haeufchen_nach_mahlzeit;
+  data.hygiene.haeufchen_nach = 60;
+  STAGES.forEach(k => { delete data.alter[k].haeufchen_alle; data.alter[k].haeufchen = k === 'baby' ? 50 : 100; });
+  const r = S.configFromYaml(Y.serialize(data, {}));
+  eq(r.errors, [], 'Fehler beim Laden');
+  eq(r.config, S.defaults(), 'Konfiguration (neue Schluessel mit Standardwerten)');
+  const w = r.warnings.join('\n');
+  ok(/Unbekannter Schlüssel „hygiene\.haeufchen_nach“ – ignoriert/.test(w), 'haeufchen_nach nicht gemeldet: ' + w);
+  STAGES.forEach(k => ok(w.indexOf('Unbekannter Schlüssel „alter.' + k + '.haeufchen“ – ignoriert') >= 0, k + ': %-Faktor nicht gemeldet'));
+  ok(/7 Schlüssel fehlten/.test(w), 'Fehlend-Warnung: ' + w);
+  const small = S.clone(r.config);
+  small.simulation.laeufe = 10;
+  ok(S.runAll(small).normal.summary.runs === 10, 'Simulation mit alter Konfiguration');
+});
+
 /**
- * Neutrale Werte: unruhige Nacht und allein wie die alte Regel, Stufenfaktoren 100, Baby-Hunger 150, HP-Verluste 5/3/3/3/3,
- * Schwierigkeit Normal mit 100/100/100 (= alte simulation.schwierigkeit 100).
+ * Neutrale Werte: unruhige Nacht und allein wie die alte Regel, Stufenfaktoren (Portion, Hygiene) 100, Baby-Hunger 150,
+ * HP-Verluste 5/3/3/3/3, Schwierigkeit Normal mit 100/100/100 (= alte simulation.schwierigkeit 100).
+ * Die Haeufchen-Uhr (Abstand je Stufe, Streuung) hat kein neutrales Gegenstueck zum alten Haeufchen je Mahlzeit;
+ * sie laeuft mit ihren Standardwerten.
  */
 function neutralCfg() {
   const c = S.defaults();
@@ -157,20 +182,21 @@ function neutralCfg() {
   S.setPath(c, 'schlaf.unruhig.hp_boden', 0);
   S.setPath(c, 'allein.hp_verlust', 100);
   S.setPath(c, 'allein.hp_boden', 0);
-  STAGES.forEach(k => ['portion', 'haeufchen', 'hygiene'].forEach(f => S.setPath(c, 'alter.' + k + '.' + f, 100)));
+  STAGES.forEach(k => ['portion', 'hygiene'].forEach(f => S.setPath(c, 'alter.' + k + '.' + f, 100)));
   S.setPath(c, 'alter.baby.hunger', 150);
   return c;
 }
 
-test('Neutrale Werte reproduzieren die alten Kennzahlen exakt (Seed 1, 100 Laeufe)', () => {
+test('Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe)', () => {
   const c = neutralCfg();
   eq(c.simulation.seed, 1); eq(c.simulation.laeufe, 100);
   const r = S.runAll(c);
-  // Fingerabdruck des Modells vor unruhiger Nacht, allein gelassen und den neuen Stufenfaktoren
+  // Fingerabdruck des Modells vor unruhiger Nacht, allein gelassen und den neuen Stufenfaktoren;
+  // neu aufgenommen beim wartenden Haeufchen (Haeufchen nach Mahlzeit; vorher: Uhr ohne Mahlzeit ohne Haeufchen)
   const OLD = {
-    aktiv: { deaths: 0, lifeDays: 17.0158, minPerDay: 62.2312, eventsPerDay: 12.1947, looksPerDay: 46.7271 },
-    normal: { deaths: 80, lifeDays: 7.8323, minPerDay: 35.3795, eventsPerDay: 10.0881, looksPerDay: 15.3177 },
-    faul: { deaths: 100, lifeDays: 1.5957, minPerDay: 8.8607, eventsPerDay: 4.7704, looksPerDay: 4.3971 }
+    aktiv: { deaths: 0, lifeDays: 17.0158, minPerDay: 59.6918, eventsPerDay: 11.2188, looksPerDay: 46.8906 },
+    normal: { deaths: 76, lifeDays: 8.5541, minPerDay: 33.3196, eventsPerDay: 9.5224, looksPerDay: 15.5373 },
+    faul: { deaths: 100, lifeDays: 1.6158, minPerDay: 9.3492, eventsPerDay: 4.6793, looksPerDay: 4.4356 }
   };
   S.PROFILE_KEYS.forEach(pk => {
     const s = r[pk].summary;
@@ -178,7 +204,7 @@ test('Neutrale Werte reproduzieren die alten Kennzahlen exakt (Seed 1, 100 Laeuf
     ['lifeDays', 'minPerDay', 'eventsPerDay', 'looksPerDay'].forEach(k => { got[k] = +s[k].toFixed(4); });
     eq(got, OLD[pk], pk);
   });
-  eq(summaryHash(r), '406affd2', 'Hash aller Kennzahlen (alter Code, simulation.schwierigkeit 100)');
+  eq(summaryHash(r), '09c58719', 'Hash aller Kennzahlen (Normal 100/100/100 = alte simulation.schwierigkeit 100)');
 });
 
 /** Hash ueber alle Kennzahlen aller Profile (exakter Vergleich mit dem alten Code). */
@@ -188,18 +214,19 @@ function summaryHash(r) {
   return S.hashText(JSON.stringify(full));
 }
 
-test('Schwierigkeit: Schwer 110/110/110 und Ultra 125/125/125 == alter Code mit simulation.schwierigkeit 110 bzw. 125', () => {
-  // Referenz: alter Code (ein Faktor "diff" auf Abbau, Haeufchen-Hygiene, HP-Verluste, Krankheit), neutrale Werte, Seed 1, 100 Laeufe
+test('Schwierigkeit: Fingerabdruck Schwer 110/110/110 und Ultra 125/125/125 (= alte simulation.schwierigkeit 110 bzw. 125)', () => {
+  // Referenz: urspruenglich der alte Code (ein Faktor "diff" auf Abbau, Haeufchen-Hygiene, HP-Verluste, Krankheit),
+  // neutrale Werte, Seed 1, 100 Laeufe; neu aufgenommen beim wartenden Haeufchen (Haeufchen nach Mahlzeit)
   const REF = {
     schwer: {
-      pct: 110, hash: 'b70d47c3',
+      pct: 110, hash: 'bbc1c32a',
       fp: {
-        aktiv: { deaths: 0, lifeDays: 17.0158, minPerDay: 63.4076, eventsPerDay: 12.8671, looksPerDay: 46.6212 },
-        normal: { deaths: 79, lifeDays: 7.7846, minPerDay: 36.6466, eventsPerDay: 10.4359, looksPerDay: 15.5277 },
-        faul: { deaths: 100, lifeDays: 1.3167, minPerDay: 8.501, eventsPerDay: 5.0553, looksPerDay: 4.2793 }
+        aktiv: { deaths: 0, lifeDays: 17.0158, minPerDay: 59.7541, eventsPerDay: 11.6094, looksPerDay: 47.0082 },
+        normal: { deaths: 77, lifeDays: 8.3348, minPerDay: 35.4011, eventsPerDay: 10.0342, looksPerDay: 15.4997 },
+        faul: { deaths: 100, lifeDays: 1.3671, minPerDay: 8.6833, eventsPerDay: 4.8446, looksPerDay: 4.3934 }
       }
     },
-    ultra: { pct: 125, hash: '1867d4d0', fp: null }
+    ultra: { pct: 125, hash: 'a4f71e80', fp: null }
   };
   Object.keys(REF).forEach(k => {
     const c = neutralCfg(), ref = REF[k];
@@ -535,6 +562,137 @@ test('Erster Blick nach unruhiger Nacht: Naechte mit Nachtschlaf in der Schonzei
   });
   console.log('     ' + counted + ' erfasste Naechte, ' + sleptLn + ' Schlafnaechte mit unruhigem Morgen nicht erfasst');
   ok(sleptLn >= 10, 'Test ohne Aussagekraft: ' + sleptLn + ' Schlafnaechte');
+});
+
+/** Stufe (1-5) zur Minute t eines Beispiel-Laufs, wie in der Simulation (ends[s-1] <= t < ends[s]). */
+function stageAt(tr, t) {
+  let s = 0;
+  while (s < 5 && t >= tr.ends[s]) s++;
+  return s;
+}
+
+/**
+ * Prueft die Haeufchen-Uhr eines Beispiel-Laufs gegen die Regel (aus Planungen, Mahlzeiten und Zustand
+ * nachgerechnet): Planung (Minute t, Abstand d) -> Ablauf E = t + d. In der Betreuung verfaellt der Ablauf
+ * (neue Planung bei E). Mit richtiger Mahlzeit in [t, E) Haeufchen bei E, neue Planung bei E. Ohne wartet
+ * es: erste Mahlzeit m >= E (Mahlzeit im Blick nach Schritt 3), Haeufchen bei P = m + max(1, Verzoegerung)
+ * (in der Betreuung verfaellt es), neue Planung bei P; keines dazwischen, auch bei mehreren Mahlzeiten.
+ * Ohne Mahlzeit bis Lebensende: keine Planung, kein Haeufchen mehr. Zaehlt die Faelle in cnt.
+ */
+function checkPoopClock(c, tr, what, cnt) {
+  const sp = c.hygiene.haeufchen_streuung / 100, delay = Math.max(1, c.hygiene.haeufchen_nach_mahlzeit);
+  const pl = tr.poopPlans;
+  ok(pl.length >= 2, what + ': keine Planung');
+  eq(pl[0], tr.ends[0], what + ': Uhr startet nicht beim Schluepfen');
+  const meals = [];
+  for (let k = 0; k < tr.acts.length; k += 2) if (tr.acts[k + 1] === 0) meals.push(tr.acts[k]);
+  const poopList = [];
+  for (let k = 0; k < tr.poops.length; k += 2) poopList.push(tr.poops[k]);
+  const poopAt = new Set(poopList);
+  const md = t => tr.state[t] & 7;
+  const inBetr = t => md(t - 1) === 3 && md(t) === 3, outBetr = t => md(t - 1) !== 3 && md(t) !== 3;
+  const replans = new Set();
+  for (let q = 0; q < pl.length; q += 2) {
+    const t = pl[q], d = pl[q + 1], s = stageAt(tr, t), A = c.alter[STAGES[s - 1]].haeufchen_alle;
+    const next = q + 2 < pl.length ? pl[q + 2] : null, at = ' (Planung Minute ' + t + ')';
+    if (next !== null) replans.add(next);
+    ok(d >= Math.round(A * (1 - sp)) && d <= A, what + ': Abstand ' + d + ' ausserhalb [' + Math.round(A * (1 - sp)) + ', ' + A + '] (Stufe ' + s + ', Minute ' + t + ')');
+    if (d === A) cnt.drawn.add('max'); else if (d <= Math.round(A * (1 - sp)) + 1) cnt.drawn.add('min');
+    cnt.plans++;
+    const E = t + d;
+    if (E >= tr.len) { eq(next, null, what + ': Planung nach Lebensende' + at); continue; }
+    if (stageAt(tr, E) !== s) cnt.stageSwitch++;
+    if (inBetr(E)) {
+      ok(!poopAt.has(E), what + ': Haeufchen in der Betreuung (Minute ' + E + ')');
+      eq(next, E, what + ': Ablauf in der Betreuung, keine neue Planung' + at);
+      cnt.betr++;
+      continue;
+    }
+    if (!outBetr(E)) { ok(next === null || next >= E, what + ': Planung vor Ablauf' + at); continue; }   // Betreuung wechselt
+    if (meals.some(m => m >= t && m < E)) {
+      ok(poopAt.has(E), what + ': Haeufchen fehlt nach Mahlzeit (Minute ' + E + ')');
+      eq(next, E, what + ': naechste Planung nicht beim Haeufchen' + at);
+      cnt.withMeal++;
+      continue;
+    }
+    // ohne Mahlzeit: Haeufchen wartet auf die naechste Mahlzeit
+    ok(!poopAt.has(E), what + ': Haeufchen ohne Mahlzeit (Minute ' + E + ')');
+    const m = meals.find(x => x >= E);
+    const P = m === undefined ? Infinity : m + delay;
+    const early = poopList.filter(p => p > E && p < P);
+    ok(early.length === 0, what + ': Haeufchen in der Wartezeit (Minute ' + early[0] + ')' + at);
+    if (P >= tr.len) {
+      eq(next, null, what + ': neue Planung ohne Mahlzeit bis Lebensende' + at);
+      cnt.waitEnd++;
+      continue;
+    }
+    eq(next, P, what + ': naechste Planung nicht ' + delay + ' min nach der Mahlzeit (Minute ' + m + ')' + at);
+    if (meals.some(x => x > m && x < P)) cnt.multiMeal++;
+    if (inBetr(P)) { ok(!poopAt.has(P), what + ': wartendes Haeufchen in der Betreuung (Minute ' + P + ')'); cnt.waitBetr++; }
+    else if (outBetr(P)) { ok(poopAt.has(P), what + ': wartendes Haeufchen fehlt (Minute ' + P + ')'); cnt.waited++; }
+  }
+  poopList.forEach(p => ok(replans.has(p), what + ': Haeufchen ohne Neuplanung der Uhr (Minute ' + p + ')'));
+  cnt.poops += poopList.length;
+}
+function newPoopCnt() {
+  return { plans: 0, poops: 0, withMeal: 0, betr: 0, waited: 0, waitBetr: 0, waitEnd: 0, multiMeal: 0, stageSwitch: 0, drawn: new Set() };
+}
+function poopCntText(n) {
+  return n.plans + ' Planungen, ' + n.poops + ' Haeufchen; Ablauf mit Mahlzeit ' + n.withMeal + ', in Betreuung ' + n.betr +
+    '; gewartet ' + n.waited + ' (davon mit mehreren Mahlzeiten ' + n.multiMeal + '), in Betreuung verfallen ' + n.waitBetr +
+    ', bis Lebensende ' + n.waitEnd + '; Stufenwechsel im Abstand ' + n.stageSwitch;
+}
+
+test('Haeufchen-Uhr: Abstand je Stufe gewuerfelt in [Abstand x (1 - Streuung), Abstand]; ohne Mahlzeit wartet das Haeufchen', () => {
+  const c = S.defaults();
+  eq(STAGES.map(k => c.alter[k].haeufchen_alle), [60, 180, 240, 300, 360], 'Standard-Abstaende');
+  eq(c.hygiene.haeufchen_streuung, 15, 'Standard-Streuung');
+  eq(c.hygiene.haeufchen_nach_mahlzeit, 30, 'Standard Haeufchen nach Mahlzeit');
+  const n = newPoopCnt();
+  S.PROFILE_KEYS.forEach(pk => {
+    for (let r = 0; r < 30; r++) checkPoopClock(c, S.simulateRun(c, pk, S.seedFor(1, r), { trace: true }).trace, pk + ' Lauf ' + r, n);
+  });
+  console.log('     ' + poopCntText(n));
+  ok(n.withMeal >= 100 && n.waited >= 10 && n.multiMeal >= 1 && n.betr >= 1 && n.stageSwitch >= 10, 'Test ohne Aussagekraft');
+  ok(n.drawn.has('max') && n.drawn.has('min'), 'Wuerfel deckt den Bereich nicht ab: ' + [...n.drawn].join(','));
+});
+
+test('Haeufchen-Uhr: Haeufchen nach Mahlzeit 0 und 120 min (0 = Minute nach der Mahlzeit)', () => {
+  [0, 120].forEach(dl => {
+    const c = S.defaults();
+    S.setPath(c, 'hygiene.haeufchen_nach_mahlzeit', dl);
+    const n = newPoopCnt();
+    ['aktiv', 'normal'].forEach(pk => {
+      for (let r = 0; r < 15; r++) checkPoopClock(c, S.simulateRun(c, pk, S.seedFor(1, r), { trace: true }).trace, dl + ' min ' + pk + ' Lauf ' + r, n);
+    });
+    console.log('     ' + dl + ' min: ' + poopCntText(n));
+    ok(n.withMeal >= 50 && n.waited >= 5, dl + ' min: Test ohne Aussagekraft');
+  });
+});
+
+test('Haeufchen-Uhr: ohne jede Mahlzeit nie ein Haeufchen (Uhr wartet), Streuung 0 = fester Abstand', () => {
+  // Kind fuettert nie Fisch/Knochen (Kuchen zaehlt nicht als Mahlzeit)
+  const c = S.defaults();
+  S.setPath(c, 'profile.aktiv.reaktion.fuettern_unter', 0);
+  const n = newPoopCnt();
+  for (let r = 0; r < 10; r++) {
+    const tr = S.simulateRun(c, 'aktiv', S.seedFor(1, r), { trace: true }).trace;
+    ok(!tr.acts.some((x, k) => k % 2 === 1 && x === 0), 'Lauf ' + r + ': trotzdem gefuettert');
+    eq(tr.poops.length, 0, 'Lauf ' + r + ': Haeufchen ohne Mahlzeit');
+    checkPoopClock(c, tr, 'ohne Mahlzeit Lauf ' + r, n);
+  }
+  ok(n.waitEnd >= 10, 'Uhr wartet nicht bis Lebensende: ' + poopCntText(n));
+  // Streuung 0: jeder Abstand genau der Stufenwert
+  const c0 = S.defaults();
+  S.setPath(c0, 'hygiene.haeufchen_streuung', 0);
+  S.setPath(c0, 'alter.kind.haeufchen_alle', 135);
+  for (let r = 0; r < 5; r++) {
+    const tr = S.simulateRun(c0, 'aktiv', S.seedFor(1, r), { trace: true }).trace;
+    for (let q = 0; q < tr.poopPlans.length; q += 2) {
+      const s = stageAt(tr, tr.poopPlans[q]);
+      eq(tr.poopPlans[q + 1], c0.alter[STAGES[s - 1]].haeufchen_alle, 'Lauf ' + r + ': Abstand Stufe ' + s);
+    }
+  }
 });
 
 test('Uhrzeiten: Zahl als H.MM, ungueltige Stunden/Minuten, Minuten seit Mitternacht', () => {

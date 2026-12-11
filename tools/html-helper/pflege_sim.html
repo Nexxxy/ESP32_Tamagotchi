@@ -523,7 +523,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports.MiniYaml = M
  *      beim ersten Blick nach unruhiger Nacht"), Wach-Zeit am Tag (Takt)
  *   2. Abbau der Werte (Raten x Altersfaktor x Abbau-Faktor der Stufe); Schonzeit,
  *      unruhige Nacht, Nickerchen, Betreuung wie im Konzept
- *   3. Haeufchen-Timer nach Mahlzeiten (Verzoegerung je Altersstufe)
+ *   3. Haeufchen-Uhr: fester Abstand je Altersstufe, beim Planen nach unten
+ *      gewuerfelt; beim Ablauf Haeufchen, wenn das Tier seit dem letzten
+ *      gefressen hat, sonst wartet es bis "Haeufchen nach Mahlzeit" nach der
+ *      naechsten Mahlzeit (in der Betreuung verfaellt es, Uhr startet neu)
  *   4. Allein gelassen (lange kein Blick, Tagesbudget, HP-Boden beim
  *      Eintritt); Maengel -> HP-Verlust (x Faktor unruhige Nacht bzw.
  *      allein, nicht unter den Boden) bzw. HP-Erholung, Heil-Buff, Tod
@@ -630,8 +633,9 @@ var PflegeSim = (function () {
   P('abbau.spass', 'Spaß −1 je', 6, 1, 60, 1, 'min', '× Spieltrieb der Altersstufe.' + VS);
   P('abbau.hygiene', 'Hygiene −1 je', 10, 1, 60, 1, 'min', 'Hygiene sinkt ohne Baden.' + VS);
 
-  G('hygiene', 'tier', 'Tier – Häufchen & Hygiene', 'Häufchen nach Mahlzeiten, Sauber machen und Baden.', 'hygiene');
-  P('hygiene.haeufchen_nach', 'Häufchen nach Mahlzeit', 60, 15, 240, 15, 'min', 'Nach jeder richtigen Mahlzeit (Fisch/Knochen) kommt nach dieser Zeit ein Häufchen.' + VS);
+  G('hygiene', 'tier', 'Tier – Häufchen & Hygiene', 'Häufchen, Sauber machen und Baden. Häufchen kommen in festem Abstand je Altersstufe („Häufchen alle“), gerechnet ab dem Schlüpfen bzw. dem letzten Häufchen; jeder Abstand wird beim Planen zufällig verkürzt (Streuung). Ist der Abstand um und hat das Tier seit dem letzten Häufchen mindestens eine richtige Mahlzeit (Fisch/Knochen) gefressen, kommt sofort ein Häufchen; sonst wartet es und kommt „Häufchen nach Mahlzeit“ nach der nächsten richtigen Mahlzeit (weitere Mahlzeiten in der Wartezeit ändern daran nichts). Der nächste Abstand zählt ab dem Häufchen. In der Betreuung entsteht kein Häufchen: Ein Ablauf bzw. ein wartendes Häufchen, das dort fällig wird, verfällt, und der nächste Abstand beginnt.', 'hygiene');
+  P('hygiene.haeufchen_streuung', 'Häufchen-Streuung', 15, 0, 50, 5, '%', 'Jeder Häufchen-Abstand wird beim Planen zufällig um 0 bis zu diesem Anteil verkürzt (gleichverteilt, auf ganze Minuten gerundet), damit sich das Kind keinen Wecker stellen kann.' + KW);
+  P('hygiene.haeufchen_nach_mahlzeit', 'Häufchen nach Mahlzeit', 30, 0, 120, 5, 'min', 'Ist ein Häufchen fällig, aber das Tier hat seit dem letzten nichts Richtiges gefressen, kommt es so lange nach der nächsten Mahlzeit (Fisch/Knochen; Kuchen zählt nicht). Bei 0 in der Minute nach der Mahlzeit.' + KW);
   P('hygiene.haeufchen_kosten', 'Häufchen kostet Hygiene', 10, 0, 50, 5, 'Pkt.', 'Sofortiger Hygiene-Verlust, wenn ein Häufchen erscheint (× Abbau-Faktor der Schwierigkeitsstufe).' + VS);
   P('hygiene.haeufchen_toleranz', 'Häufchen liegt bis HP-Verlust', 60, 0, 240, 15, 'min', 'Ab dieser Liegezeit des ältesten Häufchens kostet das HP.' + VS);
   P('hygiene.sauber', 'Sauber machen: Hygiene', 10, 0, 50, 5, 'Pkt.', 'Hygiene-Gewinn je weggemachtem Häufchen.' + VS);
@@ -718,28 +722,29 @@ var PflegeSim = (function () {
   P('start.spass', 'Spaß', 100, 0, 100, 5, '', 'Spaß nach dem Schlüpfen.' + VS);
   P('start.hygiene', 'Hygiene', 100, 0, 100, 5, '', 'Hygiene nach dem Schlüpfen.' + VS);
 
-  var STAGE_HELP = 'Dauer in Stunden; Hunger = Faktor auf den Satt-Abbau, Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen = Faktor auf die Zeit von der Mahlzeit bis zum Häufchen (kleiner = schneller), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte: beim Baby Hunger 180 % und Spieltrieb 50 %; Portion, Häufchen und Hygiene beim Baby 50/50/200 %, sonst 100 %. Die übrigen Faktoren sind Vorschlag (im Konzept offen): erhöht ×1,5, hoch ×2, niedrig ×0,5.';
+  var STAGE_HELP = 'Dauer in Stunden; Hunger = Faktor auf den Satt-Abbau, Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte: beim Baby Hunger 180 % und Spieltrieb 50 %; Portion und Hygiene beim Baby 50/200 %, sonst 100 %; Häufchen alle 60/180/240/300/360 min (Baby, Kind, Jugend, Erwachsen, Alt). Die übrigen Faktoren sind Vorschlag (im Konzept offen): erhöht ×1,5, hoch ×2, niedrig ×0,5.';
   G('alter_ei', 'alter', 'Ei', 'Das Ei liegt zufällig lange da (gleichverteilt zwischen den Grenzen), dann schlüpft das Tier. Die Stufen darunter: ' + STAGE_HELP, 'alter');
   P('alter.ei_min', 'Schlüpfen frühestens nach', 15, 5, 120, 5, 'min', 'Konzept: 15 min.');
   P('alter.ei_max', 'Schlüpfen spätestens nach', 30, 5, 120, 5, 'min', 'Konzept: 30 min.');
-  var STAGE_DEF = {   // Name, Dauer | Hunger, Spieltrieb, Krankheit, Portion, Haeufchen, Hygiene | Beschreibung
-    baby: ['Baby', 24, [180, 50, 100, 50, 50, 200], 'frisst oft kleine Portionen, macht schnell Häufchen, wird schnell schmutzig, will wenig spielen (Konzept: 20–25 h)'],
-    kind: ['Kind', 72, [100, 150, 100, 100, 100, 100], 'normaler Hunger, will viel spielen (Konzept: ca. 3 Tage)'],
-    jugend: ['Jugend', 72, [200, 200, 200, 100, 100, 100], 'viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage)'],
-    erwachsen: ['Erwachsen', 120, [100, 100, 100, 100, 100, 100], 'die ruhige Phase (Konzept: ca. 5 Tage)'],
-    alt: ['Alt', 120, [50, 50, 200, 100, 100, 100], 'wenig Hunger, wenig Spieltrieb, oft krank (Konzept: ca. 5 Tage); danach Engel']
+  // Name, Dauer | Hunger, Spieltrieb, Krankheit, Portion [%], Haeufchen-Abstand [min], Hygiene [%] | Beschreibung
+  var STAGE_DEF = {
+    baby: ['Baby', 24, [180, 50, 100, 50, 60, 200], 'frisst oft kleine Portionen, macht schnell Häufchen, wird schnell schmutzig, will wenig spielen (Konzept: 20–25 h)'],
+    kind: ['Kind', 72, [100, 150, 100, 100, 180, 100], 'normaler Hunger, will viel spielen (Konzept: ca. 3 Tage)'],
+    jugend: ['Jugend', 72, [200, 200, 200, 100, 240, 100], 'viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage)'],
+    erwachsen: ['Erwachsen', 120, [100, 100, 100, 100, 300, 100], 'die ruhige Phase (Konzept: ca. 5 Tage)'],
+    alt: ['Alt', 120, [50, 50, 200, 100, 360, 100], 'wenig Hunger, wenig Spieltrieb, oft krank (Konzept: ca. 5 Tage); danach Engel']
   };
   STAGE_KEYS.slice(1).forEach(function (k) {
     var d = STAGE_DEF[k], f = d[2];
     G('alter_' + k, 'alter', d[0], d[3] + '.', 'alter.' + k);
     P('alter.' + k + '.dauer', 'Dauer', d[1], 1, 240, 1, 'h', 'Dauer der Stufe ' + d[0] + '.');
-    // Konzeptwerte: Baby Hunger und Spieltrieb; Portion, Haeufchen, Hygiene aller Stufen. Uebrige Faktoren: Vorschlag
+    // Konzeptwerte: Baby Hunger und Spieltrieb; Portion, Haeufchen-Abstand, Hygiene aller Stufen. Uebrige Faktoren: Vorschlag
     var baby = k === 'baby';
     P('alter.' + k + '.hunger', 'Hunger', f[0], 0, 300, 10, '%', 'Faktor auf den Satt-Abbau.' + (baby ? KW : VS));
     P('alter.' + k + '.spieltrieb', 'Spieltrieb', f[1], 0, 300, 10, '%', 'Faktor auf den Spaß-Abbau.' + (baby ? KW : VS));
     P('alter.' + k + '.krankheit', 'Krankheit', f[2], 0, 300, 10, '%', 'Faktor auf die Chance der Zufallskrankheit.' + VS);
     P('alter.' + k + '.portion', 'Portion', f[3], 10, 400, 10, '%', 'Faktor auf Satt je Fisch/Knochen-Mahlzeit (kleine Portionen = öfter füttern).' + KW);
-    P('alter.' + k + '.haeufchen', 'Häufchen', f[4], 10, 400, 10, '%', 'Faktor auf „Häufchen nach Mahlzeit“ (kleiner = Häufchen kommt schneller).' + KW);
+    P('alter.' + k + '.haeufchen_alle', 'Häufchen alle', f[4], 30, 600, 15, 'min', 'Abstand zwischen zwei Häufchen in dieser Stufe (vor dem Würfeln, siehe Häufchen-Streuung). Hat das Tier seit dem letzten Häufchen nichts Richtiges gefressen, wartet das Häufchen auf die nächste Mahlzeit (siehe Häufchen nach Mahlzeit).' + KW);
     P('alter.' + k + '.hygiene', 'Hygiene', f[5], 10, 400, 10, '%', 'Faktor auf den Hygiene-Abbau (am Tag, in der unruhigen Nacht und in der Schonzeit).' + KW);
   });
 
@@ -1186,7 +1191,7 @@ var PflegeSim = (function () {
     var K = {
       startMin: v('simulation.start_uhrzeit'), startDow: v('simulation.start_wochentag'),
       eiMin: v('alter.ei_min'), eiMax: v('alter.ei_max'),
-      stageDur: [0], hungerF: [0], spielF: [0], krankP: [0], portion: [0], poopDel: [0], hygF: [0],
+      stageDur: [0], hungerF: [0], spielF: [0], krankP: [0], portion: [0], poopEvery: [0], hygF: [0],
       sec: new Uint8Array(1440), schon: new Uint8Array(1440), lightOk: new Uint8Array(1440), pastBed: new Uint8Array(1440),
       unruhig: new Uint8Array(1440),
       rSatt: fAbbau / v('abbau.satt'), rFit: fAbbau / v('abbau.fitness'), rSpass: fAbbau / v('abbau.spass'), rHyg: fAbbau / v('abbau.hygiene'),
@@ -1202,7 +1207,9 @@ var PflegeSim = (function () {
       alAb: v('allein.ab'), alHp: v('allein.hp_verlust') / 100, alBoden: v('allein.hp_boden'), alMax: v('allein.max_pro_tag'),
       heal: v('hp.erholung') / 60, medHp: v('hp.medizin_hp') / 60, medDur: v('hp.medizin_dauer'),
       krankInt: v('hp.krankheit_intervall'), krankKeep: 1 - v('hp.krankheit_verlust') / 100,
-      poopDelay: v('hygiene.haeufchen_nach'), poopCost: v('hygiene.haeufchen_kosten') * fAbbau, poopTol: v('hygiene.haeufchen_toleranz'),
+      // Haeufchen nach Mahlzeit: 0 = in der Minute nach der Mahlzeit (siehe ate() in runCompiled)
+      poopSpread: v('hygiene.haeufchen_streuung') / 100, poopAfterMeal: Math.max(1, v('hygiene.haeufchen_nach_mahlzeit')),
+      poopCost: v('hygiene.haeufchen_kosten') * fAbbau, poopTol: v('hygiene.haeufchen_toleranz'),
       sauberHyg: v('hygiene.sauber'), badenHyg: v('hygiene.baden'), badenUnter: v('hygiene.baden_unter'),
       feedUnter: v('aktionen.fuettern_unter'), fishSatt: v('aktionen.fisch_satt'),
       kuchenSatt: v('aktionen.kuchen_satt'), kuchenSpass: v('aktionen.kuchen_spass'), kuchenHp: v('aktionen.kuchen_hp'), kuchenAbHp: v('aktionen.kuchen_ab_hp'),
@@ -1231,7 +1238,7 @@ var PflegeSim = (function () {
       K.spielF.push(v('alter.' + k + '.spieltrieb') / 100);
       K.krankP.push(v('hp.krankheit_chance') / 10000 * v('alter.' + k + '.krankheit') / 100 * fKrank);
       K.portion.push(v('alter.' + k + '.portion') / 100);
-      K.poopDel.push(Math.round(K.poopDelay * v('alter.' + k + '.haeufchen') / 100));
+      K.poopEvery.push(v('alter.' + k + '.haeufchen_alle'));
       K.hygF.push(v('alter.' + k + '.hygiene') / 100);
     });
     var uAb = v('schlaf.unruhig.ab');
@@ -1285,7 +1292,9 @@ var PflegeSim = (function () {
     var hp = K.st.hp, satt = K.st.satt, fit = K.st.fit, spass = K.st.spass, hyg = K.st.hyg;
     var mode = 4, stage = 0;          // 0 wach, 1 Nachtschlaf, 2 Nickerchen, 3 Betreuung, 4 Ei
     var lampOn = true, lampOffAt = -1e9, lightOnMin = 1e9;
-    var lastAct = 0, poops = [], poopTr = [], pend = [];
+    var lastAct = 0, poops = [], poopTr = [];
+    // Haeufchen-Uhr: naechste Faelligkeit; seit dem letzten Haeufchen gefressen; Haeufchen wartet auf die naechste Mahlzeit
+    var poopDue = -1, poopFed = false, poopWait = false;
     var sick = false, buffUntil = -1, betrStart = -1, betrDay = -1, busyUntil = 0;
     var causeLoss = [0, 0, 0, 0, 0], defAct = [false, false, false, false, false];
     var needOpen = [false, false, false, false, false], needStart = [0, 0, 0, 0, 0], needSi = [0, 0, 0, 0, 0];
@@ -1303,6 +1312,8 @@ var PflegeSim = (function () {
         satt: new Float32Array(total), fit: new Float32Array(total), spass: new Float32Array(total),
         hyg: new Float32Array(total), hp: new Float32Array(total), state: new Uint8Array(total),
         acts: [], poops: [], end: 'engel', cause: -1, stage: 5,
+        // Haeufchen-Uhr: je Planung [Minute, gewuerfelter Abstand] (flach)
+        poopPlans: [],
         // Morgen nach unruhiger Nacht: nights = Minuten "Morgen ab" mit zaehlender Nacht,
         // morning = je erfasstem Blick [Minute, HP, Satt, Fitness, Spass, Hygiene] (flach)
         nights: [], morning: []
@@ -1328,11 +1339,25 @@ var PflegeSim = (function () {
       }
       lastAct = i;
     }
-    /** Faelligkeit eines Haeufchens einsortieren (Verzoegerung je Stufe verschieden). */
-    function addPend(t) {
-      var q = pend.length;
-      while (q > 0 && pend[q - 1] > t) q--;
-      pend.splice(q, 0, t);
+    /**
+     * Haeufchen-Uhr neu stellen: Abstand der aktuellen Stufe, zufaellig um 0 bis Streuung
+     * verkuerzt (gleichverteilt, ganze Minuten). Wuerfelt immer, auch bei Streuung 0.
+     */
+    function planPoop() {
+      var d = Math.round(K.poopEvery[stage] * (1 - rnd() * K.poopSpread));
+      if (d < 1) d = 1;
+      poopDue = i + d;
+      if (tr) tr.poopPlans.push(i, d);
+    }
+    /**
+     * Richtige Mahlzeit (Fisch/Knochen). Wartet ein Haeufchen, kommt es "Haeufchen nach Mahlzeit" nach
+     * dieser (ersten) Mahlzeit; weitere Mahlzeiten in der Wartezeit verschieben es nicht. Die Mahlzeit
+     * liegt im Blick (Schritt 8), das Haeufchen in Schritt 3 -> bei Verzoegerung 0 in der Minute danach
+     * (compile: poopAfterMeal mindestens 1).
+     */
+    function ate() {
+      poopFed = true;
+      if (poopWait) { poopWait = false; poopDue = i + K.poopAfterMeal; }
     }
     function removePoop(q) {
       poops.splice(q, 1);
@@ -1403,7 +1428,7 @@ var PflegeSim = (function () {
         if (hyg > 100) hyg = 100;
         if (satt < K.pFeed && satt < K.feedUnter && rnd() >= K.verg) {
           while (satt < K.pFeed && satt < K.feedUnter) {
-            wake(); satt += K.fishSatt * K.portion[stage]; addPend(i + K.poopDel[stage]);
+            wake(); satt += K.fishSatt * K.portion[stage]; ate();
             spend(0, K.cFeed);
           }
           if (satt > 100) satt = 100;
@@ -1448,7 +1473,7 @@ var PflegeSim = (function () {
       if (d !== day) { day = d; dow = (K.startDow + d) % 7; we = dow >= 5 ? 1 : 0; alUsed = 0; }
       while (stage < 5 && i >= ends[stage]) {
         stage++;
-        if (stage === 1) { mode = 0; lastAct = i; }
+        if (stage === 1) { mode = 0; lastAct = i; planPoop(); }   // Schluepfen: Haeufchen-Uhr startet
       }
       if (mod === K.schonAb) nightSlept = false;   // neue Nacht
       if (mode === 4) { if (tr) rec(); continue; }
@@ -1493,13 +1518,18 @@ var PflegeSim = (function () {
       }
       clampAll();
 
-      // 3. Haeufchen
-      while (pend.length && pend[0] <= i) {
-        pend.shift();
-        if (mode === 3) continue;          // in der Betreuung weggeraeumt
-        poops.push(i);
-        hyg -= K.poopCost; if (hyg < 0) hyg = 0;
-        if (tr) { poopTr.push(tr.poops.length); tr.poops.push(i, -1); }
+      // 3. Haeufchen: Uhr abgelaufen bzw. wartendes Haeufchen faellig. Mit mindestens einer richtigen
+      // Mahlzeit seit dem letzten Haeufchen kommt es jetzt; ohne wartet es auf die naechste Mahlzeit
+      // (ate() stellt die Faelligkeit). In der Betreuung verfaellt es (weggeraeumt). Nach Haeufchen
+      // bzw. Verfall startet die Uhr neu (Abstand der aktuellen Stufe, neu gewuerfelt).
+      if (!poopWait && i >= poopDue) {
+        if (poopFed && mode !== 3) {
+          poops.push(i);
+          hyg -= K.poopCost; if (hyg < 0) hyg = 0;
+          if (tr) { poopTr.push(tr.poops.length); tr.poops.push(i, -1); }
+        }
+        if (poopFed || mode === 3) { poopFed = false; planPoop(); }
+        else poopWait = true;
       }
 
       // 4. HP

@@ -35,4 +35,8 @@
 /vendor/*
 !/vendor/VENDOR.bazel
 
+# Ergebnisse der Datenanalysen (helper/analysis/out/), jederzeit neu erzeugbar.
+# Die Analyse-Skripte selbst und helper.md werden eingecheckt.
+/helper/analysis/out/
+
 # Nicht ignoriert (Absicht): docs/ (eigene docs/.gitignore).

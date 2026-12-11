@@ -78,15 +78,25 @@ abbau:
   hygiene: 10  # Hygiene −1 je [min], 1–60
 
 # === Tier – Häufchen & Hygiene ===
-# Häufchen nach Mahlzeiten, Sauber machen und Baden.
+# Häufchen, Sauber machen und Baden. Häufchen kommen in festem Abstand je
+# Altersstufe („Häufchen alle“), gerechnet ab dem Schlüpfen bzw. dem letzten
+# Häufchen; jeder Abstand wird beim Planen zufällig verkürzt (Streuung). Ist
+# der Abstand um und hat das Tier seit dem letzten Häufchen mindestens eine
+# richtige Mahlzeit (Fisch/Knochen) gefressen, kommt sofort ein Häufchen;
+# sonst wartet es und kommt „Häufchen nach Mahlzeit“ nach der nächsten
+# richtigen Mahlzeit (weitere Mahlzeiten in der Wartezeit ändern daran
+# nichts). Der nächste Abstand zählt ab dem Häufchen. In der Betreuung
+# entsteht kein Häufchen: Ein Ablauf bzw. ein wartendes Häufchen, das dort
+# fällig wird, verfällt, und der nächste Abstand beginnt.
 hygiene:
-  haeufchen_nach: 60      # Häufchen nach Mahlzeit [min], 15–240 in 15er-Schritten
-  haeufchen_kosten: 10    # Häufchen kostet Hygiene [Pkt.], 0–50 in 5er-Schritten
-  haeufchen_toleranz: 60  # Häufchen liegt bis HP-Verlust [min], 0–240 in 15er-Schritten
-  sauber: 10              # Sauber machen: Hygiene [Pkt.], 0–50 in 5er-Schritten
-  baden: 50               # Baden: Hygiene [Pkt.], 10–100 in 5er-Schritten
-  baden_unter: 80         # Baden möglich unter [Hyg.], 10–100 in 5er-Schritten
-  dreckig_unter: 20       # Dreckig unter [Hyg.], 0–50 in 5er-Schritten
+  haeufchen_streuung: 15       # Häufchen-Streuung [%], 0–50 in 5er-Schritten
+  haeufchen_nach_mahlzeit: 30  # Häufchen nach Mahlzeit [min], 0–120 in 5er-Schritten
+  haeufchen_kosten: 10         # Häufchen kostet Hygiene [Pkt.], 0–50 in 5er-Schritten
+  haeufchen_toleranz: 60       # Häufchen liegt bis HP-Verlust [min], 0–240 in 15er-Schritten
+  sauber: 10                   # Sauber machen: Hygiene [Pkt.], 0–50 in 5er-Schritten
+  baden: 50                    # Baden: Hygiene [Pkt.], 10–100 in 5er-Schritten
+  baden_unter: 80              # Baden möglich unter [Hyg.], 10–100 in 5er-Schritten
+  dreckig_unter: 20            # Dreckig unter [Hyg.], 0–50 in 5er-Schritten
 
 # === Tier – HP ===
 # HP-Verlust je Mangel und Stunde (× HP-Verlust-Faktor der
@@ -200,12 +210,13 @@ start:
 # Dauer in Stunden, Faktoren in Prozent; Hunger = Faktor auf den Satt-Abbau,
 # Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance
 # der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen
-# = Faktor auf die Zeit von der Mahlzeit bis zum Häufchen (kleiner =
-# schneller), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte: beim
-# Baby Hunger 180 % und Spieltrieb 50 %; Portion, Häufchen und Hygiene beim
-# Baby 50/50/200 %, sonst 100 %. Die übrigen Faktoren sind Vorschlag (im
-# Konzept offen): erhöht ×1,5, hoch ×2, niedrig ×0,5. Nach „Alt“ fliegt das
-# Tier als Engel davon.
+# alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe
+# Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte:
+# beim Baby Hunger 180 % und Spieltrieb 50 %; Portion und Hygiene beim Baby
+# 50/200 %, sonst 100 %; Häufchen alle 60/180/240/300/360 min (Baby, Kind,
+# Jugend, Erwachsen, Alt). Die übrigen Faktoren sind Vorschlag (im Konzept
+# offen): erhöht ×1,5, hoch ×2, niedrig ×0,5. Nach „Alt“ fliegt das Tier als
+# Engel davon.
 alter:
   ei_min: 15  # Schlüpfen frühestens nach [min], 5–120 in 5er-Schritten
   ei_max: 30  # Schlüpfen spätestens nach [min], 5–120 in 5er-Schritten
@@ -214,58 +225,58 @@ alter:
   # frisst oft kleine Portionen, macht schnell Häufchen, wird schnell
   # schmutzig, will wenig spielen (Konzept: 20–25 h).
   baby:
-    dauer: 24       # Dauer [h], 1–240
-    hunger: 180     # Hunger [%], 0–300 in 10er-Schritten
-    spieltrieb: 50  # Spieltrieb [%], 0–300 in 10er-Schritten
-    krankheit: 100  # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 50     # Portion [%], 10–400 in 10er-Schritten
-    haeufchen: 50   # Häufchen [%], 10–400 in 10er-Schritten
-    hygiene: 200    # Hygiene [%], 10–400 in 10er-Schritten
+    dauer: 24           # Dauer [h], 1–240
+    hunger: 180         # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 50      # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 100      # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 50         # Portion [%], 10–400 in 10er-Schritten
+    haeufchen_alle: 60  # Häufchen alle [min], 30–600 in 15er-Schritten
+    hygiene: 200        # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Kind ---
   # normaler Hunger, will viel spielen (Konzept: ca. 3 Tage).
   kind:
-    dauer: 72        # Dauer [h], 1–240
-    hunger: 100      # Hunger [%], 0–300 in 10er-Schritten
-    spieltrieb: 150  # Spieltrieb [%], 0–300 in 10er-Schritten
-    krankheit: 100   # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100     # Portion [%], 10–400 in 10er-Schritten
-    haeufchen: 100   # Häufchen [%], 10–400 in 10er-Schritten
-    hygiene: 100     # Hygiene [%], 10–400 in 10er-Schritten
+    dauer: 72            # Dauer [h], 1–240
+    hunger: 100          # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 150      # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 100       # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    haeufchen_alle: 180  # Häufchen alle [min], 30–600 in 15er-Schritten
+    hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Jugend ---
   # viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage).
   jugend:
-    dauer: 72        # Dauer [h], 1–240
-    hunger: 200      # Hunger [%], 0–300 in 10er-Schritten
-    spieltrieb: 200  # Spieltrieb [%], 0–300 in 10er-Schritten
-    krankheit: 200   # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100     # Portion [%], 10–400 in 10er-Schritten
-    haeufchen: 100   # Häufchen [%], 10–400 in 10er-Schritten
-    hygiene: 100     # Hygiene [%], 10–400 in 10er-Schritten
+    dauer: 72            # Dauer [h], 1–240
+    hunger: 200          # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 200      # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 200       # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    haeufchen_alle: 240  # Häufchen alle [min], 30–600 in 15er-Schritten
+    hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Erwachsen ---
   # die ruhige Phase (Konzept: ca. 5 Tage).
   erwachsen:
-    dauer: 120       # Dauer [h], 1–240
-    hunger: 100      # Hunger [%], 0–300 in 10er-Schritten
-    spieltrieb: 100  # Spieltrieb [%], 0–300 in 10er-Schritten
-    krankheit: 100   # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100     # Portion [%], 10–400 in 10er-Schritten
-    haeufchen: 100   # Häufchen [%], 10–400 in 10er-Schritten
-    hygiene: 100     # Hygiene [%], 10–400 in 10er-Schritten
+    dauer: 120           # Dauer [h], 1–240
+    hunger: 100          # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 100      # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 100       # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    haeufchen_alle: 300  # Häufchen alle [min], 30–600 in 15er-Schritten
+    hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Alt ---
   # wenig Hunger, wenig Spieltrieb, oft krank (Konzept: ca. 5 Tage); danach
   # Engel.
   alt:
-    dauer: 120      # Dauer [h], 1–240
-    hunger: 50      # Hunger [%], 0–300 in 10er-Schritten
-    spieltrieb: 50  # Spieltrieb [%], 0–300 in 10er-Schritten
-    krankheit: 200  # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100    # Portion [%], 10–400 in 10er-Schritten
-    haeufchen: 100  # Häufchen [%], 10–400 in 10er-Schritten
-    hygiene: 100    # Hygiene [%], 10–400 in 10er-Schritten
+    dauer: 120           # Dauer [h], 1–240
+    hunger: 50           # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 50       # Spieltrieb [%], 0–300 in 10er-Schritten
+    krankheit: 200       # Krankheit [%], 0–300 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    haeufchen_alle: 360  # Häufchen alle [min], 30–600 in 15er-Schritten
+    hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
 # === Auswertung ===
 # Schwellen, ab denen ein Bedarfs-Ereignis zählt („das Tier braucht jetzt
