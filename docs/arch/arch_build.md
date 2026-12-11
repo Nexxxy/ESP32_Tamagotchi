@@ -22,10 +22,12 @@ Thema `build`), die Bedienung in [[howto_build_flash]] und [[howto_setup]].
         |                                |                        (Core, SDK-Blobs, boot_app0,
         |                                |                         Partitionstabellen)
 setup.ps1 --> .env.local.ps1 (ESP_*-Pfade) ------------------------+--> libs/pIO-IDF/ (SDK-Kopie)
+   (sucht auch MSYS2-GCC:  HOST_CC_*-Pfade)
         |
-   bz.ps1 / start_env.ps1  (laden die ESP_*-Variablen, rufen Bazel)
+   bz.ps1 / start_env.ps1  (laden die ESP_*- und HOST_CC_*-Variablen, rufen Bazel)
         |
-   Bazel: @xtensa_gcc (Toolchain) und @esp_tools (esptool, Framework-Dateien)
+   Bazel: @xtensa_gcc (Toolchain) und @esp_tools (esptool, Framework-Dateien);
+          @host_gcc (PC-Compiler aus MSYS2) baut PC-Programme, z. B. //tools/sim:hello
         |
    libs/pIO-IDF + libs/arduino_esp32 --> //src:app --> //src:firmware (ELF, Map)
                                                           |
@@ -47,23 +49,27 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 | `libs/arduino_esp32/` | Arduino-Core samt Variante `nodemcu-32s`, binärgetreue Kopie, eingecheckt |
 | `libs/BUILD.bazel` | Sammelziel `//libs` |
 | `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
-| `tools/toolchain/` | Repo-Regel `@xtensa_gcc`, `cc_toolchain`-Konfiguration |
+| `tools/toolchain/` | Repo-Regeln `@xtensa_gcc` und `@host_gcc`, `cc_toolchain`-Konfigurationen, Plattform-Übergang für PC-Programme (`host_binary.bzl`) |
+| `tools/sim/` | PC-Programme (Simulator, Tests), gebaut mit dem MSYS2-GCC |
 | `tools/idf/` | Regeln `idf_headers` und `idf_link`, Provider `IdfLinkInfo` |
 | `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln, Repo-Regel `@esp_tools` |
 | `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte |
 | `tools/bazel/` | portables `bazel.exe`, git-ignoriert |
 | `tools/ref-pio/` | PlatformIO-Referenzpaket (Messlatte für Flags und Images) |
-| `tools/*.yaml` | Pins (`pio-pins.yaml`, `bazel-pins.yaml`) |
+| `tools/*.yaml` | Pins (`pio-pins.yaml`, `bazel-pins.yaml`, `host-pins.yaml`) |
 | `vendor/` | Bazel-Abhängigkeiten aus `bazel vendor`, git-ignoriert; eingecheckt nur `VENDOR.bazel` |
 | `_build/` | Output-Root von Bazel, git-ignoriert (`bazel-*`-Links an der Wurzel ebenso) |
 | Wurzel | `setup.ps1`, `start_env.ps1`, `bz.ps1`, `.bazelrc`, `.bazelversion`, `.bazelignore`, `MODULE.bazel`, `MODULE.bazel.lock`, `BUILD.bazel`, `.vscode/settings.json`; erzeugt: `.env.local.ps1` |
 
 ## Die Teile
 
-- [[arch_build_umgebung]] — Einrichtung (`setup.ps1`), Umgebung (`.env.local.ps1`,
-  `start_env.ps1`, `bz.ps1`), Pins und Lockfiles, `vendor/`, Bazel-Konfiguration.
+- [[arch_build_umgebung]] — Einrichtung (`setup.ps1`), Suche des PC-Compilers,
+  Umgebung (`.env.local.ps1`, `start_env.ps1`, `bz.ps1`), Pins und Lockfiles,
+  `vendor/`, Bazel-Konfiguration.
 - [[arch_build_toolchain]] — Plattformen, Repo-Regeln `@xtensa_gcc` und
   `@esp_tools`, `cc_toolchain`, Flags in Referenz-Reihenfolge, `__FILE__`-Abbildung.
+- [[arch_build_host]] — PC-Toolchain: MSYS2-GCC als zweite C++-Toolchain
+  (`@host_gcc`), Flags, Plattform-Übergang für PC-Programme.
 - [[arch_build_libs]] — SDK-Paket und Arduino-Core, Regeln `idf_headers` und
   `idf_link`, Provider-Vertrag zwischen SDK, Core und Firmware.
 - [[arch_build_firmware]] — Link-Regel, Firmware-Ziele, Image-Regel, Flash- und
@@ -71,7 +77,8 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 
 ## Grenzen
 
-Nicht Teil des Builds: OTA-Update, weitere Arduino-Libs außer dem Core und ein
-x86-Build mit Host-Tests; sie stehen als Ideen in [[todo]]. Die Plattform `x86`
-ist nur als Definition vorhanden. Der Build kennt keine Bash: Bazel-Regeln laufen
-über Starlark und `ctx.actions.run` mit dem PlatformIO-Python.
+Nicht Teil des Builds: OTA-Update und weitere Arduino-Libs außer dem Core; sie
+stehen als Ideen in [[todo]]. PC-Programme baut die zweite Toolchain
+([[arch_build_host]]); eine Testregel (`bazel test`) gibt es nicht. Der Build
+kennt keine Bash: Bazel-Regeln laufen über Starlark und `ctx.actions.run` mit
+dem PlatformIO-Python.

@@ -7,7 +7,8 @@ status: aktuell
 # Pflege-Simulator bedienen
 
 Anleitung. Imperativ, ausführbar, ohne Hintergrunderklärung — das Dateiformat
-der Konfiguration steht in [[spec_pflege_sim]], die Messergebnisse in
+der Konfiguration steht in [[spec_pflege_sim]], Programm, Schema und Server in
+[[spec_sim]], der Aufbau in [[arch_sim]], die Messergebnisse in
 [[research_spiel]], das Spielkonzept in [[konzept_spiel]].
 
 Das Werkzeug [`pflege_sim.html`](../../tools/html-helper/pflege_sim.html)
@@ -15,40 +16,48 @@ beantwortet für das Spielkonzept die Fragen: Wie oft und wann muss sich ein
 Kind um das Tier kümmern, wie oft stirbt es bei verschiedenen Kinder-Profilen,
 wie viel Zeit kostet es täglich? Es simuliert viele Leben im Minutentakt für
 drei Profile (Aktiv, Normal, Faul) und drei Schwierigkeitsstufen (Normal,
-Schwer, Ultra) und zeigt die Ergebnisse als Kennzahlen und Diagramme.
+Schwer, Ultra) und zeigt die Ergebnisse als Kennzahlen und Diagramme. Gerechnet
+wird im PC-Programm `pflege_sim.exe`; die Seite zeigt nur an und braucht dafür
+den lokalen Server aus `pflege_sim.ps1`.
 
 ## Voraussetzungen
 
 - Ein Browser. Direktes Speichern in die geöffnete Datei geht in Chrome und
   Edge (File System Access API); andere Browser öffnen per Dateiauswahl und
   speichern als Download.
-- Für den empfohlenen Start über `pflege_sim.ps1`: einmal `.\setup.ps1`
-  gelaufen (das Skript nutzt das Python der PlatformIO-Umgebung, sonst
-  `python` im PATH). Ohne das Skript genügt der Browser, dann gelten aber
-  zunächst die Standardwerte.
-- Keine Installation, keine Netzverbindung: die Datei ist eigenständig.
-- Optional für die Tests: Node.js.
+- Einmal `.\setup.ps1` gelaufen: Es richtet das Python der
+  PlatformIO-Umgebung ein (der Server nutzt es, sonst `python` im PATH) und
+  den PC-Compiler MSYS2-GCC, mit dem `pflege_sim.ps1` das Programm baut
+  ([[howto_setup]]).
+- Keine Netzverbindung: der Server lauscht nur auf `127.0.0.1`.
+- Ohne Server (Doppelklick auf die HTML-Datei, `file://`, Server nicht
+  erreichbar) hat die Seite kein Parameter-Schema: Sie zeigt nur einen Hinweis
+  mit dem Grund, ohne Regler; Öffnen, Speichern und Simulieren sind gesperrt.
+- Optional für die Node-Tests der Seite: Node.js.
 
 ## Ablauf
 
 ### Starten und rechnen
 
-1. Empfohlen: `.\tools\html-helper\pflege_sim.ps1` ausführen. Das Skript
-   startet einen lokalen Server (nur `127.0.0.1`, Port ab 8765; ist er belegt,
-   der nächste freie), öffnet die Seite im Standardbrowser und läuft, bis du
-   Strg+C drückst. Parameter: `-Port <n>` (erster Port), `-Root <Ordner>`
-   (auszuliefernder Ordner, Standard `tools\html-helper`; ein abschließender
-   Backslash ist erlaubt), `-NoBrowser`
-   (Browser nicht öffnen). Die Seite liest dann beim Start `sim-config.yml`
-   neben sich.
-   Alternativ `tools/html-helper/pflege_sim.html` per Doppelklick öffnen; per
-   `file://` kann die Seite die Datei nicht selbst lesen (Abschnitt
-   „Konfiguration laden und speichern“).
+1. `.\tools\html-helper\pflege_sim.ps1` ausführen. Das Skript baut zuerst
+   `pflege_sim.exe` und die Regler-Datei `sim_schema.json` (`bz build
+   //tools/sim:pflege_sim //tools/sim/schema:sim_schema_json`), startet dann den
+   lokalen Server (nur `127.0.0.1`, Port ab 8765; ist er belegt, der nächste
+   freie), öffnet die Seite im Standardbrowser und läuft, bis du Strg+C
+   drückst; beim Beenden stoppt es auch den Python-Prozess. Parameter:
+   `-Port <n>` (erster Port), `-Root <Ordner>` (auszuliefernder Ordner,
+   Standard `tools\html-helper`; ein abschließender Backslash ist erlaubt),
+   `-NoBrowser` (Browser nicht öffnen), `-NoBuild` (nicht bauen, die
+   vorhandenen Ausgaben nehmen; schneller Neustart). Die Seite liest beim Start
+   `sim_schema.json` (die Regler) und `sim-config.yml` (die Werte).
+   Öffnest du `tools/html-helper/pflege_sim.html` stattdessen per Doppelklick,
+   zeigt ein Hinweis-Balken, dass der Server fehlt; die Seite hat dann
+   weder Regler noch kann sie rechnen oder Dateien öffnen und speichern.
 2. Links die Regler einstellen (nächster Abschnitt), rechts stehen die
    Ergebnisse.
-3. **Simulieren** drücken (Strg+Enter). Die Berechnung läuft im Hintergrund
-   (Web Worker, sonst in Häppchen im Hauptthread) und zeigt einen
-   Fortschrittsbalken; **Abbrechen** stoppt sie.
+3. **Simulieren** drücken (Strg+Enter). Die Seite schickt die Konfiguration an
+   den Server, der `pflege_sim.exe` rechnen lässt, und zeigt einen
+   Fortschrittsbalken; **Abbrechen** beendet das Programm.
 4. Schalter **Live** einschalten, damit jede Regleränderung nach kurzer Pause
    automatisch neu rechnet.
 5. Ändert sich ein Regler nach der Simulation und ist **Live** aus, erscheint
@@ -95,7 +104,7 @@ HP-Stufen).
    Stufen mit denselben Seeds und braucht die dreifache Rechenzeit. Ein
    Stufenwechsel rechnet immer sofort neu, auch bei ausgeschaltetem **Live**.
 3. Je Stufe stehen in der Gruppe **Schwierigkeit** drei Faktoren: **Abbau**
-   (Abbauraten und Hygiene-Kosten eines Häufchens), **HP-Verlust** (aus
+   (Abbauraten und Schmutz je Häufchen), **HP-Verlust** (aus
    Mängeln) und **Krankheit** (Chance der Zufallskrankheit), jeweils in
    Prozent. Standard: Normal 100/100/100, Schwer 110/165/200, Ultra
    115/200/200. Kuchen-HP, Wecken, Aktionswirkungen und Erholung bleiben von
@@ -161,7 +170,10 @@ gelöscht.
    Wert“ und ergibt den Standardwert. Der alte Schlüssel `simulation.schwierigkeit` (ein Faktor für
    alle Strafen) gilt nicht mehr: Der Simulator setzt die nächstliegende Stufe
    (100 % Normal, 110 % Schwer, 125 % Ultra) mit deren Faktoren und meldet das
-   als Hinweis; beim Speichern entfällt der alte Schlüssel.
+   als Hinweis; beim Speichern entfällt der alte Schlüssel. Ebenso gilt der
+   Schlüssel `hygiene.haeufchen_kosten` nicht mehr: Er wird mit einem Hinweis
+   ignoriert und beim Speichern weggelassen; stattdessen gelten
+   `haeufchen_max` und `haeufchen_abbau` ([[spec_pflege_sim#Häufchen und Hygiene]]).
 3. **Speichern** (Strg+S) schreibt nur dann ohne Rückfrage, wenn die Werte
    tatsächlich aus einer Datei mit Datei-Handle gelesen wurden (Öffnen,
    Drag & Drop, gemerkte Datei) oder zuletzt dorthin gespeichert wurden. Bei
@@ -180,12 +192,58 @@ gelöscht.
    ungespeicherten Änderungen.
 5. Die Standard-Konfiguration liegt unter `tools/html-helper/sim-config.yml`.
 
+### Programm ohne Seite benutzen
+
+`.\bz.ps1 run //tools/sim:pflege_sim '--' --runs 100 --level normal` rechnet auf
+der Kommandozeile und druckt eine Zusammenfassung; mit `--json <datei>` entsteht
+das vollständige Ergebnis; mit `--agg` kommt das Aggregat je Altersstufe dazu
+(Grundlage der Analyse-Skripte, s. u.). Alle Optionen: `'--' --help`, Format:
+[[spec_sim#Kommandozeile]].
+
+### Analyse-Skripte benutzen
+
+Die Skripte unter `helper/analysis/` rufen `pflege_sim.exe` auf und werten
+dessen JSON aus (Pflegefrequenz je Profil und Lebensstufe, Rekonstruktion der
+Pflege-Ereignisse aus dem Beispiel-Lauf, Vergleich zweier Ergebnisse). Vorher
+`.\bz.ps1 build //tools/sim:pflege_sim`. Aufruf, Optionen und Ausgabeformate:
+[helper/analysis/helper.md](../../helper/analysis/helper.md).
+
+### Test-Kind benutzen
+
+Das Test-Kind spielt Leben über das Konsolen-Protokoll gegen
+`pflege_sim.exe --console` und kann sie mit dem direkten Lauf vergleichen
+([[arch_sim_konsole]], Optionen: [[spec_sim#testkind]]).
+
+1. `.\bz.ps1 run //tools/sim:testkind '--' --profile normal --runs 100 --compare`
+   baut `testkind.exe` samt `pflege_sim.exe`, spielt 100 Leben des Profils
+   Normal über das Protokoll und rechnet sie zusätzlich direkt; die letzte
+   Zeile sagt „Ergebnis gleich dem direkten Lauf“ (Exit-Code 0) bzw.
+   „ABWEICHUNG vom direkten Lauf“ (Exit-Code 4). Ohne `--profile` spielen alle
+   drei Profile; mit `--level` und `--set` stellst du Stufe und Parameter ein;
+   ein anderes Ziel gibst du mit `--target <exe>` an.
+2. Mit `--log <datei>` schreibt das Test-Kind alle gesendeten Befehle mit.
+   Das Replay gibt dieselben Antworten zurück: `pflege_sim.exe --console < datei`
+   (unter PowerShell `Get-Content <datei> | <pfad>\pflege_sim.exe --console`;
+   den Pfad der exe nennt `.\bz.ps1 cquery --output=files //tools/sim:pflege_sim`).
+3. Einzelne Befehle von Hand: `pflege_sim.exe --console` starten und `help`
+   tippen.
+
 ### Tests ausführen
 
-1. `node tools/html-helper/pflege_sim.test.js` führt die Tests aus.
-2. `node tools/html-helper/pflege_sim.test.js --yaml` gibt die Standard-YAML auf
+1. `.\bz.ps1 run //tools/sim:test` führt die Tests des C++-Simulators aus
+   (Zufall, JS-Mathematik, Zahlformat, Schema, Konfiguration, Regeln, Läufe,
+   eingefrorene Kennzahlen-Hashes, Konsolen-Protokoll, Test-Kind, Replay);
+   Exit-Code 0 heißt alles in Ordnung. Ändern sich Regeln oder Standardwerte
+   absichtlich, werden die eingefrorenen Hashes in `test.cpp` neu eingefroren.
+2. `.\bz.ps1 build //tools/sim/schema:sim_schema_json`, danach
+   `node tools/html-helper/pflege_sim.test.js` führt die Node-Tests der Seite
+   aus (nur das, was in JS geblieben ist: YAML, `normalize`, `useSchema`,
+   `sectionOf`, `SimClient`). Das Schema kommt wie im Browser aus
+   `sim_schema.json`; mit `--schema <datei>` lässt sich eine andere Datei
+   angeben. Fehlt das Schema, endet der Test mit Exit-Code 2 und nennt den Befehl.
+3. `node tools/html-helper/pflege_sim.test.js --yaml` gibt die Standard-YAML auf
    die Standardausgabe; so entsteht `sim-config.yml` neu, wenn sich das Schema
-   ändert.
+   ändert (auch dafür muss das Schema gebaut sein).
 
 ## Wenn etwas schiefgeht
 
@@ -195,6 +253,24 @@ gelöscht.
   [[spec_pflege_sim#Laden]].
 - **Laden bricht ab:** Die Datei enthält keine Konfiguration; die aktuellen
   Werte bleiben unverändert.
+- **Ein Hinweis-Balken sagt „Server nicht erreichbar“, „als Datei geöffnet“ oder
+  „Das Parameter-Schema vom Server (sim_schema.json) ist unbrauchbar“, die
+  Seite zeigt keine Regler, oder
+  „Simulieren“ meldet „Server ohne Rechen-Funktion“:** Die Seite hat kein
+  eigenes Schema und rechnet nicht selbst. `.\tools\html-helper\pflege_sim.ps1`
+  (neu) starten und die Seite über die ausgegebene `http://127.0.0.1`-Adresse
+  öffnen; ein einfacher Datei-Server kennt `/sim_schema.json` und `/run` nicht.
+- **„Simulieren“ meldet „Konfiguration fehlerhaft“:** `pflege_sim.exe` hat die
+  Konfiguration abgelehnt; der Dialog nennt die Meldungen
+  ([[spec_sim#Exit-Codes]]).
+- **Der Node-Test endet mit Exit-Code 2 („sim_schema.json fehlt“):** Zuerst
+  `.\bz.ps1 build //tools/sim/schema:sim_schema_json` ausführen oder mit
+  `--schema <datei>` ein vorhandenes Schema angeben.
+- **`testkind` meldet „pflege_sim.exe nicht gefunden“:** `--target <exe>`
+  angeben oder mit `bz run` starten, das `pflege_sim.exe` mitbaut.
+- **`pflege_sim.ps1` bricht beim Bauen ab:** `.\bz.ps1 build //...` zeigt den
+  Fehler; meist fehlt der PC-Compiler (`.\setup.ps1`, [[howto_setup]]). Mit
+  `-NoBuild` startet der Server nur, wenn die Ausgaben schon gebaut sind.
 - **Der Hinweis-Balken „sim-config.yml öffnen“ steht oben, es gelten die
   Standardwerte:** Die Seite hat die Datei nicht lesen können (z. B. per
   Doppelklick unter `file://`). Mit `pflege_sim.ps1` starten oder den Knopf im

@@ -8,7 +8,8 @@ status: aktuell
 
 Wie Bazel den Xtensa-gcc aus PlatformIO einbindet: Plattformen, Repo-Regeln
 `@xtensa_gcc` und `@esp_tools`, die `cc_toolchain` mit ihren Flags und die
-Abbildung der `__FILE__`-Pfade. Hub: [[arch_build]]. Verbindliche Regeln:
+Abbildung der `__FILE__`-Pfade. Die zweite Toolchain für den PC (MSYS2-GCC)
+steht in [[arch_build_host]]. Hub: [[arch_build]]. Verbindliche Regeln:
 [[spec_build]]. Das Warum steht in [[decisions]], Messungen in [[research_build]]
 (Toolchain) und [[research_build_umgebung]] (Windows).
 
@@ -19,10 +20,10 @@ Abbildung der `__FILE__`-Pfade. Hub: [[arch_build]]. Verbindliche Regeln:
 - `//platforms:esp32`: CPU `@platforms//cpu:xtensa`, OS `@platforms//os:none`
   (bare metal) und das Constraint `//platforms:mcu_esp32`. Standard-Plattform
   über `build --config=esp32` in `.bazelrc`.
-- `//platforms:x86`: CPU `x86_64`, OS `windows`. Nur die Plattform ist definiert;
-  das Repo bringt keine Toolchain dafür mit und die Host-C++-Erkennung ist
-  abgeschaltet. Ein C/C++-Ziel mit `--config=x86` endet darum mit „No matching
-  toolchains found for types @@bazel_tools//tools/cpp:toolchain_type".
+- `//platforms:x86`: CPU `x86_64`, OS `windows`. Die Toolchain dafür ist der
+  MSYS2-GCC (`@host_gcc`, [[arch_build_host]]); die Host-C++-Erkennung von Bazel
+  ist abgeschaltet. PC-Programme wechseln per Plattform-Übergang auf diese
+  Plattform, auch unter der Standard-Plattform `esp32`.
 - `constraint_setting` `mcu` mit dem Wert `mcu_esp32` und das `config_setting`
   `//platforms:is_esp32`. Ein eigenes Constraint ist nötig, weil die CPU `xtensa`
   allein nicht reicht: ESP32-S2/S3 sind ebenfalls Xtensa, brauchen aber einen
@@ -34,8 +35,8 @@ Konvention: ESP32-only-Ziele tragen `target_compatible_with =
 (`//src:all`, `//libs:all`) übersprungen; ein explizit genanntes ESP32-Ziel
 (`//src:firmware`, `//src:image`) endet mit Exit 1 („incompatible and cannot be
 built, but was explicitly requested"). `//h:headers` ist plattformneutral;
-`//tools/toolchain:smoke` hat bewusst kein `target_compatible_with`, darum bricht
-`--config=x86 //...` ab.
+`//tools/toolchain:smoke` hat bewusst kein `target_compatible_with` und baut
+darum unter `--config=x86` mit dem PC-Compiler.
 
 ## Repo-Regel `@xtensa_gcc`
 

@@ -1,0 +1,134 @@
+---
+type: arch
+topic: spiel
+status: aktuell
+---
+
+# Architektur: Konsolen-Kern und Test-Kind
+
+Die Konsole ist die Befehlsschnittstelle der Spiellogik: ein zeilenbasiertes
+Protokoll, das `pflege_sim.exe --console` auf stdin/stdout spricht und das später
+die Debug-Konsole der Firmware spricht. Das Test-Kind `testkind` spielt darüber
+ein Leben, genau wie der Simulator es direkt rechnet. Ist-Stand, datumsfrei.
+Das Protokoll selbst (Befehle, Ereignisse, Zahlen): [[spec_sim#Konsolen-Protokoll]];
+Spiellogik und Simulator: [[arch_sim]]; das Warum: [[decisions]]; die Planung:
+[[plan_sim]], [[plan_system_debug]].
+
+## Überblick
+
+```text
+src/core/console   tama::console::Console   Befehle, Antworten, Ereignisse   (ESP32 und PC)
+tools/sim          sim_console              ConfigHost, runConsole           pflege_sim --console
+                   proto, transport_win     Transport, Client, ProtoPet      testkind
+                   kid.h                    KidLife<P>, DirectPet            Simulator und testkind
+
+testkind --Pipes--> pflege_sim.exe --console --> Console --> game::Pet
+```
+
+## Konsolen-Kern (`src/core/console`)
+
+`console.h/.cpp` und `BUILD.bazel`; die Befehls- und Antwortformate stehen in
+[PROTOCOL.md](../../src/core/console/PROTOCOL.md) neben dem Code. Das Paket baut
+unter `bz build //...` für den ESP32 (zugleich Compile-Prüfung für die Firmware)
+und über die PC-Programme für den PC; es braucht weder Heap noch Exceptions
+noch stdio.
+
+- **`Console(Balance&, Output&, Host*)`:** die Konsole führt Befehle auf einem
+  `game::Pet` aus, den sie selbst hält. Die Balancing-Werte gehören dem
+  Gastgeber; `set` schreibt über den `Host` hinein, danach rechnet die Konsole
+  die Regeln neu.
+- **Eingabe:** `execute(line)` führt eine fertige Zeile aus, `feed(char)` nimmt
+  Zeichen einzeln (UART-Leser der Firmware) und führt die Zeile bei `\n` bzw.
+  `\r` aus. Zeilen sind höchstens 200 Zeichen lang, zu lange meldet die Konsole
+  als Fehler.
+- **`Output`:** Senke der Antworten (`write(data, len)`); der Gastgeber
+  entscheidet, wohin sie gehen (stdout, UART, ein String im Test).
+- **`Host`:** optionale Erweiterungspunkte des Gastgebers: `setParam`/`getParam`
+  (Balancing-Parameter nach Pfad, mit Grenzen), `button` (Tasten) und `command`
+  (Befehle, die die Konsole nicht kennt). Ohne `button` antworten die
+  Tasten-Befehle mit „im SIL nicht verfügbar“, nicht still.
+- **Zustandswort:** je Minute fasst die Konsole Zustand, Licht, unruhige Nacht,
+  Allein-Schutz, Mängel, liegende Häufchen und die unterschrittenen Schwellen
+  in ein Wort (`StateBits`); ein Ereignis meldet jede Änderung. Damit kennt ein
+  Leser jede Minute zwischen zwei Halten, ohne zu fragen.
+- **Späte Begrenzung:** Aktionen begrenzen Werte erst vor der nächsten Minute,
+  wie der Simulator; Spaß kann kurz über 100 liegen.
+- **`time run` mit Bedingungen:** `until` hält bei Spielminute, `rng`, Häufchen,
+  Krankheit, Schlaf, Stufe und Zustandswort; `draw <ab>` verwirft nach jeder
+  Minute eine Zufallszahl (die Fehlwürfe des Kindes).
+
+## Gastgeber auf dem PC (`tools/sim`)
+
+| Datei | Aufgabe |
+|---|---|
+| `sim_console.h/.cpp` | `ConfigHost`: Balancing-Parameter einer `SimConfig` nach YAML-Pfad (`hp.erholung`), mit den Grenzen der Parameter-Tabelle; `runConsole(cfg, in, out)`: Zeilen von stdin lesen, Antworten nach jedem Befehl leeren. Vorgaben für `start`: Seed `seedFor(simulation.seed, 0)`, Startuhrzeit und Stufe aus der Konfiguration |
+| `cli.h/.cpp` | von `pflege_sim` und `testkind` gemeinsam genutzt: Konfiguration aus Datei plus `--set`-Werten laden, Profil-Auswahl, Text-Zusammenfassung |
+
+`pflege_sim --console` lädt die Konfiguration wie sonst, schaltet stdin und
+stdout auf Binärmodus und ruft `runConsole`. Der Ablauf ist Lockstep: die Zeit
+läuft nur mit `time run`/`time warp`.
+
+## Kind-Modell als Vorlage (`kid.h`)
+
+Das Kind eines Lebens ist die Vorlage `KidLife<P>`; `P` ist die Anbindung an
+das Tier mit der Schnittstelle von `game::Pet`:
+
+- **`DirectPet`** rechnet `game::Pet` im selben Prozess; `runLife` des
+  Simulators und die Tests benutzen es.
+- **`ProtoPet`** (`proto.h/.cpp`) spricht das Konsolen-Protokoll.
+
+Dieselbe Kind-Logik läuft so in beiden Fällen, nur die Tier-Anbindung wechselt.
+
+## Test-Kind über das Protokoll
+
+| Datei | Aufgabe |
+|---|---|
+| `proto.h/.cpp` | `Transport` (Schnittstelle: `write`, `flush`, `readLine`), `LoopbackTransport` (Kern-Konsole im selben Prozess), `Client` (Befehl senden, `> ok`/`> err` prüfen, Ereignisse weiterreichen, Replay-Datei mitschreiben), `Status` (Statuszeile lesen), `setupTarget` (Ziel einrichten), `ProtoPet` |
+| `transport_win.cpp` | `startProcess`: `pflege_sim.exe --console` als Kindprozess über anonyme Pipes |
+| `testkind.cpp` | Kommandozeile ([[spec_sim#testkind]]); Leben je Stufe und Profil, Vergleich mit dem direkten Lauf, Zusammenfassung |
+
+Die `Transport`-Schnittstelle ist so geschnitten, dass daneben eine serielle
+Schnittstelle (Gerät) dieselben Zeilen tragen kann; sie gibt es noch nicht
+([[plan_system]] F15).
+
+### Spekulativer Lockstep
+
+Im Simulator ziehen Tier und Kind aus **einem** Zufallsstrom: das Tier im
+Minuten-Schritt (Brutdauer, Häufchen-Uhr, Zufallskrankheit), das Kind jede Minute
+seinen Blick-Würfel und beim Blick seine Reaktionen. Soll das Test-Kind über das
+Protokoll dieselben Leben spielen, ohne je Minute einen Befehl zu schicken, gilt:
+
+1. **Einrichten:** `fmt exakt`, `evt on`, alle Balancing-Parameter per `set`,
+   `evt unter` für die Bedarfsschwellen. Je Leben `start`; das Kind übernimmt
+   `rng` aus der Antwort.
+2. **Prognose:** das Kind sagt mit einer Kopie seines Zufallsstroms den
+   nächsten Halt voraus (`KidScheduler::plan`): die erste Minute, in der sein
+   Blick-Würfel trifft, in der es den Zustand braucht (Abgabe vor der Schule,
+   Abend-Ritual) oder in der es nicht mehr würfelt.
+3. **Abschnitt:** `time run until <halt> rng draw <ab>`. Die Konsole verwirft
+   ab `<ab>` je Minute eine Zahl (die Fehlwürfe des Kindes) und hält schon
+   vor dem Halt, sobald die Spiellogik selbst würfelt (`stop=rng`).
+4. **Halt:** das Kind übernimmt `rng` aus der Statuszeile, wertet die Minuten
+   aus den Ereignissen aus und handelt mit `act …`. Hat es beim Blick gewürfelt,
+   schreibt es den Strom mit `set rng` zurück; weiter bei 2.
+
+Das Ergebnis ist bitgleich zum direkten Lauf (Kennzahlen und Aggregate) bei
+rund tausend Rundläufen je Leben statt einem je Minute. `ProtoPet` baut die
+Minuten eines Abschnitts aus den Ereignissen; Werte des Tieres gibt es nur am
+Halt und nach Aktionen.
+
+Zusätzlich:
+
+- **`--compare`** rechnet dieselben Leben direkt und prüft Gleichheit.
+- **`--log <datei>`** schreibt die gesendeten Befehle als Replay-Datei; sie
+  lässt sich mit `pflege_sim --console < datei` abspielen und ergibt dieselben
+  Antworten.
+- **`--loopback`** rechnet die Kern-Konsole im selben Prozess statt in einem
+  Kindprozess (Tests, Messung).
+
+## Tests
+
+`//tools/sim:test` prüft in `test_console.cpp` Zahlen, Befehle und
+Antwortformat, Aktionen und späte Begrenzung, `time run` mit Bedingungen und
+Ereignissen, das Test-Kind über das Protokoll (gleiche Kennzahlen und Aggregate
+wie direkt, für alle drei Profile) und das Replay.

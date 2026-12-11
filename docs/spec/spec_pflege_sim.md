@@ -12,11 +12,17 @@ datumsfrei. Die Bedienung steht in [[howto_pflege_sim]], die Ergebnisse mit
 den Standardwerten in [[research_spiel]], das Spielkonzept, das der Simulator
 durchrechnet, in [[konzept_spiel]].
 
-**Quelle der Wahrheit ist das Schema** im Skriptblock `sim-core` der
-HTML-Datei: Es legt je Regler Schlüsselpfad, Standardwert, Bereich,
-Schrittweite, Einheit, Bezeichnung und Hilfetext fest. Diese Spec beschreibt
-Form und Regeln der Datei; einzelne Werte und Bereiche stehen nur dort und in
-der erzeugten Standarddatei.
+**Quelle der Wahrheit ist das Parameter-Schema**
+[`tools/sim/schema/params.json`](../../tools/sim/schema/params.json)
+([[spec_sim#Parameter-Schema]]): Es legt je Regler Schlüsselpfad, Standardwert,
+Bereich, Schrittweite, Einheit, Bezeichnung und Hilfetext fest. Die Seite
+bekommt es als `sim_schema.json` vom lokalen Server; die Seite hat kein
+eingebautes Schema. Ohne das Schema (`file://`, Server nicht erreichbar, Schema
+unbrauchbar) zeigt sie nur einen Hinweis mit dem Grund: keine Regler, und
+Öffnen, Speichern und Simulieren sind gesperrt. Diese Spec beschreibt Form und
+Regeln der Datei; einzelne Werte und Bereiche stehen nur im Schema und in der
+erzeugten Standarddatei. Gelesen wird die Datei sowohl von der Seite als auch
+von `pflege_sim.exe`, geschrieben nur von der Seite.
 
 ## Standarddatei
 
@@ -58,7 +64,7 @@ Reihenfolge:
 | `tagesabschnitte` | Grenzen des Kinder-Tages: `morgen_ab`, `schule_ab`, `mittag_ab`, `nachmittag_ab`, `abend_ab`, `nacht_ab` |
 | `zeitaufwand` | Minuten je Aktion: Füttern, Sauber machen, Baden, Medizin, Spielen (je Runde), Licht, Betreuung (je Weg), Draufschauen |
 | `abbau` | Abbau am Tag in Minuten je Punkt: `satt`, `fitness`, `spass`, `hygiene` |
-| `hygiene` | Häufchen (Verzögerung nach der Mahlzeit, Kosten, Toleranz), Wirkung von Sauber machen und Baden, Schwellen |
+| `hygiene` | Häufchen (Abstand und Streuung, Verzögerung nach der Mahlzeit, Obergrenze `haeufchen_max`, Schmutz je Häufchen `haeufchen_abbau`, Toleranz), Wirkung von Sauber machen und Baden, Schwellen (s. u.) |
 | `hp` | Schwellen für Mängel und Krankheit, HP-Verlust je Mangel und Stunde, Erholung, Heil-Buff, Zufallskrankheit |
 | `aktionen` | Voraussetzungen und Wirkung von Füttern (Fisch/Knochen, Kuchen) und Spielen |
 | `schlaf` | Schonzeit, Licht, Einschlafen und Aufwachen, Nickerchen; verschachtelt die Gruppe `unruhig` (unruhige Nacht, s. u.) |
@@ -94,7 +100,7 @@ Je Stufe (Unter-Gruppen `schwierigkeit.normal`, `schwierigkeit.schwer`,
 
 | Schlüssel | Wirkt auf | Bereich |
 |---|---|---|
-| `abbau` | die Abbauraten von Satt, Fitness, Spaß und Hygiene und die Hygiene-Kosten eines Häufchens | 50 bis 200 in 5er-Schritten |
+| `abbau` | die Abbauraten von Satt, Fitness, Spaß und Hygiene und der Schmutz je Häufchen (`hygiene.haeufchen_abbau`) | 50 bis 200 in 5er-Schritten |
 | `hp_verlust` | die HP-Verluste aus Mängeln (Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz) | 50 bis 300 in 5er-Schritten |
 | `krankheit` | die Chance der Zufallskrankheit | 50 bis 300 in 5er-Schritten |
 
@@ -102,6 +108,23 @@ Unberührt bleiben der HP-Preis des Kuchens, das Wecken, die Wirkung der
 Aktionen und die HP-Erholung. Die Standardwerte stehen in
 [`sim-config.yml`](../../tools/html-helper/sim-config.yml); ihre Wirkung
 beschreibt [[research_spiel_balancing#^9-38]].
+
+### Häufchen und Hygiene
+
+Diese Parameter der Gruppe `hygiene` bestimmen, was Liegenlassen und Wegmachen
+von Häufchen kostet bzw. bringt (Werte und Bereiche im Schema):
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `haeufchen_max` | wie viele Häufchen höchstens gleichzeitig liegen; ist ein weiteres fällig, erscheint es nicht, und die Häufchen-Uhr startet neu wie nach einem Häufchen. Die Obergrenze des Reglers ist die Größe der Häufchen-Liste im Kern (`game::kMaxPoops`) |
+| `haeufchen_abbau` | Hygiene-Verlust je liegendem Häufchen und Stunde, zusätzlich zum Hygiene-Abbau; wirkt mit dem Abbau-Faktor der Stufe und ist im Schlaf der Schonzeit und in der unruhigen Nacht gedämpft wie der Hygiene-Abbau; Wegmachen beendet den Verlust |
+| `sauber` | Hygiene-Gewinn je weggemachtem Häufchen (nur dieser Gewinn; einen Einmal-Verlust beim Erscheinen gibt es nicht) |
+| `baden` | Hygiene-Gewinn durch Baden |
+
+Der Schlüssel `hygiene.haeufchen_kosten` (Hygiene-Verlust einmalig beim
+Erscheinen eines Häufchens) gilt nicht mehr und ist kein unbekannter Schlüssel:
+Beim Laden wird er ignoriert, mit einer Warnung, die auf `haeufchen_abbau`
+verweist; sein Wert wird nicht umgerechnet. Beim Speichern entfällt er.
 
 ### Unruhige Nacht (`schlaf.unruhig`)
 
@@ -178,6 +201,9 @@ Das Laden normalisiert jede Datei zu einer vollständigen Konfiguration:
   Ist `schwierigkeit.stufe` gesetzt, wird der alte Schlüssel ignoriert
   (Warnung); ein ungültiger Wert wird ebenfalls ignoriert. Beim Speichern
   entfällt der alte Schlüssel.
+- Der Schlüssel `hygiene.haeufchen_kosten` wird ebenso ignoriert, mit Warnung
+  (s. [[#Häufchen und Hygiene]]); fehlen die
+  Schlüssel `haeufchen_max` und `haeufchen_abbau`, gelten ihre Standardwerte.
 - Unbekannte Schlüssel werden als Warnung gemeldet und ignoriert.
 - Eine andere `version` als 1 ist eine Warnung; die Datei wird als Version 1
   gelesen. `version: "1"` gilt wie `version: 1`.
@@ -190,7 +216,9 @@ Laden gelingt trotzdem.
 ### Herkunft der Werte beim Start
 
 Es gibt keinen Autosave und keinen Zwischenspeicher im Browser; maßgeblich ist
-die Datei `sim-config.yml`. Beim Start gilt diese Reihenfolge:
+die Datei `sim-config.yml`. Voraussetzung ist das Schema vom Server
+([[spec_sim#Parameter-Schema|sim_schema.json]]); ohne es lädt die Seite nichts.
+Beim Start gilt diese Reihenfolge:
 
 1. Über `http://` wird `sim-config.yml` neben der Seite per `fetch` gelesen.
 2. Sonst wird ein gemerktes Datei-Handle gelesen, wenn der Browser die

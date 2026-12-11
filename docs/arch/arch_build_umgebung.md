@@ -7,8 +7,9 @@ status: aktuell
 # Architektur Build: Einrichtung und Umgebung
 
 Wie ein Rechner für den Bazel-Build eingerichtet wird und wie eine Shell zur
-Build-Umgebung kommt: `setup.ps1`, `.env.local.ps1`, `start_env.ps1`, `bz.ps1`,
-die Pin- und Lockfiles, die Bazel-Konfiguration und `vendor/`. Hub:
+Build-Umgebung kommt: `setup.ps1`, die Suche nach dem PC-Compiler,
+`.env.local.ps1`, `start_env.ps1`, `bz.ps1`, die Pin- und Lockfiles, die
+Bazel-Konfiguration und `vendor/`. Hub:
 [[arch_build]]. Verbindliche Regeln: [[spec_build]]; Anleitungen: [[howto_setup]].
 Das Warum steht in [[decisions]], Messungen in [[research_build_umgebung]] und
 [[research_build_betrieb]].
@@ -20,8 +21,10 @@ Konsolenmeldungen sind reines ASCII.
 
 Ein Lauf ist idempotent: Er prüft den Zustand und ergänzt nur, was fehlt oder
 abweicht. Schalter `-Update` gleicht SDK-Kopie und Bazel-Abhängigkeiten
-bewusst neu ab (s. unten). `setup.ps1` führt nie `pio upgrade`,
-`pio pkg update` oder `pio system prune` aus. Schritte:
+bewusst neu ab (s. unten). Der Parameter `-Msys2Root <Ordner>` gibt den
+MSYS2-Ordner für den PC-Compiler vor (s. [[#PC-Compiler finden]]).
+`setup.ps1` führt nie `pio upgrade`, `pio pkg update` oder `pio system prune`
+aus und installiert nichts in MSYS2. Schritte:
 
 | Schritt | Inhalt |
 |---|---|
@@ -29,16 +32,18 @@ bewusst neu ab (s. unten). `setup.ps1` führt nie `pio upgrade`,
 | 3 | PlatformIO-Home (`PLATFORMIO_CORE_DIR` oder `~/.platformio`) und `penv` prüfen (`python.exe`, `pio.exe`); Pins aus `tools/pio-pins.yaml` lesen; `pio --version` und Python-Version gegen die Pins |
 | 4 | Pakete (Plattform, Toolchain, Framework, `tool-esptoolpy`) über die Version in `package.json` bzw. `platform.json` finden, nie über Ordnernamen; fehlende per `pio pkg install -g --skip-dependencies` nachinstallieren |
 | 5 | Gegenproben: `gcc --version` (Version und Build), `esptool.py version`, Python-Version |
-| 6 | COM-Port erkennen (`tools/ps/esp-port.ps1`): genau eine angeschlossene CH340-Bridge (USB VID 1A86, PID 7523) mit `(COMn)` im Gerätenamen ergibt `ESP_PORT`; bei keinem oder mehreren Geräten kein `ESP_PORT` und ein Hinweis. Die Abfrage liest nur die Geräteliste von Windows und öffnet keinen Port; ein Fehler der Abfrage ist eine Warnung |
-| 7 | `.env.local.ps1` schreiben, nur wenn sich der Inhalt ändert |
-| 8 | SDK-Kopie `libs/pIO-IDF` (`tools/ps/idf-sdk.ps1`, `Sync-IdfSdk`): Teilmenge von `<Framework>/tools/sdk/esp32` gegen `VERSION.yaml` und `SHA256SUMS` prüfen und Fehlendes aus der (zuvor geprüften) Quelle ergänzen; mit `-Update` Teilmenge abgleichen und die Lockfiles neu schreiben |
-| 9 | Bazel-Abhängigkeiten vendoren (`tools/ps/bazel-vendor.ps1`, `Sync-BazelVendor`), s. Abschnitt `vendor/` unten |
+| 6 | PC-Compiler (MSYS2-GCC, `tools/ps/host-gcc.ps1`) suchen, prüfen und mit einem Testprogramm erproben, s. [[#PC-Compiler finden]]; ergibt `HOST_CC_DIR` und `HOST_CC_BIN`. Fehlt ein geeigneter Compiler, bricht `setup.ps1` mit einer Anleitung ab, bevor `.env.local.ps1` geschrieben wird |
+| 7 | COM-Port erkennen (`tools/ps/esp-port.ps1`): genau eine angeschlossene CH340-Bridge (USB VID 1A86, PID 7523) mit `(COMn)` im Gerätenamen ergibt `ESP_PORT`; bei keinem oder mehreren Geräten kein `ESP_PORT` und ein Hinweis. Die Abfrage liest nur die Geräteliste von Windows und öffnet keinen Port; ein Fehler der Abfrage ist eine Warnung |
+| 8 | `.env.local.ps1` schreiben, nur wenn sich der Inhalt ändert |
+| 9 | SDK-Kopie `libs/pIO-IDF` (`tools/ps/idf-sdk.ps1`, `Sync-IdfSdk`): Teilmenge von `<Framework>/tools/sdk/esp32` gegen `VERSION.yaml` und `SHA256SUMS` prüfen und Fehlendes aus der (zuvor geprüften) Quelle ergänzen; mit `-Update` Teilmenge abgleichen und die Lockfiles neu schreiben |
+| 10 | Bazel-Abhängigkeiten vendoren (`tools/ps/bazel-vendor.ps1`, `Sync-BazelVendor`), s. Abschnitt `vendor/` unten |
 
 Hilfsfunktionen liegen in `tools/ps/`: `flat-yaml.ps1` (Mini-Parser für das
 flache YAML der Pins), `pio-pkg.ps1` (Paketsuche), `tool-check.ps1`
 (Versionsprüfungen, gemeinsam mit `start_env.ps1`), `esp-env.ps1`
 (Aktivieren und Wiederherstellen), `idf-sdk.ps1`, `esp-port.ps1`,
-`bazel-vendor.ps1`. Unabhängig von `setup.ps1` laufen `vendor-arduino.ps1`
+`host-gcc.ps1` (Suche und Prüfung des PC-Compilers, auch von `esp-env.ps1`
+genutzt), `bazel-vendor.ps1`. Unabhängig von `setup.ps1` laufen `vendor-arduino.ps1`
 (Arduino-Core kopieren und prüfen) und `verify-image.ps1`
 ([[arch_build_firmware]]).
 
@@ -57,17 +62,24 @@ geladen) setzt die rechnerabhängigen Pfade als Umgebungsvariablen:
 | `ESP_PYTHON` | Python aus `penv` |
 | `ESP_PIO_EXE` | `pio.exe` aus `penv` |
 | `ESP_BAZEL_EXE` | portables `bazel.exe` |
+| `HOST_CC_DIR` | Umgebung des PC-Compilers im MSYS2-Ordner, z. B. `<MSYS2>\ucrt64` |
+| `HOST_CC_BIN` | `HOST_CC_DIR\bin` mit `g++.exe`, `gcc.exe`, `ar.exe` und den DLLs des Compilers |
 | `ESP_PORT` | optional: serieller Port des Boards |
 
-Alle Pflichtvariablen müssen auf existierende Pfade zeigen, sonst bricht die
-Aktivierung ab. `ESP_ENV_ACTIVE` markiert eine aktivierte Umgebung (Wert =
-Repo-Wurzel).
+Alle Pflichtvariablen (alle außer `ESP_PORT`) müssen auf existierende Pfade
+zeigen, sonst bricht die Aktivierung ab; ohne PC-Compiler gibt es also keine
+aktivierte Umgebung und keinen Build. `ESP_ENV_ACTIVE` markiert eine
+aktivierte Umgebung (Wert = Repo-Wurzel).
 
 **Aktivieren** (`tools/ps/esp-env.ps1`, `Enable-EspEnvironment`): lädt die
 Datei, prüft die Pins billig (Manifest-Versionen der Pakete, `gcc --version`,
-`python --version`, `bazel --version` gegen `.bazelversion`; keine Hashes) und
-stellt den PATH um. Schlägt etwas fehl, bleiben PATH und Variablen
-im Zustand der aufrufenden Sitzung und die Umgebung wird nicht aktiviert.
+`python --version`, `bazel --version` gegen `.bazelversion`; keine Hashes),
+prüft den PC-Compiler (`HOST_CC_BIN` liegt in `HOST_CC_DIR`; `g++.exe`,
+`gcc.exe`, `ar.exe` vorhanden; `g++ -dumpmachine` und Mindestversion gegen
+`tools/host-pins.yaml`; kein Testprogramm) und stellt den PATH um. Schlägt
+etwas fehl, bleiben PATH und Variablen im Zustand der aufrufenden Sitzung und
+die Umgebung wird nicht aktiviert. Die Startzeile von `start_env.ps1` nennt die
+Version des PC-Compilers.
 
 **`start_env.ps1`** (nur per Dot-Source: `. .\start_env.ps1`) aktiviert die
 Umgebung in der Sitzung, setzt den Prompt-Prefix `(esp32) ` und stellt
@@ -90,9 +102,45 @@ per `-File` liest es die Rohargumente der Prozess-Kommandozeile.
 (Befehl `bz`) und `ESP_TOOLCHAIN_BIN` voran. System32 steht vorn, damit `cmd` zu
 `cmd.exe` und nicht zu der extensionlosen Bash-Datei `cmd` aus MSYS2 auflöst; die
 Folge ist, dass Namen, die es in System32 und MSYS2 gibt (z. B. `find`, `sort`,
-`tar`), in der Sitzung auf die Windows-Programme zeigen. `tools\bazel` steht nicht
-im PATH, damit kein direktes `bazel` an `bz` vorbei in den Standard-Output-Root
-schreibt. Bazel erbt den PATH der aufrufenden Sitzung unverändert (auch MSYS2).
+`tar`), in der Sitzung auf die Windows-Programme zeigen. `HOST_CC_BIN` hängt die
+Aktivierung **hinten** an (steht der Ordner schon im PATH, bleibt er dort): `g++`
+und `gcc` des PC-Compilers sind aufrufbar, verdecken aber weder Windows-Programme
+noch die Xtensa-Toolchain. `deactivate-esp` stellt den PATH vollständig wieder
+her. `tools\bazel` steht nicht im PATH, damit kein direktes `bazel` an `bz`
+vorbei in den Standard-Output-Root schreibt. Bazel erbt den PATH der
+aufrufenden Sitzung unverändert (auch MSYS2); der PC-Compiler braucht den
+Eintrag nicht, seine Toolchain setzt den PATH ihrer Aktionen selbst
+([[arch_build_host]]).
+
+## PC-Compiler finden
+
+`tools/ps/host-gcc.ps1` sucht den MSYS2-GCC (`Find-HostGcc`). Ein MSYS2-Ordner
+(z. B. `C:\msys64`) enthält mehrere Umgebungen; je Ordner gilt die erste
+geeignete in der Reihenfolge `ucrt64`, dann `mingw64`. Quellen, in dieser
+Reihenfolge:
+
+1. Parameter `-Msys2Root` von `setup.ps1`, sonst die Umgebungsvariable
+   `MSYS2_ROOT`; angegeben werden darf der MSYS2-Ordner oder direkt die
+   Umgebung (`...\ucrt64`). Eine ausdrückliche Angabe wird nicht durch
+   Weitersuchen ersetzt: Passt der Ordner nicht, bricht `setup.ps1` ab.
+2. die Deinstallations-Einträge der Registry (HKCU, HKLM, HKLM\WOW6432Node) mit
+   dem Anzeigenamen „MSYS2" (`InstallLocation`),
+3. `g++.exe`/`gcc.exe` im PATH, sofern sie in einem `ucrt64\bin` oder
+   `mingw64\bin` liegen,
+4. `<Laufwerk>:\msys64` auf allen bereiten lokalen Laufwerken (feste und
+   Wechseldatenträger; Netz- und CD-Laufwerke werden übersprungen, sie können
+   beim Zugriff lange hängen).
+
+**Prüfung** (`Assert-HostGcc`, auch beim Aktivieren): `g++.exe`, `gcc.exe`,
+`ar.exe` vorhanden, `g++ -dumpmachine` ist `x86_64-w64-mingw32`, die
+Hauptversion von `g++ --version` erreicht `gcc_min_major` aus
+`tools/host-pins.yaml`. Nur `setup.ps1` baut zusätzlich ein Testprogramm
+(`Test-HostGccCompile`): statisch gelinkt, in einem eigenen Temp-Ordner, und
+führt es mit einem PATH aus, der nur `System32` enthält; es beweist, dass die
+Programme ohne MSYS2 im PATH laufen. Die Fehlermeldungen schließen mit der
+Anleitung, MSYS2 zu installieren (`pacman -S mingw-w64-ucrt-x86_64-gcc` in der
+Shell „MSYS2 UCRT64"), `-Msys2Root` bzw. `MSYS2_ROOT` zu setzen oder einen zu
+alten Compiler mit `pacman -Syu` zu aktualisieren.
 
 ## Pins und Lockfiles
 
@@ -104,6 +152,7 @@ eigenem Parser.
 |---|---|
 | `tools/pio-pins.yaml` | PlatformIO-Pakete (`platform`, `toolchain`, `framework`, `esptoolpy` als `<owner>/<name>@<version>`) und Gegenproben (`gcc_version`, `gcc_build`, `esptool_version`, `python_version`, `pio_core_version`) |
 | `tools/bazel-pins.yaml` | `bazel_version`, `bazel_sha256`, `bazel_url_template` |
+| `tools/host-pins.yaml` | PC-Compiler: `gcc_min_major` (Mindest-Hauptversion von GCC) und `gcc_machine` (`x86_64-w64-mingw32`); die MSYS2-Version selbst ist nicht gepinnt |
 | `.bazelversion` | Bazel-Version, muss zu `bazel_version` passen |
 | `libs/pIO-IDF/VERSION.yaml` | Herkunft der SDK-Kopie (Framework-Pin, Arduino-Core-Version, ESP-IDF-Version, Teilmenge) |
 | `libs/pIO-IDF/SHA256SUMS` | Hashes aller kopierten SDK-Dateien (`sha256sum`-Format) |
@@ -113,7 +162,9 @@ eigenem Parser.
 Für Werkzeugordner (Compiler, `esptool`) gibt es keine Hashes; sie sind über die
 Version in `package.json` und die Ausgabe von `gcc --version`, `esptool version`
 und `python --version` abgesichert. Die Repo-Regeln `@xtensa_gcc` und
-`@esp_tools` prüfen dasselbe ([[arch_build_toolchain]]).
+`@esp_tools` prüfen dasselbe ([[arch_build_toolchain]]). Der PC-Compiler hat
+keinen Versions-Pin, weil `pacman` den GCC von MSYS2 selbst aktualisiert; die
+Regel `@host_gcc` prüft nur Maschine und Mindestversion ([[arch_build_host]]).
 
 ## Bazel-Konfiguration
 
@@ -125,7 +176,8 @@ und `python --version` abgesichert. Die Repo-Regeln `@xtensa_gcc` und
 - `--lockfile_mode=error`: Passt `MODULE.bazel.lock` nicht zu `MODULE.bazel`,
   bricht Bazel ab, statt die Lockdatei umzuschreiben. Aktualisiert wird nur mit
   `setup.ps1 -Update`.
-- `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`: keine Host-C++-Erkennung.
+- `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`: keine Host-C++-Erkennung;
+  der PC-Compiler kommt nur über die eigene Toolchain `@host_gcc`.
 - `build --config=esp32` als Standard; `--config=esp32` setzt
   `--platforms=//platforms:esp32`, `--config=x86` setzt
   `--platforms=//platforms:x86` (Bazel meldet dabei das doppelt gesetzte
@@ -134,20 +186,22 @@ und `python --version` abgesichert. Die Repo-Regeln `@xtensa_gcc` und
 `.bazelignore` enthält `_build`, damit Bazel den Output-Root nicht als Paket
 liest. `BUILD.bazel` an der Wurzel exportiert nur `tools/pio-pins.yaml`, damit
 das Label `//:tools/pio-pins.yaml` auflöst. `MODULE.bazel` bindet `platforms` und
-`rules_cc` in festen Versionen ein, die Repo-Regeln `esp_toolchain` und `esp_tools`
-per `use_repo_rule` und registriert die Toolchain `//tools/toolchain:xtensa_esp32`.
+`rules_cc` in festen Versionen ein, die Repo-Regeln `esp_toolchain`, `esp_tools`
+und `host_toolchain` per `use_repo_rule` und registriert die Toolchains
+`//tools/toolchain:xtensa_esp32` und `//tools/toolchain:host_x86_64_windows`.
 
 ## `vendor/`
 
 `vendor/` enthält die Bazel-Abhängigkeiten aus dem Bazel Central Registry
 (Regelsätze und Registry-Dateien), erzeugt von `bz vendor //...`. Der Ordner ist
 git-ignoriert; eingecheckt ist nur `vendor/VENDOR.bazel`. Diese Datei hält mit
-`ignore(...)` die rechnerabhängigen Repos draußen (`@xtensa_gcc`, `@esp_tools`
-und das von `rules_kotlin` erzeugte Repo `com_github_jetbrains_kotlin`); ohne sie
+`ignore(...)` die rechnerabhängigen Repos draußen (`@xtensa_gcc`, `@esp_tools`,
+`@host_gcc` und das von `rules_kotlin` erzeugte Repo
+`com_github_jetbrains_kotlin`); ohne sie
 würde `bz vendor` die PlatformIO-Repos ins Repo kopieren. `vendor/bazel-external`
 ist eine von Bazel angelegte Junction in den Output-Root.
 
-`Sync-BazelVendor` (Schritt 9) bricht ohne `vendor/VENDOR.bazel` sofort ab, sonst
+`Sync-BazelVendor` (Schritt 10) bricht ohne `vendor/VENDOR.bazel` sofort ab, sonst
 ruft es `bz vendor //...` in einem Kindprozess auf, ohne `-Update` mit
 `--lockfile_mode=error`, mit `-Update` mit `--lockfile_mode=update`. Bazel
 vergleicht jedes vendorte Repo über seine Marker-Datei (`vendor/@<repo>.marker`)

@@ -22,12 +22,16 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
   (esp-2021r2-patch5), Bazel 9.3.2. Werkzeuge (Compiler, `esptool`, Python) und
   die Framework-Dateien stammen aus PlatformIO (`~/.platformio`); PlatformIO baut
   nichts und verwaltet keine Libs.
+- **PC-Compiler:** PC-Programme (Simulator, Tests) baut eine zweite Toolchain,
+  der GCC aus MSYS2 (UCRT64, sonst MINGW64; Maschine `x86_64-w64-mingw32`,
+  Mindestversion GCC 13 aus `tools/host-pins.yaml`). MSYS2 ist Voraussetzung für
+  jeden Build; seine Version ist nicht gepinnt.
 - **Ergebnis:** ein gültiges Image, das per USB geflasht wird und seriell etwas
   ausgibt.
 - **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
   Windows PowerShell 5.1).
 - **Nicht Teil des Scopes:** OTA-Update, weitere Arduino-Libs außer dem Core,
-  ein x86-Build mit Host-Tests, Lint. Sie stehen als Ideen in [[todo]]. Andere
+  Lint. Sie stehen als Ideen in [[todo]]. Andere
   Boards oder Chips sind nicht unterstützt (Attribute der Image-Regel erlauben
   Anpassungen, s. [[arch_build_firmware]]).
 
@@ -41,6 +45,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `libs/<name>/` (PlatformIO-Libs) | vollständig kopiert, Original-Struktur, byte-getreu; nur `BUILD.bazel` und `VENDOR.md` stammen von uns; je Lib eine `VENDOR.md` (Herkunft, Version oder Commit, Lizenz) |
 | `libs/arduino_esp32/` | wird nie von Hand geändert, nur mit `tools/ps/vendor-arduino.ps1 -Update` |
 | `tools/` | Werkzeuge, Regeln, Pins, PC-spezifisches (portables Bazel) |
+| `tools/sim/` | PC-Programme; deklariert mit `host_cc_binary` aus `//tools/toolchain:host_binary.bzl`, damit sie per Plattform-Übergang mit dem PC-Compiler bauen |
 | `_build/` | Output-Root von Bazel; wird nur mit `bz clean --expunge` gelöscht, nie rekursiv |
 
 - Der Arduino-Core wird mit `-std=gnu++11` übersetzt, eigener Code mit
@@ -57,6 +62,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 |---|---|
 | `tools/pio-pins.yaml` | PlatformIO-Pakete (`platform`, `toolchain`, `framework`, `esptoolpy`) und Gegenproben (`gcc_version`, `gcc_build`, `esptool_version`, `python_version`, `pio_core_version`) |
 | `tools/bazel-pins.yaml` | `bazel_version`, `bazel_sha256`, `bazel_url_template` |
+| `tools/host-pins.yaml` | PC-Compiler: `gcc_min_major` (Mindest-Hauptversion) und `gcc_machine`; keine Version, nur eine Untergrenze |
 | `.bazelversion` | Bazel-Version; muss `bazel_version` entsprechen |
 | `libs/pIO-IDF/VERSION.yaml` | Herkunft der SDK-Kopie |
 | `libs/pIO-IDF/SHA256SUMS` | Hashes der kopierten SDK-Dateien (`sha256sum`-Format) |
@@ -67,7 +73,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
   `#`-Kommentare, keine Verschachtelung, keine doppelten Schlüssel.
 - Pakete werden über die Version in `package.json` bzw. `platform.json` gebunden,
   nie über Ordnernamen. Für Werkzeugordner gibt es keine Hashes, nur die
-  Versionsprüfung.
+  Versionsprüfung; für MSYS2 nur die Prüfung von Maschine und Mindestversion.
 - Es gibt keine stillen Updates. Eine geänderte Version in einer Pin-Datei oder
   in `MODULE.bazel` wird bewusst übernommen: Pin ändern, `setup.ps1 -Update`
   ausführen, die geänderten Lockfiles einchecken (`MODULE.bazel.lock` ebenso).
@@ -83,7 +89,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 |---|---|---|
 | `libs/arduino_esp32/` | eingecheckt, `-text` (`.gitattributes`) | git |
 | `libs/pIO-IDF/` | ignoriert; eingecheckt nur `VERSION.yaml`, `SHA256SUMS`, `BUILD.bazel`, `.gitignore` | `setup.ps1` (kopiert und prüft gegen die Lockfiles) |
-| `vendor/` | ignoriert; eingecheckt nur `vendor/VENDOR.bazel` (`-text`) | `setup.ps1` Schritt 9, braucht einmal Netz |
+| `vendor/` | ignoriert; eingecheckt nur `vendor/VENDOR.bazel` (`-text`) | `setup.ps1` Schritt 10, braucht einmal Netz |
 | `MODULE.bazel.lock` | eingecheckt | git |
 | `tools/bazel/` | ignoriert | `setup.ps1` (lädt und prüft per SHA-256) |
 | `.env.local.ps1` | ignoriert (rechnerspezifisch) | `setup.ps1` |
@@ -93,7 +99,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `tools/ref-pio/` | eingecheckt (Textdateien; keine Binärdateien, keine Rohlogs) | git |
 
 `vendor/VENDOR.bazel` ist Pflicht: Sie hält die rechnerabhängigen Repos
-(`@xtensa_gcc`, `@esp_tools`, `com_github_jetbrains_kotlin`) aus `vendor/`
+(`@xtensa_gcc`, `@esp_tools`, `@host_gcc`, `com_github_jetbrains_kotlin`) aus `vendor/`
 heraus. Ohne sie bricht `setup.ps1` ab. Nach der Einrichtung baut das Repo ohne
 Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
 
@@ -107,18 +113,26 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   `bz run //src:flash '--' --dry-run`.
 - **Einrichtung:** einmal `.\setup.ps1`; danach das VS-Code-Terminalprofil
   `ESP32 env` oder `. .\start_env.ps1`. `bz` lädt die Umgebung auch ohne das selbst.
+  `setup.ps1` sucht den MSYS2-GCC selbst (Reihenfolge: `-Msys2Root` bzw.
+  `MSYS2_ROOT`, Registry, PATH, `<Laufwerk>:\msys64`); eine ausdrückliche Angabe
+  wird nicht durch Weitersuchen ersetzt. Findet es keinen geeigneten Compiler,
+  bricht es mit einer Anleitung ab. Suche und Prüfung: [[arch_build_umgebung]].
 - **Zielnamen und Ausgaben:**
 
   | Aufruf | Ergebnis |
   |---|---|
-  | `bz build //...` | alle Ziele (das Test-Kommando, s. unten) |
+  | `bz build //...` | alle Ziele, Firmware und PC-Programme (das Test-Kommando, s. unten) |
+  | `bz build //tools/sim:hello` | `bazel-bin/tools/sim/hello.exe` (PC-Programm) |
+  | `bz run //tools/sim:hello` | startet das PC-Programm |
   | `bz build //src:firmware` | `bazel-bin/src/firmware.elf`, `firmware.map` |
   | `bz build //src:image` | `bazel-bin/src/image/{bootloader,partitions,boot_app0,firmware}.bin` |
   | `bz run //src:flash` | flasht die vier Images |
   | `bz run //src:monitor` | serieller Monitor |
 
-- **`ESP_*`-Variablen** setzt `setup.ps1` über `.env.local.ps1`; sie werden nicht
-  von Hand gepflegt:
+- **`ESP_*`- und `HOST_CC_*`-Variablen** setzt `setup.ps1` über `.env.local.ps1`;
+  sie werden nicht von Hand gepflegt. Alle außer `ESP_PORT` sind Pflicht: Fehlt
+  eine oder zeigt sie ins Leere, wird die Umgebung nicht aktiviert; ohne MSYS2
+  gibt es also keinen Build:
 
   | Variable | Bedeutung |
   |---|---|
@@ -127,6 +141,7 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `ESP_FRAMEWORK_DIR` | Framework (Core, SDK, `boot_app0.bin`, Partitionstabellen) |
   | `ESP_ESPTOOL`, `ESP_PYTHON`, `ESP_PIO_EXE` | `esptool.py`, Python, `pio.exe` |
   | `ESP_BAZEL_EXE` | portables Bazel |
+  | `HOST_CC_DIR`, `HOST_CC_BIN` | PC-Compiler: Umgebung im MSYS2-Ordner (z. B. `<MSYS2>\ucrt64`) und deren `bin` |
   | `ESP_PORT` | optional: COM-Port des Boards; fehlt bei keinem oder mehreren erkannten Geräten |
 
 - **Port:** `bz run //src:flash` und `//src:monitor` nehmen den Port aus
@@ -137,7 +152,8 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
 - **Gerätezugriff:** Flashen, Monitor und jeder Zugriff auf COM-Ports startet der
   Nutzer selbst. Agenten prüfen nur im Dry-Run (`'--' --dry-run`); eine Ausnahme
   gilt nur bei ausdrücklicher Freigabe im Einzelfall.
-- **Test-Kommando:** `.\bz.ps1 build //...` — alle Ziele müssen bauen. Es gibt
+- **Test-Kommando:** `.\bz.ps1 build //...` — alle Ziele müssen bauen, Firmware
+  und PC-Programme in einem Lauf. Es gibt
   keine Unit-Tests; `bazel test` ist nicht eingerichtet (es braucht Bash).
   Optional und nicht Teil des Test-Kommandos: `bz build //src:image` gefolgt von
   `tools\ps\verify-image.ps1`. Ein Lint-Kommando ist nicht festgelegt. Die Doku
@@ -168,10 +184,18 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
 ## Plattformregeln
 
 - `//platforms:esp32` ist die Standard-Plattform (`build --config=esp32`).
-  `//platforms:x86` ist nur als Definition vorhanden; ein C/C++-Ziel mit
-  `--config=x86` endet mit „No matching toolchains found".
+  `//platforms:x86` (PC, Windows x86_64) baut mit dem MSYS2-GCC; PC-Programme
+  deklarieren sich mit `host_cc_binary` und wechseln per Plattform-Übergang
+  selbst auf `x86`, auch unter der Standard-Plattform. `--config=x86` ist nur
+  nötig, um alles für den PC zu bauen.
 - ESP32-only-Ziele tragen `target_compatible_with = ["//platforms:mcu_esp32"]`;
-  plattformneutrale Ziele (z. B. `//h:headers`) tragen es nicht.
+  nur-PC-Ziele `HOST_ONLY` aus `//tools/toolchain:host_binary.bzl` (Windows
+  x86_64); plattformneutrale Ziele (z. B. `//h:headers`) tragen keines von
+  beiden.
+- Der PC-Compiler rechnet für die Spiellogik gleich wie der Firmware-Compiler:
+  `-std=gnu++17`, `-O2` auch in `fastbuild`, `-ffp-contract=off`, kein
+  `-ffast-math`; PC-Programme sind statisch gelinkt und laufen ohne MSYS2 im
+  PATH ([[arch_build_host]]).
 - Unter `--config=x86` werden ESP32-Ziele in Sammelzielen übersprungen; ein
   explizit genanntes ESP32-Ziel endet mit Exit 1.
 
@@ -189,7 +213,9 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
   Bash-Abhängigkeit auf diesem Rechner nicht auf.
 - **PATH:** `bz` ändert den PATH des Bazel-Prozesses nicht. In der aktivierten
   Sitzung steht `C:\Windows\System32` vorn; Namen, die es dort und in MSYS2 gibt,
-  zeigen auf die Windows-Programme.
+  zeigen auf die Windows-Programme. Das `bin` des PC-Compilers (`HOST_CC_BIN`)
+  steht hinten im PATH und verdeckt nichts; die Toolchain setzt den PATH ihrer
+  Aktionen selbst.
 - **Links:** Die `bazel-*`-Ordner entstehen als Junctions und `boot_app0.bin` als
   Symlink-Aktion (ohne `--windows_enable_symlinks` als Kopie). Ob das ohne
   Entwicklermodus funktioniert, ist nicht belegt.
@@ -201,7 +227,7 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
 
 ## Was ausdrücklich nicht gilt
 
-Es gibt keine Unit-Tests und kein Lint-Kommando; OTA, weitere Arduino-Libs, ein
-x86-Build und Host-Tests sind nicht eingerichtet ([[todo]]). Die Referenz-Hashes
+Es gibt keine Testregel (`bazel test`) und kein Lint-Kommando; OTA und weitere
+Arduino-Libs sind nicht eingerichtet ([[todo]]). Die Referenz-Hashes
 gelten nicht für andere Framework-Pfade oder andere Sketches. `setup.ps1` kennt
 keinen anderen Chip und kein anderes Board.

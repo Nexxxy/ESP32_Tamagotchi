@@ -62,6 +62,15 @@ Begründungen im [[decisions|Entscheidungs-Log]].
 - **Portierung zuerst ohne Regeländerung:** Die C++-Fassung muss die
   eingefrorenen Kennzahlen der JS-Tests exakt treffen; erst danach wird der
   JS-Kern entfernt. Das Balancing ruht so lange.
+- **Höchstens 3 Häufchen liegen** (F1, Nutzerwahl der Empfehlung): Ist ein
+  viertes fällig, erscheint es nicht und die Häufchen-Uhr startet neu.
+- **Hygiene sinkt laufend je liegendem Häufchen** (Nutzerwahl): keine
+  Einmalkosten beim Erscheinen mehr, stattdessen zusätzlicher Abbau je
+  liegendem Häufchen und Stunde (Startwert 10 Pkt./h, Regler); „Sauber
+  machen“ gibt +0 Hygiene (Regler bleibt) — Wegmachen stoppt nur den Abfluss,
+  sauber wird das Tier durchs Baden. Display und Regel zeigen dasselbe,
+  Liegenlassen schadet laufend, die Firmware braucht nur 3 Plätze. Umsetzung
+  in S8; Konzept und Entscheidungs-Log folgen am Ende der Balancing-Runde.
 
 ## Offene Fragen
 
@@ -136,14 +145,15 @@ Läufe gegen das Gerät startet der Nutzer.
 
 | ID | Task | Hängt ab von | Status | Beleg |
 |---|---|---|---|---|
-| S0 | MSYS2-GCC in `setup.ps1`, Umgebung und Bazel | — | offen | |
-| S1 | C++-Gerüst: Zustand, Zufall, Rundung, Schema und Generator | S0 | offen | |
-| S2 | Regeln portieren, gleiche Kennzahlen wie der JS-Kern | S1 | offen | |
-| S3 | Kind-Modell, Läufe, Statistik, Trace, `pflege_sim.exe` | S2 | offen | |
-| S4 | HTML über den lokalen Server anbinden | S3 | offen | |
-| S5 | Tests nach C++, JS-Kern entfernen | S4 | offen | |
-| S6 | Analyse-Skripte auf die Ausgabe von `pflege_sim.exe` umstellen | S3 | offen | |
-| S7 | Konsolen-Protokoll und Test-Kind gegen das PC-Programm | S3, F2 | offen | |
+| S0 | MSYS2-GCC in `setup.ps1`, Umgebung und Bazel | — | erledigt | `.\bz.ps1 build //...` grün (Firmware und `//tools/sim:hello`), `hello.exe` läuft ohne MSYS2 im PATH; Firmware-Images unverändert (`verify-image` grün); Umsetzung: [[arch_build_host]], [[arch_build_umgebung#PC-Compiler finden]], Entscheidungen in [[decisions]] |
+| S1 | C++-Gerüst: Zustand, Zufall, Rundung, Schema und Generator | S0 | erledigt | `.\bz.ps1 build //...` grün; `bz run //tools/sim:test` alle Fälle ok (Zufall, Rundung, `log`/`cos` gegen die Testvektoren des JS); der erzeugte Header trägt alle Parameter mit Standardwert; Umsetzung: [[arch_sim]], [[arch_build_host#Parameter-Schema erzeugen]], [[spec_sim#Parameter-Schema]] |
+| S2 | Regeln portieren, gleiche Kennzahlen wie der JS-Kern | S1 | erledigt | `.\bz.ps1 build //...` grün (der Kern baut für den ESP32 und den PC); `bz run //tools/sim:test` ok, die eingefrorenen Hashes und Kennzahlen aller Stufen stimmen; zusätzlich Vergleich mit dem JS-Kern ohne Abweichung (Vergleichsskript `parity.js`, mit S5 entfernt); Umsetzung: [[arch_sim#Spiellogik im Kern]] |
+| S3 | Kind-Modell, Läufe, Statistik, Trace, `pflege_sim.exe` | S2 | erledigt | `.\bz.ps1 build //...` grün; Vergleich mit dem JS-Kern ohne Abweichung (Kennzahlen, Aggregate und Beispiel-Läufe Minute für Minute; Vergleichsskript `parity.js`, mit S5 entfernt); 300 Leben in rund 140 ms gegen rund 1,4 s im JS; Umsetzung: [[arch_sim#Simulator-Programm]], [[spec_sim#Kommandozeile]] |
+| S4 | HTML über den lokalen Server anbinden | S3 | erledigt | `.\bz.ps1 build //...` grün; Server gegen den JS-Kern: dieselben Hashes und Traces; Seite headless geprüft (Ergebnisse, Fortschritt, Abbrechen, Hinweis ohne Server); Umsetzung: [[arch_sim#HTML-Seite und lokaler Server]], [[spec_sim#Lokaler Server]], [[howto_pflege_sim#Starten und rechnen]] |
+| S5 | Tests nach C++, JS-Kern entfernen | S4 | erledigt | `bz run //tools/sim:test` grün mit den eingefrorenen Hashes; Node-Tests der Seite grün (nur noch YAML, `normalize`, `useSchema`, `sectionOf`, `SimClient`); Seite headless geprüft; `parity.js` und der Regel-Code samt eingebautem Schema aus `pflege_sim.html` entfernt; Umsetzung: [[arch_sim#Simulator-Programm]], [[arch_sim#HTML-Seite und lokaler Server]], [[howto_pflege_sim#Tests ausführen]] |
+| S6 | Analyse-Skripte auf die Ausgabe von `pflege_sim.exe` umstellen | S3 | erledigt | `helper/analysis/` ruft `pflege_sim.exe` auf und lädt keinen JS-Kern mehr; das Aggregat der exe reproduziert die frühere JS-Analyse exakt (Vergleich `vergleich.js --mode agg`); Umsetzung: `helper/analysis/helper.md` ([[howto_pflege_sim#Analyse-Skripte benutzen]]) |
+| S7 | Konsolen-Protokoll und Test-Kind gegen das PC-Programm | S3, F2 | erledigt | `testkind` bitgleich zum direkten Lauf für alle drei Profile (Kennzahlen und Aggregate); 100 Normal-Leben über das Protokoll in unter 2 s; Replay-Datei ergibt Zeichen für Zeichen dieselben Antworten; der Konsolen-Kern baut für den ESP32 (`bz build //...`); Umsetzung: [[arch_sim_konsole]], [[spec_sim#Konsolen-Protokoll]], [[spec_sim#testkind]] |
+| S8 | Häufchen-Grenze und Hygiene-Abbau je Häufchen | S5 | erledigt | Tests für Obergrenze, Schmutz je Häufchen, Sauber machen, Migration alter Dateien und Aggregat je Altersstufe grün; Hashes neu eingefroren; `kMaxPoops` fest auf Gerät und PC, Exit-Code 3 entfällt; Umsetzung: [[arch_sim#Spiellogik im Kern]], [[spec_pflege_sim#Häufchen und Hygiene]], [[spec_sim#JSON-Ausgabe]] |
 
 S0 bis S5 laufen vor der Firmware-Spiellogik; [[plan_system]] F16 geht in S0
 und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
@@ -199,7 +209,8 @@ und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
 ### S5 Tests und Abbau
 
 - **Ziel:** die Fälle aus `pflege_sim.test.js` als C++-Tests in
-  `//tools/sim:test`; der JS-Kern und die Node-Tests werden entfernt.
+  `//tools/sim:test`; der JS-Kern wird entfernt, die Node-Tests behalten nur
+  das verbleibende JS (YAML, Schema, Anbindung).
 - **Abnahme:** alle Fälle grün; kein Regel-Code mehr in JS.
 
 ### S6 Analyse umstellen
@@ -217,11 +228,23 @@ und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
 - **Abnahme:** 100 Normal-Leben über das Protokoll in unter einer Minute,
   Ergebnis gleich dem direkten Lauf.
 
+### S8 Häufchen-Grenze und Hygiene-Abbau
+
+- **Ziel:** beide Regeln aus „Bereits entschieden“ in `src/core/game`:
+  Obergrenze als Schema-Parameter (Standard 3), die Listengröße
+  (`game::kMaxPoops`, ersetzt `TAMA_MAX_POOPS`) auf Gerät und PC fest und
+  gleich, Exit-Code 3 (Überlauf) entfällt;
+  `haeufchen_kosten` wird durch den Abbau je Häufchen und Stunde ersetzt,
+  `sauber` Standard 0; `sim-config.yml` und Schema nachziehen.
+- **Abnahme:** Test mit vernachlässigtem Tier: nie mehr als 3 liegen, die
+  Hygiene sinkt mit jedem liegenden Häufchen schneller; Sauber machen ändert
+  die Hygiene nicht; neue Hashes eingefroren.
+
 ## Tests und Risiken
 
 - **Test:** `.\bz.ps1 build //...` baut Firmware und PC-Programme; die
   Fachtests laufen mit `bz run //tools/sim:test`.
-- **Bitgleichheit JS → C++:** Rundung, Reihenfolge von Rechnungen und
+- **Bitgleichheit PC und ESP32:** Rundung, Reihenfolge von Rechnungen und
   Zufallsziehungen müssen exakt stimmen, sonst weichen die Hashes ab. Die
   eingefrorenen Kennzahlen zeigen jede Abweichung; Fehlersuche über den
   Trace Minute für Minute.
@@ -233,20 +256,31 @@ und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
   Compiler-Eigenheiten, solange die Gleitkomma-Schalter stimmen.
 - **Rechner ohne MSYS2:** `bz build //...` scheitert dann an der
   PC-Toolchain; `setup.ps1` sagt vorher, was fehlt.
-- **Balancing-Pause:** Während S2 bis S5 keine Regeländerungen im
-  JS-Simulator, sonst muss doppelt portiert werden.
 
 ## Doku-Impact
 
+Erledigt (S0 bis S8):
+
 - **arch:** [[arch_build_umgebung]] (MSYS2-GCC, `HOST_CC_*`, PATH),
-  [[arch_build_firmware]] bzw. neue `arch_build_host` (Toolchain,
-  Plattform-Übergang), `arch_firmware` (Spiellogik in `src/core/game`).
-- **spec:** `spec_sim` (Aufruf und JSON von `pflege_sim.exe`,
-  Schema-Format).
-- **howto:** Simulator starten, MSYS2 einrichten; `CLAUDE.md`
-  (Tech-Stack: zweite Toolchain, Test-Kommando unverändert).
-- **decisions:** Simulator in C++, MSYS2-GCC, kein WebAssembly.
+  [[arch_build_host]] (Toolchain, Plattform-Übergang, Schema-Generator),
+  [[arch_sim]] (Spiellogik in `src/core`, Simulator, Tests, Aggregat, Server,
+  HTML-Seite), [[arch_sim_konsole]] (Konsolen-Kern, Kind-Vorlage, Test-Kind).
+- **spec:** [[spec_sim]] (Aufruf und JSON von `pflege_sim.exe` mit Aggregat je
+  Altersstufe, Schema-Format, Server, Konsolen-Protokoll, `testkind`),
+  [[spec_pflege_sim]] (Quelle des Schemas, Häufchen und Hygiene, Migration).
+- **howto:** [[howto_pflege_sim]] (Simulator starten, Analyse-Skripte,
+  Test-Kind, Tests), [[howto_setup]] (MSYS2); `CLAUDE.md` (Tech-Stack: zweite
+  Toolchain, Test-Kommando unverändert).
+- **decisions:** Simulator in C++, MSYS2-GCC, kein WebAssembly; Umsetzung S0,
+  S1 bis S4 und S5 bis S7.
+- **plan:** das Konsolen-Protokoll steht in [[plan_system_debug]], was für die
+  Firmware noch fehlt, in [[plan_system]] F2 und F15.
+
+Offen, am Ende der Balancing-Runde: die Regeln aus S8 (Häufchen-Grenze, Schmutz
+je Häufchen, Sauber machen) kommen ins Spielkonzept ([[konzept_spiel]]) und ins
+Entscheidungs-Log; danach lässt sich dieser Plan archivieren. Die
+Firmware-Spiellogik beschreibt später eine eigene arch-Note.
 
 ## Offene Entscheidungen
 
-Keine; der Start mit S0 ist frei, sobald das Go kommt.
+Keine.

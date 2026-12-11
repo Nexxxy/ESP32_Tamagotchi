@@ -72,12 +72,11 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
   (reine Eingänge, Zuordnung L/M/R offen, [[arch_hardware#Offene Punkte]]),
   MP3-Modul an UART2 (16/17). **Keine RTC.** Bewährte Display-Werte aus dem
   PV-Monitor: BGR, Invertierung an, 40 MHz, Zeilen-Offset 20.
-- **Spielregeln** rechnet der Pflege-Simulator im Minutentakt
-  ([tools/html-helper/pflege_sim.html:517](../../tools/html-helper/pflege_sim.html#L517));
-  seine Konfiguration [sim-config.yml](../../tools/html-helper/sim-config.yml)
-  füllt auch Werte, die im Konzept noch **[offen]** sind (z. B. Spaß −1 je
-  6 min, Hygiene −1 je 10 min). Das Gerät-aus-Nachrechnen simuliert er nicht
-  („Gerät immer an“).
+- **Spielregeln** rechnet der Pflege-Simulator im Minutentakt, in C++ unter
+  `src/core` ([[arch_sim]]); seine Konfiguration
+  [sim-config.yml](../../tools/html-helper/sim-config.yml) füllt auch Werte, die
+  im Konzept noch **[offen]** sind (z. B. Spaß −1 je 6 min, Hygiene −1 je
+  10 min). Das Gerät-aus-Nachrechnen simuliert er nicht („Gerät immer an“).
 - **Bedienung:** Screens und Übergänge stehen im Tasten-Diagramm
   [spielablauf_tasten_diagramm.md](../../tools/html-helper/spielablauf_tasten_diagramm.md),
   inklusive Eulen-Ei und Schwierigkeits-Auswahl.
@@ -193,12 +192,17 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F2 Debug-Konsole
 
-- **Ziel:** nicht blockierender Zeilenleser auf UART0, Befehlstabelle,
-  Antwortformat (`> ok`/`> err`, `#begin`/`#end`), Variablen-Registry
-  (Name, Typ, Zeiger, Grenzen), Befehle `help`, `info`, `get`, `set`,
-  `state`, `reboot`, `log level`, Ereignisstrom `evt on|off`
-  ([[plan_system_debug#Debug-Konsole]]). Host-Werkzeug `tools/dbg/` (Python mit pyserial aus
-  der PlatformIO-Umgebung): Befehl senden, Antwort lesen, Block speichern.
+- **Schon geliefert (S7):** Konsolen-Kern `src/core/console` (`Console` mit
+  `execute()`/`feed()`, Antwortformat, `get`/`set`/`state`, `act`, `time run`,
+  `evt`; [[plan_system_debug#Protokoll im SIL festgelegt]]), im SIL als
+  `pflege_sim --console`.
+- **Ziel (fehlt noch):** nicht blockierender UART0-Leser, der `feed()` ruft;
+  Firmware-`Host` (Tasten über `Host::button`); Parameter-Registry nach Namen
+  (Vorschlag: Pfad-Tabelle aus dem Schema-Generator); Firmware-Befehle über
+  `Host::command` (`reboot`, `log level`, `time set`/`scale`, `sleep`, `save`
+  …, [[plan_system_debug#Debug-Konsole]]); Host-Werkzeug `tools/dbg/` (Python
+  mit pyserial aus der PlatformIO-Umgebung): Befehl senden, Antwort lesen,
+  Block speichern.
 - **Abnahme:** Build grün, Host-Werkzeug zeigt seine Hilfe ohne Gerät; der
   Nutzer prüft `info` und `set` am Gerät.
 
@@ -332,9 +336,10 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F15 Test-Kind
 
-- **Ziel:** das C++-Test-Kind aus [[plan_sim]] S7 zusätzlich über die
-  serielle Schnittstelle gegen das Gerät: Lockstep (`time run`), Aktionen
-  oder Tasten, CSV-Protokoll ([[plan_system_debug#Test-Kind]]).
+- **Schon geliefert (S7):** `testkind` gegen `pflege_sim --console`
+  (Transport-Schnittstelle, Lockstep, `--compare`, `--log`; [[arch_sim_konsole]]).
+- **Ziel (fehlt noch):** serieller Transport zum Gerät, Tasten-Modus des
+  Test-Kinds, CSV-Protokoll ([[plan_system_debug#Test-Kind]]).
 - **Dateien:** `tools/sim/`, `src/debug/`.
 - **Abnahme:** ein Leben am Gerät im Lockstep ohne Hand am Gerät; die
   Kennzahlen gleichen dem Lauf gegen das PC-Programm.
@@ -342,9 +347,8 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 ## Tests und Risiken
 
 - **Test:** `.\bz.ps1 build //...` nach jedem Task. Funktion prüft der Nutzer
-  am Gerät (Abnahmen oben). Weil es keine Unit-Tests gibt, bleibt `core`
-  plattformneutral: Sie läuft als C++-Simulator auf dem PC
-  ([[plan_sim]]).
+  am Gerät (Abnahmen oben); `core` bleibt plattformneutral und läuft als
+  C++-Simulator auf dem PC ([[plan_sim]]).
 - **verify-image:** Die Partitionstabelle bleibt; es ändert sich nur
   `firmware.bin`, das schon heute nur für den Referenz-Sketch golden ist.
 - **RTC-Modul:** Das DS3231-Modul (ZS-042) läuft an 3,3 V, die Pull-ups
@@ -385,7 +389,8 @@ Für das spätere Nachziehen durch `doc-sync`, je Task:
 - **arch:** `arch_firmware` (Schichten, Module, Hauptschleife, Scheduler,
   Start und OTA), bei Bedarf geteilt in Grafik, Zeit, Debug;
   [[arch_hardware]]: Taster-Zuordnung aus F10; [[arch]]-Hub verlinkt.
-- **spec:** `spec_debug_konsole` (Befehle, Antwortformat, Ereignisstrom),
+- **spec:** `spec_debug_konsole` (Firmware-Befehle; das Protokoll steht
+  schon in [[spec_sim#Konsolen-Protokoll]]),
   `spec_spielstand` (Binärformat, Version, CRC), `spec_log`
   (16-Byte-Eintrag, Ereignis-Katalog), `spec_assets` (Grafikformat, A7).
 - **howto:** `howto_debug` (Konsole, Host-Werkzeug, Log, Screenshot, Zeit,
