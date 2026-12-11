@@ -26,8 +26,8 @@ sucht, findet es in [[decisions]], die Fragen selbst in [[open-questions]].
    Empfehlung zuerst, dazu die Alternativen, „Genauer erklären" und
    „Überspringen" (Frage bleibt offen). Freitext ist ebenfalls möglich.
 3. Nach jeder Antwort schreibt der Skill sofort zurück:
-   - Die Frage wird aus [[open-questions]] gelöscht, die Zeile
-     „Beantwortet und gelöscht" ergänzt.
+   - Die Frage wird restlos aus [[open-questions]] gelöscht; dort steht
+     nichts Beantwortetes.
    - Die Antwort wird in den betroffenen Plan eingearbeitet.
    - Eine Zeile im [[decisions|Entscheidungs-Log]] hält den Durchlauf fest.
 4. „stopp" tippen beendet den Durchlauf; bereits Beantwortetes ist

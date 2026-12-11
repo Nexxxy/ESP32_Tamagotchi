@@ -115,7 +115,7 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 
 | Aktion | Wirkung | Geht nur, wenn |
 |---|---|---|
-| Füttern | Fisch (Kätzchen), Knochen (Hund) bzw. das Futter der Eule (**[offen]**): viel Satt. Kuchen: wenig Satt, schnell Spaß, kostet HP ([[konzept_spiel_werte#Futter]]) | Satt unter 80; Kuchen nur ab HP 60 |
+| Füttern | Fisch (Kätzchen und Eule; die Eule mit eigenem Bild), Knochen (Hund): viel Satt. Kuchen: wenig Satt, schnell Spaß, kostet HP ([[konzept_spiel_werte#Futter]]) | Satt unter 80; Kuchen nur ab HP 60 |
 | Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness −20, Spaß +30 plus Bonus bis +20 je nach Ergebnis | HP mindestens 80, Fitness mindestens 40, Satt mindestens 30 |
 | Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg (Wirkung auf Hygiene **[offen]**) | ein Häufchen liegt da |
 | Baden | ein kurzes Minispiel; Hygiene steigt (Menge **[offen]**) | **[offen]** |

@@ -71,6 +71,57 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   sauber wird das Tier durchs Baden. Display und Regel zeigen dasselbe,
   Liegenlassen schadet laufend, die Firmware braucht nur 3 Plätze. Umsetzung
   in S8; Konzept und Entscheidungs-Log folgen am Ende der Balancing-Runde.
+- **Richtung nach dem Review (Runde G, Nutzervorgabe):** Die Werte stehen erst
+  nach der Balancing-Runde fest (S9, dann Vorschläge von `dr-analyst`).
+  - **Spiel-Sperre:** `spielen_ab_hp` = 50 (Krank-Grenze, passt zu „krank,
+    mag nicht spielen“); Langeweile-Falle unter HP 80 entfällt.
+  - **Abgestufte Strafe:** Satt, Spaß und Hygiene kosten 0–20 viel HP, 20–50
+    wenig, ab 50 nichts. So bleibt Zeit zum Reagieren, aber 0 ist schlimmer, als
+    Medizin heilen kann.
+  - **Medizin:** hält die HP höchstens an, solange Mängel bestehen. Erst Baden,
+    Spielen und Sauber machen, dann hilft sie.
+  - **Kein Allein-Schutz mehr:** Der HP-Boden 30 nach 120 min ohne Blick
+    entfällt ersatzlos; Nicht-Hinschauen darf nicht helfen.
+  - **Nacht-Schutz:** Am Morgen liegt höchstens ein Häufchen, und dem Tier ist
+    langweilig. In der Schonzeit ruhen Schmutz und Toleranz-Uhr (Häufchen
+    dürfen entstehen, schaden aber nicht); außerhalb bleibt der Schmutz bei
+    10 Pkt./h.
+  - **Licht:** Das Kind schaltet es jederzeit ein, auch nachts. Licht länger
+    als 2 min weckt das Tier (`licht_weckt_min` = 2; das Konzept nennt noch
+    1 min). Davor schläft das Tier sichtbar weiter, damit das Kind beruhigt
+    ist. „Licht an“ wird eine Kern-Aktion und im Kind-Modell ein
+    Morgenritual; Taghell bleibt 8:00. Die Lampen-Prüfung wird ein Übergang
+    (vorher < 8:00, jetzt ≥ 8:00), nicht „Uhrzeit == 8:00“.
+  - **Betreuung:** dauert mindestens 1 h, für Schule und Geburtstag ohne
+    Missbrauch als Reset. Die Abgabe hebt keine Werte an und räumt nichts
+    ab; in der Betreuung sinken die Werte langsam bis zu einem unteren
+    Minimum (die Fitness darf mitsinken). Abgeben und sofort Abholen bringt
+    so nichts. Mindestwerte und „einmal am Tag“ im Kern: siehe
+    [[open-questions]] H1.
+  - **Sauber machen:** bleibt „Häufchen weg, +0 Hygiene“. Ein liegendes
+    Häufchen zeigt Gestank-Wölkchen und Fliegen, sobald der HP-Verlust nach
+    60 min beginnt; beides verschwindet beim Wegmachen (Display-Aufgabe in
+    [[plan_system]], keine Regeländerung).
+  - **Schwierigkeit:** Erst die Regeln oben umsetzen (S9), dann stellt eine
+    Balancing-Runde Schwer und Ultra über HP-Verlust-Faktor und Abbau-Faktor
+    auf die Ziele 5/25/46 % Tod (Profil „normal“). Der Krankheits-Faktor
+    wird gestrichen (wirkt nicht, Krankheit ist sofort mit Medizin heilbar).
+  - **Fortschritt und Todesursache:** Ein Engel-Zähler (Sterne im
+    Nachtfenster, wenige Bytes) überlebt das Leben des Tiers; das ist eine
+    bewusste Ausnahme zu Säule 5 (Konzept zieht `doc-sync` nach). Jeder
+    Stufenwechsel wird ein kleiner „Geburtstag“. Das Tot-Bild zeigt ein
+    Ursachen-Symbol (Hunger, Schmutz, Langeweile, Krankheit); der Kern
+    liefert dazu die Todesursache.
+  - **Aus-Zeit:** Satt und Spaß sinken bei ausgeschaltetem Gerät höchstens
+    bis 20; nach dem Einschalten gibt es 30 min Schonfrist ohne HP-Verlust.
+  - **Getrennter Zufall:** Das Tier (in der `GameSession`) und das Sim-Kind
+    haben je einen eigenen Zufallsstrom. Der „spekulative Lockstep“ mit
+    `draw`, `stop=rng` und `set rng` entfällt, Protokoll und Test-Kind werden
+    einfacher; die Hashes werden dabei einmal neu eingefroren (Aufgabe in
+    `plan_core`, vor dem HIL-Test F15).
+  - **Fachtests getrennt vom Build:** Sie laufen weiter nur mit
+    `bz run //tools/sim:test`; das Test-Kommando `bz build //...` führt sie
+    nicht aus (keine Stempel-Regel in Bazel).
 
 ## Offene Fragen
 
@@ -154,6 +205,7 @@ Läufe gegen das Gerät startet der Nutzer.
 | S6 | Analyse-Skripte auf die Ausgabe von `pflege_sim.exe` umstellen | S3 | erledigt | `helper/analysis/` ruft `pflege_sim.exe` auf und lädt keinen JS-Kern mehr; das Aggregat der exe reproduziert die frühere JS-Analyse exakt (Vergleich `vergleich.js --mode agg`); Umsetzung: `helper/analysis/helper.md` ([[howto_pflege_sim#Analyse-Skripte benutzen]]) |
 | S7 | Konsolen-Protokoll und Test-Kind gegen das PC-Programm | S3, F2 | erledigt | `testkind` bitgleich zum direkten Lauf für alle drei Profile (Kennzahlen und Aggregate); 100 Normal-Leben über das Protokoll in unter 2 s; Replay-Datei ergibt Zeichen für Zeichen dieselben Antworten; der Konsolen-Kern baut für den ESP32 (`bz build //...`); Umsetzung: [[arch_sim_konsole]], [[spec_sim#Konsolen-Protokoll]], [[spec_sim#testkind]] |
 | S8 | Häufchen-Grenze und Hygiene-Abbau je Häufchen | S5 | erledigt | Tests für Obergrenze, Schmutz je Häufchen, Sauber machen, Migration alter Dateien und Aggregat je Altersstufe grün; Hashes neu eingefroren; `kMaxPoops` fest auf Gerät und PC, Exit-Code 3 entfällt; Umsetzung: [[arch_sim#Spiellogik im Kern]], [[spec_pflege_sim#Häufchen und Hygiene]], [[spec_sim#JSON-Ausgabe]] |
+| S9 | Regeln aus Runde G als Regler (Zonen-Strafe, Medizin, Nacht, Licht an, Betreuung) | S8 | offen | — |
 
 S0 bis S5 laufen vor der Firmware-Spiellogik; [[plan_system]] F16 geht in S0
 und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
@@ -239,6 +291,21 @@ und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
 - **Abnahme:** Test mit vernachlässigtem Tier: nie mehr als 3 liegen, die
   Hygiene sinkt mit jedem liegenden Häufchen schneller; Sauber machen ändert
   die Hygiene nicht; neue Hashes eingefroren.
+
+### S9 Regeln aus Runde G als Regler
+
+- **Ziel:** Die Richtung aus „Bereits entschieden“ wird als Schema-Parameter in
+  `src/core/game` und im Kind-Modell umgesetzt. Die Standardwerte bilden
+  zunächst die alte Regel nach, `dr-analyst` rechnet die Varianten:
+  - Zonen-Strafe für Satt, Spaß und Hygiene
+  - Medizin-Modus
+  - Nacht-Häufchen-Grenze
+  - Toleranz-Uhr und Schmutz in der Schonzeit
+  - Spaß-Abbau in der Schonzeit
+  - Aktion „Licht an“ im Kern, Morgen-Licht im Kind-Modell
+  - Mindestdauer der Betreuung
+- **Abnahme:** Mit Standardwerten sind die Hashes unverändert. Jede neue Regel
+  hat einen Fachtest. Das Konsolen-Protokoll kennt „Licht an“.
 
 ## Tests und Risiken
 

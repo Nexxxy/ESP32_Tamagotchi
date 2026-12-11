@@ -64,8 +64,9 @@ HP 60), lehnt das Tier ab.
 
 ## Futter-Menü
 
-Ein Ring mit drei Einträgen: **Fisch** (Kätzchen), **Knochen** (Hund) bzw.
-das Futter der Eule (**[offen]**), dazu **Kuchen** und **Zurück**. Beim
+Ein Ring mit drei Einträgen: **Fisch** (Kätzchen und Eule; der
+Fisch der Eule hat ein eigenes Bild, das später ersetzt werden kann),
+**Knochen** (Hund), dazu **Kuchen** und **Zurück**. Beim
 Öffnen steht die Auswahl auf der Mahlzeit des Tieres. M bietet das gewählte Futter dem Tier an; „Zurück“ führt ins
 Aktionsmenü, die Auswahl steht dann auf „Füttern“. Was die Sorten bewirken:
 [[konzept_spiel_werte#Futter]].

@@ -118,6 +118,18 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   HTTP-Flasher über Bazel. In der Entwicklungsphase bleibt WLAN mit OTA an,
   solange das Display an ist. Die zwei App-Slots gibt es schon
   ([[plan_system_entwurf#Start und OTA]]).
+- **Firmware-Spiellogik in eigenem Plan:** Die Spiellogik am Gerät
+  (`GameSession` mit Regeln, Zufall und Tier, Wanduhr von außen mit
+  EU-Sommerzeit, Aus-Modus, Speichern/Laden, „einmal am Tag“, „Licht an“,
+  SIL-Tests) bekommt einen eigenen Plan `plan_core`, der vor F5, F12 und F15
+  steht. Dieser Plan führt sie nicht als Tasks.
+- **Drei Zeitbasen im Scheduler bleiben:** Echtzeit, Wanduhr und Spielzeit
+  ([[plan_system_entwurf]]); die Spielzeit ist eine eigene Basis im
+  Scheduler und nicht nur ein `advanceTo` der `GameSession`.
+- **Strom nur per Software sparen:** Light Sleep, WLAN und Display aus, wann
+  immer möglich. Keine Hardware-Maßnahmen vorerst: kein abschaltbares
+  MP3-Modul (MOSFET), kein Spannungsteiler und keine Akku-Anzeige; es gibt
+  keinen Task „Strom und Akku“.
 
 ## Offene Fragen
 
@@ -407,4 +419,5 @@ Entscheidungen und Konzept-Folgen sind schon eingetragen ([[decisions]],
 ## Offene Entscheidungen
 
 Stehen in [[open-questions]]. Für den Start von F0 bis F2 und F7 bis F8
-blockiert keine davon; F9 braucht A7; die Asset-Liste braucht C1.
+blockiert keine davon; F9 braucht A7. Die Asset-Liste enthält für die Eule einen eigenen
+Fisch (Platzhalter in anderer Farbe oder anderem Modell, später ersetzbar).

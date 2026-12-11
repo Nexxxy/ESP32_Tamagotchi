@@ -96,9 +96,9 @@ Für **jede** Frage, eine nach der anderen:
 Sofort, nicht erst am Ende — bricht die Session ab, ist nichts verloren.
 
 1. **`docs/plan/open-questions.md`**: den `###`-Abschnitt der Frage
-   löschen. In der Runden-Einleitung die Zeile „Beantwortet und gelöscht:
-   …“ um die Nummer ergänzen (anlegen, falls noch nicht vorhanden;
-   Bereiche zusammenfassen: „A1–A3, A5–A9“). Ist die Runde danach leer,
+   löschen, restlos. Keine Liste „Beantwortet und gelöscht“ und keine
+   Hinweise auf Beantwortetes in `open-questions.md` führen (die Datei
+   enthält nur offene Fragen). Ist die Runde danach leer,
    den ganzen `## Runde`-Abschnitt entfernen; sind gar keine Fragen mehr
    offen, steht dort „Derzeit sind keine Fragen offen.“
 2. **Betroffener Plan** (meist der im Runden-Kontext verlinkte

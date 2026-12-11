@@ -110,7 +110,7 @@ lehnt jedes Futter ab.
 
 | Futter | Wirkung |
 |---|---|
-| Fisch (Kätzchen), Knochen (Hund) bzw. das Futter der Eule (**[offen]**) | die richtige Mahlzeit: viel Satt, sonst nichts |
+| Fisch (Kätzchen und Eule, die Eule mit eigenem Bild), Knochen (Hund) | die richtige Mahlzeit: viel Satt, sonst nichts |
 | Kuchen | Leckerei: wenig Satt, dafür schnell Spaß; kostet HP (Vorschlag: −10) |
 
 Kuchen ist eine taktische Wahl, z. B. für ein gelangweiltes Tier, aber nie
