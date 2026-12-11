@@ -82,7 +82,7 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
   [spielablauf_tasten_diagramm.md](../../tools/html-helper/spielablauf_tasten_diagramm.md),
   inklusive Eulen-Ei und Schwierigkeits-Auswahl.
 - **Tests:** keine Unit-Tests; Test-Kommando ist `.\bz.ps1 build //...`.
-  Ein Host-Build ist eine Idee in [[todo]].
+  Spiellogik und Simulator in C++ plant [[plan_sim]].
 
 ## Bereits entschieden
 
@@ -158,7 +158,8 @@ Dry-Run.
 | F11 | UI-Gerüst nach dem Tasten-Diagramm | F8, F9, F10 | offen | |
 | F12 | Ruhezustand: Display aus, Light Sleep, Wecken, Nachrechnen | F5, F7, F10, F13 | offen | |
 | F14 | Start in zwei Stufen, OTA-Fenster mit Ladebalken, Rollback | F2, F7, F13 | offen | |
-| F15 | Test-Kind: Profil-Bot spielt das Gerät über die Konsole | F2, F4, F11, Spiellogik | offen | |
+| F15 | Test-Kind gegen das Gerät (Lockstep über die Konsole) | F2, F4, [[plan_sim]] S7 | offen | |
+| F16 | Host-Build: aufgegangen in [[plan_sim]] S0 und S7 | — | verschoben | |
 
 F13 folgt direkt auf F0: Die übrigen Tasks melden ihre Takte dort an.
 
@@ -331,21 +332,19 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F15 Test-Kind
 
-- **Ziel:** Host-Werkzeug nach [[plan_system_debug#Test-Kind]]: spielt die
-  Profile aktiv/normal/faul aus `sim-config.yml` über `B_L`/`B_M`/`B_R` bzw.
-  `act` in bis zu 100-facher Zeit, schreibt ein CSV-Protokoll, vergleicht mit
-  dem Simulator; Replay eines Simulator-Laufs. Firmware-Seite: `act`,
-  Minispiel-Ereignisse, Zeitlimit in Spielzeit.
-- **Dateien:** `tools/dbg/`, `src/debug/`.
-- **Abnahme:** Ein Normal-Lauf über einen Spieltag bei 100-fach läuft ohne
-  Hand am Gerät durch; die Kennzahlen liegen im Rahmen des Simulators.
+- **Ziel:** das C++-Test-Kind aus [[plan_sim]] S7 zusätzlich über die
+  serielle Schnittstelle gegen das Gerät: Lockstep (`time run`), Aktionen
+  oder Tasten, CSV-Protokoll ([[plan_system_debug#Test-Kind]]).
+- **Dateien:** `tools/sim/`, `src/debug/`.
+- **Abnahme:** ein Leben am Gerät im Lockstep ohne Hand am Gerät; die
+  Kennzahlen gleichen dem Lauf gegen das PC-Programm.
 
 ## Tests und Risiken
 
 - **Test:** `.\bz.ps1 build //...` nach jedem Task. Funktion prüft der Nutzer
   am Gerät (Abnahmen oben). Weil es keine Unit-Tests gibt, bleibt `core`
-  plattformneutral: Ein späterer Host-Build ([[todo]]) kann die Spiellogik
-  gegen den Simulator prüfen.
+  plattformneutral: Sie läuft als C++-Simulator auf dem PC
+  ([[plan_sim]]).
 - **verify-image:** Die Partitionstabelle bleibt; es ändert sich nur
   `firmware.bin`, das schon heute nur für den Referenz-Sketch golden ist.
 - **RTC-Modul:** Das DS3231-Modul (ZS-042) läuft an 3,3 V, die Pull-ups

@@ -6,7 +6,7 @@ status: aktiv
 
 # Plan: Firmware-Architektur — Log, Debug-Konsole, Test-Kind
 
-Teil von [[plan_system]] (Tasks F1, F2, F6, F15), neben dem technischen
+Teil von [[plan_system]] (Tasks F1, F2, F6, F15) und [[plan_sim]] (S7), neben dem technischen
 Entwurf [[plan_system_entwurf]]. Ziel: Das Gerät lässt sich über die
 serielle Schnittstelle vollständig steuern und beobachten, damit Testläufe
 ohne Hand am Gerät und schneller als in Echtzeit gehen.
@@ -45,6 +45,7 @@ Vorgesehene Befehle:
 | `evt on\|off` | Ereignisstrom ein/aus: maschinenlesbare Zeilen `#evt <spielminute> <name> <werte>` (s. [[#Test-Kind]]) |
 | `time`, `time set <datum> <uhrzeit>` | Uhr zeigen bzw. die RTC stellen |
 | `time offset <dauer>`, `time scale <1–100>`, `time freeze on\|off`, `time warp <dauer>` | Debug-Eingriffe in die Zeit; Dauer als `+2h`, `90m`, `3d` |
+| `time run <dauer>`, `time run until <spielminute>` | Lockstep: so schnell wie möglich bis dahin rechnen, Ereignisse melden, dann anhalten |
 | `poweroff <dauer>` | Aus-Zeit simulieren und nachrechnen |
 | `sleep now`, `sleep timeout <dauer> [spielzeit]`, `sleep off` | Ruhezustand auslösen, Zeitlimit setzen (wahlweise in Spielzeit), abschalten |
 | `screen` | Screenshot als Index-Daten plus Palette |
@@ -57,53 +58,62 @@ Das Host-Werkzeug `tools/dbg/` schickt Befehle, speichert das Log als
 CSV/Text und Screenshots als PNG; es startet nur der Nutzer, denn es greift
 auf den COM-Port zu.
 
+## Testen: SIL vor HIL
+
+Das meiste wird ohne Gerät getestet (Software in the Loop, SIL); das Gerät
+(Hardware in the Loop, HIL) prüft nur, was nur am Gerät geht.
+
+| Stufe | Was läuft | Prüft | Dauer je Leben |
+|---|---|---|---|
+| SIL: Simulator | `pflege_sim.exe` mit der C++-Spiellogik aus `src/core` (dieselbe wie auf dem Gerät) und den Kind-Profilen ([[plan_sim]]) | Balancing, Regeln, Pflegeaufwand, Konsolen-Protokoll | Millisekunden; 300 Leben in wenigen Sekunden |
+| HIL, Lockstep | echtes Gerät, Test-Kind über die Konsole, Zeit springt von Blick zu Blick | Firmware im Ganzen: Tasten, Menüs, Speichern, Nachrechnen | unter 1 min (Aktionen) bzw. einige Minuten (Tasten) |
+| HIL, Echtzeit | echtes Gerät, Tempo 1- bis 100-fach | Zeitverhalten, Ruhezustand, Wecken, Strom, Stabilität über Tage | 100-fach rund 4 h |
+
+Grundsatz: Eine Regel wird im Simulator balanciert und getestet; weil
+Simulator und Gerät denselben C++-Code rechnen, bestätigt das Gerät nur noch
+Bedienung, Zeitverhalten, Schlaf und Speichern.
+
 ## Test-Kind
 
-Ein Host-Werkzeug spielt ein Kind nach den Profilen des Simulators (aktiv,
-normal, faul aus `tools/html-helper/sim-config.yml`, Abschnitt `profile`)
-gegen das echte Gerät, mit echter Firmware und echter Spiellogik, in bis zu
-100-facher Zeit. Es prüft, ob das Gerät das Spiel so trägt, wie der
-Simulator es vorhersagt: Überleben, Pflegeaufwand, Häufchen, Krankheit.
+Ein Test-Werkzeug spielt ein Kind nach den Profilen des Simulators (aktiv,
+normal, faul aus `tools/html-helper/sim-config.yml`, Abschnitt `profile`).
+Es spricht immer dasselbe Konsolen-Protokoll, ob mit `pflege_sim.exe
+--console` über stdin/stdout (SIL) oder mit dem Gerät über die serielle
+Schnittstelle (HIL). Ein Werkzeug, zwei Ziele.
 
-- **Ablauf:** Das Werkzeug stellt per Konsole Startzustand und Tempo ein
-  (`wipe`, `time set`, `time scale 100`, `evt on`), dann „blickt“ es nach
-  den Blick-Intervallen des Profils aufs Gerät und handelt nach dessen
-  Reaktions-Regeln (Rangfolge Medizin, Häufchen, Baden, Füttern, Spielen;
-  Vergessen, Betreuung, Licht aus). Alle Zeiten des Kindes laufen in
-  Spielzeit, die es aus dem Ereignisstrom liest; das Werkzeug ist dadurch
-  vom Tempo unabhängig.
-- **Zwei Steuerarten:** *Tasten* (`B_L`/`B_M`/`B_R`): navigiert die echten
-  Menüs und testet die Bedienung mit; das ist der Standard. *Aktionen*
-  (`act …`): unabhängig vom Menü, für lange, schnelle Läufe der reinen
-  Spiellogik.
+- **Ablauf:** Das Werkzeug stellt per Konsole den Startzustand ein (`wipe`,
+  `time set`, `evt on`), „blickt“ nach den Blick-Intervallen des Profils aufs
+  Tier und handelt nach dessen Reaktions-Regeln (Rangfolge Medizin,
+  Häufchen, Baden, Füttern, Spielen; Vergessen, Betreuung, Licht aus).
+- **Lockstep statt festem Tempo:** Mit `time run <dauer>` bzw.
+  `time run until <spielminute>` rechnet das Ziel so schnell es kann bis zum
+  nächsten Blick des Kindes, meldet die Ereignisse dazwischen und wartet dann
+  auf die Aktionen. Ein Leben hat je nach Profil rund 800 bis 2000 Blicke;
+  bei rund 10–20 ms je Rundlauf über USB dauert ein Leben am Gerät im
+  Aktions-Modus unter einer Minute. Das feste Tempo (`time scale`) bleibt
+  für Tests, die echtes Zeitverhalten brauchen.
+- **Zwei Steuerarten:** *Aktionen* (`act …`): unabhängig vom Menü, für
+  schnelle Läufe der Spiellogik; Standard im SIL. *Tasten*
+  (`B_L`/`B_M`/`B_R`): navigiert die echten Menüs und testet die Bedienung
+  mit. Tastendrücke, Entprellen, Animationen und Minispiele laufen in
+  Echtzeit; ein Test-Modus kürzt Animationen ab, sonst dauert ein Leben im
+  Tasten-Modus deutlich länger.
 - **Minispiele:** Im Tasten-Modus meldet das Gerät per Ereignis, wann
-  gedrückt werden muss; das Werkzeug trifft mit der Geschick-Wahrscheinlichkeit
-  des Profils. Im Aktions-Modus würfelt die Firmware das Ergebnis mit
-  demselben Geschick-Wert.
+  gedrückt werden muss; das Werkzeug trifft mit der
+  Geschick-Wahrscheinlichkeit des Profils. Im Aktions-Modus würfelt die
+  Spiellogik das Ergebnis mit demselben Geschick-Wert.
 - **Ereignisstrom:** `#evt <spielminute> <name> <werte>`, z. B. Häufchen,
   Bedarf beginnt/endet, Schlaf, Nickerchen, krank, Stufe, Tod, Screen,
-  Minispiel-Signal, Zustand nach jeder Aktion. Das Werkzeug reagiert darauf,
-  statt ständig `state` abzufragen.
-- **Tempo:** Bei 100-fach dauert eine Spielminute 0,6 s, ein 17-Tage-Leben
-  rund 4 h. Die Spiellogik rechnet eine Minute in Mikrosekunden, Grenze ist
-  eher die Bildausgabe; die Engine zeichnet ohnehin höchstens 30 Bilder/s.
-  Für noch schnellere reine Logik-Läufe bleibt `time warp`.
-- **Ruhezustand im Test:** Das 2-min-Zeitlimit läuft in Echtzeit; bei
-  100-fach schaut das Test-Kind öfter als alle 2 min, das Gerät schliefe nie.
-  Für Testläufe lässt sich das Zeitlimit in Spielzeit umschalten, damit
-  Schlaf, Wecken und Nachrechnen mitgetestet werden.
-- **Protokoll und Vergleich:** Das Werkzeug schreibt je Lauf eine CSV
-  (Spielminute, Werte, Aktionen, Ereignisse). Dieselbe Auswertung wie für
-  den Simulator (`helper/analysis/pflegefrequenz.js`) rechnet daraus Pflege
-  pro Tag; Gerät und Simulator lassen sich so direkt vergleichen.
-- **Wiederholung (Replay):** Spielt das Werkzeug die Aktionsfolge eines
-  Simulator-Laufs mit demselben Zufalls-Startwert ab, müssen die Werte
-  Minute für Minute gleich sein. Das ist der schärfste Test, ob die
-  C++-Spiellogik dem Simulator entspricht.
-- **Umsetzung (Annahme):** Python mit pyserial aus der PlatformIO-Umgebung
-  unter `tools/dbg/`, wie das übrige Host-Werkzeug; das Kind-Modell folgt dem
-  des Simulators, die Profil-Werte liest es aus `sim-config.yml`. Den Lauf
-  startet der Nutzer, denn er greift auf den COM-Port zu.
-- **Später ohne Gerät:** Ein Host-Build der Spiellogik ([[todo]]) könnte
-  dieselben Läufe auf dem PC noch schneller rechnen; das Test-Kind prüft
-  dann zusätzlich Firmware, Tasten und Zeitverhalten.
+  Minispiel-Signal, Zustand nach jeder Aktion.
+- **Ruhezustand im Test:** Das 2-min-Zeitlimit läuft in Echtzeit; für
+  Testläufe lässt es sich in Spielzeit umschalten, damit Schlaf, Wecken und
+  Nachrechnen mitgetestet werden.
+- **Protokoll und Vergleich:** je Lauf eine CSV (Spielminute, Werte,
+  Aktionen, Ereignisse); dieselbe Auswertung wie für den Simulator
+  (`helper/analysis/pflegefrequenz.js`) rechnet daraus Pflege pro Tag.
+- **Replay:** Die Aktionsfolge eines Simulator-Laufs mit demselben
+  Zufalls-Startwert am Gerät abgespielt muss Minute für Minute dieselben
+  Werte ergeben; das prüft Uhr, Speichern und Nachrechnen der Firmware.
+- **Umsetzung:** C++ unter `tools/sim/`, mit dem Kind-Modell des
+  Simulators ([[plan_sim]] S7), gebaut mit dem MSYS2-GCC. Läufe gegen das
+  Gerät startet der Nutzer, denn sie greifen auf den COM-Port zu.

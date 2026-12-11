@@ -38,7 +38,6 @@ _(leer)_
 ## Ideen
 
 - `[Idee]` Weitere Arduino-Libs als eigene `libs/`-Ordner: eingecheckte Original-Struktur plus `BUILD.bazel` und `VENDOR.md` wie beim Core; dazu `_FRAMEWORK_PREFIX_MAP` in `tools/toolchain/cc_toolchain_config.bzl` um deren Ordner erweitern und die `filegroup` `//libs` in `libs/BUILD.bazel` ergänzen.
-- `[Idee]` x86-Build mit Host-Toolchain und Host-Unit-Tests: `bazel test` braucht Bash, die Host-C++-Erkennung ist abgeschaltet (`.bazelrc`), `--config=x86` bricht mit „No matching toolchains found" ab, `//platforms:x86` ist nur als Plattform definiert, `//h:headers` ist plattformneutral.
 - `[Idee]` Laufzeit-Autoerkennung des COM-Ports im Flash-Ziel (`tools/esp/flash_monitor.py.tpl`); bisher nur `ESP_PORT` aus `setup.ps1` oder `--port`.
 
 - `[Idee]` RTC RV-3028-C7 statt DS3231, falls auf lange Akkulaufzeit optimiert wird: rund 45 nA, 32-bit-UNIX-Zähler (Aus-Dauer ohne Datumsrechnung), aber nicht temperaturkompensiert; braucht eine zweite Treiber-Variante (`src/hal/rtc`), s. [[decisions]].
