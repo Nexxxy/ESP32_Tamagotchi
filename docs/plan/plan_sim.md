@@ -79,7 +79,16 @@ Begründungen im [[decisions|Entscheidungs-Log]].
     wenig, ab 50 nichts. So bleibt Zeit zum Reagieren, aber 0 ist schlimmer, als
     Medizin heilen kann.
   - **Medizin:** hält die HP höchstens an, solange Mängel bestehen. Erst Baden,
-    Spielen und Sauber machen, dann hilft sie.
+    Spielen und Sauber machen, dann hilft sie. Umsetzung (`medizin_modus` 1):
+    - Ist Satt, Spaß oder Hygiene unter 20 (starker Mangel, Langeweile
+      eingeschlossen), gleicht der Heil-Buff nichts aus.
+    - Leichtere Mängel (Müdigkeit, Häufchen) gleicht er höchstens bis zum
+      Stillstand aus.
+    - Die leichte Strafe 20–50 sperrt die Heilung nicht.
+    - Ohne Mangel heilt er voll.
+
+    Das ist strenger als G2 (dort sperren nur Hunger und Schmutz); Medizin
+    ersetzt die Pflege nicht.
   - **Kein Allein-Schutz mehr:** Der HP-Boden 30 nach 120 min ohne Blick
     entfällt ersatzlos; Nicht-Hinschauen darf nicht helfen.
   - **Nacht-Schutz:** Am Morgen liegt höchstens ein Häufchen, und dem Tier ist
@@ -87,25 +96,49 @@ Begründungen im [[decisions|Entscheidungs-Log]].
     dürfen entstehen, schaden aber nicht); außerhalb bleibt der Schmutz bei
     10 Pkt./h.
   - **Licht:** Das Kind schaltet es jederzeit ein, auch nachts. Licht länger
-    als 2 min weckt das Tier (`licht_weckt_min` = 2; das Konzept nennt noch
-    1 min). Davor schläft das Tier sichtbar weiter, damit das Kind beruhigt
+    als 3 min weckt das Tier (`schlaf.aufwachen_licht` = 3; das Konzept nennt
+    noch 1 min), damit auch ein Kontroll-Blick mit Medizin (3 min Licht) nicht
+    weckt. Davor schläft das Tier sichtbar weiter, damit das Kind beruhigt
     ist. „Licht an“ wird eine Kern-Aktion und im Kind-Modell ein
-    Morgenritual; Taghell bleibt 8:00. Die Lampen-Prüfung wird ein Übergang
+    Morgenritual; Taghell bleibt 8:00. Ausschalten geht von 18:00 bis 8:00
+    (Taghell), nicht nur bis 7:00. Ein nächtlicher Kontroll-Blick (Licht
+    kurz an, schauen, wieder aus) weckt das Tier nicht und ändert keine Werte;
+    das Kind-Modell bildet ihn nach. Die Lampen-Prüfung wird ein Übergang
     (vorher < 8:00, jetzt ≥ 8:00), nicht „Uhrzeit == 8:00“.
   - **Betreuung:** dauert mindestens 1 h, für Schule und Geburtstag ohne
     Missbrauch als Reset. Die Abgabe hebt keine Werte an und räumt nichts
     ab; in der Betreuung sinken die Werte langsam bis zu einem unteren
     Minimum (die Fitness darf mitsinken). Abgeben und sofort Abholen bringt
-    so nichts. Mindestwerte und „einmal am Tag“ im Kern: siehe
-    [[open-questions]] H1.
+    so nichts. Die Minima liegen über den Nickerchen- und Langeweile-Grenzen
+    (Satt 40, Fitness 50, Spaß 20; als Regler im Balancing nachstellbar), das
+    Tier kommt wach zurück. „Einmal am Tag“ prüft der Kern, nicht nur das
+    Kind-Modell.
   - **Sauber machen:** bleibt „Häufchen weg, +0 Hygiene“. Ein liegendes
     Häufchen zeigt Gestank-Wölkchen und Fliegen, sobald der HP-Verlust nach
     60 min beginnt; beides verschwindet beim Wegmachen (Display-Aufgabe in
     [[plan_system]], keine Regeländerung).
   - **Schwierigkeit:** Erst die Regeln oben umsetzen (S9), dann stellt eine
     Balancing-Runde Schwer und Ultra über HP-Verlust-Faktor und Abbau-Faktor
-    auf die Ziele 5/25/46 % Tod (Profil „normal“). Der Krankheits-Faktor
+    auf die Ziele 5/25/46 % Tod (Profil „normal“; „faul“ hat kein eigenes
+    Ziel und darf immer sterben). Der Krankheits-Faktor
     wird gestrichen (wirkt nicht, Krankheit ist sofort mit Medizin heilbar).
+  - **Balancing-Paket:**
+    - **Werte:**
+      - Leichte Strafe von 20 bis 50 (`hp.mittel_unter` 50), ein Viertel der
+        vollen (`mittel_faktor` 25).
+      - Erholung trotz leichter Strafe (`mittel_erholung` 1).
+      - Ruhiges Spiel unter HP 50 mit 50 % Spaß und 50 % Fitness-Kosten.
+      - Nacht-Spaß 50 % der Tagesrate.
+      - Betreuung „sinkt langsam“ mit 50 % Abbau, Minima 40/50/20.
+    - **Schwierigkeit:** HP-Verlust-Faktor auf allen Stufen 70 %, nur der
+      Abbau-Faktor steigt: 60 / 90 / 120 % (Normal / Schwer / Ultra).
+    - **Ergebnis der Balancing-Runde:** 5,0 / 23,7 / 47,7 % Tod für
+      „normal“, Pflege 32 / 42 / 51 min am Tag.
+    - **Folge:** Auf Normal sinken die Werte 40 % langsamer als die
+      Konzeptwerte, z. B. Satt −1 je 8,3 statt 5 min.
+    - **Vor dem Festschreiben:** Das Paket wird mit mehr Leben und anderen
+      Seeds bestätigt und dann als Standard eingetragen; die Hashes werden
+      neu eingefroren.
   - **Fortschritt und Todesursache:** Ein Engel-Zähler (Sterne im
     Nachtfenster, wenige Bytes) überlebt das Leben des Tiers; das ist eine
     bewusste Ausnahme zu Säule 5 (Konzept zieht `doc-sync` nach). Jeder
