@@ -1,97 +1,88 @@
 // Gemeinsame Bausteine fuer die Analysen unter helper/analysis/ (Node, nur Standardbibliothek).
 //
-//   loadSim({ instrument })  laedt den Pflege-Simulator (tools/html-helper/pflege_sim.html) in einen vm-Kontext
-//                            und liefert { S, Y, htmlSha, instrumented }.
-//                            instrument = true: Kopie des sim-core-Quelltexts IM SPEICHER mit Beobachtungs-Haken
-//                            (A.h.*) an festen Stellen; die Datei selbst wird nie veraendert. Jeder Haken wird
-//                            genau einmal ersetzt, sonst Abbruch (der Simulator wurde dann umgebaut).
-//   loadConfig(S, Y, path)   Konfiguration aus YAML (mit Normalisierung) oder S.defaults()
-//   parseArgs(argv, spec)    --name wert / --name=wert / --flag
-//   Statistik: mean, quantile, fmt; Ausgabe: csvLine, mdTable, mkdirp
+// Der Pflege-Simulator ist seit S6 das C++-Programm pflege_sim.exe (tools/sim). Die Analysen rufen es als Prozess auf
+// und werten sein JSON aus; der JS-Kern in pflege_sim.html wird nicht mehr geladen.
+//
+//   findExe(explicit)            Pfad zu pflege_sim.exe: --exe > Umgebungsvariable PFLEGE_SIM_EXE > Cache
+//                                (helper/analysis/out/.exe-path) > "bz cquery" + "bz info execution_root"
+//   runSim(exe, args)            ruft pflege_sim.exe mit "--json -" auf und liefert { json, stderr, ms }
+//   simArgs(opts)                Kommandozeile fuer pflege_sim.exe aus { config, runs, seed, level, profile, sets }
+//   parseArgs(argv, spec)        --name wert / --name=wert / --flag (spec[k].multi: mehrfach -> Liste)
+//   Statistik: mean, quantile, fmt; Ausgabe: csvLine, mdTable, mkdirp, readCsv
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
-const crypto = require('crypto');
+const cp = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const SIM_HTML = path.join(ROOT, 'tools', 'html-helper', 'pflege_sim.html');
 const SIM_YML = path.join(ROOT, 'tools', 'html-helper', 'sim-config.yml');
+const EXE_CACHE = path.join(__dirname, 'out', '.exe-path');   // out/ ist git-ignoriert
+const EXE_TARGET = '//tools/sim:pflege_sim';
 
-function block(html, id) {
-  const re = new RegExp('^<script id="' + id + '">\\n([\\s\\S]*?)^</script>', 'm');
-  const m = re.exec(html);
-  if (!m) throw new Error('Skriptblock nicht gefunden: ' + id);
-  return m[1];
-}
-
-/** Ersetzt `find` (genau ein Treffer) durch `repl(find)`. */
-function patchOnce(src, find, repl, name) {
-  const first = src.indexOf(find);
-  if (first < 0 || src.indexOf(find, first + 1) >= 0) {
-    throw new Error('Instrumentierung "' + name + '": Muster nicht genau einmal gefunden (Simulator umgebaut?)');
+function viaBazel() {
+  const bz = path.join(ROOT, 'bz.ps1');
+  let lastErr = '';
+  for (const shell of ['pwsh', 'powershell']) {
+    const run = args => cp.spawnSync(shell, ['-NoProfile', '-File', bz].concat(args), { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const q = run(['cquery', '--output=files', EXE_TARGET]);
+    if (q.error) { lastErr = String(q.error); continue; }
+    const rel = (q.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(s => /pflege_sim\.exe$/.test(s))[0];
+    const i = run(['info', 'execution_root']);
+    const root = (i.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).pop();
+    if (rel && root) return path.resolve(root, rel);
+    lastErr = (q.stderr || '') + (i.stderr || '');
   }
-  return src.slice(0, first) + repl + src.slice(first + find.length);
+  throw new Error('pflege_sim.exe nicht gefunden. Erst bauen: .\\bz.ps1 build ' + EXE_TARGET + ' (' + lastErr.trim().slice(0, 300) + ')');
 }
 
-/**
- * Haken im sim-core (alle ueber A.h, nur wenn gesetzt). Gemeinsame Argumente "ctx": i, stage, mode, mod, schonWin, sec, we.
- *   A.h.spend(a, minutes, code, ctx)   Aktion des Kindes (code: 0-7 = ACTION_LABELS, 8 Kuchen)
- *   A.h.ev(name, ctx)                  'geweckt' | 'zufallskrank'
- *   A.h.poopDue(fed, mode, ctx)        Haeufchen-Uhr abgelaufen
- *   A.h.need(k, ctx)                   Bedarfs-Ereignis k (0-4, NEED_LABELS) beginnt
- *   A.h.def(defAct, ctx)               Mangel-Zustaende dieser Minute (5 Bool, CAUSE_LABELS)
- *   A.h.tick(ctx, lampOn)              jede lebende Minute ausserhalb des Eis (vor Moduswechsel der Minute)
- *   A.h.look(kind, ctx)                Blick des Kindes (0 normal, 1 Abgabe Betreuung, 2 Abend-Ritual)
- */
-function instrumentSimCore(src) {
-  const C = 'i, stage, mode, mod, schonWin, sec, we';
-  src = patchOnce(src, 'A.kidAct[a] += minutes;',
-    'A.kidAct[a] += minutes; if (A.h) A.h.spend(a, minutes, code === undefined ? a : code, ' + C + ');', 'spend');
-  src = patchOnce(src, 'if (tr) tr.acts.push(i, 10);',
-    'if (A.h) A.h.ev("geweckt", ' + C + '); if (tr) tr.acts.push(i, 10);', 'wake');
-  src = patchOnce(src, 'if (tr) tr.acts.push(i, 9);',
-    'if (A.h) A.h.ev("zufallskrank", ' + C + '); if (tr) tr.acts.push(i, 9);', 'zufallskrank');
-  src = patchOnce(src, 'if (poopFed && mode !== 3) {',
-    'if (A.h) A.h.poopDue(poopFed, mode, ' + C + '); if (poopFed && mode !== 3) {', 'poopDue');
-  src = patchOnce(src, 'needOpen[k] = true; needStart[k] = i; needSi[k] = si;',
-    'needOpen[k] = true; needStart[k] = i; needSi[k] = si; if (A.h) A.h.need(k, ' + C + ');', 'need');
-  src = patchOnce(src, 'var anyDef = defAct[0]',
-    'if (A.h) A.h.def(defAct, ' + C + '); var anyDef = defAct[0]', 'def');
-  src = patchOnce(src, 'A.alive[si]++; A.aliveHour[hi]++; A.aliveStage[stage]++;',
-    'A.alive[si]++; A.aliveHour[hi]++; A.aliveStage[stage]++; if (A.h) A.h.tick(' + C + ', lampOn);', 'tick');
-  src = patchOnce(src, 'A.looks[si]++; A.looksStage[stage]++;',
-    'A.looks[si]++; A.looksStage[stage]++; if (A.h) A.h.look(kind, ' + C + ');', 'look');
-  return src;
+function findExe(explicit) {
+  const cand = explicit || process.env.PFLEGE_SIM_EXE;
+  if (cand) {
+    if (!fs.existsSync(cand)) throw new Error('pflege_sim.exe nicht gefunden: ' + cand);
+    return path.resolve(cand);
+  }
+  try {
+    const c = fs.readFileSync(EXE_CACHE, 'utf8').trim();
+    if (c && fs.existsSync(c)) return c;
+  } catch (e) { /* kein Cache */ }
+  const p = viaBazel();
+  if (!fs.existsSync(p)) throw new Error('pflege_sim.exe fehlt: ' + p + ' - erst bauen: .\\bz.ps1 build ' + EXE_TARGET);
+  fs.mkdirSync(path.dirname(EXE_CACHE), { recursive: true });
+  fs.writeFileSync(EXE_CACHE, p);
+  return p;
 }
 
-function loadSim(opts) {
-  opts = opts || {};
-  const raw = fs.readFileSync(SIM_HTML, 'utf8');
-  const html = raw.replace(/\r\n/g, '\n');
-  const ctx = vm.createContext({ console });
-  vm.runInContext(block(html, 'yaml-core'), ctx, { filename: 'yaml-core' });
-  let core = block(html, 'sim-core');
-  if (opts.instrument) core = instrumentSimCore(core);
-  vm.runInContext(core, ctx, { filename: opts.instrument ? 'sim-core-instrumentiert' : 'sim-core' });
-  return {
-    S: ctx.PflegeSim, Y: ctx.MiniYaml, instrumented: !!opts.instrument,
-    htmlSha: crypto.createHash('sha256').update(raw).digest('hex').slice(0, 12)
-  };
+/** opts: { config, runs, seed, level, profile (Komma-Liste), sets (Liste "pfad=wert"), agg (bool), noTrace (bool) } */
+function simArgs(opts) {
+  const a = [];
+  if (opts.config) a.push('--config', opts.config);
+  if (opts.runs !== undefined && opts.runs !== null) a.push('--runs', String(opts.runs));
+  if (opts.seed !== undefined && opts.seed !== null) a.push('--seed', String(opts.seed));
+  if (opts.level !== undefined && opts.level !== null) a.push('--level', String(opts.level));
+  if (opts.profile) a.push('--profile', opts.profile);
+  (opts.sets || []).forEach(s => a.push('--set', s));
+  if (opts.agg) a.push('--agg');
+  if (opts.noTrace) a.push('--no-trace');
+  return a;
 }
 
-/** cfgPath: null = Standardwerte des Simulators (S.defaults()); sonst YAML-Datei (normalisiert). */
-function loadConfig(S, cfgPath) {
-  if (!cfgPath) return { config: S.defaults(), warnings: [], source: 'S.defaults()' };
-  const r = S.configFromYaml(fs.readFileSync(cfgPath, 'utf8'));
-  if (r.errors.length) throw new Error('Konfigurationsfehler: ' + r.errors.join(' | '));
-  return { config: r.config, warnings: r.warnings, source: cfgPath };
+function runSim(exe, args) {
+  const t = Date.now();
+  const r = cp.spawnSync(exe, args.concat(['--json', '-', '--quiet']), { cwd: ROOT, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  if (r.error) throw new Error('pflege_sim.exe nicht startbar: ' + r.error);
+  if (r.status !== 0) {
+    throw new Error('pflege_sim.exe Exit-Code ' + r.status + (r.status === 2 ? ' (Konfigurationsfehler)' : '') +
+      ': ' + (r.stderr || '').trim().slice(0, 500));
+  }
+  let json;
+  try { json = JSON.parse(r.stdout); } catch (e) { throw new Error('JSON der exe nicht lesbar: ' + e.message); }
+  return { json, stderr: r.stderr || '', ms: Date.now() - t };
 }
 
 function parseArgs(argv, spec) {
   const out = {};
-  Object.keys(spec).forEach(k => { out[k] = spec[k].def; });
+  Object.keys(spec).forEach(k => { out[k] = spec[k].multi ? [] : spec[k].def; });
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error('Unerwartetes Argument: ' + a);
@@ -100,7 +91,11 @@ function parseArgs(argv, spec) {
     if (eq >= 0) { v = k.slice(eq + 1); k = k.slice(0, eq); }
     if (!spec[k]) throw new Error('Unbekannte Option: --' + k);
     if (spec[k].flag) out[k] = true;
-    else { if (v === undefined) v = argv[++i]; out[k] = spec[k].num ? Number(v) : v; }
+    else {
+      if (v === undefined) v = argv[++i];
+      if (spec[k].multi) out[k].push(v);
+      else out[k] = spec[k].num ? Number(v) : v;
+    }
   }
   return out;
 }
@@ -120,7 +115,7 @@ function fmt(v, d) {
 function csvLine(cells) {
   return cells.map(c => {
     if (c === null || c === undefined) return '';
-    const s = typeof c === 'number' ? String(c) : String(c);
+    const s = String(c);
     return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }).join(';');
 }
@@ -130,7 +125,22 @@ function mdTable(head, rows) {
     .concat(rows.map(r => '| ' + r.map(esc).join(' | ') + ' |')).join('\n') + '\n';
 }
 function mkdirp(p) { fs.mkdirSync(p, { recursive: true }); }
+/** CSV mit Trenner ";" (ohne Anfuehrungszeichen-Sonderfaelle ausser "..."), liefert Liste von Objekten. */
+function readCsv(file) {
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
+  const split = l => {
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < l.length; i++) {
+      const c = l[i];
+      if (q) { if (c === '"') { if (l[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true; else if (c === ';') { out.push(cur); cur = ''; } else cur += c;
+    }
+    out.push(cur); return out;
+  };
+  const head = split(lines[0]);
+  return lines.slice(1).map(l => { const c = split(l), o = {}; head.forEach((h, i) => { o[h] = c[i]; }); return o; });
+}
 
 module.exports = {
-  ROOT, SIM_HTML, SIM_YML, loadSim, loadConfig, parseArgs, mean, quantile, fmt, csvLine, mdTable, mkdirp
+  ROOT, SIM_YML, findExe, simArgs, runSim, parseArgs, mean, quantile, fmt, csvLine, mdTable, mkdirp, readCsv
 };
