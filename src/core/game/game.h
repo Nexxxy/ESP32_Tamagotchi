@@ -1,0 +1,246 @@
+// Spiellogik des Tamagotchi: Tierzustand, Minuten-Schritt und Aktionen.
+//
+// Uebertragung des frueheren JS-Simulators (pflege_sim.html, sim-core: compile und
+// runCompiled), bitgleich: gleiche Reihenfolge der Rechnungen und Zufallsziehungen, double
+// wie im JS, Rundung ueber js::round. Danach geaendert (nur hier): Haeufchen-Grenze
+// (hygiene.haeufchen_max) und Schmutz je liegendem Haeufchen statt Einmalkosten
+// (hygiene.haeufchen_abbau). Plattformneutral (Firmware und PC): kein Heap, keine
+// Exceptions, keine Ein-/Ausgabe.
+//
+// Ablauf einer Spielminute (wie im JS):
+//   tick()     Schritte 1-6: Kontext (Uhr, Stufe, Licht, Betreuung, unruhige Nacht), Abbau
+//              (mit Schmutz je liegendem Haeufchen), Haeufchen-Uhr (mit Grenze), allein
+//              gelassen und HP (ggf. Tod), Zufallskrankheit, Schlaf.
+//   danach     Aktionen des Spielers in derselben Minute (Simulator: das Kind, Schritt 8).
+// Auswertung und Kind liegen nicht hier (tools/sim); MinuteInfo liefert, was sie brauchen.
+#pragma once
+
+#include <cstdint>
+
+#include "src/core/balance/balance_gen.h"
+#include "src/core/rng/rng.h"
+
+namespace tama {
+namespace game {
+
+constexpr int kStageCount = 5;  // Stufen 1-5 (Baby .. Alt); Stufe 0 = Ei
+constexpr int kLevelCount = 3;  // Normal, Schwer, Ultra
+constexpr int kMinPerDay = 1440;
+// Plaetze der Haeufchen-Liste (Firmware und PC gleich) = Obergrenze des Reglers
+// hygiene.haeufchen_max; mehr als Rules::poopMax Haeufchen liegen nie.
+constexpr int kMaxPoops = 8;
+
+// Zustand des Tieres (mode).
+enum Mode : uint8_t {
+    kAwake = 0,       // wach
+    kNightSleep = 1,  // Nachtschlaf
+    kNap = 2,         // Nickerchen
+    kDaycare = 3,     // Betreuung
+    kEgg = 4,         // Ei
+};
+
+// Todesursachen (Index in causeLoss); -1 = keine.
+enum Cause : int8_t {
+    kCauseNone = -1,
+    kCauseHunger = 0,
+    kCauseTired = 1,
+    kCauseBored = 2,
+    kCausePoop = 3,
+    kCauseDirt = 4,
+};
+constexpr int kCauseCount = 5;
+
+// Menge von Minuten des Tages (0..1439) als Bitfeld.
+class MinuteSet {
+public:
+    bool has(int32_t m) const { return (bits_[m >> 5] >> (m & 31)) & 1u; }
+    void set(int32_t m, bool on) {
+        if (on) bits_[m >> 5] |= 1u << (m & 31);
+        else bits_[m >> 5] &= ~(1u << (m & 31));
+    }
+
+private:
+    uint32_t bits_[kMinPerDay / 32] = {};
+};
+
+// Uhrzeit m im (ggf. ueber Mitternacht laufenden) Fenster [a, b); a == b: leer (JS inWindow).
+inline bool inWindow(double m, double a, double b) {
+    if (a == b) return false;
+    return a < b ? (m >= a && m < b) : (m >= a || m < b);
+}
+
+// Kompilierte Regeln (JS: compile(), Tierteil von K). Alle Werte wie im JS als double,
+// Index der Stufen-Felder 1-5 (0 unbenutzt).
+struct Rules {
+    int level = 0;  // gerechnete Schwierigkeitsstufe 0-2
+    double eiMin = 0, eiMax = 0;
+    int32_t stageDur[kStageCount + 1] = {};  // Minuten (gerundet)
+    double hungerF[kStageCount + 1] = {}, spielF[kStageCount + 1] = {}, krankP[kStageCount + 1] = {};
+    double portion[kStageCount + 1] = {}, poopEvery[kStageCount + 1] = {}, hygF[kStageCount + 1] = {};
+    MinuteSet schon, lightOk, unruhig;
+    double rSatt = 0, rFit = 0, rSpass = 0, rHyg = 0;
+    double brake = 0, gNight = 0, gNap = 0, fSchwach = 0, fSterben = 0;
+    double krankU = 0, gesundAb = 0, sterbenU = 0;
+    double hungerU = 0, muedeU = 0, lwU = 0, dreckU = 0;
+    double loss[kCauseCount] = {};  // HP-Verlust je Minute, Reihenfolge wie Cause
+    double lnSatt = 0, lnSpass = 0, lnHyg = 0, lnFit = 0, lnHp = 0, lnBoden = 0;
+    double alAb = 0, alHp = 0, alBoden = 0, alMax = 0;
+    double heal = 0, medHp = 0, medDur = 0;
+    double krankInt = 0, krankKeep = 0;
+    double poopSpread = 0, poopAfterMeal = 0, poopTol = 0;
+    double poopDrain = 0;  // Hygiene-Verlust je liegendem Haeufchen und Minute (x Abbau-Faktor)
+    int poopMax = 0;       // hoechstens so viele Haeufchen liegen (1..kMaxPoops)
+    double sauberHyg = 0, badenHyg = 0, badenUnter = 0;
+    double feedUnter = 0, fishSatt = 0;
+    double kuchenSatt = 0, kuchenSpass = 0, kuchenHp = 0, kuchenAbHp = 0;
+    double playCost = 0, playSpass = 0, playBonus = 0, playHp = 0, playFit = 0, playSatt = 0;
+    double schonAb = 0, schonBis = 0, lichtAusAb = 0;
+    double taghell = 0, einschlafen = 0, wakeFit = 0, wakeLight = 0;
+    double napU = 0, napRuhe = 0, napBis = 0, weckFit = 0;
+    int32_t betrMax = 0;
+    double bSatt = 0, bFit = 0, bSpass = 0;
+    double stHp = 0, stSatt = 0, stFit = 0, stSpass = 0, stHyg = 0;
+};
+
+// Regeln aus der Balancing-Struktur fuer die Stufe b.schwierigkeit.stufe (0-2; 3 = "Alle"
+// und andere Werte rechnen wie im JS mit Normal).
+void compile(const Balance& b, Rules& out);
+
+// Was in einer Minute passiert ist (fuer Auswertung, Trace und Kind).
+struct MinuteInfo {
+    int32_t minute = -1;     // Minute seit Spielstart (JS: i)
+    int32_t abs = 0;         // Startuhrzeit + minute
+    int32_t mod = 0;         // Uhrzeit (Minute des Tages)
+    int32_t day = 0;         // Kalendertag seit Start
+    bool newDay = false;     // erster Tick dieses Tages
+    bool egg = false;        // noch Ei: Schritte 2-6 entfallen
+    uint8_t mode0 = kEgg;    // Zustand nach Schritt 1 (vor den Schlafuebergaengen)
+    bool schon = false;      // Uhrzeit in der Schonzeit
+    bool prot = false;       // Nachtschlaf in der Schonzeit
+    int32_t poopPlanned = 0; // > 0: Haeufchen-Uhr neu gestellt, gewuerfelter Abstand
+    // Ausgang der Haeufchen-Uhr in dieser Minute (hoechstens einer gesetzt):
+    bool poopAppeared = false;  // Haeufchen erschienen
+    bool poopWaits = false;     // abgelaufen ohne Mahlzeit seit dem letzten: wartet auf die naechste
+    bool poopExpired = false;   // abgelaufen in der Betreuung: verfaellt, Uhr startet neu
+    bool poopSkipped = false;   // abgelaufen, aber Grenze poopMax erreicht: kein Haeufchen, Uhr startet neu
+    bool illness = false;    // Zufallskrankheit
+    bool died = false;       // Tod in dieser Minute (Schritte 5-6 entfallen)
+    bool napStart = false;   // Schritt 6: Nickerchen beginnt
+    bool nightStart = false; // Schritt 6: Nachtschlaf beginnt (auch aus dem Nickerchen)
+};
+
+class Pet {
+public:
+    // Neues Leben: Ei; die Brutdauer wird sofort gewuerfelt (erste Zufallszahl).
+    void start(const Rules& rules, rng::Mulberry32& rng, int32_t startMinute);
+
+    // Naechste Minute (Schritte 1-6). Nur aufrufen, solange alive().
+    const MinuteInfo& tick();
+
+    bool alive() const { return !dead_ && minute_ + 1 < total_; }
+    const MinuteInfo& info() const { return info_; }
+
+    // --- Aktionen in der aktuellen Minute (nach tick) ------------------------------------
+    // Jede Pflege-Aktion weckt ein schlafendes Tier (Fitness-Kosten); Rueckgabe true, wenn
+    // es dabei geweckt wurde. Medizin und Licht wecken nicht.
+
+    // Blick des Spielers (setzt die Allein-Uhr zurueck).
+    void noteLook() { lastLook_ = minute_; }
+    // Wecken bzw. Ruhe stoeren (setzt die Nickerchen-Ruhe zurueck).
+    bool wake();
+
+    bool canMedicine() const { return sick_ && buffUntil_ <= minute_; }
+    void giveMedicine() { buffUntil_ = minute_ + r_->medDur; }
+
+    int poopCount() const { return poopCount_; }
+    int32_t poopTime(int q) const { return poops_[q]; }
+    // Haeufchen q wegmachen (Hygiene steigt um "Sauber machen: Hygiene", auf 100 begrenzt;
+    // Standard 0). Damit endet auch der Schmutz dieses Haeufchens.
+    bool clean(int q);
+
+    bool canBath() const { return hyg < r_->badenUnter; }
+    bool bath();
+
+    bool canFeed() const { return satt < r_->feedUnter; }
+    // Fisch/Knochen: Satt nach Portion der Stufe (auf 100 begrenzt), zaehlt fuer die Haeufchen-Uhr.
+    bool feed();
+
+    bool canPlay() const { return hp >= r_->playHp && fit >= r_->playFit && satt >= r_->playSatt; }
+    // Eine Minispiel-Runde mit Geschick 0-1. Begrenzt nicht (wie im JS): clampAll() danach.
+    bool play(double skill);
+
+    bool canCake() const { return hp >= r_->kuchenAbHp && satt < r_->feedUnter; }
+    // Kuchen (zaehlt nicht als Mahlzeit). Begrenzt nicht: clampAll() danach.
+    bool cake();
+
+    // Werte auf 0-100 begrenzen (HP nur nach oben).
+    void clampAll();
+
+    bool canLightOff() const { return lampOn_ && r_->lightOk.has(info_.mod); }
+    void lightOff();
+
+    void daycareStart();  // Abgabe: Haeufchen weg, Untergrenzen, Zustand Betreuung
+    void daycareEnd();    // Abholung
+
+    // --- Zustand -----------------------------------------------------------------------
+    double hp = 0, satt = 0, fit = 0, spass = 0, hyg = 0;
+
+    uint8_t mode() const { return mode_; }
+    int stage() const { return stage_; }
+    int32_t minute() const { return minute_; }
+    bool lampOn() const { return lampOn_; }
+    bool sick() const { return sick_; }
+    double buffUntil() const { return buffUntil_; }
+    bool restlessNight() const { return ln_; }  // unruhige Nacht (diese Minute)
+    bool alone() const { return al_; }          // allein gelassen (diese Minute)
+    // Mangel c (Cause) in dieser Minute aktiv (Bedingung aus Schritt 4 erfuellt; auch in
+    // Betreuung und Schonzeit-Schlaf, wo er kein HP kostet).
+    bool deficit(int c) const { return defAct_[c]; }
+
+    int32_t total() const { return total_; }            // Lebensende als Engel (Minuten)
+    int32_t stageEnd(int s) const { return ends_[s]; }   // Ende der Stufe s (0 = Ei)
+    bool dead() const { return dead_; }
+    int32_t endMinute() const { return endMin_; }        // Todesminute bzw. total
+    int8_t cause() const { return cause_; }              // Todesursache bzw. -1
+
+private:
+    void planPoop();
+    void ate();
+    void removePoop(int q);
+
+    const Rules* r_ = nullptr;
+    rng::Mulberry32* rng_ = nullptr;
+    MinuteInfo info_{};
+    int32_t startMin_ = 0;
+    int32_t minute_ = -1;
+    int32_t total_ = 0;
+    int32_t ends_[kStageCount + 1] = {};
+    uint8_t mode_ = kEgg;
+    int stage_ = 0;
+    bool lampOn_ = true;
+    int32_t lampOffAt_ = -1000000000;
+    int32_t lightOnMin_ = 1000000000;
+    int32_t lastAct_ = 0;
+    int32_t poops_[kMaxPoops] = {};
+    int poopCount_ = 0;
+    double poopDue_ = -1;
+    bool poopFed_ = false, poopWait_ = false;
+    bool sick_ = false;
+    double buffUntil_ = -1;
+    int32_t betrStart_ = -1;
+    double causeLoss_[kCauseCount] = {};
+    bool defAct_[kCauseCount] = {};
+    bool dead_ = false;
+    int32_t endMin_ = 0;
+    int8_t cause_ = kCauseNone;
+    int32_t day_ = -1;
+    bool ln_ = false, lnOn_ = false;
+    double lnFloor_ = 0;
+    bool al_ = false, alOn_ = false;
+    double alFloor_ = 0;
+    int32_t alUsed_ = 0;
+    int32_t lastLook_ = 0;
+};
+
+}  // namespace game
+}  // namespace tama

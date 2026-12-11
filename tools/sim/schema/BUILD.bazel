@@ -1,0 +1,28 @@
+# Parameter-Schema des Pflege-Simulators (Quelle der Wahrheit fuer alle Parameter).
+#
+#   params.json     Schema: Gruppen, Parameter (Pfad, Label, Standard, Bereich, Schritt,
+#                   Einheit, Typ, Hilfetext), Konstanten; Format siehe "about" in der Datei.
+#   gen_schema.py   Generator (Python-Standardbibliothek), eingebunden ueber die Regel
+#                   sim_schema_gen (schema.bzl):
+#                     //src/core/balance:balance_gen   balance_gen.h (tama::Balance)
+#                     //tools/sim:sim_params_gen       sim_params_gen.h (SimParams, Tabelle)
+#                     :sim_schema_json                 sim_schema.json (Regler im HTML)
+#
+#   bz build //tools/sim/schema:sim_schema_json  -> bazel-bin/tools/sim/schema/sim_schema.json
+
+load(":schema.bzl", "sim_schema_gen")
+
+exports_files(
+    [
+        "params.json",
+        "gen_schema.py",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+sim_schema_gen(
+    name = "sim_schema_json",
+    out = "sim_schema.json",
+    part = "json",
+    visibility = ["//visibility:public"],
+)

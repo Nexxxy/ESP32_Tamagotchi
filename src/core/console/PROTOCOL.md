@@ -1,0 +1,149 @@
+# Konsolen-Protokoll der Spiellogik (Version 1)
+
+Gilt für `pflege_sim.exe --console` (stdin/stdout, SIL) und später für die
+Debug-Konsole der Firmware (serielle Schnittstelle). Umsetzung: `console.h/.cpp`
+(`tama::console::Console`), plattformneutral ohne Heap.
+
+## Zeilen
+
+- Eingabe: eine Befehlszeile, ASCII, Wörter durch Leerzeichen getrennt, höchstens
+  200 Zeichen und 16 Wörter; Zeilenende `\n` oder `\r\n`.
+- Leere Zeilen und Zeilen, die mit `#` beginnen (Kommentare), ergeben **keine**
+  Antwort; so lassen sich Befehlsdateien kommentieren (Replay).
+- Jeder andere Befehl ergibt **genau eine** Antwortzeile, und zwar als letzte Zeile:
+  - `> ok` gefolgt von Feldern `name=wert` (durch Leerzeichen getrennt)
+  - `> err <befehl>: <meldung>`
+- Davor können stehen:
+  - Ereignisse `#evt <spielminute> <name> [wert]` (nur `time run`, bei `evt on`)
+  - Blöcke `#begin <name>`, Datenzeilen, `#end` (`help`, `state`)
+- Leser sollen andere Zeilen überspringen (am Gerät z. B. Log-Zeilen).
+
+## Zahlen
+
+- `fmt dez` (Standard): höchstens zwei Nachkommastellen, für Menschen.
+- `fmt exakt`: Hex-Gleitkomma wie `printf("%a")`, z. B. `0x1.8p+6` = 96,
+  verlustfrei. Das Test-Kind arbeitet so, damit Vergleiche wie „Satt unter 70“
+  genau wie im Simulator ausfallen.
+- Eingaben: Dezimalzahl (`55.5`, `1e2`) oder Hex-Gleitkomma; Ganzzahlen dezimal,
+  `rng`/`seed` auch `0x…`.
+- Dauer: `90`, `90m`, `+2h`, `3d` (Minuten, Stunden, Tage).
+- Uhrzeit: `hh:mm` oder Minute des Tages `0`–`1439`.
+
+## Statuszeile
+
+Antwort von `get` (ohne Namen), `start`, `act` und `time run`/`time warp`:
+
+| Feld | Bedeutung |
+|---|---|
+| `min` | Spielminute seit Start (`-1` vor der ersten Minute) |
+| `stufe` | Altersstufe 0 Ei, 1 Baby … 5 Alt |
+| `modus` | 0 wach, 1 Nachtschlaf, 2 Nickerchen, 3 Betreuung, 4 Ei |
+| `hp`, `satt`, `fit`, `spass`, `hyg` | Werte des Tieres |
+| `haeufchen` | liegende Häufchen |
+| `licht`, `krank` | 0/1 |
+| `kann` | mögliche Aktionen: `M` Medizin, `B` Baden, `F` Füttern, `S` Spielen, `K` Kuchen, `L` Licht aus; `-` keine bzw. keine Spielminute |
+| `zustand` | Zustandswort der letzten Spielminute (siehe unten), hex |
+| `rng` | Stand des Zufallsgenerators, hex |
+| `tot`, `ende`, `ursache` | 0/1; Todesminute bzw. Lebensende als Engel; Ursache 0 Verhungern, 1 Müdigkeit, 2 Langeweile, 3 Häufchen, 4 Schmutz (−1 keine) |
+
+`start` ergänzt `seed`, `schwierigkeit`, `uhr`, `enden=<e0>,…,<e5>` (Ende von Ei
+und Stufen 1–5 in Spielminuten) und `gesamt`; `act` ergänzt `act` und `geweckt`;
+`time run` ergänzt `stop` und `lief` (gerechnete Minuten).
+
+## Befehle
+
+| Befehl | Wirkung, Antwort |
+|---|---|
+| `help` | Block `help` mit allen Befehlen |
+| `info` | `proto=1 leben=<0/1> seed schwierigkeit start evt fmt` |
+| `fmt dez\|exakt` | Zahlformat der Antworten |
+| `start [seed=<n>] [stufe=<normal\|schwer\|ultra\|0-2>] [uhr=<hh:mm>]` | neues Leben (Ei); fehlende Angaben wie beim letzten `start` (PC-Vorgabe: Lauf 0 von `simulation.seed`, `simulation.start_uhrzeit`, `schwierigkeit.stufe`) |
+| `reset` | neues Leben mit den Angaben des letzten `start` |
+| `state` | Block `state`: alle Werte `name=wert` (Namen wie bei `get`) |
+| `get` | Statuszeile; vor dem ersten `start`: `> ok leben=0` |
+| `get <name>` | ein Wert: `min tag uhr stufe modus hp satt fit spass hyg haeufchen licht krank medizin_bis unruhig allein mangel kann zustand rng tot ende ursache gesamt enden seed schwierigkeit start`, sonst Balancing-Parameter über den Gastgeber (Pfad wie in `sim-config.yml`, z. B. `hp.erholung`) |
+| `set <name> <wert>` | `hp satt fit spass hyg` (0–100), `rng` (Zufallsstand), `seed` (für das nächste `start`/`reset`), Balancing-Parameter (mit den Grenzen des Schemas; wirken sofort, Stufendauern und Brutdauer ab dem nächsten `start`) |
+| `act <aktion> [arg]` | Aktion ohne Menü in der aktuellen Spielminute: `blick` (Allein-Uhr zurück), `fuettern`, `kuchen`, `spielen [geschick 0-1]` (Ergebnis des Minispiels, Standard 1), `baden`, `sauber [index]` (Standard: jüngstes), `medizin`, `licht` (aus), `abgabe` bzw. `betreuung`, `abholen`, `wecken`. Nicht möglich (z. B. satt): `> err act: <aktion>: <grund>` |
+| `time` | `min tag uhr` |
+| `time run <dauer> [until …] [draw <ab>]` | Lockstep: so schnell wie möglich rechnen, Ereignisse melden, dann anhalten |
+| `time run until <bedingung>… [draw <ab>]` | Bedingungen: Spielminute (Halt nach dieser Minute), `rng` (die Spiellogik hat Zufallszahlen gezogen), `haeufchen` (erschienen), `krank` (Zufallskrankheit), `schlaf` (Nickerchen bzw. Nachtschlaf beginnt), `stufe`, `zustand` (Zustandswort geändert); mit Dauer gilt das Frühere |
+| `time warp <dauer>` | rechnen ohne Ereignisse und Bedingungen |
+| `evt on\|off` | Ereignisstrom; `evt` zeigt den Stand |
+| `evt unter <hp\|satt\|fit\|spass\|hyg> <schwelle>` | Schwelle im Zustandswort melden (Bit 17 + Nummer, höchstens 4); `evt unter aus` löscht alle |
+| `B_L`, `B_M`, `B_R`, `B_LR` `[ms]`, `btn <L\|M\|R\|LR> [ms]` | Tastendruck; im SIL `> err …: im SIL nicht verfuegbar` (kein Menü-Modell, kommt mit der Firmware über `Host::button`) |
+
+`time run` hält immer bei Tod (`stop=tod`) und am Lebensende als Engel
+(`stop=ende`, letzte Minute); sonst `stop=ziel` bzw. der Name der Bedingung.
+Danach sind `time run` und `act` nicht mehr möglich (`> err`).
+
+**Aktionen und Begrenzung:** Wie im Simulator begrenzen Spielen und Kuchen die
+Werte nicht sofort (Spaß kann kurz über 100 liegen); vor der nächsten Spielminute
+begrenzt die Konsole alle Werte auf 0–100 (HP nur nach oben).
+
+**`draw <ab>`** (Würfel des Test-Kinds): Ab Spielminute `<ab>` verwirft die Konsole
+nach jeder gerechneten Minute eine Zufallszahl, außer in der Minute, in der sie
+anhält. Damit bleibt der gemeinsame Zufallsstrom von Tier und Kind gleich, ohne
+dass jede Minute ein Befehl nötig ist (siehe Test-Kind).
+
+## Ereignisse
+
+`#evt <spielminute> <name> [wert]`, je Minute in dieser Reihenfolge:
+
+| Name | Wert | Bedeutung |
+|---|---|---|
+| `schlupf` | – | Ei geschlüpft |
+| `stufe` | neue Stufe | Altersstufe gewechselt |
+| `haeufchen_plan` | Abstand (min) | Häufchen-Uhr neu gestellt |
+| `haeufchen` | Anzahl | Häufchen erschienen |
+| `haeufchen_wartet` | – | Uhr abgelaufen ohne Mahlzeit seit dem letzten: wartet |
+| `haeufchen_verfallen` | – | abgelaufen in der Betreuung |
+| `haeufchen_voll` | – | abgelaufen, aber Obergrenze erreicht |
+| `krank` | – | Zufallskrankheit |
+| `nickerchen`, `nachtschlaf` | – | Schlaf beginnt |
+| `tod` | Ursache | Tod in dieser Minute |
+| `engel` | – | Lebensende als Engel |
+| `zustand` | Wort (hex) | Zustandswort hat sich gegenüber der letzten Meldung geändert (nach `start`, `evt on` und `evt unter` immer) |
+
+**Zustandswort** (Stand nach dem Minuten-Schritt, vor Aktionen):
+
+| Bits | Bedeutung |
+|---|---|
+| 0–2 | Zustand nach Schritt 1 (wie `modus`) |
+| 3–5 | Zustand nach dem Minuten-Schritt |
+| 6 | Uhrzeit in der Schonzeit |
+| 7 | Licht an |
+| 8 | unruhige Nacht |
+| 9 | allein gelassen |
+| 10–14 | Mangel: Hunger, Müdigkeit, Langeweile, Häufchen, Schmutz |
+| 15 | Häufchen liegen |
+| 16 | Medizin möglich |
+| 17–20 | Schwelle 0–3 (`evt unter`) unterschritten |
+
+Mit den Ereignissen kennt ein Leser für jede Minute zwischen zwei Halten alles,
+was die Auswertung des Simulators je Minute braucht, ohne jede Minute zu fragen.
+
+## Test-Kind (Lockstep mit gemeinsamem Zufallsstrom)
+
+Im Simulator ziehen Tier und Kind aus **einem** Zufallsstrom: das Tier im
+Minuten-Schritt (Brutdauer, Häufchen-Uhr, Zufallskrankheit), das Kind jede Minute
+seinen Blick-Würfel und beim Blick seine Reaktionen. Damit das Test-Kind über das
+Protokoll genau dieselben Leben spielt, läuft es so:
+
+1. Einrichten: `fmt exakt`, `evt on`, `set <parameter> <wert>` für alle
+   Balancing-Parameter, `evt unter satt|spass|hyg <bedarfsschwelle>`.
+2. Je Leben `start seed=<seedFor(seed, lauf)> stufe=<s> uhr=<startuhrzeit>`; das
+   Kind übernimmt `rng` aus der Antwort.
+3. Das Kind sagt mit seinem Stand des Zufallsstroms den nächsten Halt voraus: die
+   erste Minute, in der sein Blick-Würfel trifft, in der es den Zustand braucht
+   (Abgabe vor der Schule, Abend-Ritual) oder in der es nicht mehr würfelt. Dann
+   `time run until <halt> rng draw <erste-würfel-minute>`.
+4. Die Konsole hält am Halt oder früher, sobald die Spiellogik selbst würfelt
+   (`stop=rng`). Das Kind übernimmt dort `rng` aus der Statuszeile, wertet die
+   Minuten bis zum Halt aus den Ereignissen aus und handelt am Halt mit `act …`
+   (Antworten mit Statuszeile).
+5. Hat das Kind beim Blick gewürfelt, schreibt es den Strom mit `set rng <stand>`
+   zurück; weiter bei 3.
+
+Ergebnis: dieselben Kennzahlen und Aggregate wie der direkte Lauf
+(`testkind --compare`). Die gesendeten Befehle ergeben eine Replay-Datei
+(`testkind --log`), abspielbar mit `pflege_sim --console < datei`.

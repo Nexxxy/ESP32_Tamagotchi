@@ -1,0 +1,1218 @@
+// Konsolen-Protokoll der Spiellogik. Befehle und Antwortformat: PROTOCOL.md.
+
+#include "src/core/console/console.h"
+
+#include <cmath>
+#include <cstring>
+
+namespace tama {
+namespace console {
+
+namespace {
+
+constexpr int32_t kRunMax = 10000000;  // hoechstens so viele Minuten je time run
+
+bool eq(const char* a, const char* b) { return std::strcmp(a, b) == 0; }
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+int hexVal(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+const double kPow10[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
+                         1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+
+double scale10(double v, int e) {
+    while (e > 22) {
+        v *= 1e22;
+        e -= 22;
+    }
+    while (e < -22) {
+        v /= 1e22;
+        e += 22;
+    }
+    return e >= 0 ? v * kPow10[e] : v / kPow10[-e];
+}
+
+bool parseHexFloat(const char* s, bool neg, double& out) {
+    // s zeigt hinter "0x"
+    uint64_t mant = 0;
+    int digits = 0, shift = 0;  // shift: Exponent-Korrektur in Bits
+    bool any = false;
+    for (; hexVal(*s) >= 0; s++) {
+        any = true;
+        if (digits < 15) {
+            mant = mant * 16 + static_cast<uint64_t>(hexVal(*s));
+            if (mant) digits++;
+        } else {
+            shift += 4;
+        }
+    }
+    if (*s == '.') {
+        s++;
+        for (; hexVal(*s) >= 0; s++) {
+            any = true;
+            if (digits < 15) {
+                mant = mant * 16 + static_cast<uint64_t>(hexVal(*s));
+                if (mant) digits++;
+                shift -= 4;
+            }
+        }
+    }
+    if (!any) return false;
+    int exp = 0;
+    if (*s == 'p' || *s == 'P') {
+        s++;
+        int32_t e = 0;
+        if (!parseI32(s, e)) return false;
+        exp = e;
+        s += std::strlen(s);
+    }
+    if (*s) return false;
+    const double v = std::ldexp(static_cast<double>(mant), exp + shift);
+    out = neg ? -v : v;
+    return true;
+}
+
+// Bedingungen von time run until
+enum StopBit : uint32_t {
+    kStopRng = 1u << 0,
+    kStopPoop = 1u << 1,
+    kStopIll = 1u << 2,
+    kStopSleep = 1u << 3,
+    kStopStage = 1u << 4,
+    kStopWord = 1u << 5,
+};
+struct StopName {
+    const char* name;
+    uint32_t bit;
+};
+const StopName kStopNames[] = {{"rng", kStopRng},     {"haeufchen", kStopPoop}, {"krank", kStopIll},
+                               {"schlaf", kStopSleep}, {"stufe", kStopStage},   {"zustand", kStopWord}};
+
+const char* const kValueNames[kValCount] = {"hp", "satt", "fit", "spass", "hyg"};
+const char* const kLevelNames[game::kLevelCount] = {"normal", "schwer", "ultra"};
+
+bool parseLevel(const char* s, int& level) {
+    for (int l = 0; l < game::kLevelCount; l++) {
+        if (eq(s, kLevelNames[l])) {
+            level = l;
+            return true;
+        }
+    }
+    if (isDigit(s[0]) && s[1] == 0 && s[0] - '0' < game::kLevelCount) {
+        level = s[0] - '0';
+        return true;
+    }
+    return false;
+}
+
+const char* const kHelp[] = {
+    "help                         diese Liste",
+    "info                         Protokoll, Leben, Startwert, Schwierigkeit, Startuhrzeit, evt, fmt",
+    "fmt dez|exakt                Zahlen: zwei Nachkommastellen bzw. Hex-Gleitkomma (verlustfrei)",
+    "start [seed=<n>] [stufe=<normal|schwer|ultra>] [uhr=<hh:mm>]   neues Leben (Ei)",
+    "reset                        neues Leben mit den Werten des letzten start",
+    "state                        alle Werte als Block (name=wert)",
+    "get [name]                   Statuszeile bzw. ein Wert (auch Balancing-Parameter)",
+    "set <name> <wert>            hp|satt|fit|spass|hyg (0-100), rng, seed, Balancing-Parameter",
+    "act <aktion> [arg]           blick, fuettern, kuchen, spielen [geschick 0-1], baden,",
+    "                             sauber [index], medizin, licht, abgabe, abholen, wecken",
+    "time                         Spielminute, Tag, Uhrzeit",
+    "time run <dauer> [until ...] [draw <ab>]   Lockstep: rechnen bis Dauer bzw. Bedingung",
+    "time run until <minute|rng|haeufchen|krank|schlaf|stufe|zustand>... [draw <ab>]",
+    "time warp <dauer>            rechnen ohne Ereignisse und Bedingungen",
+    "evt on|off                   Ereignisstrom #evt <minute> <name> <werte>",
+    "evt unter <wert> <schwelle>  Schwelle im Zustandswort melden (max. 4); evt unter aus",
+    "B_L|B_M|B_R|B_LR [ms], btn <L|M|R|LR> [ms]   Taste (im SIL nicht verfuegbar)",
+};
+
+}  // namespace
+
+// --- Zahlen ---------------------------------------------------------------------------------
+
+bool parseI32(const char* s, int32_t& out) {
+    bool neg = false;
+    if (*s == '-' || *s == '+') neg = *s++ == '-';
+    if (!isDigit(*s)) return false;
+    int64_t v = 0;
+    for (; isDigit(*s); s++) {
+        v = v * 10 + (*s - '0');
+        if (v > 2147483648LL) return false;
+    }
+    if (*s) return false;
+    if (neg) v = -v;
+    if (v > 2147483647LL) return false;
+    out = static_cast<int32_t>(v);
+    return true;
+}
+
+bool parseU32(const char* s, uint32_t& out) {
+    uint64_t v = 0;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+        s += 2;
+        if (hexVal(*s) < 0) return false;
+        for (; hexVal(*s) >= 0; s++) {
+            v = v * 16 + static_cast<uint64_t>(hexVal(*s));
+            if (v > 0xFFFFFFFFull) return false;
+        }
+    } else {
+        if (!isDigit(*s)) return false;
+        for (; isDigit(*s); s++) {
+            v = v * 10 + static_cast<uint64_t>(*s - '0');
+            if (v > 0xFFFFFFFFull) return false;
+        }
+    }
+    if (*s) return false;
+    out = static_cast<uint32_t>(v);
+    return true;
+}
+
+bool parseNumber(const char* s, double& out) {
+    bool neg = false;
+    if (*s == '-' || *s == '+') neg = *s++ == '-';
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return parseHexFloat(s + 2, neg, out);
+    uint64_t mant = 0;
+    int digits = 0, exp10 = 0;
+    bool any = false;
+    for (; isDigit(*s); s++) {
+        any = true;
+        if (digits < 18) {
+            mant = mant * 10 + static_cast<uint64_t>(*s - '0');
+            if (mant) digits++;
+        } else {
+            exp10++;
+        }
+    }
+    if (*s == '.') {
+        s++;
+        for (; isDigit(*s); s++) {
+            any = true;
+            if (digits < 18) {
+                mant = mant * 10 + static_cast<uint64_t>(*s - '0');
+                if (mant) digits++;
+                exp10--;
+            }
+        }
+    }
+    if (!any) return false;
+    if (*s == 'e' || *s == 'E') {
+        int32_t e = 0;
+        if (!parseI32(s + 1, e) || e > 400 || e < -400) return false;
+        exp10 += e;
+        s += std::strlen(s);
+    }
+    if (*s) return false;
+    const double v = scale10(static_cast<double>(mant), exp10);
+    if (!std::isfinite(v)) return false;
+    out = neg ? -v : v;
+    return true;
+}
+
+bool parseDuration(const char* s, int32_t& minutes) {
+    if (*s == '+') s++;
+    if (!isDigit(*s)) return false;
+    int64_t v = 0;
+    for (; isDigit(*s); s++) {
+        v = v * 10 + (*s - '0');
+        if (v > kRunMax) return false;
+    }
+    int64_t f = 1;
+    if (*s == 'm') {
+        s++;
+    } else if (*s == 'h') {
+        f = 60;
+        s++;
+    } else if (*s == 'd') {
+        f = game::kMinPerDay;
+        s++;
+    }
+    if (*s) return false;
+    v *= f;
+    if (v > kRunMax) return false;
+    minutes = static_cast<int32_t>(v);
+    return true;
+}
+
+bool parseClock(const char* s, int32_t& minuteOfDay) {
+    const char* colon = std::strchr(s, ':');
+    if (!colon) {
+        int32_t m = 0;
+        if (!parseI32(s, m) || m < 0 || m >= game::kMinPerDay) return false;
+        minuteOfDay = m;
+        return true;
+    }
+    const size_t hl = static_cast<size_t>(colon - s);
+    if (hl < 1 || hl > 2 || std::strlen(colon + 1) != 2) return false;
+    int h = 0;
+    for (size_t i = 0; i < hl; i++) {
+        if (!isDigit(s[i])) return false;
+        h = h * 10 + (s[i] - '0');
+    }
+    if (!isDigit(colon[1]) || !isDigit(colon[2])) return false;
+    const int m = (colon[1] - '0') * 10 + (colon[2] - '0');
+    if (h > 23 || m > 59) return false;
+    minuteOfDay = h * 60 + m;
+    return true;
+}
+
+size_t formatNumber(double v, bool exact, char* out) {
+    char* p = out;
+    if (std::isnan(v)) {
+        std::memcpy(out, "nan", 4);
+        return 3;
+    }
+    if (std::isinf(v)) {
+        const char* t = v < 0 ? "-inf" : "inf";
+        const size_t n = std::strlen(t);
+        std::memcpy(out, t, n + 1);
+        return n;
+    }
+    if (!exact && std::fabs(v) < 1e15) {
+        const double a = std::fabs(v);
+        uint64_t s = static_cast<uint64_t>(std::floor(a * 100 + 0.5));
+        if (v < 0 && s) *p++ = '-';
+        uint64_t ip = s / 100;
+        int frac = static_cast<int>(s % 100);
+        char tmp[24];
+        int n = 0;
+        do {
+            tmp[n++] = static_cast<char>('0' + ip % 10);
+            ip /= 10;
+        } while (ip);
+        while (n) *p++ = tmp[--n];
+        if (frac) {
+            *p++ = '.';
+            *p++ = static_cast<char>('0' + frac / 10);
+            if (frac % 10) *p++ = static_cast<char>('0' + frac % 10);
+        }
+        *p = 0;
+        return static_cast<size_t>(p - out);
+    }
+    // Hex-Gleitkomma wie printf("%a"): [-]0x1.<hex>p<exp>
+    uint64_t b = 0;
+    std::memcpy(&b, &v, sizeof b);
+    if (b >> 63) *p++ = '-';
+    const int e = static_cast<int>((b >> 52) & 0x7FF);
+    const uint64_t m = b & 0xFFFFFFFFFFFFFull;
+    *p++ = '0';
+    *p++ = 'x';
+    if (e == 0 && m == 0) {
+        std::memcpy(p, "0p+0", 5);
+        return static_cast<size_t>(p - out) + 4;
+    }
+    *p++ = e ? '1' : '0';
+    if (m) {
+        *p++ = '.';
+        int last = 0;
+        char d[13];
+        for (int k = 0; k < 13; k++) {
+            const int nib = static_cast<int>((m >> (4 * (12 - k))) & 0xF);
+            d[k] = "0123456789abcdef"[nib];
+            if (nib) last = k + 1;
+        }
+        for (int k = 0; k < last; k++) *p++ = d[k];
+    }
+    *p++ = 'p';
+    int ex = e ? e - 1023 : -1022;
+    *p++ = ex < 0 ? '-' : '+';
+    if (ex < 0) ex = -ex;
+    char tmp[8];
+    int n = 0;
+    do {
+        tmp[n++] = static_cast<char>('0' + ex % 10);
+        ex /= 10;
+    } while (ex);
+    while (n) *p++ = tmp[--n];
+    *p = 0;
+    return static_cast<size_t>(p - out);
+}
+
+// --- Writer ---------------------------------------------------------------------------------
+
+void Console::Writer::flush() {
+    if (len_) o_.write(buf_, len_);
+    len_ = 0;
+}
+
+Console::Writer& Console::Writer::ch(char c) {
+    if (len_ == sizeof buf_) flush();
+    buf_[len_++] = c;
+    return *this;
+}
+
+Console::Writer& Console::Writer::str(const char* s) {
+    while (*s) ch(*s++);
+    return *this;
+}
+
+Console::Writer& Console::Writer::u32(uint32_t u) {
+    char tmp[12];
+    int n = 0;
+    do {
+        tmp[n++] = static_cast<char>('0' + u % 10);
+        u /= 10;
+    } while (u);
+    while (n) ch(tmp[--n]);
+    return *this;
+}
+
+Console::Writer& Console::Writer::i32(int32_t v) {
+    if (v < 0) ch('-');
+    return u32(v < 0 ? 0u - static_cast<uint32_t>(v) : static_cast<uint32_t>(v));
+}
+
+Console::Writer& Console::Writer::hex(uint32_t v) {
+    str("0x");
+    bool any = false;
+    for (int k = 7; k >= 0; k--) {
+        const uint32_t nib = (v >> (4 * k)) & 0xF;
+        if (nib || any || k == 0) {
+            ch("0123456789abcdef"[nib]);
+            any = true;
+        }
+    }
+    return *this;
+}
+
+Console::Writer& Console::Writer::num(double v, bool exact) {
+    char tmp[kNumberMax];
+    formatNumber(v, exact, tmp);
+    return str(tmp);
+}
+
+Console::Writer& Console::Writer::clock(int32_t m) {
+    m = ((m % game::kMinPerDay) + game::kMinPerDay) % game::kMinPerDay;
+    const int h = m / 60, mi = m % 60;
+    ch(static_cast<char>('0' + h / 10));
+    ch(static_cast<char>('0' + h % 10));
+    ch(':');
+    ch(static_cast<char>('0' + mi / 10));
+    ch(static_cast<char>('0' + mi % 10));
+    return *this;
+}
+
+Console::Writer& Console::Writer::key(const char* k) {
+    ch(' ');
+    str(k);
+    return ch('=');
+}
+
+void Console::Writer::end() {
+    ch('\n');
+    flush();
+}
+
+// --- Konsole --------------------------------------------------------------------------------
+
+Console::Console(Balance& bal, Output& out, Host* host) : bal_(bal), out_(out), host_(host), w_(out) {
+    const double st = bal_.schwierigkeit.stufe;
+    level_ = (st >= 0 && st < game::kLevelCount) ? static_cast<int>(st) : 0;
+}
+
+void Console::replyOk(const char* text) {
+    w_.str("> ok");
+    if (text && *text) w_.ch(' ').str(text);
+    w_.end();
+}
+
+void Console::replyErr(const char* cmd, const char* msg) { w_.str("> err ").str(cmd).str(": ").str(msg).end(); }
+
+void Console::line(const char* text) { w_.str(text).end(); }
+
+void Console::feed(char c) {
+    if (c == '\n' || c == '\r') {
+        if (feedOverflow_) {
+            replyErr("zeile", "zu lang");
+        } else {
+            feedBuf_[feedLen_] = 0;
+            execute(feedBuf_);
+        }
+        feedLen_ = 0;
+        feedOverflow_ = false;
+        return;
+    }
+    if (feedLen_ < kLineMax) feedBuf_[feedLen_++] = c;
+    else feedOverflow_ = true;
+}
+
+void Console::execute(const char* text) {
+    size_t n = 0;
+    while (text[n] && n <= kLineMax) n++;
+    if (n > kLineMax) {
+        replyErr("zeile", "zu lang");
+        return;
+    }
+    std::memcpy(lineBuf_, text, n);
+    lineBuf_[n] = 0;
+    char* argv[kArgMax];
+    int argc = 0;
+    char* p = lineBuf_;
+    for (;;) {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') *p++ = 0;
+        if (!*p) break;
+        if (argc == kArgMax) {
+            replyErr(argv[0], "zu viele Argumente");
+            return;
+        }
+        argv[argc++] = p;
+        while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') p++;
+    }
+    if (argc == 0 || argv[0][0] == '#') return;
+    dispatch(argc, argv);
+}
+
+void Console::dispatch(int argc, char** argv) {
+    const char* c = argv[0];
+    if (eq(c, "help")) cmdHelp();
+    else if (eq(c, "info")) cmdInfo();
+    else if (eq(c, "fmt")) cmdFmt(argc, argv);
+    else if (eq(c, "start")) cmdStart(argc, argv, false);
+    else if (eq(c, "reset")) cmdStart(argc, argv, true);
+    else if (eq(c, "state")) cmdState();
+    else if (eq(c, "get")) cmdGet(argc, argv);
+    else if (eq(c, "set")) cmdSet(argc, argv);
+    else if (eq(c, "act")) cmdAct(argc, argv);
+    else if (eq(c, "time")) cmdTime(argc, argv);
+    else if (eq(c, "evt")) cmdEvt(argc, argv);
+    else if (eq(c, "B_L") || eq(c, "B_M") || eq(c, "B_R") || eq(c, "B_LR") || eq(c, "btn")) cmdButton(argc, argv);
+    else if (!(host_ && host_->command(argc, argv, *this))) replyErr(c, "unbekannter Befehl (help)");
+}
+
+void Console::cmdHelp() {
+    line("#begin help");
+    for (const char* h : kHelp) line(h);
+    line("#end");
+    replyOk();
+}
+
+void Console::cmdInfo() {
+    w_.str("> ok").key("proto").i32(kProtocolVersion).key("leben").i32(started_ ? 1 : 0);
+    w_.key("seed").u32(seed_);
+    w_.key("schwierigkeit").str(kLevelNames[level_]).key("start").clock(clock_);
+    w_.key("evt").i32(evt_ ? 1 : 0).key("fmt").str(exact_ ? "exakt" : "dez").end();
+}
+
+void Console::cmdFmt(int argc, char** argv) {
+    if (argc != 2 || !(eq(argv[1], "dez") || eq(argv[1], "exakt"))) {
+        replyErr("fmt", "fmt dez|exakt");
+        return;
+    }
+    exact_ = eq(argv[1], "exakt");
+    w_.str("> ok").key("fmt").str(argv[1]).end();
+}
+
+bool Console::needLife(const char* cmd) {
+    if (started_) return true;
+    replyErr(cmd, "kein Leben (start)");
+    return false;
+}
+
+bool Console::needMinute(const char* cmd) {
+    if (!needLife(cmd)) return false;
+    if (pet_.minute() < 0) {
+        replyErr(cmd, "noch keine Spielminute (time run)");
+        return false;
+    }
+    if (pet_.dead()) {
+        replyErr(cmd, "Tier ist tot");
+        return false;
+    }
+    if (pet_.mode() == game::kEgg) {
+        replyErr(cmd, "noch ein Ei");
+        return false;
+    }
+    return true;
+}
+
+void Console::startLife() {
+    bal_.schwierigkeit.stufe = level_;
+    game::compile(bal_, rules_);
+    rng_.seed(seed_);
+    pet_.start(rules_, rng_, clock_);
+    started_ = true;
+    word_ = 0;
+    wordValid_ = false;
+    w_.str("> ok").key("seed").u32(seed_);
+    w_.key("schwierigkeit").str(kLevelNames[level_]).key("uhr").clock(clock_);
+    w_.key("enden");
+    for (int s = 0; s <= game::kStageCount; s++) {
+        if (s) w_.ch(',');
+        w_.i32(pet_.stageEnd(s));
+    }
+    w_.key("gesamt").i32(pet_.total());
+    status(w_);
+    w_.end();
+}
+
+void Console::cmdStart(int argc, char** argv, bool reset) {
+    const char* cmd = argv[0];
+    if (reset) {
+        if (argc != 1) {
+            replyErr(cmd, "reset ohne Argumente");
+            return;
+        }
+        startLife();
+        return;
+    }
+    uint32_t seed = seed_;
+    int level = level_;
+    int32_t clock = clock_;
+    for (int i = 1; i < argc; i++) {
+        char* a = argv[i];
+        char* v = std::strchr(a, '=');
+        if (!v) {
+            replyErr(cmd, "Argument name=wert erwartet (seed, stufe, uhr)");
+            return;
+        }
+        *v++ = 0;
+        if (eq(a, "seed")) {
+            if (!parseU32(v, seed)) {
+                replyErr(cmd, "seed: Ganzzahl 0-4294967295 erwartet");
+                return;
+            }
+        } else if (eq(a, "stufe")) {
+            if (!parseLevel(v, level)) {
+                replyErr(cmd, "stufe: normal, schwer, ultra bzw. 0-2");
+                return;
+            }
+        } else if (eq(a, "uhr")) {
+            if (!parseClock(v, clock)) {
+                replyErr(cmd, "uhr: hh:mm bzw. Minute 0-1439");
+                return;
+            }
+        } else {
+            replyErr(cmd, "unbekanntes Argument (seed, stufe, uhr)");
+            return;
+        }
+    }
+    seed_ = seed;
+    level_ = level;
+    clock_ = clock;
+    startLife();
+}
+
+uint32_t Console::stateWord() const {
+    const game::MinuteInfo& in = pet_.info();
+    uint32_t w = static_cast<uint32_t>(in.mode0 & 7) << kBitMode0;
+    w |= static_cast<uint32_t>(pet_.mode() & 7) << kBitMode;
+    if (in.schon) w |= 1u << kBitSchon;
+    if (pet_.lampOn()) w |= 1u << kBitLight;
+    if (pet_.restlessNight()) w |= 1u << kBitRestless;
+    if (pet_.alone()) w |= 1u << kBitAlone;
+    for (int c = 0; c < game::kCauseCount; c++) {
+        if (pet_.deficit(c)) w |= 1u << (kBitDeficit + c);
+    }
+    if (pet_.poopCount() > 0) w |= 1u << kBitPoop;
+    if (pet_.canMedicine()) w |= 1u << kBitMedicine;
+    for (int k = 0; k < watchCount_; k++) {
+        const double v = watchVar_[k] == kValHp     ? pet_.hp
+                         : watchVar_[k] == kValSatt ? pet_.satt
+                         : watchVar_[k] == kValFit  ? pet_.fit
+                         : watchVar_[k] == kValSpass ? pet_.spass
+                                                     : pet_.hyg;
+        if (v < watchThr_[k]) w |= 1u << (kBitWatch + k);
+    }
+    return w;
+}
+
+void Console::emitEvents(const game::MinuteInfo& in, int stageBefore, uint32_t word) {
+    if (!evt_) return;
+    const int32_t m = in.minute;
+    auto ev = [this, m](const char* name) -> Writer& { return w_.str("#evt ").i32(m).ch(' ').str(name); };
+    if (pet_.stage() != stageBefore) {
+        if (stageBefore == 0) ev("schlupf").end();
+        ev("stufe").ch(' ').i32(pet_.stage()).end();
+    }
+    if (in.poopPlanned > 0) ev("haeufchen_plan").ch(' ').i32(in.poopPlanned).end();
+    if (in.poopAppeared) ev("haeufchen").ch(' ').i32(pet_.poopCount()).end();
+    if (in.poopWaits) ev("haeufchen_wartet").end();
+    if (in.poopExpired) ev("haeufchen_verfallen").end();
+    if (in.poopSkipped) ev("haeufchen_voll").end();
+    if (in.illness) ev("krank").end();
+    if (in.napStart) ev("nickerchen").end();
+    if (in.nightStart) ev("nachtschlaf").end();
+    if (in.died) ev("tod").ch(' ').i32(pet_.cause()).end();
+    else if (!pet_.alive()) ev("engel").end();
+    if (!wordValid_ || word != wordSent_) {
+        ev("zustand").ch(' ').hex(word).end();
+        wordSent_ = word;
+        wordValid_ = true;
+    }
+}
+
+void Console::runMinutes(const RunOpts& o) {
+    int32_t ran = 0;
+    const char* stop = "ziel";
+    for (;;) {
+        // Aktionen begrenzen nicht sofort (wie im Simulator erst nach dem Blick): vor der
+        // naechsten Minute auf 0-100 begrenzen. Auf schon begrenzten Werten ohne Wirkung.
+        pet_.clampAll();
+        const uint32_t r0 = rng_.state();
+        const int s0 = pet_.stage();
+        const uint32_t w0 = word_;
+        const game::MinuteInfo& in = pet_.tick();
+        ran++;
+        const bool drew = rng_.state() != r0;
+        word_ = stateWord();
+        if (!o.silent) emitEvents(in, s0, word_);
+        if (in.died) {
+            stop = "tod";
+            break;
+        }
+        if (!pet_.alive()) {
+            stop = "ende";
+            break;
+        }
+        if (!o.silent && o.stopMask) {
+            const char* hit = nullptr;
+            if ((o.stopMask & kStopRng) && drew) hit = "rng";
+            else if ((o.stopMask & kStopPoop) && in.poopAppeared) hit = "haeufchen";
+            else if ((o.stopMask & kStopIll) && in.illness) hit = "krank";
+            else if ((o.stopMask & kStopSleep) && (in.napStart || in.nightStart)) hit = "schlaf";
+            else if ((o.stopMask & kStopStage) && pet_.stage() != s0) hit = "stufe";
+            else if ((o.stopMask & kStopWord) && word_ != w0) hit = "zustand";
+            if (hit) {
+                stop = hit;
+                break;
+            }
+        }
+        if (o.target >= 0 && in.minute >= o.target) break;
+        // Wuerfel des Test-Kinds: eine Zufallszahl je Minute verwerfen (gemeinsamer Strom)
+        if (o.drawFrom >= 0 && in.minute >= o.drawFrom) rng_.next();
+    }
+    w_.str("> ok").key("stop").str(stop).key("lief").i32(ran);
+    status(w_);
+    w_.end();
+}
+
+void Console::status(Writer& w) {
+    const game::Pet& p = pet_;
+    w.key("min").i32(p.minute()).key("stufe").i32(p.stage()).key("modus").i32(p.mode());
+    w.key("hp").num(p.hp, exact_).key("satt").num(p.satt, exact_).key("fit").num(p.fit, exact_);
+    w.key("spass").num(p.spass, exact_).key("hyg").num(p.hyg, exact_);
+    w.key("haeufchen").i32(p.poopCount()).key("licht").i32(p.lampOn() ? 1 : 0).key("krank").i32(p.sick() ? 1 : 0);
+    w.key("kann");
+    canLetters(w);
+    w.key("zustand").hex(word_).key("rng").hex(rng_.state());
+    w.key("tot").i32(p.dead() ? 1 : 0).key("ende").i32(p.endMinute()).key("ursache").i32(p.cause());
+}
+
+// Moegliche Aktionen als Buchstaben: M Medizin, B Baden, F Fuettern, S Spielen, K Kuchen,
+// L Licht aus; "-" = keine bzw. keine Spielminute (Ei, tot, vor der ersten Minute).
+void Console::canLetters(Writer& w) {
+    const game::Pet& p = pet_;
+    int n = 0;
+    if (p.minute() >= 0 && !p.dead() && p.mode() != game::kEgg) {
+        const bool can[] = {p.canMedicine(), p.canBath(), p.canFeed(), p.canPlay(), p.canCake(), p.canLightOff()};
+        for (int k = 0; k < 6; k++) {
+            if (can[k]) {
+                w.ch("MBFSKL"[k]);
+                n++;
+            }
+        }
+    }
+    if (!n) w.ch('-');
+}
+
+int Console::petValueIndex(const char* name) {
+    for (int v = 0; v < kValCount; v++) {
+        if (eq(name, kValueNames[v])) return v;
+    }
+    return -1;
+}
+
+double* Console::petValue(int v) {
+    switch (v) {
+        case kValHp:
+            return &pet_.hp;
+        case kValSatt:
+            return &pet_.satt;
+        case kValFit:
+            return &pet_.fit;
+        case kValSpass:
+            return &pet_.spass;
+        default:
+            return &pet_.hyg;
+    }
+}
+
+namespace {
+const char* const kStateNames[] = {"min",    "tag",     "uhr",   "stufe",  "modus",       "hp",      "satt",
+                                   "fit",    "spass",   "hyg",   "haeufchen", "licht",    "krank",   "medizin_bis",
+                                   "unruhig", "allein", "mangel", "kann",   "zustand",     "rng",     "tot",
+                                   "ende",   "ursache", "gesamt", "enden", "seed",        "schwierigkeit", "start"};
+}
+
+bool Console::value(const char* name, Writer& w) {
+    const game::Pet& p = pet_;
+    if (eq(name, "seed")) {
+        w.str(name).ch('=').u32(seed_);
+        return true;
+    }
+    if (eq(name, "schwierigkeit")) {
+        w.str(name).ch('=').str(kLevelNames[level_]);
+        return true;
+    }
+    if (eq(name, "start")) {
+        w.str(name).ch('=').clock(clock_);
+        return true;
+    }
+    if (eq(name, "rng")) {
+        w.str(name).ch('=').hex(rng_.state());
+        return true;
+    }
+    bool known = false;
+    for (const char* s : kStateNames) known = known || eq(s, name);
+    if (!known || !started_) return false;
+    w.str(name).ch('=');
+    const int v = petValueIndex(name);
+    if (v >= 0) {
+        w.num(*petValue(v), exact_);
+    } else if (eq(name, "min")) {
+        w.i32(p.minute());
+    } else if (eq(name, "tag")) {
+        w.i32(p.minute() >= 0 ? p.info().day : 0);
+    } else if (eq(name, "uhr")) {
+        w.clock(p.minute() >= 0 ? p.info().mod : clock_);
+    } else if (eq(name, "stufe")) {
+        w.i32(p.stage());
+    } else if (eq(name, "modus")) {
+        w.i32(p.mode());
+    } else if (eq(name, "haeufchen")) {
+        w.i32(p.poopCount());
+    } else if (eq(name, "licht")) {
+        w.i32(p.lampOn() ? 1 : 0);
+    } else if (eq(name, "krank")) {
+        w.i32(p.sick() ? 1 : 0);
+    } else if (eq(name, "medizin_bis")) {
+        w.num(p.buffUntil(), exact_);
+    } else if (eq(name, "unruhig")) {
+        w.i32(p.restlessNight() ? 1 : 0);
+    } else if (eq(name, "allein")) {
+        w.i32(p.alone() ? 1 : 0);
+    } else if (eq(name, "mangel")) {
+        uint32_t m = 0;
+        for (int c = 0; c < game::kCauseCount; c++) m |= p.deficit(c) ? 1u << c : 0u;
+        w.hex(m);
+    } else if (eq(name, "kann")) {
+        canLetters(w);
+    } else if (eq(name, "zustand")) {
+        w.hex(word_);
+    } else if (eq(name, "tot")) {
+        w.i32(p.dead() ? 1 : 0);
+    } else if (eq(name, "ende")) {
+        w.i32(p.endMinute());
+    } else if (eq(name, "ursache")) {
+        w.i32(p.cause());
+    } else if (eq(name, "gesamt")) {
+        w.i32(p.total());
+    } else if (eq(name, "enden")) {
+        for (int s = 0; s <= game::kStageCount; s++) {
+            if (s) w.ch(',');
+            w.i32(p.stageEnd(s));
+        }
+    }
+    return true;
+}
+
+void Console::cmdState() {
+    if (!needLife("state")) return;
+    line("#begin state");
+    for (const char* n : kStateNames) {
+        value(n, w_);
+        w_.end();
+    }
+    line("#end");
+    replyOk();
+}
+
+void Console::cmdGet(int argc, char** argv) {
+    if (argc == 1) {
+        if (!started_) {
+            replyOk("leben=0");
+            return;
+        }
+        w_.str("> ok");
+        status(w_);
+        w_.end();
+        return;
+    }
+    if (argc != 2) {
+        replyErr("get", "get [name]");
+        return;
+    }
+    const char* name = argv[1];
+    // Name pruefen, bevor etwas geschrieben wird
+    bool known = eq(name, "seed") || eq(name, "schwierigkeit") || eq(name, "start") || eq(name, "rng");
+    bool pet = false;
+    for (const char* s : kStateNames) pet = pet || eq(s, name);
+    if (known || pet) {
+        if (!known && !started_) {
+            replyErr("get", "kein Leben (start)");
+            return;
+        }
+        w_.str("> ok ");
+        value(name, w_);
+        w_.end();
+        return;
+    }
+    char buf[64];
+    if (host_ && host_->getParam(name, exact_, buf, sizeof buf)) {
+        w_.str("> ok ").str(name).ch('=').str(buf).end();
+        return;
+    }
+    replyErr("get", "unbekannter Name");
+}
+
+void Console::cmdSet(int argc, char** argv) {
+    if (argc != 3) {
+        replyErr("set", "set <name> <wert>");
+        return;
+    }
+    const char* name = argv[1];
+    const char* text = argv[2];
+    const int v = petValueIndex(name);
+    if (v >= 0) {
+        if (!needLife("set")) return;
+        double x = 0;
+        if (!parseNumber(text, x)) {
+            replyErr("set", "Zahl erwartet");
+            return;
+        }
+        if (!(x >= 0 && x <= 100)) {
+            replyErr("set", "ausserhalb 0..100");
+            return;
+        }
+        *petValue(v) = x;
+        w_.str("> ok ").str(name).ch('=').num(x, exact_).end();
+        return;
+    }
+    if (eq(name, "rng") || eq(name, "seed")) {
+        uint32_t u = 0;
+        if (!parseU32(text, u)) {
+            replyErr("set", "Ganzzahl 0-4294967295 bzw. 0x... erwartet");
+            return;
+        }
+        if (eq(name, "rng")) rng_.seed(u);
+        else seed_ = u;
+        w_.str("> ok ").str(name).ch('=').hex(u).end();
+        return;
+    }
+    char msg[96] = {};
+    const Host::SetResult r = host_ ? host_->setParam(name, text, msg, sizeof msg) : Host::kSetUnknown;
+    if (r == Host::kSetOk) {
+        const double st = bal_.schwierigkeit.stufe;
+        if (st >= 0 && st < game::kLevelCount) level_ = static_cast<int>(st);
+        bal_.schwierigkeit.stufe = level_;
+        game::compile(bal_, rules_);
+        w_.str("> ok ").str(name).ch('=').str(text).end();
+    } else if (r == Host::kSetInvalid) {
+        replyErr("set", msg[0] ? msg : "ungueltiger Wert");
+    } else {
+        replyErr("set", "unbekannter Name");
+    }
+}
+
+void Console::cmdAct(int argc, char** argv) {
+    if (argc < 2) {
+        replyErr("act", "act <aktion> (help)");
+        return;
+    }
+    enum Act { kLook, kFeed, kCake, kPlay, kBath, kClean, kMed, kLight, kDayIn, kDayOut, kWake };
+    struct ActName {
+        const char* name;
+        Act act;
+        bool arg;  // ein optionales Argument
+    };
+    static const ActName kActs[] = {{"blick", kLook, false},   {"fuettern", kFeed, false}, {"kuchen", kCake, false},
+                                    {"spielen", kPlay, true},  {"baden", kBath, false},    {"sauber", kClean, true},
+                                    {"medizin", kMed, false},  {"licht", kLight, false},   {"abgabe", kDayIn, false},
+                                    {"betreuung", kDayIn, false}, {"abholen", kDayOut, false}, {"wecken", kWake, false}};
+    const char* a = argv[1];
+    const ActName* an = nullptr;
+    for (const ActName& x : kActs) {
+        if (eq(a, x.name)) an = &x;
+    }
+    if (!an) {
+        replyErr("act", "unbekannte Aktion (help)");
+        return;
+    }
+    if (argc > (an->arg ? 3 : 2)) {
+        replyErr("act", "zu viele Argumente");
+        return;
+    }
+    double skill = 1;  // spielen: Geschick des Minispiels (Ergebnis 0-1)
+    int32_t q = -1;    // sauber: Index des Haeufchens, Standard das juengste
+    if (argc == 3 && an->act == kPlay && !(parseNumber(argv[2], skill) && skill >= 0 && skill <= 1)) {
+        replyErr("act", "spielen: Geschick 0-1 erwartet");
+        return;
+    }
+    if (argc == 3 && an->act == kClean && !(parseI32(argv[2], q) && q >= 0)) {
+        replyErr("act", "sauber: Index ab 0 erwartet");
+        return;
+    }
+    if (!needMinute("act")) return;
+    game::Pet& p = pet_;
+    if (an->act == kClean && q < 0) q = p.poopCount() - 1;
+    const char* deny = nullptr;
+    switch (an->act) {
+        case kFeed:
+            if (!p.canFeed()) deny = "nicht moeglich (satt)";
+            break;
+        case kCake:
+            if (!p.canCake()) deny = "nicht moeglich (HP bzw. satt)";
+            break;
+        case kPlay:
+            if (!p.canPlay()) deny = "nicht moeglich (HP, Fitness bzw. Satt zu niedrig)";
+            break;
+        case kBath:
+            if (!p.canBath()) deny = "nicht moeglich (sauber genug)";
+            break;
+        case kClean:
+            if (p.poopCount() == 0) deny = "kein Haeufchen";
+            else if (q >= p.poopCount()) deny = "Index ausserhalb";
+            break;
+        case kMed:
+            if (!p.canMedicine()) deny = "nicht moeglich (nicht krank bzw. wirkt noch)";
+            break;
+        case kLight:
+            if (!p.canLightOff()) deny = "nicht moeglich (aus bzw. Uhrzeit)";
+            break;
+        case kDayIn:
+            if (p.mode() == game::kDaycare) deny = "schon in Betreuung";
+            break;
+        case kDayOut:
+            if (p.mode() != game::kDaycare) deny = "nicht in Betreuung";
+            break;
+        default:
+            break;
+    }
+    if (deny) {
+        w_.str("> err act: ").str(a).str(": ").str(deny).end();
+        return;
+    }
+    bool woke = false;
+    switch (an->act) {
+        case kLook:
+            p.noteLook();
+            break;
+        case kFeed:
+            woke = p.feed();
+            break;
+        case kCake:
+            woke = p.cake();
+            break;
+        case kPlay:
+            woke = p.play(skill);
+            break;
+        case kBath:
+            woke = p.bath();
+            break;
+        case kClean:
+            woke = p.clean(q);
+            break;
+        case kMed:
+            p.giveMedicine();
+            break;
+        case kLight:
+            p.lightOff();
+            break;
+        case kDayIn:
+            p.daycareStart();
+            break;
+        case kDayOut:
+            p.daycareEnd();
+            break;
+        case kWake:
+            woke = p.wake();
+            break;
+    }
+    w_.str("> ok").key("act").str(a).key("geweckt").i32(woke ? 1 : 0);
+    status(w_);
+    w_.end();
+}
+
+void Console::cmdTime(int argc, char** argv) {
+    if (argc == 1) {
+        if (!needLife("time")) return;
+        const game::Pet& p = pet_;
+        w_.str("> ok").key("min").i32(p.minute()).key("tag").i32(p.minute() >= 0 ? p.info().day : 0);
+        w_.key("uhr").clock(p.minute() >= 0 ? p.info().mod : clock_).end();
+        return;
+    }
+    const char* sub = argv[1];
+    const bool run = eq(sub, "run"), warp = eq(sub, "warp");
+    if (!run && !warp) {
+        if (!(host_ && host_->command(argc, argv, *this))) replyErr("time", "Unterbefehl unbekannt bzw. nicht verfuegbar (run, warp)");
+        return;
+    }
+    if (!needLife("time")) return;
+    if (!pet_.alive()) {
+        replyErr("time", pet_.dead() ? "Tier ist tot" : "Leben zu Ende (Engel)");
+        return;
+    }
+    const int32_t cur = pet_.minute();
+    RunOpts o;
+    o.silent = warp;
+    int i = 2;
+    if (i < argc && !eq(argv[i], "until") && !eq(argv[i], "draw")) {
+        int32_t d = 0;
+        if (!parseDuration(argv[i], d) || d < 1) {
+            replyErr("time", "Dauer erwartet (90, 90m, 2h, 3d; mindestens 1 Minute)");
+            return;
+        }
+        o.target = cur + d;
+        i++;
+    }
+    if (warp) {
+        if (o.target < 0 || i != argc) {
+            replyErr("time", "time warp <dauer>");
+            return;
+        }
+        runMinutes(o);
+        return;
+    }
+    if (i < argc && eq(argv[i], "until")) {
+        i++;
+        int n = 0;
+        for (; i < argc && !eq(argv[i], "draw"); i++, n++) {
+            const char* c = argv[i];
+            if (isDigit(c[0])) {
+                int32_t m = 0;
+                if (!parseI32(c, m)) {
+                    replyErr("time", "until: Spielminute erwartet");
+                    return;
+                }
+                if (m <= cur) {
+                    replyErr("time", "until: Spielminute liegt nicht in der Zukunft");
+                    return;
+                }
+                if (o.target < 0 || m < o.target) o.target = m;
+                continue;
+            }
+            uint32_t bit = 0;
+            for (const StopName& s : kStopNames) {
+                if (eq(c, s.name)) bit = s.bit;
+            }
+            if (!bit) {
+                replyErr("time", "until: unbekannte Bedingung (Minute, rng, haeufchen, krank, schlaf, stufe, zustand)");
+                return;
+            }
+            o.stopMask |= bit;
+        }
+        if (n == 0) {
+            replyErr("time", "until ohne Bedingung");
+            return;
+        }
+    }
+    if (i < argc && eq(argv[i], "draw")) {
+        int32_t from = 0;
+        if (i + 1 >= argc || !parseI32(argv[i + 1], from) || from < 0) {
+            replyErr("time", "draw <ab-Minute> erwartet");
+            return;
+        }
+        o.drawFrom = from;
+        i += 2;
+    }
+    if (i != argc) {
+        replyErr("time", "unerwartetes Argument");
+        return;
+    }
+    if (o.target < 0 && o.stopMask == 0) {
+        replyErr("time", "time run <dauer> bzw. time run until <bedingung>");
+        return;
+    }
+    runMinutes(o);
+}
+
+void Console::cmdEvt(int argc, char** argv) {
+    if (argc == 1) {
+        w_.str("> ok").key("evt").i32(evt_ ? 1 : 0).key("unter");
+        if (!watchCount_) w_.ch('-');
+        for (int k = 0; k < watchCount_; k++) {
+            if (k) w_.ch(',');
+            w_.str(kValueNames[watchVar_[k]]).ch('<').num(watchThr_[k], exact_);
+        }
+        w_.end();
+        return;
+    }
+    if (argc == 2 && (eq(argv[1], "on") || eq(argv[1], "off"))) {
+        evt_ = eq(argv[1], "on");
+        wordValid_ = false;
+        w_.str("> ok").key("evt").i32(evt_ ? 1 : 0).end();
+        return;
+    }
+    if (eq(argv[1], "unter")) {
+        if (argc == 3 && eq(argv[2], "aus")) {
+            watchCount_ = 0;
+            wordValid_ = false;
+            replyOk("unter=-");
+            return;
+        }
+        const int v = argc == 4 ? petValueIndex(argv[2]) : -1;
+        double thr = 0;
+        if (v < 0 || !parseNumber(argv[3], thr)) {
+            replyErr("evt", "evt unter <hp|satt|fit|spass|hyg> <schwelle> bzw. evt unter aus");
+            return;
+        }
+        if (watchCount_ == kWatchMax) {
+            replyErr("evt", "hoechstens 4 Schwellen (evt unter aus)");
+            return;
+        }
+        watchVar_[watchCount_] = v;
+        watchThr_[watchCount_] = thr;
+        w_.str("> ok").key("unter").i32(watchCount_).end();
+        watchCount_++;
+        wordValid_ = false;
+        return;
+    }
+    replyErr("evt", "evt on|off, evt unter <wert> <schwelle>, evt unter aus");
+}
+
+void Console::cmdButton(int argc, char** argv) {
+    const char* cmd = argv[0];
+    int i = 1;
+    Button b = Button::kL;
+    const char* name = cmd;
+    if (eq(cmd, "btn")) {
+        if (argc < 2) {
+            replyErr(cmd, "btn <L|M|R|LR> [ms]");
+            return;
+        }
+        name = argv[1];
+        i = 2;
+    } else {
+        name = cmd + 2;  // hinter "B_"
+    }
+    if (eq(name, "L")) b = Button::kL;
+    else if (eq(name, "M")) b = Button::kM;
+    else if (eq(name, "R")) b = Button::kR;
+    else if (eq(name, "LR")) b = Button::kLR;
+    else {
+        replyErr(cmd, "Taste L, M, R bzw. LR");
+        return;
+    }
+    uint32_t ms = 100;
+    if (i < argc) {
+        if (!parseU32(argv[i], ms) || ms < 1 || ms > 60000) {
+            replyErr(cmd, "Dauer 1-60000 ms erwartet");
+            return;
+        }
+        i++;
+    }
+    if (i != argc) {
+        replyErr(cmd, "zu viele Argumente");
+        return;
+    }
+    if (host_ && host_->button(b, ms)) {
+        replyOk();
+        return;
+    }
+    replyErr(cmd, "im SIL nicht verfuegbar (kein Menue-Modell; Tasten kommen mit der Firmware)");
+}
+
+}  // namespace console
+}  // namespace tama

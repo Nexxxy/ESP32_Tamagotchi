@@ -1,0 +1,19 @@
+# Spiellogik: Tierzustand, Minuten-Schritt, Aktionen (tama::game), bitgleich zum
+# JS-Simulator. Plattformneutral: kein Heap, keine Exceptions, kein Arduino/IDF.
+# Baut unter //... fuer den ESP32 (Standard) und ueber tools/sim fuer den PC; Firmware
+# und PC rechnen mit derselben Haeufchen-Liste (game::kMaxPoops).
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "game",
+    srcs = ["game.cpp"],
+    hdrs = ["game.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/core/balance",
+        "//src/core/rng",
+    ],
+)

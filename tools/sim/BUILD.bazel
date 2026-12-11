@@ -1,0 +1,117 @@
+# PC-Programme (Simulator, Tests) mit dem PC-Compiler (MSYS2-GCC, @host_gcc).
+#
+# host_cc_binary (//tools/toolchain:host_binary.bzl) baut das Programm per
+# Plattform-Uebergang fuer //platforms:x86; ".\bz.ps1 build //..." baut es darum unter
+# der Standard-Konfiguration esp32 mit. Das innere cc_binary "<name>_bin" ist nur fuer
+# Windows x86_64 und wird unter esp32 als inkompatibel uebersprungen.
+#
+#   bz build //tools/sim:hello      -> bazel-bin/tools/sim/hello.exe
+#   bz run //tools/sim:hello
+#   bz run //tools/sim:pflege_sim '--' --help      Pflege-Simulator (Kommandozeile)
+#   bz run //tools/sim:test                         Fachtests (Regeln, Laeufe, Konfiguration, Hashes,
+#                                                   Konsolen-Protokoll)
+#   bz run //tools/sim:pflege_sim '--' --console    Konsolen-Protokoll auf stdin/stdout
+#   bz run //tools/sim:testkind '--' --help         Test-Kind ueber das Protokoll
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+load("//tools/sim/schema:schema.bzl", "sim_schema_gen")
+load("//tools/toolchain:host_binary.bzl", "HOST_ONLY", "host_cc_binary")
+
+# Hallo-Welt: Compiler-Version und ein std::vector-Ergebnis (Smoke-Test der Toolchain).
+host_cc_binary(
+    name = "hello",
+    srcs = ["hello.cpp"],
+)
+
+# PC-Teil des Parameter-Schemas: SimParams, SimConfig, Parameter-Tabelle tama::schema.
+sim_schema_gen(
+    name = "sim_params_gen",
+    out = "sim_params_gen.h",
+    part = "sim",
+)
+
+# Simulator-Bibliothek: Mini-YAML, JSON, Konfiguration, Kind-Modell (kid.h), Auswertung,
+# Kommandozeilen-Teile (cli), Gastgeber der Kern-Konsole (sim_console, pflege_sim --console).
+cc_library(
+    name = "simlib",
+    srcs = [
+        "cli.cpp",
+        "config.cpp",
+        "jsfmt.cpp",
+        "sim.cpp",
+        "sim_console.cpp",
+        "value.cpp",
+        "yaml.cpp",
+    ],
+    hdrs = [
+        "cli.h",
+        "config.h",
+        "jsfmt.h",
+        "kid.h",
+        "sim.h",
+        "sim_console.h",
+        "value.h",
+        "yaml.h",
+        ":sim_params_gen",
+    ],
+    copts = CORE_COPTS,
+    target_compatible_with = HOST_ONLY,
+    deps = [
+        "//src/core/balance",
+        "//src/core/console",
+        "//src/core/game",
+        "//src/core/rng",
+    ],
+)
+
+# Test-Kind ueber das Konsolen-Protokoll: Transport (Pipes zu einem Prozess, im selben
+# Prozess; spaeter seriell), Client, Tier-Anbindung ProtoPet.
+cc_library(
+    name = "protolib",
+    srcs = [
+        "proto.cpp",
+        "transport_win.cpp",
+    ],
+    hdrs = ["proto.h"],
+    copts = CORE_COPTS,
+    target_compatible_with = HOST_ONLY,
+    deps = [
+        ":simlib",
+        "//src/core/console",
+    ],
+)
+
+# Pflege-Simulator auf der Kommandozeile: pflege_sim.exe (--help, --console).
+host_cc_binary(
+    name = "pflege_sim",
+    srcs = ["main.cpp"],
+    copts = CORE_COPTS,
+    deps = [":simlib"],
+)
+
+# Test-Kind (SIL): spielt ueber das Konsolen-Protokoll gegen pflege_sim.exe --console.
+#   bz run //tools/sim:testkind '--' --profile normal --runs 100 --compare
+host_cc_binary(
+    name = "testkind",
+    srcs = ["testkind.cpp"],
+    copts = CORE_COPTS,
+    data = [":pflege_sim"],
+    deps = [":protolib"],
+)
+
+# Tests: RNG, JS-Mathematik, Zahlformat, Schema, Konfiguration (test_config.cpp), Regeln,
+# Laeufe, Statistik und Beispiel-Laeufe (test_rules.cpp), eingefrorene Kennzahlen-Hashes,
+# Konsolen-Protokoll, Test-Kind ueber das Protokoll und Replay (test_console.cpp).
+host_cc_binary(
+    name = "test",
+    srcs = [
+        "test.cpp",
+        "test_config.cpp",
+        "test_console.cpp",
+        "test_rules.cpp",
+        "test_util.h",
+    ],
+    copts = CORE_COPTS,
+    deps = [":protolib"],
+)

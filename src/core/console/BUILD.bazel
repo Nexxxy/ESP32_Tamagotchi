@@ -1,0 +1,24 @@
+# Konsolen-Protokoll der Spiellogik (tama::console): Befehlsleser und -ausfuehrung fuer
+# pflege_sim.exe --console (SIL) und spaeter die Debug-Konsole der Firmware (F2).
+# Plattformneutral: kein Heap, keine Exceptions, kein iostream/stdio; Ein-/Ausgabe ueber
+# Console::execute()/feed() und console::Output. Protokoll: PROTOCOL.md.
+# Baut unter //... fuer den ESP32 (Standard; zugleich Compile-Pruefung fuer die Firmware)
+# und ueber tools/sim fuer den PC.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+exports_files(["PROTOCOL.md"])
+
+cc_library(
+    name = "console",
+    srcs = ["console.cpp"],
+    hdrs = ["console.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/core/balance",
+        "//src/core/game",
+        "//src/core/rng",
+    ],
+)

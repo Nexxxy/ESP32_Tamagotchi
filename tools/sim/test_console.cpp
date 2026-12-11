@@ -1,0 +1,435 @@
+// Tests: Konsolen-Protokoll (src/core/console), Test-Kind ueber das Protokoll, Replay.
+//
+// Die Konsole laeuft im selben Prozess (Session bzw. LoopbackTransport); dieselben Befehle
+// spricht pflege_sim --console auf stdin/stdout.
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "src/core/console/console.h"
+#include "src/core/rng/rng.h"
+#include "tools/sim/config.h"
+#include "tools/sim/kid.h"
+#include "tools/sim/proto.h"
+#include "tools/sim/sim.h"
+#include "tools/sim/sim_console.h"
+#include "tools/sim/test_util.h"
+
+namespace tama {
+namespace test {
+
+namespace {
+
+// Konsole mit Konfiguration; send() liefert alle Ausgabezeilen eines Befehls.
+class Session {
+public:
+    Session() : host_(cfg_), con_(cfg_.bal, out_, &host_) {}
+
+    std::vector<std::string> send(const std::string& cmd) {
+        out_.text.clear();
+        con_.execute(cmd.c_str());
+        std::vector<std::string> lines;
+        size_t p = 0;
+        while (p < out_.text.size()) {
+            const size_t nl = out_.text.find('\n', p);
+            lines.push_back(out_.text.substr(p, nl - p));
+            p = nl + 1;
+        }
+        return lines;
+    }
+    // Letzte Zeile (Antwort) eines Befehls; prueft, dass es genau eine Antwortzeile gibt.
+    std::string reply(const std::string& cmd) {
+        const std::vector<std::string> lines = send(cmd);
+        int answers = 0;
+        for (const std::string& l : lines) answers += startsWith(l, "> ") ? 1 : 0;
+        check(answers == 1 && !lines.empty() && startsWith(lines.back(), "> "), "genau eine Antwort am Ende: " + cmd);
+        return lines.empty() ? std::string() : lines.back();
+    }
+    bool ok(const std::string& cmd) { return startsWith(reply(cmd), "> ok"); }
+    bool err(const std::string& cmd, const std::string& sub = "") {
+        const std::string r = reply(cmd);
+        return startsWith(r, "> err") && contains(r, sub);
+    }
+    console::Console& con() { return con_; }
+
+private:
+    struct Sink : console::Output {
+        std::string text;
+        virtual ~Sink() = default;
+        void write(const char* d, size_t n) override { text.append(d, n); }
+    };
+    SimConfig cfg_;
+    sim::ConfigHost host_;
+    Sink out_;
+    console::Console con_;
+};
+
+std::string field(const std::string& line, const std::string& key) {
+    const std::string k = " " + key + "=";
+    const size_t p = line.find(k);
+    if (p == std::string::npos) return "";
+    const size_t s = p + k.size();
+    const size_t e = line.find(' ', s);
+    return line.substr(s, e == std::string::npos ? std::string::npos : e - s);
+}
+
+int32_t fieldInt(const std::string& line, const std::string& key) {
+    int32_t v = -999999;
+    console::parseI32(field(line, key).c_str(), v);
+    return v;
+}
+
+void testNumbers() {
+    struct D {
+        const char* s;
+        double v;
+    };
+    const D ds[] = {{"0", 0},       {"42", 42},       {"-12.5", -12.5},   {"+3", 3},          {".5", 0.5},
+                    {"1e2", 100},   {"2.5E-1", 0.25}, {"0x1p+0", 1},      {"0x1.8p+1", 3},    {"-0x1.4p-2", -0.3125},
+                    {"0x0p+0", 0},  {"100.00", 100},  {"0X1P-1", 0.5},    {"55.5", 55.5}};
+    for (const D& d : ds) {
+        double v = -1;
+        check(console::parseNumber(d.s, v) && v == d.v, std::string("parseNumber(") + d.s + ")");
+    }
+    for (const char* bad : {"", "-", "abc", "1.2.3", "0x", "1e", "12a", "0xg", "1e999", " 1"}) {
+        double v = 0;
+        check(!console::parseNumber(bad, v), std::string("parseNumber ungueltig: '") + bad + "'");
+    }
+    // Hex-Gleitkomma verlustfrei, auch fuer krumme und subnormale Werte
+    rng::Mulberry32 r(99);
+    int bad = 0;
+    for (int i = 0; i < 2000; i++) {
+        const double x = (r.next() - 0.3) * std::pow(10.0, static_cast<int>(r.next() * 40) - 20);
+        char b[console::kNumberMax];
+        console::formatNumber(x, true, b);
+        double y = 0;
+        if (!console::parseNumber(b, y) || std::memcmp(&x, &y, sizeof x) != 0) bad++;
+    }
+    for (double x : {5e-324, -2.2250738585072014e-308, 1.7976931348623157e308, -0.0, 100.0, 0.1}) {
+        char b[console::kNumberMax];
+        console::formatNumber(x, true, b);
+        double y = 1;
+        if (!console::parseNumber(b, y) || std::memcmp(&x, &y, sizeof x) != 0) bad++;
+    }
+    check(bad == 0, "formatNumber/parseNumber exakt: " + std::to_string(bad) + " Abweichungen");
+    struct F {
+        double v;
+        const char* s;
+    };
+    const F fs[] = {{87.533333, "87.53"}, {100, "100"}, {-0.5, "-0.5"}, {0.004, "0"}, {12.3, "12.3"}, {0.125, "0.13"}};
+    for (const F& f : fs) {
+        char b[console::kNumberMax];
+        console::formatNumber(f.v, false, b);
+        check(std::strcmp(b, f.s) == 0, std::string("formatNumber dez ") + f.s + ": " + b);
+    }
+    struct I {
+        const char* s;
+        int32_t v;
+        bool ok;
+    };
+    const I durs[] = {{"90", 90, true},   {"90m", 90, true}, {"+2h", 120, true}, {"3d", 4320, true}, {"0", 0, true},
+                      {"-5", 0, false},   {"2x", 0, false},  {"", 0, false},     {"h", 0, false},    {"99999999d", 0, false}};
+    for (const I& d : durs) {
+        int32_t v = -1;
+        const bool ok = console::parseDuration(d.s, v);
+        check(ok == d.ok && (!ok || v == d.v), std::string("parseDuration(") + d.s + ")");
+    }
+    const I clocks[] = {{"15:00", 900, true}, {"7:05", 425, true}, {"00:00", 0, true}, {"1439", 1439, true},
+                        {"24:00", 0, false},  {"12:60", 0, false}, {"1440", 0, false}, {"12:5", 0, false}, {"-1", 0, false}};
+    for (const I& c : clocks) {
+        int32_t v = -1;
+        const bool ok = console::parseClock(c.s, v);
+        check(ok == c.ok && (!ok || v == c.v), std::string("parseClock(") + c.s + ")");
+    }
+    uint32_t u = 0;
+    check(console::parseU32("0xffffffff", u) && u == 0xFFFFFFFFu, "parseU32 0xffffffff");
+    check(console::parseU32("4294967295", u) && u == 4294967295u, "parseU32 4294967295");
+    check(!console::parseU32("4294967296", u) && !console::parseU32("-1", u) && !console::parseU32("0x", u), "parseU32 ungueltig");
+    int32_t s = 0;
+    check(console::parseI32("-2147483648", s) && s == INT32_MIN && !console::parseI32("2147483648", s), "parseI32 Grenzen");
+}
+
+void testCommands() {
+    Session S;
+    check(S.send("").empty() && S.send("   ").empty() && S.send("# Kommentar").empty(), "Leerzeile und Kommentar ohne Antwort");
+    check(S.err("quatsch", "unbekannter Befehl"), "unbekannter Befehl");
+    check(S.reply("get") == "> ok leben=0", "get vor start");
+    check(S.err("act fuettern", "kein Leben"), "act vor start");
+    check(S.err("time run 5", "kein Leben"), "time run vor start");
+    check(S.err("state", "kein Leben"), "state vor start");
+    const std::vector<std::string> help = S.send("help");
+    check(help.size() > 5 && help.front() == "#begin help" && help[help.size() - 2] == "#end" && help.back() == "> ok", "help als Block");
+    check(S.ok("info") && contains(S.reply("info"), "proto=1"), "info");
+    check(S.err("fmt foo") && S.ok("fmt dez"), "fmt");
+    // start
+    check(S.err("start seed=abc", "seed"), "start seed ungueltig");
+    check(S.err("start stufe=4", "stufe"), "start stufe ungueltig");
+    check(S.err("start uhr=25:00", "uhr"), "start uhr ungueltig");
+    check(S.err("start foo=1", "unbekanntes Argument"), "start unbekanntes Argument");
+    check(S.err("start 5", "name=wert"), "start ohne name=wert");
+    const std::string st = S.reply("start seed=12345 stufe=schwer uhr=15:00");
+    check(startsWith(st, "> ok") && field(st, "seed") == "12345" && field(st, "schwierigkeit") == "schwer" && field(st, "uhr") == "15:00" &&
+              fieldInt(st, "min") == -1 && !field(st, "enden").empty() && fieldInt(st, "gesamt") > 0,
+          "start: " + st);
+    check(S.err("act fuettern", "noch keine Spielminute"), "act vor der ersten Minute");
+    check(S.ok("reset") && S.err("reset 1"), "reset");
+    // get/set
+    check(S.ok("set hp 50") && S.reply("get hp") == "> ok hp=50", "set/get hp");
+    check(S.err("set hp 101", "ausserhalb") && S.err("set satt -1", "ausserhalb") && S.err("set hp abc", "Zahl"), "set hp Grenzen");
+    check(S.err("set hp", "set <name> <wert>") && S.err("set hp 1 2"), "set Argumente");
+    check(S.ok("set rng 0x1234") && S.reply("get rng") == "> ok rng=0x1234", "set/get rng");
+    check(S.err("set rng 0x100000000"), "set rng Grenze");
+    check(S.ok("set hp.erholung 3") && S.reply("get hp.erholung") == "> ok hp.erholung=3", "Balancing-Parameter ueber den Gastgeber");
+    check(S.err("set hp.erholung 999", "ausserhalb") && S.err("set hp.erholung x", "Zahl"), "Balancing-Parameter Grenzen");
+    check(S.ok("set schlaf.schonzeit_ab 18:30") && S.reply("get schlaf.schonzeit_ab") == "> ok schlaf.schonzeit_ab=1110",
+          "Uhrzeit-Parameter als hh:mm");
+    check(S.err("set simulation.laeufe 10", "unbekannter Name") && S.err("get profile.aktiv.name", "unbekannter Name"),
+          "nur Balancing-Parameter");
+    check(S.err("get quatsch", "unbekannter Name") && S.err("get a b"), "get ungueltig");
+    const std::vector<std::string> state = S.send("state");
+    check(state.size() > 20 && state.front() == "#begin state" && state[state.size() - 2] == "#end" && state.back() == "> ok", "state als Block");
+    // Tasten: im Parser vollstaendig, im SIL nicht verfuegbar
+    for (const char* b : {"B_L", "B_M", "B_R", "B_LR", "B_LR 500", "btn M", "btn LR 2000"}) {
+        check(S.err(b, "nicht verfuegbar"), std::string(b) + ": nicht verfuegbar im SIL");
+    }
+    check(S.err("btn Q", "Taste") && S.err("btn", "btn <L") && S.err("B_L 0", "Dauer") && S.err("B_L 70000", "Dauer") &&
+              S.err("B_L 5 6", "zu viele"),
+          "Tasten: Syntax");
+    check(S.err("B_X", "unbekannter Befehl"), "B_X unbekannt");
+    // Zeilenlaenge und Argumente
+    check(S.err(std::string(250, 'a'), "zu lang"), "Zeile zu lang");
+    check(S.err("get a b c d e f g h i j k l m n o p q", "zu viele Argumente"), "zu viele Argumente");
+    // zeichenweise Eingabe
+    {
+        Session F;
+        for (const char c : std::string("start seed=7\r\ntime run 3\n")) F.con().feed(c);
+        check(F.reply("time") == "> ok min=2 tag=0 uhr=00:02", "feed(): Zeilen mit \\r\\n");
+    }
+}
+
+void testActions() {
+    Session S;
+    S.ok("start seed=1 uhr=12:00");
+    const std::string hatch = S.reply("time run until rng");
+    const int32_t hatchMin = fieldInt(hatch, "min");
+    check(field(hatch, "stop") == "rng" && hatchMin >= 15 && hatchMin <= 30 && fieldInt(hatch, "stufe") == 1,
+          "time run until rng haelt beim Schluepfen (Haeufchen-Uhr wuerfelt): " + hatch);
+    check(S.err("act quatsch", "unbekannte Aktion") && S.err("act", "act <aktion>"), "act ungueltig");
+    check(S.err("act fuettern", "satt"), "act fuettern bei vollem Bauch");
+    check(S.err("act medizin", "nicht krank") && S.err("act abholen", "nicht in Betreuung") && S.err("act sauber", "kein Haeufchen"),
+          "act: nicht moegliche Aktionen");
+    check(S.err("act fuettern 1", "zu viele") && S.err("act spielen 2", "Geschick") && S.err("act sauber -1", "Index"), "act: Argumente");
+    S.ok("set satt 10");
+    const std::string fed = S.reply("act fuettern");
+    check(startsWith(fed, "> ok act=fuettern geweckt=0") && contains(field(fed, "kann"), "F"), "act fuettern: " + fed);
+    // Spielen begrenzt nicht sofort, erst vor der naechsten Minute (wie im Simulator)
+    S.ok("set spass 95");
+    S.ok("set satt 90");
+    const std::string pl = S.reply("act spielen 1");
+    double sp = 0;
+    console::parseNumber(field(pl, "spass").c_str(), sp);
+    check(sp > 100, "act spielen: Spass unbegrenzt bis zur naechsten Minute (" + field(pl, "spass") + ")");
+    const std::string next = S.reply("time run 1");
+    console::parseNumber(field(next, "spass").c_str(), sp);
+    check(sp <= 100, "nach time run 1 begrenzt (" + field(next, "spass") + ")");
+    check(S.ok("act abgabe") && S.err("act abgabe", "schon in Betreuung") && S.ok("act abholen"), "Betreuung abgeben und abholen");
+    check(S.ok("act blick") && S.ok("act wecken"), "blick, wecken");
+    check(S.ok("fmt exakt") && startsWith(field(S.reply("get"), "hp"), "0x"), "fmt exakt: Hex-Gleitkomma");
+}
+
+void testTimeRun() {
+    Session S;
+    S.ok("start seed=5 uhr=15:00");
+    check(S.err("time run 0", "Dauer") && S.err("time run -5", "Dauer") && S.err("time run x"), "time run: Dauer ungueltig");
+    check(S.err("time run until", "ohne Bedingung") && S.err("time run until foo", "unbekannte Bedingung"), "time run until ungueltig");
+    check(S.err("time run 5 draw", "draw") && S.err("time run 5 draw -1", "draw") && S.err("time run 5 extra", "unerwartet"),
+          "time run: draw/Argumente");
+    check(S.err("time run", "time run <dauer>"), "time run ohne Dauer");
+    check(S.err("time warp", "time warp <dauer>") && S.err("time warp 5 until rng"), "time warp ungueltig");
+    check(S.err("time set 2026-01-01 12:00", "nicht verfuegbar"), "time set im SIL nicht verfuegbar");
+    const std::string a = S.reply("time run 90m");
+    check(fieldInt(a, "min") == 89 && field(a, "stop") == "ziel" && fieldInt(a, "lief") == 90, "time run 90m: " + a);
+    check(S.err("time run until 50", "nicht in der Zukunft") && S.err("time run until 89"), "until in der Vergangenheit");
+    const std::string b = S.reply("time run until 200");
+    check(fieldInt(b, "min") == 200 && fieldInt(b, "lief") == 111, "time run until 200: " + b);
+    const std::string c = S.reply("time run 10 until 205");
+    check(fieldInt(c, "min") == 205, "Dauer und Minute: die fruehere gilt: " + c);
+    check(S.reply("time") == "> ok min=205 tag=0 uhr=18:25", "time");
+    // Ereignisse
+    check(S.ok("evt on"), "evt on");
+    const std::vector<std::string> ev = S.send("time run 6h");
+    int evts = 0, words = 0;
+    int32_t last = -1;
+    bool ordered = true;
+    for (const std::string& l : ev) {
+        if (!startsWith(l, "#evt ")) continue;
+        evts++;
+        int32_t m = -1;
+        console::parseI32(l.substr(5, l.find(' ', 5) - 5).c_str(), m);
+        ordered = ordered && m >= last && m > 205 && m <= 205 + 360;
+        last = m;
+        if (contains(l, " zustand 0x")) words++;
+    }
+    check(evts > 0 && words > 0 && ordered && startsWith(ev.back(), "> ok"), "Ereignisse aufsteigend vor der Antwort (" + std::to_string(evts) + ")");
+    note(std::to_string(evts) + " Ereignisse in 6 h, davon " + std::to_string(words) + " Zustandswechsel");
+    {
+        // Haeufchen kommt erst nach einer Mahlzeit; time warp ohne Ereignisse
+        Session T;
+        T.ok("start seed=5 uhr=09:00");
+        T.ok("evt on");
+        T.ok("time run until rng");
+        T.ok("set satt 50");
+        T.ok("act fuettern");
+        const std::vector<std::string> pp = T.send("time run 6h until haeufchen");
+        bool poopEvt = false;
+        for (const std::string& l : pp) poopEvt = poopEvt || contains(l, " haeufchen 1");
+        check(field(pp.back(), "stop") == "haeufchen" && field(pp.back(), "haeufchen") == "1" && poopEvt,
+              "time run until haeufchen: " + pp.back());
+        T.ok("act sauber");
+        const std::vector<std::string> warp = T.send("time warp 2h");
+        check(warp.size() == 1 && startsWith(warp[0], "> ok") && fieldInt(warp[0], "lief") == 120, "time warp ohne Ereignisse");
+    }
+    check(S.ok("evt unter satt 50") && S.ok("evt unter hyg 0x1.4p+5") && contains(S.reply("evt"), "unter=satt<50,hyg<40"),
+          "evt unter: Schwellen");
+    for (int k = 0; k < 2; k++) S.ok("evt unter hp 1");
+    check(S.err("evt unter fit 1", "hoechstens 4") && S.ok("evt unter aus") && contains(S.reply("evt"), "unter=-"), "evt unter: Grenze, aus");
+    check(S.err("evt unter quatsch 1") && S.err("evt foo"), "evt ungueltig");
+    // draw: verwirft eine Zahl je Minute ab der Minute
+    Session A, B;
+    A.ok("start seed=3");
+    B.ok("start seed=3");
+    const std::string ra = A.reply("time run 10"), rb = B.reply("time run 10 draw 4");
+    uint32_t sa = 0, sb = 0;
+    console::parseU32(field(ra, "rng").c_str(), sa);
+    console::parseU32(field(rb, "rng").c_str(), sb);
+    rng::Mulberry32 m(sa);
+    for (int k = 0; k < 5; k++) m.next();  // Minuten 4-8 (an der Halt-Minute 9 nicht)
+    check(m.state() == sb, "draw 4: fuenf Zahlen verworfen (Minuten 4-8)");
+    // bis zum Ende: ohne Pflege stirbt das Tier
+    const std::string end = S.reply("time run 60d");
+    check(field(end, "stop") == "tod" && field(end, "tot") == "1" && fieldInt(end, "ursache") >= 0, "ohne Pflege: Tod (" + end + ")");
+    check(S.err("time run 1", "tot") && S.err("act blick", "tot"), "nach dem Tod: keine Zeit, keine Aktionen");
+}
+
+// Ein Profil ueber das Protokoll (im selben Prozess) und direkt: gleiches Aggregat.
+bool sameAsDirect(const SimConfig& c, int pk, int runs, std::string& info, std::string* transcript = nullptr,
+                  std::FILE* log = nullptr) {
+    SimConfig target;
+    sim::ConfigHost host(target);
+    sim::LoopbackTransport lt(target.bal, &host);
+    lt.keepTranscript(transcript);
+    sim::Client client(lt);
+    client.setLog(log);
+    SimConfig cfg = c;
+    sim::setupTarget(client, cfg);
+    game::Rules R;
+    game::compile(cfg.bal, R);
+    sim::KidRules K;
+    sim::compileKid(cfg, R, pk, K);
+    sim::ProtoPet pet(client);
+    const double st = cfg.bal.schwierigkeit.stufe;
+    pet.setLevel(st >= 0 && st < 3 ? static_cast<int>(st) : 0);
+    sim::Agg viaProto, direct;
+    double care = 0;
+    for (int r = 0; r < runs; r++) {
+        const uint32_t seed = rng::seedFor(cfg.sim.simulation.seed, r);
+        sim::KidLife<sim::ProtoPet> life(pet, K, seed, viaProto, nullptr);
+        const sim::RunResult a = life.run();
+        const sim::RunResult b = sim::runLife(R, K, seed, direct, nullptr);
+        if (a.minutes != b.minutes || a.angel != b.angel || a.cause != b.cause || a.careMin != b.careMin) {
+            info = "Leben " + std::to_string(r) + " weicht ab";
+            return false;
+        }
+        care += a.careMin;
+    }
+    info = std::to_string(runs) + " Leben, " + std::to_string(client.roundTrips()) + " Rundlaeufe, Pflege " +
+           std::to_string(static_cast<long>(care)) + " min";
+    return sim::aggToValue(viaProto).toJson() == sim::aggToValue(direct).toJson() &&
+           sim::summarize(viaProto).toJson() == sim::summarize(direct).toJson();
+}
+
+void testKidViaProtocol() {
+    for (int pk = 0; pk < schema::kProfileCount; pk++) {
+        std::string info;
+        bool same = false;
+        try {
+            same = sameAsDirect(SimConfig{}, pk, 12, info);
+        } catch (const sim::ProtoError& e) {
+            info = std::string("Protokollfehler: ") + e.what();
+        }
+        check(same, std::string("Standardwerte, ") + schema::kProfileKeys[pk] + ": " + info);
+        note(std::string(schema::kProfileKeys[pk]) + ": " + info);
+    }
+    // andere Stufe, Startuhrzeit, Wochentag und Betreuung beim aktiven Kind
+    SimConfig c;
+    sim::setNum(c, "schwierigkeit.stufe", 2);
+    sim::setNum(c, "simulation.seed", 77);
+    sim::setNum(c, "simulation.start_uhrzeit", 6 * 60 + 45);
+    sim::setNum(c, "simulation.start_wochentag", 4);
+    sim::setNum(c, "profile.aktiv.verhalten.betreuung", 60);
+    sim::setNum(c, "profile.aktiv.verhalten.vergessen", 20);
+    std::string info;
+    bool same = false;
+    try {
+        same = sameAsDirect(c, 0, 6, info);
+    } catch (const sim::ProtoError& e) {
+        info = std::string("Protokollfehler: ") + e.what();
+    }
+    check(same, "Ultra, 06:45, Freitag, aktiv mit Betreuung: " + info);
+}
+
+void testReplay() {
+    std::string transcript;
+    std::FILE* log = std::tmpfile();
+    std::string info;
+    bool same = false;
+    try {
+        same = sameAsDirect(SimConfig{}, 1, 3, info, &transcript, log);
+    } catch (const sim::ProtoError& e) {
+        info = std::string("Protokollfehler: ") + e.what();
+    }
+    check(same, "Lauf fuer das Replay: " + info);
+    // Befehlsdatei in eine frische Konsole: dieselben Antworten Zeichen fuer Zeichen
+    std::rewind(log);
+    std::string replayOut;
+    {
+        SimConfig cfg;
+        sim::ConfigHost host(cfg);
+        struct Sink : console::Output {
+            std::string* t;
+            explicit Sink(std::string* x) : t(x) {}
+            virtual ~Sink() = default;
+            void write(const char* d, size_t n) override { t->append(d, n); }
+        } sink(&replayOut);
+        console::Console con(cfg.bal, sink, &host);
+        char buf[512];
+        long lines = 0;
+        while (std::fgets(buf, sizeof buf, log)) {
+            std::string l(buf);
+            while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
+            con.execute(l.c_str());
+            lines++;
+        }
+        note(std::to_string(lines) + " Zeilen Befehlsdatei, " + std::to_string(transcript.size() / 1024) + " KB Antworten");
+    }
+    std::fclose(log);
+    check(!transcript.empty() && replayOut == transcript, "Replay: Antworten gleich");
+}
+
+}  // namespace
+
+void consoleCases() {
+    runCase("Konsole: Zahlen lesen und schreiben (exakt, dezimal), Dauer, Uhrzeit, Ganzzahlen", testNumbers);
+    runCase("Konsole: Befehle, Antwortformat, Fehler, Tasten nicht verfuegbar", testCommands);
+    runCase("Konsole: Aktionen, Bedingungen, spaete Begrenzung", testActions);
+    runCase("Konsole: time run (Dauer, until, Bedingungen, draw), Ereignisse, time warp", testTimeRun);
+    runCase("Test-Kind ueber das Protokoll: gleiche Kennzahlen und Aggregate wie direkt", testKidViaProtocol);
+    runCase("Replay: Befehlsdatei ergibt dieselben Antworten", testReplay);
+}
+
+}  // namespace test
+}  // namespace tama

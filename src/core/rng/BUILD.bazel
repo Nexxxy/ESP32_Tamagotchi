@@ -1,0 +1,21 @@
+# Zufall und JS-Zahlensemantik, bitgleich zum JS-Simulator (plattformneutral).
+#
+#   rng.h       mulberry32 (tama::rng::Mulberry32), seedFor
+#   jsmath.h    js::round (Math.round), js::log / js::cos (fdlibm wie V8), ToUint32/ToInt32
+#
+# Ohne target_compatible_with: baut unter //... fuer den ESP32 (Standard) und ueber die
+# PC-Programme (tools/sim) fuer x86.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "rng",
+    srcs = ["jsmath.cpp"],
+    hdrs = [
+        "jsmath.h",
+        "rng.h",
+    ],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+)

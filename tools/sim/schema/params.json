@@ -1,0 +1,454 @@
+{
+  "about": "Parameter-Schema des Pflege-Simulators (Quelle der Wahrheit). Erzeugt daraus: src/core/balance (Balance, Standardwerte), tools/sim (SimParams, Parameter-Tabelle) und sim_schema.json fuer die Regler im HTML; Generator tools/sim/schema/gen_schema.py. Je Parameter: path (YAML-Pfad), label, def (Standard), min, max, step, unit, type (num|time|weekday|choice|text), help; optional choices, sub. targets: welche Wurzel-Schluessel in Balance (Spiellogik, Firmware) bzw. SimParams (nur Simulator) landen. ctypes: C++-Typnamen fuer gleich gebaute Unterbaeume (* = ein beliebiger Schluessel). labels: Anzeige-Texte der Seite (die Seite hat kein eingebautes Schema), stage_help: Erklaerung der Altersstufen (Gruppen-Hilfe und Kommentar in sim-config.yml).",
+  "version": 1,
+  "labels": {
+    "weekdays": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+    "sections": ["Nacht", "Morgen", "Schule", "Mittag", "Nachmittag", "Abend"],
+    "sections_we": ["Nacht", "Morgen", "Vormittag", "Mittag", "Nachmittag", "Abend"],
+    "stages": ["Ei", "Baby", "Kind", "Jugend", "Erwachsen", "Alt"],
+    "actions": ["Füttern", "Spielen", "Baden", "Sauber machen", "Medizin", "Licht", "Betreuung", "Draufschauen"],
+    "trace": ["Füttern", "Spielen", "Baden", "Sauber machen", "Medizin", "Licht", "Betreuung", "Draufschauen", "Kuchen", "Zufallskrankheit", "Geweckt"],
+    "causes": ["Verhungern", "Müdigkeit", "Langeweile", "Häufchen", "Schmutz"],
+    "needs": ["Hunger", "Langeweile", "Hygiene", "Häufchen", "Krank"],
+    "modes": ["wach", "Nachtschlaf", "Nickerchen", "Betreuung", "Ei"],
+    "morning": ["HP", "Satt", "Fitness", "Spaß", "Hygiene"],
+    "stage_help": "Dauer in Stunden; Hunger = Faktor auf den Satt-Abbau, Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte: beim Baby Hunger 180 % und Spieltrieb 50 %; Portion und Hygiene beim Baby 50/200 %, sonst 100 %; Häufchen alle 60/180/240/300/360 min (Baby, Kind, Jugend, Erwachsen, Alt). Die übrigen Faktoren sind Vorschlag (im Konzept offen): erhöht ×1,5, hoch ×2, niedrig ×0,5."
+  },
+  "levels": {
+    "keys": ["normal", "schwer", "ultra"],
+    "labels": ["Normal", "Schwer", "Ultra"],
+    "choices": ["Normal", "Schwer", "Ultra", "Alle"],
+    "legacy": {"normal": 100, "schwer": 110, "ultra": 125}
+  },
+  "profiles": {
+    "keys": ["aktiv", "normal", "faul"],
+    "info": {
+      "aktiv": {"name": "Aktiv", "desc": "hat immer Zeit, sogar nachts"},
+      "normal": {"name": "Normal", "desc": "tagsüber Zeit, außer in der Schulzeit; 14–16 Uhr sporadischer"},
+      "faul": {"name": "Faul", "desc": "schaut viel zu selten, vergisst einiges"}
+    }
+  },
+  "targets": {
+    "balance": ["schwierigkeit", "abbau", "hygiene", "hp", "aktionen", "schlaf", "betreuung", "allein", "start", "alter"],
+    "sim": ["simulation", "tagesabschnitte", "zeitaufwand", "auswertung", "profile"]
+  },
+  "ctypes": {
+    "schwierigkeit.*": "LevelFactors",
+    "alter.*": "StageParams",
+    "profile.*": "KidProfile",
+    "profile.*.blick": "KidLooks",
+    "profile.*.reaktion": "KidReaction",
+    "profile.*.verhalten": "KidBehavior"
+  },
+  "order_chains": [
+    ["tagesabschnitte.morgen_ab", "tagesabschnitte.schule_ab", "tagesabschnitte.mittag_ab", "tagesabschnitte.nachmittag_ab", "tagesabschnitte.abend_ab", "tagesabschnitte.nacht_ab"],
+    ["alter.ei_min", "alter.ei_max"],
+    ["hp.sterben_unter", "hp.krank_unter", "hp.gesund_ab"]
+  ],
+  "window_rules": [
+    {"path": "schlaf.unruhig.ab", "from": "schlaf.schonzeit_ab", "to": "schlaf.schonzeit_bis"}
+  ],
+  "groups": [
+    {
+      "id": "simulation", "tab": "allgemein", "title": "Simulation", "yaml": "simulation", "profile": null,
+      "help": "Umfang und Startpunkt der Simulation.",
+      "params": [
+        {"path": "simulation.laeufe", "label": "Läufe je Profil", "def": 100, "min": 10, "max": 500, "step": 10, "unit": "", "type": "num", "help": "Anzahl simulierter Leben je Kinder-Profil. Mehr Läufe = stabilere Zahlen, längere Rechenzeit."},
+        {"path": "simulation.seed", "label": "Seed", "def": 1, "min": 1, "max": 9999, "step": 1, "unit": "", "type": "num", "help": "Startwert des Zufallsgenerators. Gleicher Seed und gleiche Konfiguration ergeben exakt dieselben Ergebnisse."},
+        {"path": "simulation.start_wochentag", "label": "Start-Wochentag", "def": 0, "min": 0, "max": 6, "step": 1, "unit": "", "type": "weekday", "help": "Wochentag, an dem das Ei gewählt wird (0 = Mo … 6 = So)."},
+        {"path": "simulation.start_uhrzeit", "label": "Startuhrzeit", "def": 900, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Uhrzeit, zu der das Ei gewählt wird."}
+      ]
+    },
+    {
+      "id": "schwierigkeit", "tab": "allgemein", "title": "Schwierigkeit", "yaml": "schwierigkeit", "profile": null,
+      "help": "Drei Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle drei mit denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat eigene Faktoren je Strafart; die Standardwerte sind die Konzeptwerte, in Prozent für Abbau/HP-Verlust/Krankheit: Normal 100/100/100, Schwer 110/165/200, Ultra 115/200/200. Die Faktoren wirken getrennt: Abbau = Abbauraten Satt, Fitness, Spaß, Hygiene und Schmutz je Häufchen; HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen und die HP-Erholung bleiben gleich (Konzept).",
+      "params": [
+        {"path": "schwierigkeit.stufe", "label": "Stufe", "def": 0, "min": 0, "max": 3, "step": 1, "unit": "", "type": "choice", "choices": ["Normal", "Schwer", "Ultra", "Alle"], "help": "Schwierigkeitsstufe, die simuliert wird (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle: alle drei Stufen mit denselben Seeds rechnen und oben in den Ergebnissen vergleichen; in der YAML-Datei auch als Wort normal, schwer, ultra, alle)."},
+        {"path": "schwierigkeit.normal.abbau", "label": "Abbau", "def": 100, "min": 50, "max": 200, "step": 5, "unit": "%", "type": "num", "sub": "Normal", "help": "Normal: Faktor auf die Abbauraten (Satt, Fitness, Spaß, Hygiene) und den Schmutz je Häufchen. [Konzeptwert]"},
+        {"path": "schwierigkeit.normal.hp_verlust", "label": "HP-Verlust", "def": 100, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Normal: Faktor auf die HP-Verluste aus Mängeln (Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz). [Konzeptwert]"},
+        {"path": "schwierigkeit.normal.krankheit", "label": "Krankheit", "def": 100, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Normal: Faktor auf die Chance der Zufallskrankheit. [Konzeptwert]"},
+        {"path": "schwierigkeit.schwer.abbau", "label": "Abbau", "def": 110, "min": 50, "max": 200, "step": 5, "unit": "%", "type": "num", "sub": "Schwer", "help": "Schwer: Faktor auf die Abbauraten (Satt, Fitness, Spaß, Hygiene) und den Schmutz je Häufchen. [Konzeptwert]"},
+        {"path": "schwierigkeit.schwer.hp_verlust", "label": "HP-Verlust", "def": 165, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Schwer: Faktor auf die HP-Verluste aus Mängeln (Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz). [Konzeptwert]"},
+        {"path": "schwierigkeit.schwer.krankheit", "label": "Krankheit", "def": 200, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Schwer: Faktor auf die Chance der Zufallskrankheit. [Konzeptwert]"},
+        {"path": "schwierigkeit.ultra.abbau", "label": "Abbau", "def": 115, "min": 50, "max": 200, "step": 5, "unit": "%", "type": "num", "sub": "Ultra", "help": "Ultra: Faktor auf die Abbauraten (Satt, Fitness, Spaß, Hygiene) und den Schmutz je Häufchen. [Konzeptwert]"},
+        {"path": "schwierigkeit.ultra.hp_verlust", "label": "HP-Verlust", "def": 200, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Ultra: Faktor auf die HP-Verluste aus Mängeln (Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz). [Konzeptwert]"},
+        {"path": "schwierigkeit.ultra.krankheit", "label": "Krankheit", "def": 200, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Ultra: Faktor auf die Chance der Zufallskrankheit. [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "abschnitte", "tab": "allgemein", "title": "Tagesabschnitte", "yaml": "tagesabschnitte", "profile": null,
+      "help": "Tagesablauf des Kindes; gilt für alle Profile und die Auswertung. Die Grenzen sind aufsteigend. Nacht = vor „Morgen ab“ und ab „Nacht ab“. Schule nur Mo–Fr; am Wochenende heißt der Abschnitt „Vormittag“.",
+      "params": [
+        {"path": "tagesabschnitte.morgen_ab", "label": "Morgen ab", "def": 390, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Das Kind steht auf; Ende des Abschnitts Nacht."},
+        {"path": "tagesabschnitte.schule_ab", "label": "Schule / Vormittag ab", "def": 450, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Schulbeginn (Mo–Fr): Das Kind gibt das Tier je nach Profil in die Betreuung. Am Wochenende Beginn des Vormittags."},
+        {"path": "tagesabschnitte.mittag_ab", "label": "Mittag ab", "def": 780, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Schulende. Danach holt das Kind das Tier beim ersten Blick aus der Betreuung ab."},
+        {"path": "tagesabschnitte.nachmittag_ab", "label": "Nachmittag ab", "def": 840, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Beginn des Nachmittags."},
+        {"path": "tagesabschnitte.abend_ab", "label": "Abend ab", "def": 960, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Beginn des Abends."},
+        {"path": "tagesabschnitte.nacht_ab", "label": "Nacht ab", "def": 1200, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Schlafenszeit des Kindes: Abend-Ritual mit Blick und Licht aus (frühestens ab „Licht aus möglich ab“)."}
+      ]
+    },
+    {
+      "id": "zeit", "tab": "allgemein", "title": "Zeitaufwand", "yaml": "zeitaufwand", "profile": null,
+      "help": "Minuten, die das Kind je Aktion braucht. Während das Kind beschäftigt ist, gibt es keine neuen Blicke.",
+      "params": [
+        {"path": "zeitaufwand.fuettern", "label": "Füttern", "def": 2, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Je Mahlzeit, auch Kuchen."},
+        {"path": "zeitaufwand.sauber", "label": "Sauber machen", "def": 2, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Je Häufchen (Pflege-Minispiel)."},
+        {"path": "zeitaufwand.baden", "label": "Baden", "def": 2, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Pflege-Minispiel."},
+        {"path": "zeitaufwand.medizin", "label": "Medizin", "def": 2, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Pille anbieten."},
+        {"path": "zeitaufwand.spielen", "label": "Spielen (je Runde)", "def": 5, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Je Minispiel-Runde: höchstens 40 s Spiel plus Menü und Ergebnis."},
+        {"path": "zeitaufwand.licht", "label": "Licht an/aus", "def": 0.5, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Licht schalten."},
+        {"path": "zeitaufwand.betreuung", "label": "Betreuung (je Weg)", "def": 1, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Je Abgabe bzw. Abholung (mit Sperrcode)."},
+        {"path": "zeitaufwand.draufschauen", "label": "Nur draufschauen", "def": 0.5, "min": 0, "max": 15, "step": 0.5, "unit": "min", "type": "num", "help": "Blick auf Zimmer und Status, wenn nichts zu tun ist."}
+      ]
+    },
+    {
+      "id": "abbau", "tab": "tier", "title": "Tier – Abbau", "yaml": "abbau", "profile": null,
+      "help": "Abbau der Werte am Tag in Minuten je Punkt; verrechnet mit Altersfaktor und dem Abbau-Faktor der Schwierigkeitsstufe.",
+      "params": [
+        {"path": "abbau.satt", "label": "Satt −1 je", "def": 5, "min": 1, "max": 60, "step": 1, "unit": "min", "type": "num", "help": "Hungerrate (Konzept: −1 je 5 min); × Hunger-Faktor der Altersstufe."},
+        {"path": "abbau.fitness", "label": "Fitness −1 je", "def": 5, "min": 1, "max": 60, "step": 1, "unit": "min", "type": "num", "help": "Fitness-Abbau, solange das Tier wach ist (Konzept: −1 je 5 min); × Schwach-/Sterben-Faktor."},
+        {"path": "abbau.spass", "label": "Spaß −1 je", "def": 6, "min": 1, "max": 60, "step": 1, "unit": "min", "type": "num", "help": "× Spieltrieb der Altersstufe. [Vorschlag, im Konzept offen]"},
+        {"path": "abbau.hygiene", "label": "Hygiene −1 je", "def": 10, "min": 1, "max": 60, "step": 1, "unit": "min", "type": "num", "help": "Hygiene sinkt ohne Baden. [Vorschlag, im Konzept offen]"}
+      ]
+    },
+    {
+      "id": "hygiene", "tab": "tier", "title": "Tier – Häufchen & Hygiene", "yaml": "hygiene", "profile": null,
+      "help": "Häufchen, Sauber machen und Baden. Häufchen kommen in festem Abstand je Altersstufe („Häufchen alle“), gerechnet ab dem Schlüpfen bzw. dem letzten Häufchen; jeder Abstand wird beim Planen zufällig verkürzt (Streuung). Ist der Abstand um und hat das Tier seit dem letzten Häufchen mindestens eine richtige Mahlzeit (Fisch/Knochen) gefressen, kommt sofort ein Häufchen; sonst wartet es und kommt „Häufchen nach Mahlzeit“ nach der nächsten richtigen Mahlzeit (weitere Mahlzeiten in der Wartezeit ändern daran nichts). Der nächste Abstand zählt ab dem Häufchen. Liegen schon „Häufchen höchstens“ viele, erscheint keines, die Uhr startet aber neu wie nach einem Häufchen. In der Betreuung entsteht kein Häufchen: Ein Ablauf bzw. ein wartendes Häufchen, das dort fällig wird, verfällt, und der nächste Abstand beginnt. Jedes liegende Häufchen kostet laufend Hygiene („Schmutz je Häufchen“, zusätzlich zum Hygiene-Abbau); Sauber machen nimmt das Häufchen weg und stoppt diesen Verlust, sauber wird das Tier durchs Baden.",
+      "params": [
+        {"path": "hygiene.haeufchen_streuung", "label": "Häufchen-Streuung", "def": 15, "min": 0, "max": 50, "step": 5, "unit": "%", "type": "num", "help": "Jeder Häufchen-Abstand wird beim Planen zufällig um 0 bis zu diesem Anteil verkürzt (gleichverteilt, auf ganze Minuten gerundet), damit sich das Kind keinen Wecker stellen kann. [Konzeptwert]"},
+        {"path": "hygiene.haeufchen_nach_mahlzeit", "label": "Häufchen nach Mahlzeit", "def": 30, "min": 0, "max": 120, "step": 5, "unit": "min", "type": "num", "help": "Ist ein Häufchen fällig, aber das Tier hat seit dem letzten nichts Richtiges gefressen, kommt es so lange nach der nächsten Mahlzeit (Fisch/Knochen; Kuchen zählt nicht). Bei 0 in der Minute nach der Mahlzeit. [Konzeptwert]"},
+        {"path": "hygiene.haeufchen_max", "label": "Häufchen höchstens", "def": 3, "min": 1, "max": 8, "step": 1, "unit": "Stk.", "type": "num", "help": "So viele Häufchen können gleichzeitig liegen. Ist ein weiteres fällig, erscheint es nicht; die Häufchen-Uhr startet trotzdem neu wie nach einem Häufchen. [Vorschlag, im Konzept offen]"},
+        {"path": "hygiene.haeufchen_abbau", "label": "Schmutz je Häufchen", "def": 10, "min": 0, "max": 50, "step": 5, "unit": "Pkt./h", "type": "num", "help": "Hygiene-Verlust je liegendem Häufchen und Stunde, zusätzlich zum Hygiene-Abbau: drei Häufchen kosten dreimal so viel (× Abbau-Faktor der Schwierigkeitsstufe; im Nachtschlaf in der Schonzeit und in der unruhigen Nacht gedämpft wie der Hygiene-Abbau). Wegmachen stoppt den Verlust. [Vorschlag, im Konzept offen]"},
+        {"path": "hygiene.haeufchen_toleranz", "label": "Häufchen liegt bis HP-Verlust", "def": 60, "min": 0, "max": 240, "step": 15, "unit": "min", "type": "num", "help": "Ab dieser Liegezeit des ältesten Häufchens kostet das HP. [Vorschlag, im Konzept offen]"},
+        {"path": "hygiene.sauber", "label": "Sauber machen: Hygiene", "def": 0, "min": 0, "max": 50, "step": 5, "unit": "Pkt.", "type": "num", "help": "Hygiene-Gewinn je weggemachtem Häufchen. Standard 0: Wegmachen stoppt nur den Schmutz je Häufchen, sauber wird das Tier durchs Baden. [Vorschlag, im Konzept offen]"},
+        {"path": "hygiene.baden", "label": "Baden: Hygiene", "def": 50, "min": 10, "max": 100, "step": 5, "unit": "Pkt.", "type": "num", "help": "Hygiene-Gewinn durch Baden. [Vorschlag, im Konzept offen]"},
+        {"path": "hygiene.baden_unter", "label": "Baden möglich unter", "def": 80, "min": 10, "max": 100, "step": 5, "unit": "Hyg.", "type": "num", "help": "Ein sauberes Tier lässt sich nicht baden. [Vorschlag, im Konzept offen]"},
+        {"path": "hygiene.dreckig_unter", "label": "Dreckig unter", "def": 20, "min": 0, "max": 50, "step": 5, "unit": "Hyg.", "type": "num", "help": "Unter dieser Hygiene kostet Schmutz HP. [Vorschlag, im Konzept offen]"}
+      ]
+    },
+    {
+      "id": "hp", "tab": "tier", "title": "Tier – HP", "yaml": "hp", "profile": null,
+      "help": "HP-Verlust je Mangel und Stunde (× HP-Verlust-Faktor der Schwierigkeitsstufe), Erholung, Krankheit und Medizin. Im Nachtschlaf (Schonzeit) und in der Betreuung sinkt HP nie.",
+      "params": [
+        {"path": "hp.verhungern_unter", "label": "Verhungern unter", "def": 10, "min": 0, "max": 50, "step": 5, "unit": "Satt", "type": "num", "help": "Satt-Stufe „am Verhungern“ (Konzept: unter 10)."},
+        {"path": "hp.verlust_hunger", "label": "HP-Verlust Verhungern", "def": 7, "min": 0, "max": 30, "step": 1, "unit": "HP/h", "type": "num", "help": "Je Stunde am Verhungern. [Konzeptwert]"},
+        {"path": "hp.muede_unter", "label": "Müdigkeit unter", "def": 10, "min": 0, "max": 50, "step": 5, "unit": "Fit.", "type": "num", "help": "Ab dieser Fitness kostet Müdigkeit HP. [Vorschlag, im Konzept offen]"},
+        {"path": "hp.verlust_muede", "label": "HP-Verlust Müdigkeit", "def": 4, "min": 0, "max": 30, "step": 1, "unit": "HP/h", "type": "num", "help": "Je Stunde mit Müdigkeit. [Konzeptwert]"},
+        {"path": "hp.langeweile_unter", "label": "Langeweile unter", "def": 10, "min": 0, "max": 50, "step": 5, "unit": "Spaß", "type": "num", "help": "Spaß-Stufe „sterbenslangweilig“ (Konzept: unter 10)."},
+        {"path": "hp.verlust_langeweile", "label": "HP-Verlust Langeweile", "def": 4, "min": 0, "max": 30, "step": 1, "unit": "HP/h", "type": "num", "help": "Je Stunde sterbenslangweilig. [Konzeptwert]"},
+        {"path": "hp.verlust_haeufchen", "label": "HP-Verlust Häufchen", "def": 4, "min": 0, "max": 30, "step": 1, "unit": "HP/h", "type": "num", "help": "Je Stunde, in der ein Häufchen zu lange liegt. [Konzeptwert]"},
+        {"path": "hp.verlust_dreckig", "label": "HP-Verlust Schmutz", "def": 4, "min": 0, "max": 30, "step": 1, "unit": "HP/h", "type": "num", "help": "Je Stunde dreckig. [Konzeptwert]"},
+        {"path": "hp.erholung", "label": "HP-Erholung ohne Mangel", "def": 2, "min": 0, "max": 20, "step": 1, "unit": "HP/h", "type": "num", "help": "Besteht kein Mangel, erholt sich HP langsam. [Vorschlag, im Konzept offen]"},
+        {"path": "hp.krank_unter", "label": "Krank unter", "def": 50, "min": 10, "max": 90, "step": 5, "unit": "HP", "type": "num", "help": "Unter dieser HP ist das Tier krank (Konzept: 50); dann wirkt Medizin."},
+        {"path": "hp.gesund_ab", "label": "Gesund ab", "def": 60, "min": 10, "max": 100, "step": 5, "unit": "HP", "type": "num", "help": "Ab dieser HP ist ein krankes Tier wieder gesund (Hysterese). [Vorschlag, im Konzept offen]"},
+        {"path": "hp.sterben_unter", "label": "Im Sterben unter", "def": 20, "min": 5, "max": 50, "step": 5, "unit": "HP", "type": "num", "help": "HP-Stufe „im Sterben“ (Konzept: 19–1)."},
+        {"path": "hp.fitness_schwach", "label": "Fitness-Abbau schwach", "def": 150, "min": 100, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Fitness-Abbau bei „krank, schwach“. [Vorschlag, im Konzept offen]"},
+        {"path": "hp.fitness_sterben", "label": "Fitness-Abbau im Sterben", "def": 200, "min": 100, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Fitness-Abbau bei „im Sterben“. [Vorschlag, im Konzept offen]"},
+        {"path": "hp.medizin_dauer", "label": "Heil-Buff Dauer", "def": 60, "min": 15, "max": 240, "step": 15, "unit": "min", "type": "num", "help": "Dauer des Heil-Buffs nach Medizin (Konzept: 1 h). Nicht stapelbar: Das Kind gibt erst nach Ablauf wieder Medizin."},
+        {"path": "hp.medizin_hp", "label": "Heil-Buff", "def": 30, "min": 5, "max": 100, "step": 5, "unit": "HP/h", "type": "num", "help": "Zusätzliche HP-Regeneration im Heil-Buff. [Vorschlag, im Konzept offen]"},
+        {"path": "hp.krankheit_intervall", "label": "Zufallskrankheit: Wurf alle", "def": 15, "min": 5, "max": 60, "step": 5, "unit": "min", "type": "num", "help": "Abstand der Würfe (Konzept: 15 min). Kein Wurf in Betreuung und Schonzeit."},
+        {"path": "hp.krankheit_chance", "label": "Zufallskrankheit: Chance", "def": 6, "min": 0, "max": 50, "step": 1, "unit": "/10 000", "type": "num", "help": "Chance je Wurf pro 10 000 (× Krankheits-Faktor der Altersstufe × Krankheits-Faktor der Schwierigkeitsstufe). [Vorschlag, im Konzept offen]"},
+        {"path": "hp.krankheit_verlust", "label": "Zufallskrankheit: HP-Verlust", "def": 60, "min": 10, "max": 90, "step": 5, "unit": "%", "type": "num", "help": "Anteil der aktuellen HP, den die Zufallskrankheit kostet (Konzept: 60 %, tötet nie)."}
+      ]
+    },
+    {
+      "id": "aktionen", "tab": "tier", "title": "Tier – Aktionen", "yaml": "aktionen", "profile": null,
+      "help": "Wirkung und Voraussetzungen der Aktionen.",
+      "params": [
+        {"path": "aktionen.fuettern_unter", "label": "Füttern möglich unter", "def": 80, "min": 10, "max": 100, "step": 5, "unit": "Satt", "type": "num", "help": "Ein sattes Tier lehnt Futter ab (Konzept: ab 80)."},
+        {"path": "aktionen.fisch_satt", "label": "Fisch/Knochen: Satt", "def": 40, "min": 5, "max": 100, "step": 5, "unit": "Pkt.", "type": "num", "help": "Satt je richtiger Mahlzeit. [Vorschlag, im Konzept offen]"},
+        {"path": "aktionen.kuchen_satt", "label": "Kuchen: Satt", "def": 10, "min": 0, "max": 50, "step": 5, "unit": "Pkt.", "type": "num", "help": "Satt je Kuchen. [Vorschlag, im Konzept offen]"},
+        {"path": "aktionen.kuchen_spass", "label": "Kuchen: Spaß", "def": 20, "min": 0, "max": 50, "step": 5, "unit": "Pkt.", "type": "num", "help": "Spaß je Kuchen. [Vorschlag, im Konzept offen]"},
+        {"path": "aktionen.kuchen_hp", "label": "Kuchen: HP-Kosten", "def": 10, "min": 0, "max": 50, "step": 5, "unit": "HP", "type": "num", "help": "HP-Kosten je Kuchen (Konzept-Vorschlag: 10)."},
+        {"path": "aktionen.kuchen_ab_hp", "label": "Kuchen nur ab", "def": 60, "min": 0, "max": 100, "step": 5, "unit": "HP", "type": "num", "help": "Unter dieser HP nimmt das Tier keinen Kuchen (Konzept: 60)."},
+        {"path": "aktionen.spielen_fitness", "label": "Spielen: Fitness-Kosten", "def": 20, "min": 0, "max": 50, "step": 5, "unit": "Pkt.", "type": "num", "help": "Fitness-Kosten je Runde (Konzept: 20)."},
+        {"path": "aktionen.spielen_spass", "label": "Spielen: Spaß", "def": 30, "min": 0, "max": 100, "step": 5, "unit": "Pkt.", "type": "num", "help": "Spaß-Grundwert je Runde (Konzept: 30)."},
+        {"path": "aktionen.spielen_bonus", "label": "Spielen: Bonus bis", "def": 20, "min": 0, "max": 50, "step": 5, "unit": "Pkt.", "type": "num", "help": "Höchster Ergebnis-Bonus je Runde (Konzept: 20); erreicht wird Geschick × Bonus."},
+        {"path": "aktionen.spielen_ab_hp", "label": "Spielen erst ab HP", "def": 80, "min": 0, "max": 100, "step": 5, "unit": "HP", "type": "num", "help": "Konzept: HP mindestens 80."},
+        {"path": "aktionen.spielen_ab_fitness", "label": "Spielen erst ab Fitness", "def": 40, "min": 0, "max": 100, "step": 5, "unit": "Fit.", "type": "num", "help": "Konzept: Fitness mindestens 40."},
+        {"path": "aktionen.spielen_ab_satt", "label": "Spielen erst ab Satt", "def": 30, "min": 0, "max": 100, "step": 5, "unit": "Satt", "type": "num", "help": "Konzept: Satt mindestens 30."}
+      ]
+    },
+    {
+      "id": "schlaf", "tab": "tier", "title": "Tier – Schlaf", "yaml": "schlaf", "profile": null,
+      "help": "Nachtschlaf (Schonzeit), Licht und Nickerchen. Die Zeiten hier sind die des Tieres, getrennt von den Tagesabschnitten des Kindes.",
+      "params": [
+        {"path": "schlaf.schonzeit_ab", "label": "Nacht/Schonzeit ab", "def": 1080, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Ab hier zeigt das Fenster den Mond; Nachtschlaf ist Schonzeit (Konzept: 18:00)."},
+        {"path": "schlaf.schonzeit_bis", "label": "Nacht/Schonzeit bis", "def": 420, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Ende der Schonzeit; danach laufen die Werte normal, auch wenn das Tier noch schläft (Konzept: 7:00)."},
+        {"path": "schlaf.schonzeit_abbau", "label": "Abbau in der Schonzeit", "def": 25, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Satt, Spaß und Hygiene sinken im Nachtschlaf mit diesem Anteil der Tagesrate. [Vorschlag, im Konzept offen]"},
+        {"path": "schlaf.fitness_nacht", "label": "Fitness im Nachtschlaf", "def": 10, "min": 0, "max": 50, "step": 1, "unit": "Pkt./h", "type": "num", "help": "Fitness-Gewinn je Stunde Nachtschlaf (auch nach Ende der Schonzeit, solange es schläft). [Vorschlag, im Konzept offen]"},
+        {"path": "schlaf.licht_aus_ab", "label": "Licht aus möglich ab", "def": 1080, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Ausschalten geht erst ab dieser Uhrzeit bis zum Ende der Nacht (Konzept: 18:00)."},
+        {"path": "schlaf.taghell_ab", "label": "Taghell ab", "def": 480, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Ab hier zählt das Tageslicht wie eingeschaltetes Licht; abends brennt die Lampe wieder, bis das Kind sie ausschaltet (Konzept: 8:00)."},
+        {"path": "schlaf.einschlafen", "label": "Einschlafen nach Licht aus", "def": 4, "min": 1, "max": 30, "step": 1, "unit": "min", "type": "num", "help": "Konzept: 3–5 min."},
+        {"path": "schlaf.aufwachen_fitness", "label": "Aufwachen über Fitness", "def": 90, "min": 50, "max": 100, "step": 5, "unit": "Fit.", "type": "num", "help": "Das Tier wacht auf, wenn die Fitness darüber liegt und Licht an ist (Konzept: 90)."},
+        {"path": "schlaf.aufwachen_licht", "label": "Aufwachen: Licht an länger als", "def": 1, "min": 0, "max": 15, "step": 1, "unit": "min", "type": "num", "help": "Konzept: länger als 1 min."},
+        {"path": "schlaf.nickerchen_unter", "label": "Nickerchen unter Fitness", "def": 40, "min": 0, "max": 100, "step": 5, "unit": "Fit.", "type": "num", "help": "Ein müdes Tier macht tagsüber (außerhalb der Nacht) ein Nickerchen, wenn man es lässt (Konzept: unter 40)."},
+        {"path": "schlaf.nickerchen_ruhe", "label": "Nickerchen nach Ruhe von", "def": 5, "min": 1, "max": 60, "step": 1, "unit": "min", "type": "num", "help": "„Wenn man es lässt“: so lange ohne Aktion des Kindes. [Vorschlag, im Konzept offen]"},
+        {"path": "schlaf.fitness_nickerchen", "label": "Fitness im Nickerchen", "def": 20, "min": 0, "max": 60, "step": 1, "unit": "Pkt./h", "type": "num", "help": "Fitness-Gewinn je Stunde Nickerchen; die übrigen Werte sinken normal. [Vorschlag, im Konzept offen]"},
+        {"path": "schlaf.nickerchen_bis", "label": "Nickerchen endet ab Fitness", "def": 70, "min": 10, "max": 100, "step": 5, "unit": "Fit.", "type": "num", "help": "Das Tier wacht von selbst auf, wenn es ausgeschlafen ist. [Vorschlag, im Konzept offen]"},
+        {"path": "schlaf.wecken_kosten", "label": "Wecken kostet Fitness", "def": 5, "min": 0, "max": 30, "step": 1, "unit": "Pkt.", "type": "num", "help": "Füttern, Baden, Sauber machen oder Spielen wecken ein schlafendes Tier. [Vorschlag, im Konzept offen]"}
+      ]
+    },
+    {
+      "id": "schlaf_unruhig", "tab": "tier", "title": "Tier – Unruhige Nacht", "yaml": "schlaf.unruhig", "profile": null,
+      "help": "Das Tier ist nachts wach, meist weil das Licht noch brennt (Licht aus vergessen). Von „Unruhig ab“ bis zum Ende der Schonzeit gelten dann gedämpfte Regeln statt der vollen Tagesregeln: Abbau in Prozent der Tagesrate, weniger HP-Verlust und ein HP-Boden. Nicht in der Betreuung. Alte Regel (volle Tagesregeln): Abbau und HP-Verlust je 100 %, Boden 0.",
+      "params": [
+        {"path": "schlaf.unruhig.ab", "label": "Unruhig ab", "def": 1260, "min": 0, "max": 1425, "step": 15, "unit": "Uhr", "type": "time", "help": "Ab dieser Uhrzeit bis „Nacht/Schonzeit bis“ gilt ein waches Tier als unruhig; davor gelten die vollen Tagesregeln. Liegt im Schonzeit-Fenster (wird sonst auf dessen Grenzen geklemmt); gleich „Nacht/Schonzeit bis“ = aus. [Konzeptwert]"},
+        {"path": "schlaf.unruhig.satt", "label": "Satt-Abbau", "def": 60, "min": 0, "max": 200, "step": 5, "unit": "%", "type": "num", "help": "Satt-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Hunger-Faktor der Stufe). [Konzeptwert]"},
+        {"path": "schlaf.unruhig.spass", "label": "Spaß-Abbau", "def": 75, "min": 0, "max": 200, "step": 5, "unit": "%", "type": "num", "help": "Spaß-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Spieltrieb der Stufe). [Konzeptwert]"},
+        {"path": "schlaf.unruhig.hygiene", "label": "Hygiene-Abbau", "def": 75, "min": 0, "max": 200, "step": 5, "unit": "%", "type": "num", "help": "Hygiene-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Hygiene-Faktor der Stufe). [Konzeptwert]"},
+        {"path": "schlaf.unruhig.fitness", "label": "Fitness-Abbau", "def": 25, "min": 0, "max": 200, "step": 5, "unit": "%", "type": "num", "help": "Fitness-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Schwach-/Sterben-Faktor). [Konzeptwert]"},
+        {"path": "schlaf.unruhig.hp_verlust", "label": "HP-Verlust aus Mängeln", "def": 25, "min": 0, "max": 200, "step": 5, "unit": "%", "type": "num", "help": "HP-Verlust aus Mängeln in der unruhigen Nacht in Prozent des normalen Verlusts. [Konzeptwert]"},
+        {"path": "schlaf.unruhig.hp_boden", "label": "HP-Boden", "def": 40, "min": 0, "max": 100, "step": 5, "unit": "HP", "type": "num", "help": "Beim Eintritt in die unruhige Nacht wird min(HP, Boden) gemerkt; Mängel drücken HP bis zum Ende dieser Nacht nicht darunter. 0 = aus. [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "betreuung", "tab": "tier", "title": "Tier – Betreuung", "yaml": "betreuung", "profile": null,
+      "help": "Betreuung (z. B. während der Schule): einmal am Tag, Häufchen werden weggeräumt, Hygiene bleibt unverändert, HP sinkt nicht, kein Krankheitswurf.",
+      "params": [
+        {"path": "betreuung.max_dauer", "label": "Höchstdauer", "def": 8, "min": 1, "max": 12, "step": 0.5, "unit": "h", "type": "num", "help": "Danach steht das Tier wieder im Zimmer (Konzept: 8 h)."},
+        {"path": "betreuung.satt_min", "label": "Untergrenze Satt", "def": 40, "min": 0, "max": 80, "step": 5, "unit": "Satt", "type": "num", "help": "Konzept: 40."},
+        {"path": "betreuung.fitness_min", "label": "Untergrenze Fitness", "def": 40, "min": 0, "max": 80, "step": 5, "unit": "Fit.", "type": "num", "help": "Konzept: 40."},
+        {"path": "betreuung.spass_min", "label": "Untergrenze Spaß", "def": 10, "min": 0, "max": 80, "step": 5, "unit": "Spaß", "type": "num", "help": "Konzept-Vorschlag: 10."}
+      ]
+    },
+    {
+      "id": "allein", "tab": "tier", "title": "Tier – Allein gelassen", "yaml": "allein", "profile": null,
+      "help": "Hat das Kind seit „Allein ab“ nicht mehr draufgeschaut (jeder Blick, auch Abend-Ritual und Abgabe in die Betreuung, setzt die Uhr zurück), gilt das Tier als allein gelassen – z. B. Schule ohne Betreuung. Nicht in der Betreuung, im Nachtschlaf in der Schonzeit und in der unruhigen Nacht. Dann kosten Mängel weniger HP und HP hat einen Boden, höchstens „Schutz je Tag“ Minuten pro Kalendertag. Der Schutz endet mit dem nächsten Blick. Alte Regel: HP-Verlust 100 %, Boden 0.",
+      "params": [
+        {"path": "allein.ab", "label": "Allein ab", "def": 120, "min": 30, "max": 480, "step": 15, "unit": "min", "type": "num", "help": "So lange ohne Blick des Kindes, bis das Tier als allein gelassen gilt. [Konzeptwert]"},
+        {"path": "allein.hp_verlust", "label": "HP-Verlust aus Mängeln", "def": 50, "min": 0, "max": 200, "step": 5, "unit": "%", "type": "num", "help": "HP-Verlust aus Mängeln im Allein-Schutz in Prozent des normalen Verlusts. [Konzeptwert]"},
+        {"path": "allein.hp_boden", "label": "HP-Boden", "def": 30, "min": 0, "max": 100, "step": 5, "unit": "HP", "type": "num", "help": "Beim Eintritt in den Allein-Schutz wird min(HP, Boden) gemerkt; Mängel drücken HP bis zum Ende des Schutzes nicht darunter. 0 = aus. [Konzeptwert]"},
+        {"path": "allein.max_pro_tag", "label": "Schutz je Tag höchstens", "def": 360, "min": 0, "max": 720, "step": 30, "unit": "min", "type": "num", "help": "Minuten im Allein-Schutz je Kalendertag (zurückgesetzt um Mitternacht), gezählt unabhängig davon, ob gerade ein Mangel besteht. Danach gelten wieder die vollen Regeln. 0 = aus. [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "start", "tab": "tier", "title": "Tier – Startwerte", "yaml": "start", "profile": null,
+      "help": "Werte direkt nach dem Schlüpfen.",
+      "params": [
+        {"path": "start.hp", "label": "HP", "def": 100, "min": 5, "max": 100, "step": 5, "unit": "", "type": "num", "help": "HP nach dem Schlüpfen. [Vorschlag, im Konzept offen]"},
+        {"path": "start.satt", "label": "Satt", "def": 100, "min": 0, "max": 100, "step": 5, "unit": "", "type": "num", "help": "Satt nach dem Schlüpfen. [Vorschlag, im Konzept offen]"},
+        {"path": "start.fitness", "label": "Fitness", "def": 100, "min": 0, "max": 100, "step": 5, "unit": "", "type": "num", "help": "Fitness nach dem Schlüpfen. [Vorschlag, im Konzept offen]"},
+        {"path": "start.spass", "label": "Spaß", "def": 100, "min": 0, "max": 100, "step": 5, "unit": "", "type": "num", "help": "Spaß nach dem Schlüpfen. [Vorschlag, im Konzept offen]"},
+        {"path": "start.hygiene", "label": "Hygiene", "def": 100, "min": 0, "max": 100, "step": 5, "unit": "", "type": "num", "help": "Hygiene nach dem Schlüpfen. [Vorschlag, im Konzept offen]"}
+      ]
+    },
+    {
+      "id": "alter_ei", "tab": "alter", "title": "Ei", "yaml": "alter", "profile": null,
+      "help": "Das Ei liegt zufällig lange da (gleichverteilt zwischen den Grenzen), dann schlüpft das Tier. Die Stufen darunter: Dauer in Stunden; Hunger = Faktor auf den Satt-Abbau, Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte: beim Baby Hunger 180 % und Spieltrieb 50 %; Portion und Hygiene beim Baby 50/200 %, sonst 100 %; Häufchen alle 60/180/240/300/360 min (Baby, Kind, Jugend, Erwachsen, Alt). Die übrigen Faktoren sind Vorschlag (im Konzept offen): erhöht ×1,5, hoch ×2, niedrig ×0,5.",
+      "params": [
+        {"path": "alter.ei_min", "label": "Schlüpfen frühestens nach", "def": 15, "min": 5, "max": 120, "step": 5, "unit": "min", "type": "num", "help": "Konzept: 15 min."},
+        {"path": "alter.ei_max", "label": "Schlüpfen spätestens nach", "def": 30, "min": 5, "max": 120, "step": 5, "unit": "min", "type": "num", "help": "Konzept: 30 min."}
+      ]
+    },
+    {
+      "id": "alter_baby", "tab": "alter", "title": "Baby", "yaml": "alter.baby", "profile": null,
+      "help": "frisst oft kleine Portionen, macht schnell Häufchen, wird schnell schmutzig, will wenig spielen (Konzept: 20–25 h).",
+      "params": [
+        {"path": "alter.baby.dauer", "label": "Dauer", "def": 24, "min": 1, "max": 240, "step": 1, "unit": "h", "type": "num", "help": "Dauer der Stufe Baby."},
+        {"path": "alter.baby.hunger", "label": "Hunger", "def": 180, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Satt-Abbau. [Konzeptwert]"},
+        {"path": "alter.baby.spieltrieb", "label": "Spieltrieb", "def": 50, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Spaß-Abbau. [Konzeptwert]"},
+        {"path": "alter.baby.krankheit", "label": "Krankheit", "def": 100, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf die Chance der Zufallskrankheit. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.baby.portion", "label": "Portion", "def": 50, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf Satt je Fisch/Knochen-Mahlzeit (kleine Portionen = öfter füttern). [Konzeptwert]"},
+        {"path": "alter.baby.haeufchen_alle", "label": "Häufchen alle", "def": 60, "min": 30, "max": 600, "step": 15, "unit": "min", "type": "num", "help": "Abstand zwischen zwei Häufchen in dieser Stufe (vor dem Würfeln, siehe Häufchen-Streuung). Hat das Tier seit dem letzten Häufchen nichts Richtiges gefressen, wartet das Häufchen auf die nächste Mahlzeit (siehe Häufchen nach Mahlzeit). [Konzeptwert]"},
+        {"path": "alter.baby.hygiene", "label": "Hygiene", "def": 200, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Hygiene-Abbau (am Tag, in der unruhigen Nacht und in der Schonzeit). [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "alter_kind", "tab": "alter", "title": "Kind", "yaml": "alter.kind", "profile": null,
+      "help": "normaler Hunger, will viel spielen (Konzept: ca. 3 Tage).",
+      "params": [
+        {"path": "alter.kind.dauer", "label": "Dauer", "def": 72, "min": 1, "max": 240, "step": 1, "unit": "h", "type": "num", "help": "Dauer der Stufe Kind."},
+        {"path": "alter.kind.hunger", "label": "Hunger", "def": 100, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Satt-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.kind.spieltrieb", "label": "Spieltrieb", "def": 150, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Spaß-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.kind.krankheit", "label": "Krankheit", "def": 100, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf die Chance der Zufallskrankheit. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.kind.portion", "label": "Portion", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf Satt je Fisch/Knochen-Mahlzeit (kleine Portionen = öfter füttern). [Konzeptwert]"},
+        {"path": "alter.kind.haeufchen_alle", "label": "Häufchen alle", "def": 180, "min": 30, "max": 600, "step": 15, "unit": "min", "type": "num", "help": "Abstand zwischen zwei Häufchen in dieser Stufe (vor dem Würfeln, siehe Häufchen-Streuung). Hat das Tier seit dem letzten Häufchen nichts Richtiges gefressen, wartet das Häufchen auf die nächste Mahlzeit (siehe Häufchen nach Mahlzeit). [Konzeptwert]"},
+        {"path": "alter.kind.hygiene", "label": "Hygiene", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Hygiene-Abbau (am Tag, in der unruhigen Nacht und in der Schonzeit). [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "alter_jugend", "tab": "alter", "title": "Jugend", "yaml": "alter.jugend", "profile": null,
+      "help": "viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage).",
+      "params": [
+        {"path": "alter.jugend.dauer", "label": "Dauer", "def": 72, "min": 1, "max": 240, "step": 1, "unit": "h", "type": "num", "help": "Dauer der Stufe Jugend."},
+        {"path": "alter.jugend.hunger", "label": "Hunger", "def": 200, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Satt-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.jugend.spieltrieb", "label": "Spieltrieb", "def": 200, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Spaß-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.jugend.krankheit", "label": "Krankheit", "def": 200, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf die Chance der Zufallskrankheit. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.jugend.portion", "label": "Portion", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf Satt je Fisch/Knochen-Mahlzeit (kleine Portionen = öfter füttern). [Konzeptwert]"},
+        {"path": "alter.jugend.haeufchen_alle", "label": "Häufchen alle", "def": 240, "min": 30, "max": 600, "step": 15, "unit": "min", "type": "num", "help": "Abstand zwischen zwei Häufchen in dieser Stufe (vor dem Würfeln, siehe Häufchen-Streuung). Hat das Tier seit dem letzten Häufchen nichts Richtiges gefressen, wartet das Häufchen auf die nächste Mahlzeit (siehe Häufchen nach Mahlzeit). [Konzeptwert]"},
+        {"path": "alter.jugend.hygiene", "label": "Hygiene", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Hygiene-Abbau (am Tag, in der unruhigen Nacht und in der Schonzeit). [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "alter_erwachsen", "tab": "alter", "title": "Erwachsen", "yaml": "alter.erwachsen", "profile": null,
+      "help": "die ruhige Phase (Konzept: ca. 5 Tage).",
+      "params": [
+        {"path": "alter.erwachsen.dauer", "label": "Dauer", "def": 120, "min": 1, "max": 240, "step": 1, "unit": "h", "type": "num", "help": "Dauer der Stufe Erwachsen."},
+        {"path": "alter.erwachsen.hunger", "label": "Hunger", "def": 100, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Satt-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.erwachsen.spieltrieb", "label": "Spieltrieb", "def": 100, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Spaß-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.erwachsen.krankheit", "label": "Krankheit", "def": 100, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf die Chance der Zufallskrankheit. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.erwachsen.portion", "label": "Portion", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf Satt je Fisch/Knochen-Mahlzeit (kleine Portionen = öfter füttern). [Konzeptwert]"},
+        {"path": "alter.erwachsen.haeufchen_alle", "label": "Häufchen alle", "def": 300, "min": 30, "max": 600, "step": 15, "unit": "min", "type": "num", "help": "Abstand zwischen zwei Häufchen in dieser Stufe (vor dem Würfeln, siehe Häufchen-Streuung). Hat das Tier seit dem letzten Häufchen nichts Richtiges gefressen, wartet das Häufchen auf die nächste Mahlzeit (siehe Häufchen nach Mahlzeit). [Konzeptwert]"},
+        {"path": "alter.erwachsen.hygiene", "label": "Hygiene", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Hygiene-Abbau (am Tag, in der unruhigen Nacht und in der Schonzeit). [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "alter_alt", "tab": "alter", "title": "Alt", "yaml": "alter.alt", "profile": null,
+      "help": "wenig Hunger, wenig Spieltrieb, oft krank (Konzept: ca. 5 Tage); danach Engel.",
+      "params": [
+        {"path": "alter.alt.dauer", "label": "Dauer", "def": 120, "min": 1, "max": 240, "step": 1, "unit": "h", "type": "num", "help": "Dauer der Stufe Alt."},
+        {"path": "alter.alt.hunger", "label": "Hunger", "def": 50, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Satt-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.alt.spieltrieb", "label": "Spieltrieb", "def": 50, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Spaß-Abbau. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.alt.krankheit", "label": "Krankheit", "def": 200, "min": 0, "max": 300, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf die Chance der Zufallskrankheit. [Vorschlag, im Konzept offen]"},
+        {"path": "alter.alt.portion", "label": "Portion", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf Satt je Fisch/Knochen-Mahlzeit (kleine Portionen = öfter füttern). [Konzeptwert]"},
+        {"path": "alter.alt.haeufchen_alle", "label": "Häufchen alle", "def": 360, "min": 30, "max": 600, "step": 15, "unit": "min", "type": "num", "help": "Abstand zwischen zwei Häufchen in dieser Stufe (vor dem Würfeln, siehe Häufchen-Streuung). Hat das Tier seit dem letzten Häufchen nichts Richtiges gefressen, wartet das Häufchen auf die nächste Mahlzeit (siehe Häufchen nach Mahlzeit). [Konzeptwert]"},
+        {"path": "alter.alt.hygiene", "label": "Hygiene", "def": 100, "min": 10, "max": 400, "step": 10, "unit": "%", "type": "num", "help": "Faktor auf den Hygiene-Abbau (am Tag, in der unruhigen Nacht und in der Schonzeit). [Konzeptwert]"}
+      ]
+    },
+    {
+      "id": "auswertung", "tab": "allgemein", "title": "Auswertung", "yaml": "auswertung", "profile": null,
+      "help": "Schwellen, ab denen ein Bedarfs-Ereignis zählt („das Tier braucht jetzt Aufmerksamkeit“), unabhängig vom Kind. Außerdem zählen immer: ein Häufchen erscheint, das Tier wird krank (ohne laufenden Heil-Buff). Ein Bedarf gilt als versorgt, sobald die Bedingung endet.",
+      "params": [
+        {"path": "auswertung.bedarf_satt", "label": "Bedarf Hunger unter", "def": 50, "min": 0, "max": 100, "step": 5, "unit": "Satt", "type": "num", "help": "Übergang unter diese Satt-Schwelle zählt als Bedarf."},
+        {"path": "auswertung.bedarf_spass", "label": "Bedarf Langeweile unter", "def": 60, "min": 0, "max": 100, "step": 5, "unit": "Spaß", "type": "num", "help": "Übergang unter diese Spaß-Schwelle zählt als Bedarf."},
+        {"path": "auswertung.bedarf_hygiene", "label": "Bedarf Hygiene unter", "def": 80, "min": 0, "max": 100, "step": 5, "unit": "Hyg.", "type": "num", "help": "Übergang unter diese Hygiene zählt als Bedarf (Standard = „Baden möglich unter“)."}
+      ]
+    },
+    {
+      "id": "p_aktiv_name", "tab": "kinder", "title": "Name", "yaml": null, "profile": "aktiv",
+      "help": "",
+      "params": [
+        {"path": "profile.aktiv.name", "label": "Name", "def": "Aktiv", "min": 0, "max": 0, "step": 0, "unit": "", "type": "text", "help": "Anzeigename des Profils."}
+      ]
+    },
+    {
+      "id": "p_aktiv_blick", "tab": "kinder", "title": "Draufschau-Intervalle", "yaml": "profile.aktiv.blick", "profile": "aktiv",
+      "help": "Mittlerer Abstand zwischen zwei Blicken je Tagesabschnitt (0 = nie). Blicke kommen zufällig (Poisson-Prozess, Wahrscheinlichkeit 1/Intervall je Minute).",
+      "params": [
+        {"path": "profile.aktiv.blick.nacht", "label": "Nacht", "def": 120, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen nachts (vor „Morgen ab“ und ab „Nacht ab“)."},
+        {"path": "profile.aktiv.blick.morgen", "label": "Morgen", "def": 15, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen morgens."},
+        {"path": "profile.aktiv.blick.schule", "label": "Schule (Mo–Fr)", "def": 30, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen während der Schulzeit. Ist das Tier in der Betreuung, entfällt der Blick."},
+        {"path": "profile.aktiv.blick.vormittag_we", "label": "Vormittag (Sa/So)", "def": 20, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen am Wochenend-Vormittag."},
+        {"path": "profile.aktiv.blick.mittag", "label": "Mittag", "def": 15, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen mittags; der erste Blick nach Schulende holt das Tier aus der Betreuung."},
+        {"path": "profile.aktiv.blick.nachmittag", "label": "Nachmittag", "def": 20, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen nachmittags."},
+        {"path": "profile.aktiv.blick.abend", "label": "Abend", "def": 15, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen abends."}
+      ]
+    },
+    {
+      "id": "p_aktiv_reaktion", "tab": "kinder", "title": "Reaktion & Geschick", "yaml": "profile.aktiv.reaktion", "profile": "aktiv",
+      "help": "Wann das Kind beim Blick handelt. Rangfolge: Medizin, Häufchen, Baden, Füttern, Spielen (Kuchen, wenn Spielen nicht geht).",
+      "params": [
+        {"path": "profile.aktiv.reaktion.fuettern_unter", "label": "Füttert, wenn Satt unter", "def": 70, "min": 0, "max": 100, "step": 5, "unit": "Satt", "type": "num", "help": "Füttert so lange, bis Satt diese Schwelle (oder „Füttern möglich unter“) erreicht."},
+        {"path": "profile.aktiv.reaktion.spielen_unter", "label": "Spielt, wenn Spaß unter", "def": 60, "min": 0, "max": 100, "step": 5, "unit": "Spaß", "type": "num", "help": "Will spielen, wenn Spaß darunter liegt."},
+        {"path": "profile.aktiv.reaktion.baden_unter", "label": "Badet, wenn Hygiene unter", "def": 60, "min": 0, "max": 100, "step": 5, "unit": "Hyg.", "type": "num", "help": "Badet, wenn Hygiene darunter liegt (und Baden möglich ist)."},
+        {"path": "profile.aktiv.reaktion.spiel_ziel", "label": "Spielt bis Spaß", "def": 90, "min": 10, "max": 100, "step": 5, "unit": "Spaß", "type": "num", "help": "Spielt weitere Runden, solange Spaß darunter liegt und Spielen erlaubt ist."},
+        {"path": "profile.aktiv.reaktion.max_runden", "label": "Max. Spielrunden je Blick", "def": 3, "min": 1, "max": 4, "step": 1, "unit": "", "type": "num", "help": "Höchstens so viele Minispiel-Runden am Stück."},
+        {"path": "profile.aktiv.reaktion.geschick", "label": "Minispiel-Geschick", "def": 70, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Mittlerer Anteil des Bonus, den das Kind erspielt."},
+        {"path": "profile.aktiv.reaktion.geschick_streuung", "label": "Geschick-Streuung", "def": 15, "min": 0, "max": 50, "step": 5, "unit": "%", "type": "num", "help": "Standardabweichung des Geschicks je Runde (Normalverteilung, auf 0–100 % begrenzt)."}
+      ]
+    },
+    {
+      "id": "p_aktiv_verhalten", "tab": "kinder", "title": "Verhalten", "yaml": "profile.aktiv.verhalten", "profile": "aktiv",
+      "help": "Vergessen, Routinen und Gewohnheiten.",
+      "params": [
+        {"path": "profile.aktiv.verhalten.vergessen", "label": "Übersieht nötige Aktion", "def": 0, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, dass eine nötige Aktion (Häufchen, Baden, Füttern, Spielen) bei einem Blick übersehen wird; je Aktion gewürfelt."},
+        {"path": "profile.aktiv.verhalten.medizin_vergessen", "label": "Vergisst Medizin", "def": 0, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit je Blick, die Medizin für ein krankes Tier zu vergessen."},
+        {"path": "profile.aktiv.verhalten.licht_vergessen", "label": "Vergisst Licht aus", "def": 0, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, das Abend-Ritual (Blick + Licht aus bei „Nacht ab“) zu vergessen; bei späteren Blicken in der Nacht wird erneut gewürfelt."},
+        {"path": "profile.aktiv.verhalten.betreuung", "label": "Betreuung vor der Schule", "def": 0, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, das Tier an Schultagen bei Schulbeginn in die Betreuung zu geben (mit Blick davor)."},
+        {"path": "profile.aktiv.verhalten.kuchen", "label": "Kuchen statt Spielen", "def": 10, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit für Kuchen, wenn das Kind spielen will, Spielen aber nicht geht."},
+        {"path": "profile.aktiv.verhalten.schlaf_respekt", "label": "Lässt Tier tagsüber schlafen", "def": 90, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit je Blick, ein Nickerchen bzw. Ausschlafen nach der Schonzeit zu respektieren (nur Medizin). Sonst weckt die erste Aktion das Tier."}
+      ]
+    },
+    {
+      "id": "p_normal_name", "tab": "kinder", "title": "Name", "yaml": null, "profile": "normal",
+      "help": "",
+      "params": [
+        {"path": "profile.normal.name", "label": "Name", "def": "Normal", "min": 0, "max": 0, "step": 0, "unit": "", "type": "text", "help": "Anzeigename des Profils."}
+      ]
+    },
+    {
+      "id": "p_normal_blick", "tab": "kinder", "title": "Draufschau-Intervalle", "yaml": "profile.normal.blick", "profile": "normal",
+      "help": "Mittlerer Abstand zwischen zwei Blicken je Tagesabschnitt (0 = nie). Blicke kommen zufällig (Poisson-Prozess, Wahrscheinlichkeit 1/Intervall je Minute).",
+      "params": [
+        {"path": "profile.normal.blick.nacht", "label": "Nacht", "def": 0, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen nachts (vor „Morgen ab“ und ab „Nacht ab“)."},
+        {"path": "profile.normal.blick.morgen", "label": "Morgen", "def": 30, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen morgens."},
+        {"path": "profile.normal.blick.schule", "label": "Schule (Mo–Fr)", "def": 0, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen während der Schulzeit. Ist das Tier in der Betreuung, entfällt der Blick."},
+        {"path": "profile.normal.blick.vormittag_we", "label": "Vormittag (Sa/So)", "def": 45, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen am Wochenend-Vormittag."},
+        {"path": "profile.normal.blick.mittag", "label": "Mittag", "def": 30, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen mittags; der erste Blick nach Schulende holt das Tier aus der Betreuung."},
+        {"path": "profile.normal.blick.nachmittag", "label": "Nachmittag", "def": 120, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen nachmittags."},
+        {"path": "profile.normal.blick.abend", "label": "Abend", "def": 30, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen abends."}
+      ]
+    },
+    {
+      "id": "p_normal_reaktion", "tab": "kinder", "title": "Reaktion & Geschick", "yaml": "profile.normal.reaktion", "profile": "normal",
+      "help": "Wann das Kind beim Blick handelt. Rangfolge: Medizin, Häufchen, Baden, Füttern, Spielen (Kuchen, wenn Spielen nicht geht).",
+      "params": [
+        {"path": "profile.normal.reaktion.fuettern_unter", "label": "Füttert, wenn Satt unter", "def": 50, "min": 0, "max": 100, "step": 5, "unit": "Satt", "type": "num", "help": "Füttert so lange, bis Satt diese Schwelle (oder „Füttern möglich unter“) erreicht."},
+        {"path": "profile.normal.reaktion.spielen_unter", "label": "Spielt, wenn Spaß unter", "def": 50, "min": 0, "max": 100, "step": 5, "unit": "Spaß", "type": "num", "help": "Will spielen, wenn Spaß darunter liegt."},
+        {"path": "profile.normal.reaktion.baden_unter", "label": "Badet, wenn Hygiene unter", "def": 50, "min": 0, "max": 100, "step": 5, "unit": "Hyg.", "type": "num", "help": "Badet, wenn Hygiene darunter liegt (und Baden möglich ist)."},
+        {"path": "profile.normal.reaktion.spiel_ziel", "label": "Spielt bis Spaß", "def": 80, "min": 10, "max": 100, "step": 5, "unit": "Spaß", "type": "num", "help": "Spielt weitere Runden, solange Spaß darunter liegt und Spielen erlaubt ist."},
+        {"path": "profile.normal.reaktion.max_runden", "label": "Max. Spielrunden je Blick", "def": 2, "min": 1, "max": 4, "step": 1, "unit": "", "type": "num", "help": "Höchstens so viele Minispiel-Runden am Stück."},
+        {"path": "profile.normal.reaktion.geschick", "label": "Minispiel-Geschick", "def": 50, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Mittlerer Anteil des Bonus, den das Kind erspielt."},
+        {"path": "profile.normal.reaktion.geschick_streuung", "label": "Geschick-Streuung", "def": 15, "min": 0, "max": 50, "step": 5, "unit": "%", "type": "num", "help": "Standardabweichung des Geschicks je Runde (Normalverteilung, auf 0–100 % begrenzt)."}
+      ]
+    },
+    {
+      "id": "p_normal_verhalten", "tab": "kinder", "title": "Verhalten", "yaml": "profile.normal.verhalten", "profile": "normal",
+      "help": "Vergessen, Routinen und Gewohnheiten.",
+      "params": [
+        {"path": "profile.normal.verhalten.vergessen", "label": "Übersieht nötige Aktion", "def": 10, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, dass eine nötige Aktion (Häufchen, Baden, Füttern, Spielen) bei einem Blick übersehen wird; je Aktion gewürfelt."},
+        {"path": "profile.normal.verhalten.medizin_vergessen", "label": "Vergisst Medizin", "def": 10, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit je Blick, die Medizin für ein krankes Tier zu vergessen."},
+        {"path": "profile.normal.verhalten.licht_vergessen", "label": "Vergisst Licht aus", "def": 10, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, das Abend-Ritual (Blick + Licht aus bei „Nacht ab“) zu vergessen; bei späteren Blicken in der Nacht wird erneut gewürfelt."},
+        {"path": "profile.normal.verhalten.betreuung", "label": "Betreuung vor der Schule", "def": 90, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, das Tier an Schultagen bei Schulbeginn in die Betreuung zu geben (mit Blick davor)."},
+        {"path": "profile.normal.verhalten.kuchen", "label": "Kuchen statt Spielen", "def": 20, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit für Kuchen, wenn das Kind spielen will, Spielen aber nicht geht."},
+        {"path": "profile.normal.verhalten.schlaf_respekt", "label": "Lässt Tier tagsüber schlafen", "def": 70, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit je Blick, ein Nickerchen bzw. Ausschlafen nach der Schonzeit zu respektieren (nur Medizin). Sonst weckt die erste Aktion das Tier."}
+      ]
+    },
+    {
+      "id": "p_faul_name", "tab": "kinder", "title": "Name", "yaml": null, "profile": "faul",
+      "help": "",
+      "params": [
+        {"path": "profile.faul.name", "label": "Name", "def": "Faul", "min": 0, "max": 0, "step": 0, "unit": "", "type": "text", "help": "Anzeigename des Profils."}
+      ]
+    },
+    {
+      "id": "p_faul_blick", "tab": "kinder", "title": "Draufschau-Intervalle", "yaml": "profile.faul.blick", "profile": "faul",
+      "help": "Mittlerer Abstand zwischen zwei Blicken je Tagesabschnitt (0 = nie). Blicke kommen zufällig (Poisson-Prozess, Wahrscheinlichkeit 1/Intervall je Minute).",
+      "params": [
+        {"path": "profile.faul.blick.nacht", "label": "Nacht", "def": 0, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen nachts (vor „Morgen ab“ und ab „Nacht ab“)."},
+        {"path": "profile.faul.blick.morgen", "label": "Morgen", "def": 0, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen morgens."},
+        {"path": "profile.faul.blick.schule", "label": "Schule (Mo–Fr)", "def": 0, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen während der Schulzeit. Ist das Tier in der Betreuung, entfällt der Blick."},
+        {"path": "profile.faul.blick.vormittag_we", "label": "Vormittag (Sa/So)", "def": 180, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen am Wochenend-Vormittag."},
+        {"path": "profile.faul.blick.mittag", "label": "Mittag", "def": 120, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen mittags; der erste Blick nach Schulende holt das Tier aus der Betreuung."},
+        {"path": "profile.faul.blick.nachmittag", "label": "Nachmittag", "def": 240, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen nachmittags."},
+        {"path": "profile.faul.blick.abend", "label": "Abend", "def": 120, "min": 0, "max": 480, "step": 5, "unit": "min", "type": "num", "help": "Draufschauen abends."}
+      ]
+    },
+    {
+      "id": "p_faul_reaktion", "tab": "kinder", "title": "Reaktion & Geschick", "yaml": "profile.faul.reaktion", "profile": "faul",
+      "help": "Wann das Kind beim Blick handelt. Rangfolge: Medizin, Häufchen, Baden, Füttern, Spielen (Kuchen, wenn Spielen nicht geht).",
+      "params": [
+        {"path": "profile.faul.reaktion.fuettern_unter", "label": "Füttert, wenn Satt unter", "def": 30, "min": 0, "max": 100, "step": 5, "unit": "Satt", "type": "num", "help": "Füttert so lange, bis Satt diese Schwelle (oder „Füttern möglich unter“) erreicht."},
+        {"path": "profile.faul.reaktion.spielen_unter", "label": "Spielt, wenn Spaß unter", "def": 30, "min": 0, "max": 100, "step": 5, "unit": "Spaß", "type": "num", "help": "Will spielen, wenn Spaß darunter liegt."},
+        {"path": "profile.faul.reaktion.baden_unter", "label": "Badet, wenn Hygiene unter", "def": 30, "min": 0, "max": 100, "step": 5, "unit": "Hyg.", "type": "num", "help": "Badet, wenn Hygiene darunter liegt (und Baden möglich ist)."},
+        {"path": "profile.faul.reaktion.spiel_ziel", "label": "Spielt bis Spaß", "def": 60, "min": 10, "max": 100, "step": 5, "unit": "Spaß", "type": "num", "help": "Spielt weitere Runden, solange Spaß darunter liegt und Spielen erlaubt ist."},
+        {"path": "profile.faul.reaktion.max_runden", "label": "Max. Spielrunden je Blick", "def": 1, "min": 1, "max": 4, "step": 1, "unit": "", "type": "num", "help": "Höchstens so viele Minispiel-Runden am Stück."},
+        {"path": "profile.faul.reaktion.geschick", "label": "Minispiel-Geschick", "def": 30, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Mittlerer Anteil des Bonus, den das Kind erspielt."},
+        {"path": "profile.faul.reaktion.geschick_streuung", "label": "Geschick-Streuung", "def": 15, "min": 0, "max": 50, "step": 5, "unit": "%", "type": "num", "help": "Standardabweichung des Geschicks je Runde (Normalverteilung, auf 0–100 % begrenzt)."}
+      ]
+    },
+    {
+      "id": "p_faul_verhalten", "tab": "kinder", "title": "Verhalten", "yaml": "profile.faul.verhalten", "profile": "faul",
+      "help": "Vergessen, Routinen und Gewohnheiten.",
+      "params": [
+        {"path": "profile.faul.verhalten.vergessen", "label": "Übersieht nötige Aktion", "def": 35, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, dass eine nötige Aktion (Häufchen, Baden, Füttern, Spielen) bei einem Blick übersehen wird; je Aktion gewürfelt."},
+        {"path": "profile.faul.verhalten.medizin_vergessen", "label": "Vergisst Medizin", "def": 40, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit je Blick, die Medizin für ein krankes Tier zu vergessen."},
+        {"path": "profile.faul.verhalten.licht_vergessen", "label": "Vergisst Licht aus", "def": 40, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, das Abend-Ritual (Blick + Licht aus bei „Nacht ab“) zu vergessen; bei späteren Blicken in der Nacht wird erneut gewürfelt."},
+        {"path": "profile.faul.verhalten.betreuung", "label": "Betreuung vor der Schule", "def": 50, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit, das Tier an Schultagen bei Schulbeginn in die Betreuung zu geben (mit Blick davor)."},
+        {"path": "profile.faul.verhalten.kuchen", "label": "Kuchen statt Spielen", "def": 40, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit für Kuchen, wenn das Kind spielen will, Spielen aber nicht geht."},
+        {"path": "profile.faul.verhalten.schlaf_respekt", "label": "Lässt Tier tagsüber schlafen", "def": 40, "min": 0, "max": 100, "step": 5, "unit": "%", "type": "num", "help": "Wahrscheinlichkeit je Blick, ein Nickerchen bzw. Ausschlafen nach der Schonzeit zu respektieren (nur Medizin). Sonst weckt die erste Aktion das Tier."}
+      ]
+    }
+  ]
+}

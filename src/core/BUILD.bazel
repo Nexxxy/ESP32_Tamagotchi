@@ -1,0 +1,7 @@
+# Plattformneutraler Kern (Firmware und PC), docs: plan_sim "Code-Aufteilung":
+#
+#   rng/      Zufall (mulberry32, seedFor) und JS-Zahlensemantik (Math.round, log, cos)
+#   balance/  Balancing-Struktur tama::Balance, aus dem Parameter-Schema erzeugt
+#   game/     Spiellogik: Zustand, Minuten-Schritt, Aktionen
+#
+# Das Paket selbst enthaelt keine Ziele; core.bzl haelt die gemeinsamen Compiler-Flags.

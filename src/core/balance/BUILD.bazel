@@ -1,0 +1,21 @@
+# Balancing-Struktur der Spiellogik (tama::Balance) mit Standardwerten.
+#
+# balance_gen.h wird aus dem Parameter-Schema erzeugt (tools/sim/schema/params.json,
+# Generator gen_schema.py, Regel sim_schema_gen) - nicht von Hand aendern; Parameter
+# kommen ins Schema. Einbinden: #include "src/core/balance/balance_gen.h".
+# Plattformneutral (nur double-Felder), baut fuer ESP32 und PC.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//tools/sim/schema:schema.bzl", "sim_schema_gen")
+
+sim_schema_gen(
+    name = "balance_gen",
+    out = "balance_gen.h",
+    part = "balance",
+)
+
+cc_library(
+    name = "balance",
+    hdrs = [":balance_gen"],
+    visibility = ["//visibility:public"],
+)
