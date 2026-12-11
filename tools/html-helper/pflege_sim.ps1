@@ -1,19 +1,27 @@
 <#
 .SYNOPSIS
-    Startet den Pflege-Simulator ueber einen lokalen HTTP-Server (nur 127.0.0.1).
+    Startet den Pflege-Simulator: baut pflege_sim.exe und startet den lokalen Server
+    (nur 127.0.0.1), der die Seite ausliefert und die Rechnungen an pflege_sim.exe gibt.
 
 .DESCRIPTION
-    Ueber http:// liest pflege_sim.html beim Start die Datei sim-config.yml aus
-    demselben Ordner (per file:// geht das nicht; dann gelten die Standardwerte).
+    Die Seite pflege_sim.html rechnet nicht selbst: "Simulieren" schickt die Konfiguration
+    per POST /run an den Server (sim_server.py), der pflege_sim.exe aufruft und dessen
+    JSON zurueckgibt. Ueber http:// liest die Seite beim Start ausserdem sim-config.yml aus
+    demselben Ordner und die Regler aus sim_schema.json.
 
     Das Skript
-      1. sucht Python: zuerst das Python der Projekt-Umgebung aus PlatformIO
+      1. baut mit .\bz.ps1 die Ziele //tools/sim:pflege_sim und
+         //tools/sim/schema:sim_schema_json (bz laedt die Projekt-Umgebung selbst, falls
+         sie nicht aktiv ist; mit -NoBuild entfaellt das Bauen);
+      2. ermittelt die Pfade der Ausgaben mit "bz cquery --output=files" und
+         "bz info execution_root";
+      3. sucht Python: zuerst das Python der Projekt-Umgebung aus PlatformIO
          (%PLATFORMIO_CORE_DIR% bzw. ~\.platformio\penv\Scripts\python.exe),
          sonst "python" im PATH;
-      2. waehlt einen freien Port ab -Port (Standard 8765);
-      3. startet "python -m http.server <port> --bind 127.0.0.1 --directory <ordner>";
-      4. oeffnet http://127.0.0.1:<port>/pflege_sim.html im Standardbrowser;
-      5. laeuft, bis Strg+C gedrueckt wird, und beendet den Server dann sauber.
+      4. waehlt einen freien Port ab -Port (Standard 8765);
+      5. startet "python sim_server.py --port <port> --root <ordner> --exe <exe> --schema <json>";
+      6. oeffnet http://127.0.0.1:<port>/pflege_sim.html im Standardbrowser;
+      7. laeuft, bis Strg+C gedrueckt wird, und beendet den Server dann sauber.
 
     Es wird nichts installiert. Lauffaehig unter PowerShell 7 und Windows PowerShell 5.1.
 
@@ -28,16 +36,21 @@
 .PARAMETER NoBrowser
     Browser nicht oeffnen (nur Server starten).
 
+.PARAMETER NoBuild
+    Nicht bauen, nur die vorhandenen Ausgaben verwenden (schneller Neustart).
+
 .EXAMPLE
     pwsh -NoProfile -File tools\html-helper\pflege_sim.ps1
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\html-helper\pflege_sim.ps1 -Port 9000
+    pwsh -NoProfile -File tools\html-helper\pflege_sim.ps1 -NoBrowser -NoBuild
 #>
 [CmdletBinding()]
 param(
     [ValidateRange(1024, 65485)]
     [int]$Port = 8765,
     [string]$Root = '',
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [switch]$NoBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +58,8 @@ Set-StrictMode -Version 2.0
 
 $BindHost = '127.0.0.1'
 $Page = 'pflege_sim.html'
+$ExeTarget = '//tools/sim:pflege_sim'
+$SchemaTarget = '//tools/sim/schema:sim_schema_json'
 
 function Find-Python {
     $pioHome = $env:PLATFORMIO_CORE_DIR
@@ -101,11 +116,73 @@ function Test-ServerUp([string]$url) {
     }
 }
 
+# bz.ps1 aufrufen; Bazel-Meldungen (stderr) gehen direkt auf die Konsole. -Capture: stdout
+# als Zeilen zurueckgeben (stderr verworfen). Wirft bei Exit-Code ungleich 0.
+function Invoke-Bz {
+    param([string[]]$BzArgs, [switch]$Capture)
+    $eap = $ErrorActionPreference
+    $out = $null
+    try {
+        # Unter Windows PowerShell 5.1 bricht stderr eines nativen Programms bei 'Stop' ab
+        $ErrorActionPreference = 'Continue'
+        if ($Capture) {
+            $out = @(& $script:Bz @BzArgs 2>$null | ForEach-Object { [string]$_ })
+        } else {
+            & $script:Bz @BzArgs
+        }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $eap
+    }
+    if ($code -ne 0) { throw "bz $($BzArgs -join ' ') fehlgeschlagen (Exit-Code $code)." }
+    return $out
+}
+
+# Argument fuer die Prozess-Kommandozeile (MSVCRT-Regeln): in Anfuehrungszeichen, abschliessende
+# Backslashes verdoppeln (z. B. D:\ oder ...\html-helper\), sonst maskiert der letzte Backslash
+# das schliessende Anfuehrungszeichen fuer Python.
+function ConvertTo-QuotedArg([string]$s) {
+    return '"' + ($s -replace '(\\+)$', '$1$1') + '"'
+}
+
 if (-not $Root) { $Root = $PSScriptRoot }
 $Root = (Resolve-Path -LiteralPath $Root).Path
 if (-not (Test-Path -LiteralPath (Join-Path $Root $Page) -PathType Leaf)) {
     throw "$Page fehlt in $Root"
 }
+$serverScript = Join-Path $PSScriptRoot 'sim_server.py'
+if (-not (Test-Path -LiteralPath $serverScript -PathType Leaf)) { throw "sim_server.py fehlt in $PSScriptRoot" }
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$script:Bz = Join-Path $repoRoot 'bz.ps1'
+if (-not (Test-Path -LiteralPath $script:Bz -PathType Leaf)) { throw "bz.ps1 fehlt in $repoRoot" }
+
+# 1. bauen, 2. Pfade der Ausgaben (host_binary legt pflege_sim.exe in der Standard-Konfiguration
+#    ab, auch wenn das Programm selbst per Uebergang fuer x86 gebaut wird; cquery nennt den Pfad
+#    relativ zur execution root)
+Push-Location $repoRoot
+try {
+    if (-not $NoBuild) {
+        Write-Host "Baue $ExeTarget und $SchemaTarget ..."
+        $null = Invoke-Bz -BzArgs @('build', $ExeTarget, $SchemaTarget)
+    }
+    $files = Invoke-Bz -BzArgs @('cquery', '--output=files', "$ExeTarget + $SchemaTarget") -Capture
+    $execRoot = (Invoke-Bz -BzArgs @('info', 'execution_root') -Capture | Where-Object { $_.Trim() } | Select-Object -Last 1)
+} finally {
+    Pop-Location
+}
+if (-not $execRoot) { throw 'bz info execution_root lieferte keinen Pfad.' }
+$execRoot = $execRoot.Trim()
+function Resolve-Output([string]$pattern, [string]$what) {
+    $rel = @($files | Where-Object { $_.Trim() -match $pattern } | Select-Object -First 1)
+    if (-not $rel -or -not $rel[0]) { throw "Ausgabe $what nicht gefunden (bz cquery --output=files)." }
+    $p = Join-Path $execRoot ($rel[0].Trim() -replace '/', '\')
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+        throw "$what fehlt: $p - ohne -NoBuild starten bzw. .\bz.ps1 build $ExeTarget $SchemaTarget."
+    }
+    return [System.IO.Path]::GetFullPath($p)
+}
+$exe = Resolve-Output '(^|/)pflege_sim\.exe$' 'pflege_sim.exe'
+$schema = Resolve-Output '(^|/)sim_schema\.json$' 'sim_schema.json'
 
 $python = Find-Python
 $free = $null
@@ -115,12 +192,14 @@ for ($p = $Port; $p -le $Port + 50; $p++) {
 if (-not $free) { throw "Kein freier Port zwischen $Port und $($Port + 50) auf $BindHost." }
 
 $url = "http://${BindHost}:$free/$Page"
-# In Anfuehrungszeichen: abschliessende Backslashes verdoppeln (z. B. D:\ oder ...\html-helper\),
-# sonst maskiert der letzte Backslash das schliessende Anfuehrungszeichen fuer Python
-$rootArg = $Root -replace '(\\+)$', '$1$1'
-$serverArgs = @('-m', 'http.server', "$free", '--bind', $BindHost, '--directory', "`"$rootArg`"")
+$serverArgs = @(
+    (ConvertTo-QuotedArg $serverScript), '--port', "$free", '--root', (ConvertTo-QuotedArg $Root),
+    '--exe', (ConvertTo-QuotedArg $exe), '--schema', (ConvertTo-QuotedArg $schema)
+)
 Write-Host "Python:  $python"
 Write-Host "Ordner:  $Root"
+Write-Host "Rechner: $exe"
+Write-Host "Schema:  $schema"
 Write-Host "Adresse: $url"
 
 $proc = Start-Process -FilePath $python -ArgumentList $serverArgs -NoNewWindow -PassThru
@@ -136,6 +215,16 @@ try {
     Write-Host 'Server laeuft. Beenden mit Strg+C.'
     while (-not $proc.HasExited) { Start-Sleep -Milliseconds 500 }
 } finally {
+    # Das venv-Python (penv\Scripts\python.exe) ist ein Starter, der das eigentliche Python als
+    # Kindprozess startet: beide beenden (Kinder zuerst), falls Strg+C sie nicht schon beendet hat
+    $kids = @()
+    try {
+        $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id)" -ErrorAction Stop |
+            Where-Object { $_.Name -like 'python*' })
+    } catch {
+        $kids = @()
+    }
+    foreach ($k in $kids) { Stop-Process -Id $k.ProcessId -Force -ErrorAction SilentlyContinue }
     if (-not $proc.HasExited) {
         Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
         $null = $proc.WaitForExit(5000)

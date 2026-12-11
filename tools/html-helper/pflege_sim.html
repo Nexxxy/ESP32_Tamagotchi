@@ -10,8 +10,13 @@
   Frage: Wie oft und wann muss sich ein Kind um das Tier kuemmern, wie oft
   stirbt es bei verschiedenen Kinder-Profilen, wie viel Zeit kostet es taeglich?
 
-  Eigenstaendige Datei: reines HTML + CSS + Vanilla-JS, keine externen
-  Abhaengigkeiten, laeuft offline per Doppelklick (file://).
+  Reines HTML + CSS + Vanilla-JS ohne externe Abhaengigkeiten. Die Seite
+  rechnet nicht selbst und enthaelt keine Spielregeln: Start mit
+  tools/html-helper/pflege_sim.ps1, das pflege_sim.exe (C++, //tools/sim:pflege_sim)
+  baut und den lokalen Server sim_server.py startet; die Regler kommen aus
+  dessen sim_schema.json, "Simulieren" schickt die Konfiguration per POST /run.
+  Per file:// bzw. ohne Server zeigt die Seite nur einen Hinweis-Balken (ohne
+  Schema keine Regler, kein Laden und Speichern).
 
   Werte beim Start: nie aus einem Browser-Zwischenspeicher, sondern aus
   sim-config.yml – per HTTP neben der Seite (Start mit pflege_sim.ps1), sonst
@@ -21,20 +26,23 @@
   Aufbau des Skripts:
     1. <script id="yaml-core">  Mini-YAML-Parser/-Serializer (DOM-frei, Node:
                                 module.exports.MiniYaml)
-    2. <script id="sim-core">   Parameter-Schema (einzige Quelle fuer Default,
-                                min, max, step, Einheit, Label, Hilfetext,
-                                Gruppe, YAML-Pfad), defaults(), normalize(),
-                                Seeded-PRNG, Minutentakt-Simulation und
-                                Auswertung (DOM-frei, Node:
-                                module.exports.PflegeSim)
+    2. <script id="sim-core">   Parameter-Schema (nur aus sim_schema.json vom
+                                Server, useSchema()), defaults(), normalize(),
+                                YAML-Ausgabe, Tagesabschnitte fuer die Anzeige
+                                (DOM-frei, Node: module.exports.PflegeSim)
+    2b. <script id="sim-client"> Anbindung an pflege_sim.exe: Anfrage, Abbildung
+                                der Antwort, Fehlermeldungen (DOM-frei, Node:
+                                module.exports.SimClient)
     3. <script>                 Anwendung: Regler aus dem Schema, Laden/Speichern
                                 (File System Access API, Fallback Download),
                                 Start-Laden von sim-config.yml, Warnung bei
-                                ungespeicherten Aenderungen, Simulation im Web Worker (Fallback:
-                                Haeppchen im Hauptthread), Diagramme als SVG
+                                ungespeicherten Aenderungen, Simulation ueber
+                                POST /run (Fortschritt /progress, Abbruch
+                                /cancel), Diagramme als SVG
 
   Die Standard-Konfiguration tools/html-helper/sim-config.yml ist die
-  Serialisierung von PflegeSim.defaults() (Pruefung: pflege_sim.test.js).
+  Serialisierung von PflegeSim.defaults() nach dem Schema (Pruefung:
+  pflege_sim.test.js mit sim_schema.json aus dem Bazel-Build).
 -->
 <style>
   :root {
@@ -114,6 +122,9 @@
     display: grid; grid-template-columns: minmax(380px, 450px) 1fr;
   }
   #params { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: #15181d; }
+  /* Ohne Schema vom Server: keine Regler, nur der Hinweis im Ergebnisbereich */
+  body.no-schema #layout { grid-template-columns: 1fr; }
+  body.no-schema #params, body.no-schema #tb-stufe { display: none; }
   #tabs, .subtabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .subtabs { padding: 6px 0 0; margin: 0 0 8px; }
   .tab {
@@ -180,6 +191,12 @@
     background: #4a3a12; color: #f5e3b5; font-weight: 600; font-size: 12.5px;
   }
   #stale[hidden] { display: none; }
+  /* Server bzw. Parameter-Schema fehlt (ohne Schema keine Regler, die Seite rechnet nicht selbst) */
+  #srvhint {
+    margin: 0 0 12px; padding: 8px 12px; border: 1px solid #7a3a40; border-radius: 8px;
+    background: #3a1f23; color: #f5c6ca; font-weight: 600; font-size: 12.5px; white-space: pre-wrap;
+  }
+  #srvhint[hidden] { display: none; }
   #res-body.busy, #res-body.stale { opacity: 0.55; transition: opacity 0.2s; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px 16px; margin: 0 0 16px; }
   .card h2 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: #eef1f5; }
@@ -297,6 +314,7 @@
   </aside>
   <section id="results" aria-label="Ergebnisse">
     <div id="res-head"></div>
+    <div id="srvhint" role="alert" hidden><span></span></div>
     <div id="stale" role="status" hidden>
       <span>Einstellungen geändert – Ergebnisse veraltet.</span>
       <button class="btn mini primary" type="button" title="Mit den aktuellen Einstellungen neu rechnen (Strg+Enter)">Simulieren</button>
@@ -510,306 +528,144 @@ if (typeof module !== 'undefined' && module.exports) module.exports.MiniYaml = M
 </script>
 
 <!-- =====================================================================
-     2. SIMULATIONS-KERN (DOM-frei)
+     2. PARAMETER-SCHEMA UND KONFIGURATION (DOM-frei)
      ===================================================================== -->
 <script id="sim-core">
 /*
- * Modell (Minutentakt, Geraet immer an). Pro Minute in dieser Reihenfolge:
- *   1. Kontext: Uhrzeit, Wochentag, Tagesabschnitt, Tierzustand
- *      (wach / Nachtschlaf / Nickerchen / Betreuung / Ei), unruhige Nacht
- *      (wach im Fenster "Unruhig ab" bis Schonzeit-Ende, HP-Boden beim
- *      Eintritt; bei "Morgen ab" noch durchgehend unruhig wach -> der
- *      erste Blick danach erfasst die Werte VOR seinen Aktionen, "Zustand
- *      beim ersten Blick nach unruhiger Nacht"), Wach-Zeit am Tag (Takt)
- *   2. Abbau der Werte (Raten x Altersfaktor x Abbau-Faktor der Stufe); Schonzeit,
- *      unruhige Nacht, Nickerchen, Betreuung wie im Konzept
- *   3. Haeufchen-Uhr: fester Abstand je Altersstufe, beim Planen nach unten
- *      gewuerfelt; beim Ablauf Haeufchen, wenn das Tier seit dem letzten
- *      gefressen hat, sonst wartet es bis "Haeufchen nach Mahlzeit" nach der
- *      naechsten Mahlzeit (in der Betreuung verfaellt es, Uhr startet neu)
- *   4. Allein gelassen (lange kein Blick, Tagesbudget, HP-Boden beim
- *      Eintritt); Maengel -> HP-Verlust (x Faktor unruhige Nacht bzw.
- *      allein, nicht unter den Boden) bzw. HP-Erholung, Heil-Buff, Tod
- *   5. Zufallskrankheit
- *   6. Schlafuebergaenge
- *   7. Bedarfs-Ereignisse (Auswertung, unabhaengig vom Kind)
- *   8. Kind: Routinen (Betreuung, Licht aus) und Blicke (Poisson-Prozess)
- * Alle Zahlen stehen im SCHEMA; die Simulation enthaelt keine versteckten
- * Konstanten ausser Einheiten (60 min/h, 1440 min/Tag) und Wertebereich 0-100.
+ * Die Seite rechnet nicht selbst (Spielregeln und Simulation: C++, pflege_sim.exe, siehe
+ * sim-client). Dieser Block haelt das Parameter-Schema und die Konfiguration:
+ *   - Schema (Gruppen, Parameter, Ordnungsketten, Zeitfenster, Schluessel und Beschriftungen)
+ *     nur aus sim_schema.json vom Server (Quelle tools/sim/schema/params.json), uebernommen mit
+ *     useSchema(); vorher ist es leer (hasSchema() false, defaults() = { version: 1 }).
+ *   - defaults(), normalize() (Klemmen, Runden, Uhrzeiten, Ordnungsketten, Zeitfenster, alte und
+ *     unbekannte Schluessel; gleiche Regeln und Meldungen wie pflege_sim.exe), configToYaml(),
+ *     configFromYaml(), configHash() und Tagesabschnitte fuer die Anzeige.
  */
 var PflegeSim = (function () {
   'use strict';
 
   var VERSION = 1;
-  var WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  var PROFILE_KEYS = ['aktiv', 'normal', 'faul'];
-  var SECTION_LABELS = ['Nacht', 'Morgen', 'Schule', 'Mittag', 'Nachmittag', 'Abend'];
-  var SECTION_LABELS_WE = ['Nacht', 'Morgen', 'Vormittag', 'Mittag', 'Nachmittag', 'Abend'];
-  var STAGE_LABELS = ['Ei', 'Baby', 'Kind', 'Jugend', 'Erwachsen', 'Alt'];
-  var STAGE_KEYS = [null, 'baby', 'kind', 'jugend', 'erwachsen', 'alt'];
-  var ACTION_LABELS = ['Füttern', 'Spielen', 'Baden', 'Sauber machen', 'Medizin', 'Licht', 'Betreuung', 'Draufschauen'];
-  // Codes im Beispiel-Lauf: 0-7 = ACTION_LABELS, dazu:
-  var TRACE_LABELS = ACTION_LABELS.concat(['Kuchen', 'Zufallskrankheit', 'Geweckt']);
-  var CAUSE_LABELS = ['Verhungern', 'Müdigkeit', 'Langeweile', 'Häufchen', 'Schmutz'];
-  var NEED_LABELS = ['Hunger', 'Langeweile', 'Hygiene', 'Häufchen', 'Krank'];
-  var MODE_LABELS = ['wach', 'Nachtschlaf', 'Nickerchen', 'Betreuung', 'Ei'];
-  var MORNING_LABELS = ['HP', 'Satt', 'Fitness', 'Spaß', 'Hygiene'];
-  // Schwierigkeitsstufen (Index = schwierigkeit.stufe); Standard-Faktoren je Strafart in Prozent
-  var LEVEL_KEYS = ['normal', 'schwer', 'ultra'];
-  var LEVEL_LABELS = ['Normal', 'Schwer', 'Ultra'];
-  // schwierigkeit.stufe = LEVEL_ALL: alle drei Stufen rechnen und vergleichen (eigene Faktoren hat „Alle“ nicht)
-  var LEVEL_ALL = LEVEL_KEYS.length;
-  var LEVEL_CHOICES = LEVEL_LABELS.concat(['Alle']);
-  var LEVEL_DEF = {
-    normal: { abbau: 100, hp_verlust: 100, krankheit: 100 },
-    schwer: { abbau: 110, hp_verlust: 165, krankheit: 200 },
-    ultra: { abbau: 115, hp_verlust: 200, krankheit: 200 }
-  };
-  // fruehere Konzept-Startwerte (ein Faktor fuer alles) = Werte der alten Einstellung simulation.schwierigkeit;
-  // nur fuer die Umsetzung alter Dateien (LEVEL_DEF sind die heutigen Konzeptwerte)
-  var LEVEL_LEGACY = { normal: 100, schwer: 110, ultra: 125 };
+  // Schluessel und Beschriftungen: aus sim_schema.json (useSchema), an Ort und Stelle gefuellt
+  var WEEKDAYS = [], PROFILE_KEYS = [], SECTION_LABELS = [], SECTION_LABELS_WE = [], STAGE_LABELS = [];
+  // Codes im Beispiel-Lauf: TRACE_LABELS (0-7 = ACTION_LABELS, dazu Kuchen, Zufallskrankheit, Geweckt)
+  var ACTION_LABELS = [], TRACE_LABELS = [], CAUSE_LABELS = [], NEED_LABELS = [], MODE_LABELS = [], MORNING_LABELS = [];
+  // Schwierigkeitsstufen (Index = schwierigkeit.stufe); LEVEL_CHOICES = Stufen plus „Alle“
+  var LEVEL_KEYS = [], LEVEL_LABELS = [], LEVEL_CHOICES = [];
+  // fruehere Konzept-Startwerte (ein Faktor fuer alles) der alten Einstellung simulation.schwierigkeit
+  var LEVEL_LEGACY = {};
+  var PROFILE_INFO = {};
+  // Hilfetext der Altersstufen (Kopf des Abschnitts alter in der YAML-Datei)
+  var STAGE_HELP = '';
 
   /* ===================================================================
      Schema
      =================================================================== */
   var GROUPS = [], SCHEMA = [], BY_PATH = {};
-  var cur = null;
-
-  function G(id, tab, title, help, yaml, profile) {
-    cur = { id: id, tab: tab, title: title, help: help || '', yaml: yaml || null, profile: profile || null, params: [] };
-    GROUPS.push(cur);
-  }
-  function P(path, label, def, min, max, step, unit, help, type) {
-    var e = {
-      path: path, label: label, def: def, min: min, max: max, step: step,
-      unit: unit || '', help: help || '', type: type || 'num', group: cur.id
-    };
-    SCHEMA.push(e);
-    BY_PATH[path] = e;
-    cur.params.push(e);
-    return e;
-  }
-  function T(h, m) { return h * 60 + (m || 0); }
-  var DAY_END = T(23, 45);
-  var VS = ' [Vorschlag, im Konzept offen]';
-  var KW = ' [Konzeptwert]';   // Standardwert im Konzept festgelegt
-
-  G('simulation', 'allgemein', 'Simulation', 'Umfang und Startpunkt der Simulation.', 'simulation');
-  P('simulation.laeufe', 'Läufe je Profil', 100, 10, 500, 10, '', 'Anzahl simulierter Leben je Kinder-Profil. Mehr Läufe = stabilere Zahlen, längere Rechenzeit.');
-  P('simulation.seed', 'Seed', 1, 1, 9999, 1, '', 'Startwert des Zufallsgenerators. Gleicher Seed und gleiche Konfiguration ergeben exakt dieselben Ergebnisse.');
-  P('simulation.start_wochentag', 'Start-Wochentag', 0, 0, 6, 1, '', 'Wochentag, an dem das Ei gewählt wird (0 = Mo … 6 = So).', 'weekday');
-  P('simulation.start_uhrzeit', 'Startuhrzeit', T(15), 0, DAY_END, 15, 'Uhr', 'Uhrzeit, zu der das Ei gewählt wird.', 'time');
-
-  G('schwierigkeit', 'allgemein', 'Schwierigkeit', 'Drei Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle drei mit denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat eigene Faktoren je Strafart; die Standardwerte sind die Konzeptwerte, in Prozent für Abbau/HP-Verlust/Krankheit: Normal 100/100/100, Schwer 110/165/200, Ultra 115/200/200. Die Faktoren wirken getrennt: Abbau = Abbauraten Satt, Fitness, Spaß, Hygiene und Hygiene-Kosten eines Häufchens; HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen und die HP-Erholung bleiben gleich (Konzept).', 'schwierigkeit');
-  P('schwierigkeit.stufe', 'Stufe', 0, 0, LEVEL_ALL, 1, '', 'Schwierigkeitsstufe, die simuliert wird (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle: alle drei Stufen mit denselben Seeds rechnen und oben in den Ergebnissen vergleichen; in der YAML-Datei auch als Wort normal, schwer, ultra, alle).', 'choice').choices = LEVEL_CHOICES;
-  LEVEL_KEYS.forEach(function (k, i) {
-    var d = LEVEL_DEF[k], name = LEVEL_LABELS[i];
-    P('schwierigkeit.' + k + '.abbau', 'Abbau', d.abbau, 50, 200, 5, '%', name + ': Faktor auf die Abbauraten (Satt, Fitness, Spaß, Hygiene) und die Hygiene-Kosten eines Häufchens.' + KW).sub = name;
-    P('schwierigkeit.' + k + '.hp_verlust', 'HP-Verlust', d.hp_verlust, 50, 300, 5, '%', name + ': Faktor auf die HP-Verluste aus Mängeln (Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz).' + KW);
-    P('schwierigkeit.' + k + '.krankheit', 'Krankheit', d.krankheit, 50, 300, 5, '%', name + ': Faktor auf die Chance der Zufallskrankheit.' + KW);
-  });
-
-  G('abschnitte', 'allgemein', 'Tagesabschnitte', 'Tagesablauf des Kindes; gilt für alle Profile und die Auswertung. Die Grenzen sind aufsteigend. Nacht = vor „Morgen ab“ und ab „Nacht ab“. Schule nur Mo–Fr; am Wochenende heißt der Abschnitt „Vormittag“.', 'tagesabschnitte');
-  P('tagesabschnitte.morgen_ab', 'Morgen ab', T(6, 30), 0, DAY_END, 15, 'Uhr', 'Das Kind steht auf; Ende des Abschnitts Nacht.', 'time');
-  P('tagesabschnitte.schule_ab', 'Schule / Vormittag ab', T(7, 30), 0, DAY_END, 15, 'Uhr', 'Schulbeginn (Mo–Fr): Das Kind gibt das Tier je nach Profil in die Betreuung. Am Wochenende Beginn des Vormittags.', 'time');
-  P('tagesabschnitte.mittag_ab', 'Mittag ab', T(13), 0, DAY_END, 15, 'Uhr', 'Schulende. Danach holt das Kind das Tier beim ersten Blick aus der Betreuung ab.', 'time');
-  P('tagesabschnitte.nachmittag_ab', 'Nachmittag ab', T(14), 0, DAY_END, 15, 'Uhr', 'Beginn des Nachmittags.', 'time');
-  P('tagesabschnitte.abend_ab', 'Abend ab', T(16), 0, DAY_END, 15, 'Uhr', 'Beginn des Abends.', 'time');
-  P('tagesabschnitte.nacht_ab', 'Nacht ab', T(20), 0, DAY_END, 15, 'Uhr', 'Schlafenszeit des Kindes: Abend-Ritual mit Blick und Licht aus (frühestens ab „Licht aus möglich ab“).', 'time');
-
-  G('zeit', 'allgemein', 'Zeitaufwand', 'Minuten, die das Kind je Aktion braucht. Während das Kind beschäftigt ist, gibt es keine neuen Blicke.', 'zeitaufwand');
-  P('zeitaufwand.fuettern', 'Füttern', 2, 0, 15, 0.5, 'min', 'Je Mahlzeit, auch Kuchen.');
-  P('zeitaufwand.sauber', 'Sauber machen', 2, 0, 15, 0.5, 'min', 'Je Häufchen (Pflege-Minispiel).');
-  P('zeitaufwand.baden', 'Baden', 2, 0, 15, 0.5, 'min', 'Pflege-Minispiel.');
-  P('zeitaufwand.medizin', 'Medizin', 2, 0, 15, 0.5, 'min', 'Pille anbieten.');
-  P('zeitaufwand.spielen', 'Spielen (je Runde)', 5, 0, 15, 0.5, 'min', 'Je Minispiel-Runde: höchstens 40 s Spiel plus Menü und Ergebnis.');
-  P('zeitaufwand.licht', 'Licht an/aus', 0.5, 0, 15, 0.5, 'min', 'Licht schalten.');
-  P('zeitaufwand.betreuung', 'Betreuung (je Weg)', 1, 0, 15, 0.5, 'min', 'Je Abgabe bzw. Abholung (mit Sperrcode).');
-  P('zeitaufwand.draufschauen', 'Nur draufschauen', 0.5, 0, 15, 0.5, 'min', 'Blick auf Zimmer und Status, wenn nichts zu tun ist.');
-
-  G('abbau', 'tier', 'Tier – Abbau', 'Abbau der Werte am Tag in Minuten je Punkt; verrechnet mit Altersfaktor und dem Abbau-Faktor der Schwierigkeitsstufe.', 'abbau');
-  P('abbau.satt', 'Satt −1 je', 5, 1, 60, 1, 'min', 'Hungerrate (Konzept: −1 je 5 min); × Hunger-Faktor der Altersstufe.');
-  P('abbau.fitness', 'Fitness −1 je', 5, 1, 60, 1, 'min', 'Fitness-Abbau, solange das Tier wach ist (Konzept: −1 je 5 min); × Schwach-/Sterben-Faktor.');
-  P('abbau.spass', 'Spaß −1 je', 6, 1, 60, 1, 'min', '× Spieltrieb der Altersstufe.' + VS);
-  P('abbau.hygiene', 'Hygiene −1 je', 10, 1, 60, 1, 'min', 'Hygiene sinkt ohne Baden.' + VS);
-
-  G('hygiene', 'tier', 'Tier – Häufchen & Hygiene', 'Häufchen, Sauber machen und Baden. Häufchen kommen in festem Abstand je Altersstufe („Häufchen alle“), gerechnet ab dem Schlüpfen bzw. dem letzten Häufchen; jeder Abstand wird beim Planen zufällig verkürzt (Streuung). Ist der Abstand um und hat das Tier seit dem letzten Häufchen mindestens eine richtige Mahlzeit (Fisch/Knochen) gefressen, kommt sofort ein Häufchen; sonst wartet es und kommt „Häufchen nach Mahlzeit“ nach der nächsten richtigen Mahlzeit (weitere Mahlzeiten in der Wartezeit ändern daran nichts). Der nächste Abstand zählt ab dem Häufchen. In der Betreuung entsteht kein Häufchen: Ein Ablauf bzw. ein wartendes Häufchen, das dort fällig wird, verfällt, und der nächste Abstand beginnt.', 'hygiene');
-  P('hygiene.haeufchen_streuung', 'Häufchen-Streuung', 15, 0, 50, 5, '%', 'Jeder Häufchen-Abstand wird beim Planen zufällig um 0 bis zu diesem Anteil verkürzt (gleichverteilt, auf ganze Minuten gerundet), damit sich das Kind keinen Wecker stellen kann.' + KW);
-  P('hygiene.haeufchen_nach_mahlzeit', 'Häufchen nach Mahlzeit', 30, 0, 120, 5, 'min', 'Ist ein Häufchen fällig, aber das Tier hat seit dem letzten nichts Richtiges gefressen, kommt es so lange nach der nächsten Mahlzeit (Fisch/Knochen; Kuchen zählt nicht). Bei 0 in der Minute nach der Mahlzeit.' + KW);
-  P('hygiene.haeufchen_kosten', 'Häufchen kostet Hygiene', 10, 0, 50, 5, 'Pkt.', 'Sofortiger Hygiene-Verlust, wenn ein Häufchen erscheint (× Abbau-Faktor der Schwierigkeitsstufe).' + VS);
-  P('hygiene.haeufchen_toleranz', 'Häufchen liegt bis HP-Verlust', 60, 0, 240, 15, 'min', 'Ab dieser Liegezeit des ältesten Häufchens kostet das HP.' + VS);
-  P('hygiene.sauber', 'Sauber machen: Hygiene', 10, 0, 50, 5, 'Pkt.', 'Hygiene-Gewinn je weggemachtem Häufchen.' + VS);
-  P('hygiene.baden', 'Baden: Hygiene', 50, 10, 100, 5, 'Pkt.', 'Hygiene-Gewinn durch Baden.' + VS);
-  P('hygiene.baden_unter', 'Baden möglich unter', 80, 10, 100, 5, 'Hyg.', 'Ein sauberes Tier lässt sich nicht baden.' + VS);
-  P('hygiene.dreckig_unter', 'Dreckig unter', 20, 0, 50, 5, 'Hyg.', 'Unter dieser Hygiene kostet Schmutz HP.' + VS);
-
-  G('hp', 'tier', 'Tier – HP', 'HP-Verlust je Mangel und Stunde (× HP-Verlust-Faktor der Schwierigkeitsstufe), Erholung, Krankheit und Medizin. Im Nachtschlaf (Schonzeit) und in der Betreuung sinkt HP nie.', 'hp');
-  P('hp.verhungern_unter', 'Verhungern unter', 10, 0, 50, 5, 'Satt', 'Satt-Stufe „am Verhungern“ (Konzept: unter 10).');
-  P('hp.verlust_hunger', 'HP-Verlust Verhungern', 7, 0, 30, 1, 'HP/h', 'Je Stunde am Verhungern.' + KW);
-  P('hp.muede_unter', 'Müdigkeit unter', 10, 0, 50, 5, 'Fit.', 'Ab dieser Fitness kostet Müdigkeit HP.' + VS);
-  P('hp.verlust_muede', 'HP-Verlust Müdigkeit', 4, 0, 30, 1, 'HP/h', 'Je Stunde mit Müdigkeit.' + KW);
-  P('hp.langeweile_unter', 'Langeweile unter', 10, 0, 50, 5, 'Spaß', 'Spaß-Stufe „sterbenslangweilig“ (Konzept: unter 10).');
-  P('hp.verlust_langeweile', 'HP-Verlust Langeweile', 4, 0, 30, 1, 'HP/h', 'Je Stunde sterbenslangweilig.' + KW);
-  P('hp.verlust_haeufchen', 'HP-Verlust Häufchen', 4, 0, 30, 1, 'HP/h', 'Je Stunde, in der ein Häufchen zu lange liegt.' + KW);
-  P('hp.verlust_dreckig', 'HP-Verlust Schmutz', 4, 0, 30, 1, 'HP/h', 'Je Stunde dreckig.' + KW);
-  P('hp.erholung', 'HP-Erholung ohne Mangel', 2, 0, 20, 1, 'HP/h', 'Besteht kein Mangel, erholt sich HP langsam.' + VS);
-  P('hp.krank_unter', 'Krank unter', 50, 10, 90, 5, 'HP', 'Unter dieser HP ist das Tier krank (Konzept: 50); dann wirkt Medizin.');
-  P('hp.gesund_ab', 'Gesund ab', 60, 10, 100, 5, 'HP', 'Ab dieser HP ist ein krankes Tier wieder gesund (Hysterese).' + VS);
-  P('hp.sterben_unter', 'Im Sterben unter', 20, 5, 50, 5, 'HP', 'HP-Stufe „im Sterben“ (Konzept: 19–1).');
-  P('hp.fitness_schwach', 'Fitness-Abbau schwach', 150, 100, 300, 10, '%', 'Faktor auf den Fitness-Abbau bei „krank, schwach“.' + VS);
-  P('hp.fitness_sterben', 'Fitness-Abbau im Sterben', 200, 100, 400, 10, '%', 'Faktor auf den Fitness-Abbau bei „im Sterben“.' + VS);
-  P('hp.medizin_dauer', 'Heil-Buff Dauer', 60, 15, 240, 15, 'min', 'Dauer des Heil-Buffs nach Medizin (Konzept: 1 h). Nicht stapelbar: Das Kind gibt erst nach Ablauf wieder Medizin.');
-  P('hp.medizin_hp', 'Heil-Buff', 30, 5, 100, 5, 'HP/h', 'Zusätzliche HP-Regeneration im Heil-Buff.' + VS);
-  P('hp.krankheit_intervall', 'Zufallskrankheit: Wurf alle', 15, 5, 60, 5, 'min', 'Abstand der Würfe (Konzept: 15 min). Kein Wurf in Betreuung und Schonzeit.');
-  P('hp.krankheit_chance', 'Zufallskrankheit: Chance', 6, 0, 50, 1, '/10 000', 'Chance je Wurf pro 10 000 (× Krankheits-Faktor der Altersstufe × Krankheits-Faktor der Schwierigkeitsstufe).' + VS);
-  P('hp.krankheit_verlust', 'Zufallskrankheit: HP-Verlust', 60, 10, 90, 5, '%', 'Anteil der aktuellen HP, den die Zufallskrankheit kostet (Konzept: 60 %, tötet nie).');
-
-  G('aktionen', 'tier', 'Tier – Aktionen', 'Wirkung und Voraussetzungen der Aktionen.', 'aktionen');
-  P('aktionen.fuettern_unter', 'Füttern möglich unter', 80, 10, 100, 5, 'Satt', 'Ein sattes Tier lehnt Futter ab (Konzept: ab 80).');
-  P('aktionen.fisch_satt', 'Fisch/Knochen: Satt', 40, 5, 100, 5, 'Pkt.', 'Satt je richtiger Mahlzeit.' + VS);
-  P('aktionen.kuchen_satt', 'Kuchen: Satt', 10, 0, 50, 5, 'Pkt.', 'Satt je Kuchen.' + VS);
-  P('aktionen.kuchen_spass', 'Kuchen: Spaß', 20, 0, 50, 5, 'Pkt.', 'Spaß je Kuchen.' + VS);
-  P('aktionen.kuchen_hp', 'Kuchen: HP-Kosten', 10, 0, 50, 5, 'HP', 'HP-Kosten je Kuchen (Konzept-Vorschlag: 10).');
-  P('aktionen.kuchen_ab_hp', 'Kuchen nur ab', 60, 0, 100, 5, 'HP', 'Unter dieser HP nimmt das Tier keinen Kuchen (Konzept: 60).');
-  P('aktionen.spielen_fitness', 'Spielen: Fitness-Kosten', 20, 0, 50, 5, 'Pkt.', 'Fitness-Kosten je Runde (Konzept: 20).');
-  P('aktionen.spielen_spass', 'Spielen: Spaß', 30, 0, 100, 5, 'Pkt.', 'Spaß-Grundwert je Runde (Konzept: 30).');
-  P('aktionen.spielen_bonus', 'Spielen: Bonus bis', 20, 0, 50, 5, 'Pkt.', 'Höchster Ergebnis-Bonus je Runde (Konzept: 20); erreicht wird Geschick × Bonus.');
-  P('aktionen.spielen_ab_hp', 'Spielen erst ab HP', 80, 0, 100, 5, 'HP', 'Konzept: HP mindestens 80.');
-  P('aktionen.spielen_ab_fitness', 'Spielen erst ab Fitness', 40, 0, 100, 5, 'Fit.', 'Konzept: Fitness mindestens 40.');
-  P('aktionen.spielen_ab_satt', 'Spielen erst ab Satt', 30, 0, 100, 5, 'Satt', 'Konzept: Satt mindestens 30.');
-
-  G('schlaf', 'tier', 'Tier – Schlaf', 'Nachtschlaf (Schonzeit), Licht und Nickerchen. Die Zeiten hier sind die des Tieres, getrennt von den Tagesabschnitten des Kindes.', 'schlaf');
-  P('schlaf.schonzeit_ab', 'Nacht/Schonzeit ab', T(18), 0, DAY_END, 15, 'Uhr', 'Ab hier zeigt das Fenster den Mond; Nachtschlaf ist Schonzeit (Konzept: 18:00).', 'time');
-  P('schlaf.schonzeit_bis', 'Nacht/Schonzeit bis', T(7), 0, DAY_END, 15, 'Uhr', 'Ende der Schonzeit; danach laufen die Werte normal, auch wenn das Tier noch schläft (Konzept: 7:00).', 'time');
-  P('schlaf.schonzeit_abbau', 'Abbau in der Schonzeit', 25, 0, 100, 5, '%', 'Satt, Spaß und Hygiene sinken im Nachtschlaf mit diesem Anteil der Tagesrate.' + VS);
-  P('schlaf.fitness_nacht', 'Fitness im Nachtschlaf', 10, 0, 50, 1, 'Pkt./h', 'Fitness-Gewinn je Stunde Nachtschlaf (auch nach Ende der Schonzeit, solange es schläft).' + VS);
-  P('schlaf.licht_aus_ab', 'Licht aus möglich ab', T(18), 0, DAY_END, 15, 'Uhr', 'Ausschalten geht erst ab dieser Uhrzeit bis zum Ende der Nacht (Konzept: 18:00).', 'time');
-  P('schlaf.taghell_ab', 'Taghell ab', T(8), 0, DAY_END, 15, 'Uhr', 'Ab hier zählt das Tageslicht wie eingeschaltetes Licht; abends brennt die Lampe wieder, bis das Kind sie ausschaltet (Konzept: 8:00).', 'time');
-  P('schlaf.einschlafen', 'Einschlafen nach Licht aus', 4, 1, 30, 1, 'min', 'Konzept: 3–5 min.');
-  P('schlaf.aufwachen_fitness', 'Aufwachen über Fitness', 90, 50, 100, 5, 'Fit.', 'Das Tier wacht auf, wenn die Fitness darüber liegt und Licht an ist (Konzept: 90).');
-  P('schlaf.aufwachen_licht', 'Aufwachen: Licht an länger als', 1, 0, 15, 1, 'min', 'Konzept: länger als 1 min.');
-  P('schlaf.nickerchen_unter', 'Nickerchen unter Fitness', 40, 0, 100, 5, 'Fit.', 'Ein müdes Tier macht tagsüber (außerhalb der Nacht) ein Nickerchen, wenn man es lässt (Konzept: unter 40).');
-  P('schlaf.nickerchen_ruhe', 'Nickerchen nach Ruhe von', 5, 1, 60, 1, 'min', '„Wenn man es lässt“: so lange ohne Aktion des Kindes.' + VS);
-  P('schlaf.fitness_nickerchen', 'Fitness im Nickerchen', 20, 0, 60, 1, 'Pkt./h', 'Fitness-Gewinn je Stunde Nickerchen; die übrigen Werte sinken normal.' + VS);
-  P('schlaf.nickerchen_bis', 'Nickerchen endet ab Fitness', 70, 10, 100, 5, 'Fit.', 'Das Tier wacht von selbst auf, wenn es ausgeschlafen ist.' + VS);
-  P('schlaf.wecken_kosten', 'Wecken kostet Fitness', 5, 0, 30, 1, 'Pkt.', 'Füttern, Baden, Sauber machen oder Spielen wecken ein schlafendes Tier.' + VS);
-
-  G('schlaf_unruhig', 'tier', 'Tier – Unruhige Nacht', 'Das Tier ist nachts wach, meist weil das Licht noch brennt (Licht aus vergessen). Von „Unruhig ab“ bis zum Ende der Schonzeit gelten dann gedämpfte Regeln statt der vollen Tagesregeln: Abbau in Prozent der Tagesrate, weniger HP-Verlust und ein HP-Boden. Nicht in der Betreuung. Alte Regel (volle Tagesregeln): Abbau und HP-Verlust je 100 %, Boden 0.', 'schlaf.unruhig');
-  P('schlaf.unruhig.ab', 'Unruhig ab', T(21), 0, DAY_END, 15, 'Uhr', 'Ab dieser Uhrzeit bis „Nacht/Schonzeit bis“ gilt ein waches Tier als unruhig; davor gelten die vollen Tagesregeln. Liegt im Schonzeit-Fenster (wird sonst auf dessen Grenzen geklemmt); gleich „Nacht/Schonzeit bis“ = aus.' + KW, 'time');
-  P('schlaf.unruhig.satt', 'Satt-Abbau', 60, 0, 200, 5, '%', 'Satt-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Hunger-Faktor der Stufe).' + KW);
-  P('schlaf.unruhig.spass', 'Spaß-Abbau', 75, 0, 200, 5, '%', 'Spaß-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Spieltrieb der Stufe).' + KW);
-  P('schlaf.unruhig.hygiene', 'Hygiene-Abbau', 75, 0, 200, 5, '%', 'Hygiene-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Hygiene-Faktor der Stufe).' + KW);
-  P('schlaf.unruhig.fitness', 'Fitness-Abbau', 25, 0, 200, 5, '%', 'Fitness-Abbau in der unruhigen Nacht in Prozent der Tagesrate (× Schwach-/Sterben-Faktor).' + KW);
-  P('schlaf.unruhig.hp_verlust', 'HP-Verlust aus Mängeln', 25, 0, 200, 5, '%', 'HP-Verlust aus Mängeln in der unruhigen Nacht in Prozent des normalen Verlusts.' + KW);
-  P('schlaf.unruhig.hp_boden', 'HP-Boden', 40, 0, 100, 5, 'HP', 'Beim Eintritt in die unruhige Nacht wird min(HP, Boden) gemerkt; Mängel drücken HP bis zum Ende dieser Nacht nicht darunter. 0 = aus.' + KW);
-
-  G('betreuung', 'tier', 'Tier – Betreuung', 'Betreuung (z. B. während der Schule): einmal am Tag, Häufchen werden weggeräumt, Hygiene bleibt unverändert, HP sinkt nicht, kein Krankheitswurf.', 'betreuung');
-  P('betreuung.max_dauer', 'Höchstdauer', 8, 1, 12, 0.5, 'h', 'Danach steht das Tier wieder im Zimmer (Konzept: 8 h).');
-  P('betreuung.satt_min', 'Untergrenze Satt', 40, 0, 80, 5, 'Satt', 'Konzept: 40.');
-  P('betreuung.fitness_min', 'Untergrenze Fitness', 40, 0, 80, 5, 'Fit.', 'Konzept: 40.');
-  P('betreuung.spass_min', 'Untergrenze Spaß', 10, 0, 80, 5, 'Spaß', 'Konzept-Vorschlag: 10.');
-
-  G('allein', 'tier', 'Tier – Allein gelassen', 'Hat das Kind seit „Allein ab“ nicht mehr draufgeschaut (jeder Blick, auch Abend-Ritual und Abgabe in die Betreuung, setzt die Uhr zurück), gilt das Tier als allein gelassen – z. B. Schule ohne Betreuung. Nicht in der Betreuung, im Nachtschlaf in der Schonzeit und in der unruhigen Nacht. Dann kosten Mängel weniger HP und HP hat einen Boden, höchstens „Schutz je Tag“ Minuten pro Kalendertag. Der Schutz endet mit dem nächsten Blick. Alte Regel: HP-Verlust 100 %, Boden 0.', 'allein');
-  P('allein.ab', 'Allein ab', 120, 30, 480, 15, 'min', 'So lange ohne Blick des Kindes, bis das Tier als allein gelassen gilt.' + KW);
-  P('allein.hp_verlust', 'HP-Verlust aus Mängeln', 50, 0, 200, 5, '%', 'HP-Verlust aus Mängeln im Allein-Schutz in Prozent des normalen Verlusts.' + KW);
-  P('allein.hp_boden', 'HP-Boden', 30, 0, 100, 5, 'HP', 'Beim Eintritt in den Allein-Schutz wird min(HP, Boden) gemerkt; Mängel drücken HP bis zum Ende des Schutzes nicht darunter. 0 = aus.' + KW);
-  P('allein.max_pro_tag', 'Schutz je Tag höchstens', 360, 0, 720, 30, 'min', 'Minuten im Allein-Schutz je Kalendertag (zurückgesetzt um Mitternacht), gezählt unabhängig davon, ob gerade ein Mangel besteht. Danach gelten wieder die vollen Regeln. 0 = aus.' + KW);
-
-  G('start', 'tier', 'Tier – Startwerte', 'Werte direkt nach dem Schlüpfen.', 'start');
-  P('start.hp', 'HP', 100, 5, 100, 5, '', 'HP nach dem Schlüpfen.' + VS);
-  P('start.satt', 'Satt', 100, 0, 100, 5, '', 'Satt nach dem Schlüpfen.' + VS);
-  P('start.fitness', 'Fitness', 100, 0, 100, 5, '', 'Fitness nach dem Schlüpfen.' + VS);
-  P('start.spass', 'Spaß', 100, 0, 100, 5, '', 'Spaß nach dem Schlüpfen.' + VS);
-  P('start.hygiene', 'Hygiene', 100, 0, 100, 5, '', 'Hygiene nach dem Schlüpfen.' + VS);
-
-  var STAGE_HELP = 'Dauer in Stunden; Hunger = Faktor auf den Satt-Abbau, Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte: beim Baby Hunger 180 % und Spieltrieb 50 %; Portion und Hygiene beim Baby 50/200 %, sonst 100 %; Häufchen alle 60/180/240/300/360 min (Baby, Kind, Jugend, Erwachsen, Alt). Die übrigen Faktoren sind Vorschlag (im Konzept offen): erhöht ×1,5, hoch ×2, niedrig ×0,5.';
-  G('alter_ei', 'alter', 'Ei', 'Das Ei liegt zufällig lange da (gleichverteilt zwischen den Grenzen), dann schlüpft das Tier. Die Stufen darunter: ' + STAGE_HELP, 'alter');
-  P('alter.ei_min', 'Schlüpfen frühestens nach', 15, 5, 120, 5, 'min', 'Konzept: 15 min.');
-  P('alter.ei_max', 'Schlüpfen spätestens nach', 30, 5, 120, 5, 'min', 'Konzept: 30 min.');
-  // Name, Dauer | Hunger, Spieltrieb, Krankheit, Portion [%], Haeufchen-Abstand [min], Hygiene [%] | Beschreibung
-  var STAGE_DEF = {
-    baby: ['Baby', 24, [180, 50, 100, 50, 60, 200], 'frisst oft kleine Portionen, macht schnell Häufchen, wird schnell schmutzig, will wenig spielen (Konzept: 20–25 h)'],
-    kind: ['Kind', 72, [100, 150, 100, 100, 180, 100], 'normaler Hunger, will viel spielen (Konzept: ca. 3 Tage)'],
-    jugend: ['Jugend', 72, [200, 200, 200, 100, 240, 100], 'viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage)'],
-    erwachsen: ['Erwachsen', 120, [100, 100, 100, 100, 300, 100], 'die ruhige Phase (Konzept: ca. 5 Tage)'],
-    alt: ['Alt', 120, [50, 50, 200, 100, 360, 100], 'wenig Hunger, wenig Spieltrieb, oft krank (Konzept: ca. 5 Tage); danach Engel']
-  };
-  STAGE_KEYS.slice(1).forEach(function (k) {
-    var d = STAGE_DEF[k], f = d[2];
-    G('alter_' + k, 'alter', d[0], d[3] + '.', 'alter.' + k);
-    P('alter.' + k + '.dauer', 'Dauer', d[1], 1, 240, 1, 'h', 'Dauer der Stufe ' + d[0] + '.');
-    // Konzeptwerte: Baby Hunger und Spieltrieb; Portion, Haeufchen-Abstand, Hygiene aller Stufen. Uebrige Faktoren: Vorschlag
-    var baby = k === 'baby';
-    P('alter.' + k + '.hunger', 'Hunger', f[0], 0, 300, 10, '%', 'Faktor auf den Satt-Abbau.' + (baby ? KW : VS));
-    P('alter.' + k + '.spieltrieb', 'Spieltrieb', f[1], 0, 300, 10, '%', 'Faktor auf den Spaß-Abbau.' + (baby ? KW : VS));
-    P('alter.' + k + '.krankheit', 'Krankheit', f[2], 0, 300, 10, '%', 'Faktor auf die Chance der Zufallskrankheit.' + VS);
-    P('alter.' + k + '.portion', 'Portion', f[3], 10, 400, 10, '%', 'Faktor auf Satt je Fisch/Knochen-Mahlzeit (kleine Portionen = öfter füttern).' + KW);
-    P('alter.' + k + '.haeufchen_alle', 'Häufchen alle', f[4], 30, 600, 15, 'min', 'Abstand zwischen zwei Häufchen in dieser Stufe (vor dem Würfeln, siehe Häufchen-Streuung). Hat das Tier seit dem letzten Häufchen nichts Richtiges gefressen, wartet das Häufchen auf die nächste Mahlzeit (siehe Häufchen nach Mahlzeit).' + KW);
-    P('alter.' + k + '.hygiene', 'Hygiene', f[5], 10, 400, 10, '%', 'Faktor auf den Hygiene-Abbau (am Tag, in der unruhigen Nacht und in der Schonzeit).' + KW);
-  });
-
-  G('auswertung', 'allgemein', 'Auswertung', 'Schwellen, ab denen ein Bedarfs-Ereignis zählt („das Tier braucht jetzt Aufmerksamkeit“), unabhängig vom Kind. Außerdem zählen immer: ein Häufchen erscheint, das Tier wird krank (ohne laufenden Heil-Buff). Ein Bedarf gilt als versorgt, sobald die Bedingung endet.', 'auswertung');
-  P('auswertung.bedarf_satt', 'Bedarf Hunger unter', 50, 0, 100, 5, 'Satt', 'Übergang unter diese Satt-Schwelle zählt als Bedarf.');
-  P('auswertung.bedarf_spass', 'Bedarf Langeweile unter', 60, 0, 100, 5, 'Spaß', 'Übergang unter diese Spaß-Schwelle zählt als Bedarf.');
-  P('auswertung.bedarf_hygiene', 'Bedarf Hygiene unter', 80, 0, 100, 5, 'Hyg.', 'Übergang unter diese Hygiene zählt als Bedarf (Standard = „Baden möglich unter“).');
-
-  var PROFILE_INFO = {
-    aktiv: { name: 'Aktiv', desc: 'hat immer Zeit, sogar nachts' },
-    normal: { name: 'Normal', desc: 'tagsüber Zeit, außer in der Schulzeit; 14–16 Uhr sporadischer' },
-    faul: { name: 'Faul', desc: 'schaut viel zu selten, vergisst einiges' }
-  };
-  var BLICK = [
-    ['nacht', 'Nacht', 'Draufschauen nachts (vor „Morgen ab“ und ab „Nacht ab“).'],
-    ['morgen', 'Morgen', 'Draufschauen morgens.'],
-    ['schule', 'Schule (Mo–Fr)', 'Draufschauen während der Schulzeit. Ist das Tier in der Betreuung, entfällt der Blick.'],
-    ['vormittag_we', 'Vormittag (Sa/So)', 'Draufschauen am Wochenend-Vormittag.'],
-    ['mittag', 'Mittag', 'Draufschauen mittags; der erste Blick nach Schulende holt das Tier aus der Betreuung.'],
-    ['nachmittag', 'Nachmittag', 'Draufschauen nachmittags.'],
-    ['abend', 'Abend', 'Draufschauen abends.']
-  ];
-  var PD = {   // Blick-Intervalle | füttern, spielen, baden, Spielziel, Runden, Geschick, Streuung | vergessen, Medizin, Licht, Betreuung, Kuchen, Schlaf respektieren
-    aktiv: { b: [120, 15, 30, 20, 15, 20, 15], r: [70, 60, 60, 90, 3, 70, 15], v: [0, 0, 0, 0, 10, 90] },
-    normal: { b: [0, 30, 0, 45, 30, 120, 30], r: [50, 50, 50, 80, 2, 50, 15], v: [10, 10, 10, 90, 20, 70] },
-    faul: { b: [0, 0, 0, 180, 120, 240, 120], r: [30, 30, 30, 60, 1, 30, 15], v: [35, 40, 40, 50, 40, 40] }
-  };
-  PROFILE_KEYS.forEach(function (pk) {
-    var d = PD[pk], base = 'profile.' + pk;
-    G('p_' + pk + '_name', 'kinder', 'Name', '', null, pk);
-    P(base + '.name', 'Name', PROFILE_INFO[pk].name, 0, 0, 0, '', 'Anzeigename des Profils.', 'text');
-    G('p_' + pk + '_blick', 'kinder', 'Draufschau-Intervalle', 'Mittlerer Abstand zwischen zwei Blicken je Tagesabschnitt (0 = nie). Blicke kommen zufällig (Poisson-Prozess, Wahrscheinlichkeit 1/Intervall je Minute).', base + '.blick', pk);
-    BLICK.forEach(function (b, i) { P(base + '.blick.' + b[0], b[1], d.b[i], 0, 480, 5, 'min', b[2]); });
-    G('p_' + pk + '_reaktion', 'kinder', 'Reaktion & Geschick', 'Wann das Kind beim Blick handelt. Rangfolge: Medizin, Häufchen, Baden, Füttern, Spielen (Kuchen, wenn Spielen nicht geht).', base + '.reaktion', pk);
-    P(base + '.reaktion.fuettern_unter', 'Füttert, wenn Satt unter', d.r[0], 0, 100, 5, 'Satt', 'Füttert so lange, bis Satt diese Schwelle (oder „Füttern möglich unter“) erreicht.');
-    P(base + '.reaktion.spielen_unter', 'Spielt, wenn Spaß unter', d.r[1], 0, 100, 5, 'Spaß', 'Will spielen, wenn Spaß darunter liegt.');
-    P(base + '.reaktion.baden_unter', 'Badet, wenn Hygiene unter', d.r[2], 0, 100, 5, 'Hyg.', 'Badet, wenn Hygiene darunter liegt (und Baden möglich ist).');
-    P(base + '.reaktion.spiel_ziel', 'Spielt bis Spaß', d.r[3], 10, 100, 5, 'Spaß', 'Spielt weitere Runden, solange Spaß darunter liegt und Spielen erlaubt ist.');
-    P(base + '.reaktion.max_runden', 'Max. Spielrunden je Blick', d.r[4], 1, 4, 1, '', 'Höchstens so viele Minispiel-Runden am Stück.');
-    P(base + '.reaktion.geschick', 'Minispiel-Geschick', d.r[5], 0, 100, 5, '%', 'Mittlerer Anteil des Bonus, den das Kind erspielt.');
-    P(base + '.reaktion.geschick_streuung', 'Geschick-Streuung', d.r[6], 0, 50, 5, '%', 'Standardabweichung des Geschicks je Runde (Normalverteilung, auf 0–100 % begrenzt).');
-    G('p_' + pk + '_verhalten', 'kinder', 'Verhalten', 'Vergessen, Routinen und Gewohnheiten.', base + '.verhalten', pk);
-    P(base + '.verhalten.vergessen', 'Übersieht nötige Aktion', d.v[0], 0, 100, 5, '%', 'Wahrscheinlichkeit, dass eine nötige Aktion (Häufchen, Baden, Füttern, Spielen) bei einem Blick übersehen wird; je Aktion gewürfelt.');
-    P(base + '.verhalten.medizin_vergessen', 'Vergisst Medizin', d.v[1], 0, 100, 5, '%', 'Wahrscheinlichkeit je Blick, die Medizin für ein krankes Tier zu vergessen.');
-    P(base + '.verhalten.licht_vergessen', 'Vergisst Licht aus', d.v[2], 0, 100, 5, '%', 'Wahrscheinlichkeit, das Abend-Ritual (Blick + Licht aus bei „Nacht ab“) zu vergessen; bei späteren Blicken in der Nacht wird erneut gewürfelt.');
-    P(base + '.verhalten.betreuung', 'Betreuung vor der Schule', d.v[3], 0, 100, 5, '%', 'Wahrscheinlichkeit, das Tier an Schultagen bei Schulbeginn in die Betreuung zu geben (mit Blick davor).');
-    P(base + '.verhalten.kuchen', 'Kuchen statt Spielen', d.v[4], 0, 100, 5, '%', 'Wahrscheinlichkeit für Kuchen, wenn das Kind spielen will, Spielen aber nicht geht.');
-    P(base + '.verhalten.schlaf_respekt', 'Lässt Tier tagsüber schlafen', d.v[5], 0, 100, 5, '%', 'Wahrscheinlichkeit je Blick, ein Nickerchen bzw. Ausschlafen nach der Schonzeit zu respektieren (nur Medizin). Sonst weckt die erste Aktion das Tier.');
-  });
-
-  var ORDER_CHAINS = [
-    ['tagesabschnitte.morgen_ab', 'tagesabschnitte.schule_ab', 'tagesabschnitte.mittag_ab', 'tagesabschnitte.nachmittag_ab', 'tagesabschnitte.abend_ab', 'tagesabschnitte.nacht_ab'],
-    ['alter.ei_min', 'alter.ei_max'],
-    ['hp.sterben_unter', 'hp.krank_unter', 'hp.gesund_ab']
-  ];
+  var ORDER_CHAINS = [];
   // Uhrzeiten, die in einem (ggf. ueber Mitternacht laufenden) Fenster [from, to] liegen muessen
-  var WINDOW_RULES = [
-    { path: 'schlaf.unruhig.ab', from: 'schlaf.schonzeit_ab', to: 'schlaf.schonzeit_bis' }
-  ];
+  var WINDOW_RULES = [];
   /** Uhrzeit v ins Fenster der Regel klemmen (ausserhalb: naehere Grenze, zyklisch). */
   function fitWindow(cfg, rule, v) {
     var a = getPath(cfg, rule.from), b = getPath(cfg, rule.to);
     var len = (b - a + 1440) % 1440, off = (v - a + 1440) % 1440;
     if (off <= len) return v;
     return 1440 - off <= off - len ? a : b;
+  }
+
+  /* ===================================================================
+     Schema aus sim_schema.json (Bazel-Ziel //tools/sim/schema:sim_schema_json)
+     =================================================================== */
+  function refill(arr, src) { arr.length = 0; src.forEach(function (x) { arr.push(x); }); }
+  /** Liste von Texten (Laenge n, falls angegeben) oder Ausnahme. */
+  function strList(a, what, n) {
+    if (!Array.isArray(a) || !a.length || !a.every(function (x) { return typeof x === 'string'; })) {
+      throw new Error('sim_schema.json: ' + what + ' fehlt bzw. ist keine Liste von Texten');
+    }
+    if (n !== undefined && a.length !== n) throw new Error('sim_schema.json: ' + what + ' braucht ' + n + ' Einträge');
+    return a.slice();
+  }
+  /** true, sobald ein Schema übernommen ist; vorher gibt es keine Parameter (keine Regler). */
+  function hasSchema() { return SCHEMA.length > 0; }
+  /**
+   * Parameter-Schema aus sim_schema.json uebernehmen (Quelle: tools/sim/schema/params.json) – die
+   * einzige Quelle der Seite fuer Gruppen, Parameter, Ordnungsketten, Zeitfenster, Profil- und
+   * Stufen-Schluessel und Beschriftungen. Erst wird alles geprueft, dann an Ort und Stelle ersetzt
+   * (die Anwendung haelt Verweise auf die Listen); bei einem Fehler (Ausnahme) bleibt der bisherige
+   * Stand. Rueckgabe: Anzahl der Parameter.
+   */
+  function useSchema(js) {
+    if (!isObj(js) || js.version !== VERSION || !Array.isArray(js.groups) || !isObj(js.labels) ||
+        !isObj(js.levels) || !isObj(js.profiles)) {
+      throw new Error('sim_schema.json: unbekanntes Format');
+    }
+    var L = js.labels, lv = js.levels, pr = js.profiles;
+    var levelKeys = strList(lv.keys, 'levels.keys'), profileKeys = strList(pr.keys, 'profiles.keys');
+    var lists = [
+      [WEEKDAYS, strList(L.weekdays, 'labels.weekdays', 7)], [SECTION_LABELS, strList(L.sections, 'labels.sections', 6)],
+      [SECTION_LABELS_WE, strList(L.sections_we, 'labels.sections_we', 6)], [STAGE_LABELS, strList(L.stages, 'labels.stages', 6)],
+      [ACTION_LABELS, strList(L.actions, 'labels.actions', 8)], [TRACE_LABELS, strList(L.trace, 'labels.trace', 11)],
+      [CAUSE_LABELS, strList(L.causes, 'labels.causes', 5)], [NEED_LABELS, strList(L.needs, 'labels.needs', 5)],
+      [MODE_LABELS, strList(L.modes, 'labels.modes', 5)], [MORNING_LABELS, strList(L.morning, 'labels.morning', 5)],
+      [LEVEL_KEYS, levelKeys], [LEVEL_LABELS, strList(lv.labels, 'levels.labels', levelKeys.length)],
+      [LEVEL_CHOICES, strList(lv.choices, 'levels.choices', levelKeys.length + 1)], [PROFILE_KEYS, profileKeys]
+    ];
+    var legacy = {}, info = {};
+    levelKeys.forEach(function (k) {
+      if (!isObj(lv.legacy) || typeof lv.legacy[k] !== 'number') throw new Error('sim_schema.json: levels.legacy.' + k + ' fehlt');
+      legacy[k] = lv.legacy[k];
+    });
+    profileKeys.forEach(function (k) {
+      var i = isObj(pr.info) ? pr.info[k] : null;
+      if (!isObj(i) || typeof i.name !== 'string' || typeof i.desc !== 'string') throw new Error('sim_schema.json: profiles.info.' + k + ' fehlt');
+      info[k] = { name: i.name, desc: i.desc };
+    });
+    var groups = [], schema = [], by = {};
+    js.groups.forEach(function (g) {
+      var ng = { id: g.id, tab: g.tab, title: g.title, help: g.help || '', yaml: g.yaml || null, profile: g.profile || null, params: [] };
+      (g.params || []).forEach(function (p) {
+        var e = {
+          path: p.path, label: p.label, def: p.def, min: p.min, max: p.max, step: p.step,
+          unit: p.unit || '', help: p.help || '', type: p.type || 'num', group: ng.id
+        };
+        if (Array.isArray(p.choices)) e.choices = p.choices.slice();
+        if (p.sub) e.sub = p.sub;
+        if (typeof e.path !== 'string' || by[e.path]) throw new Error('sim_schema.json: Pfad fehlt bzw. doppelt: ' + e.path);
+        if (e.type !== 'text' && [e.def, e.min, e.max, e.step].some(function (x) { return typeof x !== 'number' || !isFinite(x); })) {
+          throw new Error('sim_schema.json: ' + e.path + ' ohne Zahlen fuer Standard/Bereich/Schritt');
+        }
+        by[e.path] = e;
+        schema.push(e);
+        ng.params.push(e);
+      });
+      groups.push(ng);
+    });
+    var st = by['schwierigkeit.stufe'];
+    if (!st || !st.choices || st.choices.length !== levelKeys.length + 1) throw new Error('sim_schema.json: schwierigkeit.stufe fehlt bzw. passt nicht zu den Stufen');
+    profileKeys.forEach(function (k) {
+      if (!by['profile.' + k + '.name']) throw new Error('sim_schema.json: profile.' + k + '.name fehlt');
+    });
+    var known = function (p) { return typeof p === 'string' && !!by[p]; };
+    var chains = Array.isArray(js.order_chains) ? js.order_chains : [];
+    var rules = Array.isArray(js.window_rules) ? js.window_rules : [];
+    chains.forEach(function (c) {
+      if (!Array.isArray(c) || !c.every(known)) throw new Error('sim_schema.json: Ordnungskette mit unbekanntem Pfad');
+    });
+    rules.forEach(function (r) {
+      if (!isObj(r) || !known(r.path) || !known(r.from) || !known(r.to)) throw new Error('sim_schema.json: Zeitfenster mit unbekanntem Pfad');
+    });
+    // alles geprueft: uebernehmen
+    lists.forEach(function (x) { refill(x[0], x[1]); });
+    [[LEVEL_LEGACY, legacy], [PROFILE_INFO, info], [BY_PATH, by]].forEach(function (x) {
+      Object.keys(x[0]).forEach(function (k) { delete x[0][k]; });
+      Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; });
+    });
+    refill(GROUPS, groups);
+    refill(SCHEMA, schema);
+    refill(ORDER_CHAINS, chains.map(function (c) { return c.slice(); }));
+    refill(WINDOW_RULES, rules.map(function (r) { return { path: r.path, from: r.from, to: r.to }; }));
+    STAGE_HELP = typeof L.stage_help === 'string' ? L.stage_help : '';
+    api.LEVEL_ALL = LEVEL_KEYS.length;
+    return SCHEMA.length;
   }
 
   /* ===================================================================
@@ -928,8 +784,20 @@ var PflegeSim = (function () {
     return Number(r.toFixed(decimals(e.step)));
   }
 
-  // Alte Schluessel, die normalize() umsetzt statt als unbekannt zu melden
-  var LEGACY_PATHS = { 'simulation.schwierigkeit': true };
+  // Alte Schluessel, die normalize() umsetzt bzw. gesondert meldet statt als unbekannt
+  var LEGACY_PATHS = { 'simulation.schwierigkeit': true, 'hygiene.haeufchen_kosten': true };
+  /**
+   * Alte Einstellung hygiene.haeufchen_kosten (einmaliger Hygiene-Verlust beim
+   * Erscheinen eines Haeufchens): ersetzt durch den laufenden Schmutz je
+   * liegendem Haeufchen (hygiene.haeufchen_abbau); der alte Wert wird nicht
+   * umgerechnet, nur gemeldet.
+   */
+  function migratePoopCost(input, out, warnings) {
+    if (getPath(input, 'hygiene.haeufchen_kosten') === undefined) return;
+    warnings.push('hygiene.haeufchen_kosten: alte Regel (einmaliger Hygiene-Verlust je Häufchen) – ignoriert; jetzt kostet jedes ' +
+      'liegende Häufchen laufend Hygiene (hygiene.haeufchen_abbau: ' + getPath(out, 'hygiene.haeufchen_abbau') +
+      ' Pkt./h). Beim Speichern entfällt der alte Schlüssel.');
+  }
   /**
    * Alte Einstellung simulation.schwierigkeit (ein Faktor fuer alle Strafen)
    * auf die naechstliegende Stufe abbilden (100 -> Normal, 110 -> Schwer,
@@ -972,7 +840,8 @@ var PflegeSim = (function () {
    * Fehlende Schluessel -> Default, Werte auf min/max geklemmt und auf step
    * gerundet, Ordnungsketten (Tagesabschnitte, Ei, HP-Stufen) und
    * Zeitfenster (unruhige Nacht in der Schonzeit) erzwungen, alte
-   * Schluessel umgesetzt (simulation.schwierigkeit -> schwierigkeit.stufe),
+   * Schluessel umgesetzt (simulation.schwierigkeit -> schwierigkeit.stufe)
+   * bzw. mit eigenem Hinweis ignoriert (hygiene.haeufchen_kosten),
    * unbekannte Schluessel als Warnung.
    */
   function normalize(input) {
@@ -1010,6 +879,7 @@ var PflegeSim = (function () {
       setPath(out, e.path, v);
     });
     var migrated = migrateDifficulty(input, out, missing, warnings);
+    migratePoopCost(input, out, warnings);
     ORDER_CHAINS.forEach(function (chain) {
       for (var i = 1; i < chain.length; i++) {
         var a = getPath(out, chain[i - 1]), b = getPath(out, chain[i]);
@@ -1136,32 +1006,9 @@ var PflegeSim = (function () {
   function configHash(cfg) { return hashText(configToYaml(cfg)); }
 
   /* ===================================================================
-     Zufall
+     Tagesabschnitte (Anzeige)
      =================================================================== */
-  function mulberry32(a) {
-    a = a >>> 0;
-    return function () {
-      a = (a + 0x6D2B79F5) >>> 0;
-      var t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  /** Seed eines Laufs: gleich fuer alle Profile (gemeinsame Zufallszahlen beim Start). */
-  function seedFor(base, run) {
-    var h = Math.imul((base >>> 0) ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(run + 1, 0xC2B2AE35);
-    h ^= h >>> 16; h = Math.imul(h, 0x7FEB352D); h ^= h >>> 15; h = Math.imul(h, 0x846CA68B); h ^= h >>> 16;
-    return h >>> 0;
-  }
-
-  /* ===================================================================
-     Kompilieren: Konfiguration + Profil -> flache Zahlen fuer die Schleife
-     =================================================================== */
-  function inWindow(m, a, b) {
-    if (a === b) return false;
-    return a < b ? (m >= a && m < b) : (m >= a || m < b);
-  }
+  /** Tagesabschnitt (0 Nacht, 1 Morgen, 2 Schule/Vormittag, 3 Mittag, 4 Nachmittag, 5 Abend) der Uhrzeit m. */
   function sectionOf(m, tb) {
     if (m < tb[0] || m >= tb[5]) return 0;
     if (m < tb[1]) return 1;
@@ -1176,655 +1023,132 @@ var PflegeSim = (function () {
     });
   }
 
-  function compile(cfg, pk) {
-    function v(p) { return getPath(cfg, p); }
-    function pv(p) { return getPath(cfg, 'profile.' + pk + '.' + p); }
-    // Faktoren der gewaehlten Schwierigkeitsstufe: Abbau (inkl. Haeufchen-Hygienekosten), HP-Verlust, Krankheit.
-    // „Alle“ hat keine eigenen Faktoren: createJob() setzt je Stufe die konkrete Stufe; Einzelrechnungen
-    // (compile/simulateRun direkt) nehmen dann Normal.
-    var st = v('schwierigkeit.stufe');
-    var lv = 'schwierigkeit.' + LEVEL_KEYS[st >= 0 && st < LEVEL_ALL ? st : 0] + '.';
-    var fAbbau = v(lv + 'abbau') / 100, fHp = v(lv + 'hp_verlust') / 100, fKrank = v(lv + 'krankheit') / 100;
-    var tb = sectionBounds(cfg);
-    var sAb = v('schlaf.schonzeit_ab'), sBis = v('schlaf.schonzeit_bis');
-    var lAb = v('schlaf.licht_aus_ab');
-    var K = {
-      startMin: v('simulation.start_uhrzeit'), startDow: v('simulation.start_wochentag'),
-      eiMin: v('alter.ei_min'), eiMax: v('alter.ei_max'),
-      stageDur: [0], hungerF: [0], spielF: [0], krankP: [0], portion: [0], poopEvery: [0], hygF: [0],
-      sec: new Uint8Array(1440), schon: new Uint8Array(1440), lightOk: new Uint8Array(1440), pastBed: new Uint8Array(1440),
-      unruhig: new Uint8Array(1440),
-      rSatt: fAbbau / v('abbau.satt'), rFit: fAbbau / v('abbau.fitness'), rSpass: fAbbau / v('abbau.spass'), rHyg: fAbbau / v('abbau.hygiene'),
-      brake: v('schlaf.schonzeit_abbau') / 100,
-      gNight: v('schlaf.fitness_nacht') / 60, gNap: v('schlaf.fitness_nickerchen') / 60,
-      fSchwach: v('hp.fitness_schwach') / 100, fSterben: v('hp.fitness_sterben') / 100,
-      krankU: v('hp.krank_unter'), gesundAb: v('hp.gesund_ab'), sterbenU: v('hp.sterben_unter'),
-      hungerU: v('hp.verhungern_unter'), muedeU: v('hp.muede_unter'), lwU: v('hp.langeweile_unter'), dreckU: v('hygiene.dreckig_unter'),
-      // HP-Verlust je Minute, Reihenfolge wie CAUSE_LABELS
-      loss: ['hp.verlust_hunger', 'hp.verlust_muede', 'hp.verlust_langeweile', 'hp.verlust_haeufchen', 'hp.verlust_dreckig'].map(function (p) { return v(p) * fHp / 60; }),
-      lnSatt: v('schlaf.unruhig.satt') / 100, lnSpass: v('schlaf.unruhig.spass') / 100, lnHyg: v('schlaf.unruhig.hygiene') / 100,
-      lnFit: v('schlaf.unruhig.fitness') / 100, lnHp: v('schlaf.unruhig.hp_verlust') / 100, lnBoden: v('schlaf.unruhig.hp_boden'),
-      alAb: v('allein.ab'), alHp: v('allein.hp_verlust') / 100, alBoden: v('allein.hp_boden'), alMax: v('allein.max_pro_tag'),
-      heal: v('hp.erholung') / 60, medHp: v('hp.medizin_hp') / 60, medDur: v('hp.medizin_dauer'),
-      krankInt: v('hp.krankheit_intervall'), krankKeep: 1 - v('hp.krankheit_verlust') / 100,
-      // Haeufchen nach Mahlzeit: 0 = in der Minute nach der Mahlzeit (siehe ate() in runCompiled)
-      poopSpread: v('hygiene.haeufchen_streuung') / 100, poopAfterMeal: Math.max(1, v('hygiene.haeufchen_nach_mahlzeit')),
-      poopCost: v('hygiene.haeufchen_kosten') * fAbbau, poopTol: v('hygiene.haeufchen_toleranz'),
-      sauberHyg: v('hygiene.sauber'), badenHyg: v('hygiene.baden'), badenUnter: v('hygiene.baden_unter'),
-      feedUnter: v('aktionen.fuettern_unter'), fishSatt: v('aktionen.fisch_satt'),
-      kuchenSatt: v('aktionen.kuchen_satt'), kuchenSpass: v('aktionen.kuchen_spass'), kuchenHp: v('aktionen.kuchen_hp'), kuchenAbHp: v('aktionen.kuchen_ab_hp'),
-      playCost: v('aktionen.spielen_fitness'), playSpass: v('aktionen.spielen_spass'), playBonus: v('aktionen.spielen_bonus'),
-      playHp: v('aktionen.spielen_ab_hp'), playFit: v('aktionen.spielen_ab_fitness'), playSatt: v('aktionen.spielen_ab_satt'),
-      taghell: v('schlaf.taghell_ab'), einschlafen: v('schlaf.einschlafen'),
-      wakeFit: v('schlaf.aufwachen_fitness'), wakeLight: v('schlaf.aufwachen_licht'),
-      napU: v('schlaf.nickerchen_unter'), napRuhe: v('schlaf.nickerchen_ruhe'), napBis: v('schlaf.nickerchen_bis'), weckFit: v('schlaf.wecken_kosten'),
-      betrMax: Math.round(v('betreuung.max_dauer') * 60), bSatt: v('betreuung.satt_min'), bFit: v('betreuung.fitness_min'), bSpass: v('betreuung.spass_min'),
-      st: { hp: v('start.hp'), satt: v('start.satt'), fit: v('start.fitness'), spass: v('start.spass'), hyg: v('start.hygiene') },
-      nSatt: v('auswertung.bedarf_satt'), nSpass: v('auswertung.bedarf_spass'), nHyg: v('auswertung.bedarf_hygiene'),
-      cFeed: v('zeitaufwand.fuettern'), cSauber: v('zeitaufwand.sauber'), cBaden: v('zeitaufwand.baden'), cMed: v('zeitaufwand.medizin'),
-      cPlay: v('zeitaufwand.spielen'), cLicht: v('zeitaufwand.licht'), cBetr: v('zeitaufwand.betreuung'), cDrauf: v('zeitaufwand.draufschauen'),
-      schuleAb: tb[1], morgenAb: tb[0], schonAb: sAb,
-      pLook: new Float64Array(12),
-      pFeed: pv('reaktion.fuettern_unter'), pPlay: pv('reaktion.spielen_unter'), pBaden: pv('reaktion.baden_unter'),
-      pZiel: pv('reaktion.spiel_ziel'), rounds: pv('reaktion.max_runden'),
-      skillMean: pv('reaktion.geschick') / 100, skillSd: pv('reaktion.geschick_streuung') / 100,
-      verg: pv('verhalten.vergessen') / 100, medVerg: pv('verhalten.medizin_vergessen') / 100,
-      lichtVerg: pv('verhalten.licht_vergessen') / 100, betrP: pv('verhalten.betreuung') / 100,
-      kuchenP: pv('verhalten.kuchen') / 100, respekt: pv('verhalten.schlaf_respekt') / 100
-    };
-    STAGE_KEYS.slice(1).forEach(function (k) {
-      K.stageDur.push(Math.round(v('alter.' + k + '.dauer') * 60));
-      K.hungerF.push(v('alter.' + k + '.hunger') / 100);
-      K.spielF.push(v('alter.' + k + '.spieltrieb') / 100);
-      K.krankP.push(v('hp.krankheit_chance') / 10000 * v('alter.' + k + '.krankheit') / 100 * fKrank);
-      K.portion.push(v('alter.' + k + '.portion') / 100);
-      K.poopEvery.push(v('alter.' + k + '.haeufchen_alle'));
-      K.hygF.push(v('alter.' + k + '.hygiene') / 100);
-    });
-    var uAb = v('schlaf.unruhig.ab');
-    for (var m = 0; m < 1440; m++) {
-      K.sec[m] = sectionOf(m, tb);
-      K.schon[m] = inWindow(m, sAb, sBis) ? 1 : 0;
-      K.lightOk[m] = inWindow(m, lAb, sBis) ? 1 : 0;
-      K.unruhig[m] = K.schon[m] === 1 && inWindow(m, uAb, sBis) ? 1 : 0;
-    }
-    // Abend-Ritual: bei "Nacht ab", frühestens wenn Licht aus möglich ist
-    K.bedtime = K.lightOk[tb[5]] ? tb[5] : lAb;
-    for (m = 0; m < 1440; m++) K.pastBed[m] = inWindow(m, K.bedtime, tb[0]) ? 1 : 0;
-    var iv = ['nacht', 'morgen', 'schule', 'mittag', 'nachmittag', 'abend'].map(function (s) { return pv('blick.' + s); });
-    for (var s = 0; s < 6; s++) {
-      var wd = iv[s], we = s === 2 ? pv('blick.vormittag_we') : iv[s];
-      K.pLook[s] = wd > 0 ? 1 / wd : 0;
-      K.pLook[6 + s] = we > 0 ? 1 / we : 0;
-    }
-    return K;
-  }
-
-  /* ===================================================================
-     Aggregat (summierbar, klonbar)
-     =================================================================== */
-  function zeros(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }
-  function newAgg() {
-    return {
-      runs: 0, deaths: 0, angels: 0, lifeMin: 0, maxMin: 0, illness: 0, lightNights: 0, deathLightNight: 0,
-      deathTimes: [], deathStage: zeros(6), deathCause: zeros(5),
-      alive: zeros(12), aliveHour: zeros(48), aliveStage: zeros(6),
-      events: zeros(12), eventsHour: zeros(48), eventsKind: zeros(5), eventsStage: zeros(6),
-      looks: zeros(12), looksStage: zeros(6), kidAct: zeros(8), kidSec: zeros(12), kidStage: zeros(6),
-      openMin: zeros(12), waitSum: zeros(12), waitCnt: zeros(12),
-      aloneMin: 0,
-      // erster Blick nach unruhiger Nacht (vor seinen Aktionen): HP, Satt, Fitness, Spass, Hygiene;
-      // Minuten von "Morgen ab" bis zu diesem Blick; Naechte ohne Blick (Tod / Laufende vorher)
-      morning: [[], [], [], [], []], morningDelay: [], morningNoLook: 0,
-      dayMinStage: zeros(6), dayActStage: zeros(6), dayEvStage: zeros(6)   // Wach-Zeit am Tag (Takt)
-    };
-  }
-
-  /* ===================================================================
-     Ein Leben simulieren
-     =================================================================== */
-  function runCompiled(K, seed, A, wantTrace) {
-    var rnd = mulberry32(seed);
-    var eggMin = K.eiMin + Math.floor(rnd() * (K.eiMax - K.eiMin + 1));
-    var ends = [eggMin], total = eggMin;
-    for (var s = 1; s <= 5; s++) { total += K.stageDur[s]; ends.push(total); }
-
-    var hp = K.st.hp, satt = K.st.satt, fit = K.st.fit, spass = K.st.spass, hyg = K.st.hyg;
-    var mode = 4, stage = 0;          // 0 wach, 1 Nachtschlaf, 2 Nickerchen, 3 Betreuung, 4 Ei
-    var lampOn = true, lampOffAt = -1e9, lightOnMin = 1e9;
-    var lastAct = 0, poops = [], poopTr = [];
-    // Haeufchen-Uhr: naechste Faelligkeit; seit dem letzten Haeufchen gefressen; Haeufchen wartet auf die naechste Mahlzeit
-    var poopDue = -1, poopFed = false, poopWait = false;
-    var sick = false, buffUntil = -1, betrStart = -1, betrDay = -1, busyUntil = 0;
-    var causeLoss = [0, 0, 0, 0, 0], defAct = [false, false, false, false, false];
-    var needOpen = [false, false, false, false, false], needStart = [0, 0, 0, 0, 0], needSi = [0, 0, 0, 0, 0];
-    var endAngel = true, cause = -1, endMin = total;
-    var day = -1, dow = 0, we = 0, mod = 0, sec = 0, si = 0, hi = 0, schonWin = 0, i = 0, cost = 0;
-    var ln = false, lnOn = false, lnFloor = 0;               // unruhige Nacht (diese Minute / laufend / HP-Boden)
-    var nightSlept = false;                                  // seit Schonzeit-Beginn in der Schonzeit im Nachtschlaf gewesen
-    var mPend = false, mStart = 0;                           // erster Blick nach unruhiger Nacht steht aus (seit Minute)
-    var al = false, alOn = false, alFloor = 0, alUsed = 0;   // allein gelassen (diese Minute / laufend / HP-Boden / Minuten heute)
-    var lastLook = 0, dayAw = false;                         // letzter Blick; Minute zaehlt zur Wach-Zeit am Tag
-    var tr = null;
-    if (wantTrace) {
-      tr = {
-        len: total, startMin: K.startMin, startDow: K.startDow, ends: ends.slice(),
-        satt: new Float32Array(total), fit: new Float32Array(total), spass: new Float32Array(total),
-        hyg: new Float32Array(total), hp: new Float32Array(total), state: new Uint8Array(total),
-        acts: [], poops: [], end: 'engel', cause: -1, stage: 5,
-        // Haeufchen-Uhr: je Planung [Minute, gewuerfelter Abstand] (flach)
-        poopPlans: [],
-        // Morgen nach unruhiger Nacht: nights = Minuten "Morgen ab" mit zaehlender Nacht,
-        // morning = je erfasstem Blick [Minute, HP, Satt, Fitness, Spass, Hygiene] (flach)
-        nights: [], morning: []
-      };
-    }
-
-    function rec() {
-      tr.satt[i] = satt; tr.fit[i] = fit; tr.spass[i] = spass; tr.hyg[i] = hyg; tr.hp[i] = hp;
-      tr.state[i] = mode | (lampOn ? 8 : 0) | (sick ? 16 : 0) | (buffUntil > i ? 32 : 0) | (ln ? 64 : 0) | (al ? 128 : 0);
-    }
-    function spend(a, minutes, code) {
-      A.kidAct[a] += minutes;
-      if (dayAw && a !== 7) A.dayActStage[stage]++;
-      cost += minutes;
-      if (tr) tr.acts.push(i, code === undefined ? a : code);
-    }
-    function wake() {
-      if (mode === 1 || mode === 2) {
-        mode = 0;
-        fit -= K.weckFit;
-        if (fit < 0) fit = 0;
-        if (tr) tr.acts.push(i, 10);
-      }
-      lastAct = i;
-    }
-    /**
-     * Haeufchen-Uhr neu stellen: Abstand der aktuellen Stufe, zufaellig um 0 bis Streuung
-     * verkuerzt (gleichverteilt, ganze Minuten). Wuerfelt immer, auch bei Streuung 0.
-     */
-    function planPoop() {
-      var d = Math.round(K.poopEvery[stage] * (1 - rnd() * K.poopSpread));
-      if (d < 1) d = 1;
-      poopDue = i + d;
-      if (tr) tr.poopPlans.push(i, d);
-    }
-    /**
-     * Richtige Mahlzeit (Fisch/Knochen). Wartet ein Haeufchen, kommt es "Haeufchen nach Mahlzeit" nach
-     * dieser (ersten) Mahlzeit; weitere Mahlzeiten in der Wartezeit verschieben es nicht. Die Mahlzeit
-     * liegt im Blick (Schritt 8), das Haeufchen in Schritt 3 -> bei Verzoegerung 0 in der Minute danach
-     * (compile: poopAfterMeal mindestens 1).
-     */
-    function ate() {
-      poopFed = true;
-      if (poopWait) { poopWait = false; poopDue = i + K.poopAfterMeal; }
-    }
-    function removePoop(q) {
-      poops.splice(q, 1);
-      if (tr) { tr.poops[poopTr[q] + 1] = i; poopTr.splice(q, 1); }
-    }
-    function skill() {
-      var u = 1 - rnd(), w = rnd();
-      var z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w);
-      var x = K.skillMean + K.skillSd * z;
-      return x < 0 ? 0 : (x > 1 ? 1 : x);
-    }
-    function clampAll() {
-      if (satt > 100) satt = 100; else if (satt < 0) satt = 0;
-      if (fit > 100) fit = 100; else if (fit < 0) fit = 0;
-      if (spass > 100) spass = 100; else if (spass < 0) spass = 0;
-      if (hyg > 100) hyg = 100; else if (hyg < 0) hyg = 0;
-      if (hp > 100) hp = 100;
-    }
-    function needStep(k, cond) {
-      if (cond) {
-        if (!needOpen[k]) {
-          needOpen[k] = true; needStart[k] = i; needSi[k] = si;
-          A.events[si]++; A.eventsHour[hi]++; A.eventsKind[k]++; A.eventsStage[stage]++;
-          if (dayAw) A.dayEvStage[stage]++;
-        }
-      } else if (needOpen[k]) {
-        needOpen[k] = false;
-        A.waitSum[needSi[k]] += i - needStart[k];
-        A.waitCnt[needSi[k]]++;
-      }
-    }
-
-    /** Ein Blick des Kindes. kind: 0 normal, 1 Abgabe in Betreuung, 2 Abend-Ritual (Licht aus). */
-    function look(kind) {
-      cost = 0;
-      if (mode === 3 && (kind !== 0 || sec === 1 || sec === 2)) return;   // Kind in der Schule bzw. noch vor Schulende
-      if (mPend) {   // erster Blick nach unruhiger Nacht: Zustand vor allen Aktionen dieses Blicks festhalten
-        mPend = false;
-        A.morning[0].push(hp); A.morning[1].push(satt); A.morning[2].push(fit);
-        A.morning[3].push(spass); A.morning[4].push(hyg);
-        A.morningDelay.push(i - mStart);
-        if (tr) tr.morning.push(i, hp, satt, fit, spass, hyg);
-      }
-      if (mode === 3) {
-        mode = 0; lastAct = i;
-        spend(6, K.cBetr);
-      }
-      lastLook = i;
-      A.looks[si]++; A.looksStage[stage]++;
-      var asleep = mode === 1 || mode === 2;
-      var care = true;
-      if (mode === 1 && schonWin === 1) care = false;                // nachts: nur Medizin
-      else if (asleep && rnd() < K.respekt) care = false;            // Schlaf am Tag respektieren
-      if (sick && buffUntil <= i && rnd() >= K.medVerg) {            // Medizin weckt nicht
-        buffUntil = i + K.medDur;
-        spend(4, K.cMed);
-      }
-      if (care) {
-        for (var q = poops.length - 1; q >= 0; q--) {
-          if (rnd() < K.verg) continue;
-          wake(); removePoop(q); hyg += K.sauberHyg;
-          spend(3, K.cSauber);
-        }
-        if (hyg < K.pBaden && hyg < K.badenUnter && rnd() >= K.verg) {
-          wake(); hyg += K.badenHyg;
-          spend(2, K.cBaden);
-        }
-        if (hyg > 100) hyg = 100;
-        if (satt < K.pFeed && satt < K.feedUnter && rnd() >= K.verg) {
-          while (satt < K.pFeed && satt < K.feedUnter) {
-            wake(); satt += K.fishSatt * K.portion[stage]; ate();
-            spend(0, K.cFeed);
-          }
-          if (satt > 100) satt = 100;
-        }
-        if (spass < K.pPlay && rnd() >= K.verg) {
-          var r = 0;
-          while (r < K.rounds && spass < K.pZiel && hp >= K.playHp && fit >= K.playFit && satt >= K.playSatt) {
-            wake(); fit -= K.playCost; spass += K.playSpass + K.playBonus * skill();
-            spend(1, K.cPlay);
-            r++;
-          }
-          if (r === 0 && hp >= K.kuchenAbHp && satt < K.feedUnter && rnd() < K.kuchenP) {
-            wake(); satt += K.kuchenSatt; spass += K.kuchenSpass; hp -= K.kuchenHp;
-            spend(0, K.cFeed, 8);
-          }
-        }
-        clampAll();
-      }
-      if (lampOn && K.lightOk[mod] === 1 && (kind === 2 || (K.pastBed[mod] === 1 && rnd() >= K.lichtVerg))) {
-        lampOn = false; lampOffAt = i; lightOnMin = 0;
-        spend(5, K.cLicht);
-      }
-      if (kind === 1) {
-        while (poops.length) removePoop(poops.length - 1);
-        mode = 3; betrStart = i; betrDay = day;
-        if (satt < K.bSatt) satt = K.bSatt;
-        if (fit < K.bFit) fit = K.bFit;
-        if (spass < K.bSpass) spass = K.bSpass;
-        spend(6, K.cBetr);
-      }
-      if (cost === 0) spend(7, K.cDrauf);
-      busyUntil = i + Math.max(1, Math.ceil(cost));
-      A.kidSec[si] += cost;
-      A.kidStage[stage] += cost;
-    }
-
-    for (i = 0; i < total; i++) {
-      // 1. Kontext
-      var abs = K.startMin + i;
-      mod = abs % 1440;
-      var d = (abs - mod) / 1440;
-      if (d !== day) { day = d; dow = (K.startDow + d) % 7; we = dow >= 5 ? 1 : 0; alUsed = 0; }
-      while (stage < 5 && i >= ends[stage]) {
-        stage++;
-        if (stage === 1) { mode = 0; lastAct = i; planPoop(); }   // Schluepfen: Haeufchen-Uhr startet
-      }
-      if (mod === K.schonAb) nightSlept = false;   // neue Nacht
-      if (mode === 4) { if (tr) rec(); continue; }
-      if (mod === K.taghell) lampOn = true;
-      sec = K.sec[mod]; si = we * 6 + sec; hi = we * 24 + ((mod / 60) | 0); schonWin = K.schon[mod];
-      A.alive[si]++; A.aliveHour[hi]++; A.aliveStage[stage]++;
-      if (mode === 3 && i - betrStart >= K.betrMax) { mode = 0; lastAct = i; }
-      var prot = mode === 1 && schonWin === 1;
-      // unruhige Nacht: wach im Fenster "Unruhig ab" bis Schonzeit-Ende (nicht in Betreuung)
-      ln = mode === 0 && K.unruhig[mod] === 1;
-      if (ln) {
-        if (!lnOn) { lnOn = true; lnFloor = hp < K.lnBoden ? hp : K.lnBoden; }
-      } else lnOn = false;
-      // Morgen nach unruhiger Nacht: bei "Morgen ab" noch unruhig wach, ohne seit Schonzeit-Beginn in
-      // der Schonzeit geschlafen zu haben -> der erste Blick ab jetzt erfasst die Werte (siehe look);
-      // ein noch offener Blick vom Vortag zaehlt als Nacht ohne Blick
-      if (mod === K.morgenAb) {
-        if (mPend) A.morningNoLook++;
-        mPend = ln && !nightSlept; mStart = i;
-        if (mPend && tr) tr.nights.push(i);
-      }
-      // Wach-Zeit am Tag (Takt-Kennzahl): wach, nicht in Betreuung, zwischen "Morgen ab" und "Nacht ab"
-      dayAw = mode === 0 && sec !== 0;
-      if (dayAw) A.dayMinStage[stage]++;
-
-      // 2. Abbau
-      var fitF = hp < K.sterbenU ? K.fSterben : (hp < K.krankU ? K.fSchwach : 1);
-      var dS = K.rSatt * K.hungerF[stage], dP = K.rSpass * K.spielF[stage], dH = K.rHyg * K.hygF[stage];
-      if (mode === 3) {
-        satt -= dS; if (satt < K.bSatt) satt = K.bSatt;
-        spass -= dP; if (spass < K.bSpass) spass = K.bSpass;
-        fit -= K.rFit * fitF; if (fit < K.bFit) fit = K.bFit;
-      } else if (prot) {
-        satt -= dS * K.brake; spass -= dP * K.brake; hyg -= dH * K.brake; fit += K.gNight;
-      } else if (ln) {
-        satt -= dS * K.lnSatt; spass -= dP * K.lnSpass; hyg -= dH * K.lnHyg; fit -= K.rFit * fitF * K.lnFit;
-      } else {
-        satt -= dS; spass -= dP; hyg -= dH;
-        if (mode === 1) fit += K.gNight;
-        else if (mode === 2) fit += K.gNap;
-        else fit -= K.rFit * fitF;
-      }
-      clampAll();
-
-      // 3. Haeufchen: Uhr abgelaufen bzw. wartendes Haeufchen faellig. Mit mindestens einer richtigen
-      // Mahlzeit seit dem letzten Haeufchen kommt es jetzt; ohne wartet es auf die naechste Mahlzeit
-      // (ate() stellt die Faelligkeit). In der Betreuung verfaellt es (weggeraeumt). Nach Haeufchen
-      // bzw. Verfall startet die Uhr neu (Abstand der aktuellen Stufe, neu gewuerfelt).
-      if (!poopWait && i >= poopDue) {
-        if (poopFed && mode !== 3) {
-          poops.push(i);
-          hyg -= K.poopCost; if (hyg < 0) hyg = 0;
-          if (tr) { poopTr.push(tr.poops.length); tr.poops.push(i, -1); }
-        }
-        if (poopFed || mode === 3) { poopFed = false; planPoop(); }
-        else poopWait = true;
-      }
-
-      // 4. HP
-      defAct[0] = satt < K.hungerU; defAct[1] = fit < K.muedeU; defAct[2] = spass < K.lwU;
-      defAct[3] = poops.length > 0 && i - poops[0] >= K.poopTol; defAct[4] = hyg < K.dreckU;
-      var anyDef = defAct[0] || defAct[1] || defAct[2] || defAct[3] || defAct[4];
-      // allein gelassen: lange kein Blick, nicht in Betreuung / Schonzeit-Schlaf / unruhiger Nacht, Tagesbudget
-      al = mode !== 3 && !prot && !ln && i - lastLook >= K.alAb && alUsed < K.alMax;
-      if (al) {
-        alUsed++; A.aloneMin++;
-        if (!alOn) { alOn = true; alFloor = hp < K.alBoden ? hp : K.alBoden; }
-      } else alOn = false;
-      if (anyDef) {
-        if (mode !== 3 && !prot) {
-          var lf = ln ? K.lnHp : (al ? K.alHp : 1), floor = ln ? lnFloor : (al ? alFloor : 0), hp0 = hp;
-          for (var c = 0; c < 5; c++) {
-            if (defAct[c]) { var l = K.loss[c] * lf; hp -= l; causeLoss[c] += l; }
-          }
-          // HP-Boden: Maengel druecken HP nicht unter min(HP vorher, Boden)
-          if (floor > 0 && hp < floor) hp = hp0 < floor ? hp0 : floor;
-        }
-      } else {
-        hp += K.heal;
-        // Mangel-Phase vorbei: Ursachen-Zaehler fuer die naechste Phase leeren
-        causeLoss[0] = causeLoss[1] = causeLoss[2] = causeLoss[3] = causeLoss[4] = 0;
-      }
-      if (buffUntil > i) hp += K.medHp;
-      if (hp > 100) hp = 100;
-      if (hp <= 0) {
-        hp = 0; endAngel = false; endMin = i;
-        if (schonWin === 1 && lampOn && mode === 0) A.deathLightNight++;
-        for (var c = 0; c < 5; c++) if (defAct[c] && (cause < 0 || causeLoss[c] > causeLoss[cause])) cause = c;
-        if (cause < 0) for (c = 0; c < 5; c++) if (cause < 0 || causeLoss[c] > causeLoss[cause]) cause = c;
-        if (tr) rec();
-        break;
-      }
-      if (hp < K.krankU) sick = true; else if (sick && hp >= K.gesundAb) sick = false;
-
-      // 5. Zufallskrankheit
-      if (mode !== 3 && !prot && abs % K.krankInt === 0 && K.krankP[stage] > 0) {
-        if (rnd() < K.krankP[stage]) {
-          hp *= K.krankKeep; A.illness++;
-          if (hp < K.krankU) sick = true;
-          if (tr) tr.acts.push(i, 9);
-        }
-      }
-
-      // 6. Schlaf
-      if (lampOn) lightOnMin++; else lightOnMin = 0;
-      if (mod === 0 && lampOn && mode !== 1 && mode !== 3) A.lightNights++;   // Mitternacht wach bei Licht
-      if (mode === 0) {
-        if (!lampOn && schonWin === 1 && i - lampOffAt >= K.einschlafen) mode = 1;
-        else if (schonWin === 0 && fit < K.napU && i - lastAct >= K.napRuhe) mode = 2;
-      } else if (mode === 1) {
-        if (fit > K.wakeFit && lightOnMin > K.wakeLight) mode = 0;
-      } else if (mode === 2) {
-        if (!lampOn && schonWin === 1) mode = 1;
-        else if (fit >= K.napBis) mode = 0;
-      }
-
-      // 7. Bedarfs-Ereignisse
-      needStep(0, satt < K.nSatt);
-      needStep(1, spass < K.nSpass);
-      needStep(2, hyg < K.nHyg);
-      needStep(3, poops.length > 0);
-      needStep(4, sick && buffUntil <= i);
-      if (needOpen[0] || needOpen[1] || needOpen[2] || needOpen[3] || needOpen[4]) A.openMin[si]++;
-
-      // 8. Kind
-      if (we === 0 && mod === K.schuleAb && betrDay !== day && mode !== 3 && K.betrP > 0 && rnd() < K.betrP) {
-        look(1);
-      } else if (mod === K.bedtime && mode !== 3) {
-        if (rnd() >= K.lichtVerg) look(2);
-      } else if (i >= busyUntil) {
-        var p = K.pLook[si];
-        if (p > 0 && rnd() < p) look(0);
-      }
-      if (tr) rec();
-      if (mode === 1 && schonWin === 1) nightSlept = true;   // Stand am Minutenende (wie im Beispiel-Lauf)
-    }
-    if (mPend) A.morningNoLook++;   // Tod bzw. Laufende vor dem ersten Blick nach unruhiger Nacht
-
-    A.runs++;
-    A.lifeMin += endMin;
-    if (endMin > A.maxMin) A.maxMin = endMin;
-    if (endAngel) A.angels++;
-    else { A.deaths++; A.deathStage[stage]++; A.deathCause[cause]++; A.deathTimes.push(endMin / 1440); }
-    if (tr) {
-      tr.len = endAngel ? total : endMin + 1;
-      tr.end = endAngel ? 'engel' : 'tod';
-      tr.cause = cause;
-      tr.stage = stage;
-      for (var k = 1; k < tr.poops.length; k += 2) if (tr.poops[k] < 0) tr.poops[k] = tr.len;
-    }
-    return { end: endAngel ? 'engel' : 'tod', minutes: endMin, stage: stage, cause: cause, trace: tr };
-  }
-
-  function simulateRun(cfg, profileKey, seed, opts) {
-    opts = opts || {};
-    var K = compile(cfg, profileKey);
-    var A = opts.agg || newAgg();
-    var r = runCompiled(K, seed >>> 0, A, !!opts.trace);
-    r.agg = A;
-    return r;
-  }
-
-  /* ===================================================================
-     Auswertung
-     =================================================================== */
-  function sum(a, from, to) {
-    var s = 0;
-    for (var i = from || 0, n = to === undefined ? a.length : to; i < n; i++) s += a[i];
-    return s;
-  }
-  /** Quantil q (0-1) mit linearer Interpolation; null bei leerer Liste. */
-  function quantile(a, q) {
-    if (!a.length) return null;
-    var b = a.slice().sort(function (x, y) { return x - y; });
-    var p = (b.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p);
-    return b[lo] + (b[hi] - b[lo]) * (p - lo);
-  }
-  function summarize(A) {
-    var days = sum(A.alive) / 1440;
-    var dayDt = [sum(A.alive, 0, 6) / 1440, sum(A.alive, 6, 12) / 1440];
-    function perDay(x) { return days > 0 ? x / days : 0; }
-    var horizon = Math.max(1, Math.ceil(A.maxMin / 1440 * 4) / 4);
-    var dt = A.deathTimes.slice().sort(function (a, b) { return a - b; });
-    var survival = [], j = 0;
-    for (var t = 0; t <= horizon + 1e-9; t += 0.25) {
-      while (j < dt.length && dt[j] <= t) j++;
-      survival.push([t, A.runs ? 100 * (A.runs - j) / A.runs : 0]);
-    }
-    var stages = [];
-    for (var s = 1; s <= 5; s++) {
-      var sd = A.aliveStage[s] / 1440, dm = A.dayMinStage[s];
-      stages.push({
-        days: sd,
-        minPerDay: sd > 0 ? A.kidStage[s] / sd : null,
-        eventsPerDay: sd > 0 ? A.eventsStage[s] / sd : null,
-        looksPerDay: sd > 0 ? A.looksStage[s] / sd : null,
-        deaths: A.deathStage[s],
-        awakeHoursPerDay: sd > 0 ? dm / 60 / sd : null,
-        actEvery: A.dayActStage[s] > 0 ? dm / A.dayActStage[s] : null,
-        needEvery: A.dayEvStage[s] > 0 ? dm / A.dayEvStage[s] : null
-      });
-    }
-    // Zustand beim ersten Blick nach unruhiger Nacht: nights = erfasste Naechte (mit Blick),
-    // noLook = Naechte ohne Blick (Tod / Laufende vorher, nicht im Mittel), delay = Ø Minuten ab "Morgen ab"
-    var nm = A.morning[0].length;
-    var morning = {
-      nights: nm, noLook: A.morningNoLook, perLife: A.runs ? nm / A.runs : 0, mean: [], q10: [],
-      delay: nm ? sum(A.morningDelay) / nm : null
-    };
-    A.morning.forEach(function (vals) {
-      morning.mean.push(vals.length ? sum(vals) / vals.length : null);
-      morning.q10.push(quantile(vals, 0.1));
-    });
-    return {
-      runs: A.runs, deaths: A.deaths, angels: A.angels,
-      deathRate: A.runs ? 100 * A.deaths / A.runs : 0,
-      angelRate: A.runs ? 100 * A.angels / A.runs : 0,
-      lifeDays: A.runs ? A.lifeMin / A.runs / 1440 : 0,
-      aliveDays: days,
-      minPerDay: perDay(sum(A.kidAct)),
-      looksPerDay: perDay(sum(A.looks)),
-      eventsPerDay: perDay(sum(A.events)),
-      openMinPerDay: perDay(sum(A.openMin)),
-      meanWait: sum(A.waitCnt) ? sum(A.waitSum) / sum(A.waitCnt) : null,
-      illnessPerLife: A.runs ? A.illness / A.runs : 0,
-      lightNightsPerLife: A.runs ? A.lightNights / A.runs : 0,
-      deathLightNightRate: A.runs ? 100 * A.deathLightNight / A.runs : 0,
-      alonePerDay: perDay(A.aloneMin),
-      morning: morning,
-      kindPerDay: A.eventsKind.map(perDay),
-      actPerDay: A.kidAct.map(perDay),
-      stages: stages,
-      hour: [0, 1].map(function (d) {
-        var out = [];
-        for (var h = 0; h < 24; h++) {
-          var m = A.aliveHour[d * 24 + h];
-          out.push(m > 0 ? A.eventsHour[d * 24 + h] / (m / 60) : null);
-        }
-        return out;
-      }),
-      sections: [0, 1].map(function (d) {
-        var out = [];
-        for (var sc = 0; sc < 6; sc++) {
-          var k = d * 6 + sc, n = dayDt[d];
-          out.push(n > 0 && A.alive[k] > 0 ? {
-            events: A.events[k] / n, looks: A.looks[k] / n, minutes: A.kidSec[k] / n,
-            open: A.openMin[k] / n, wait: A.waitCnt[k] ? A.waitSum[k] / A.waitCnt[k] : null
-          } : null);
-        }
-        return out;
-      }),
-      dayTypeDays: dayDt,
-      deathStage: A.deathStage.slice(),
-      deathCause: A.deathCause.slice(),
-      survival: survival
-    };
-  }
-
-  /* ===================================================================
-     Job: alle Profile x Laeufe, in Haeppchen rechenbar
-     =================================================================== */
-  /**
-   * createJob(cfg) -> job
-   * schwierigkeit.stufe 0-2: nur diese Stufe. LEVEL_ALL (3, „Alle“): alle drei
-   * Stufen nacheinander, jede vollstaendig (gleiche Seeds, mit Beispiel-Laeufen);
-   * Fortschritt (done/total) ueber den ganzen Job.
-   *   job.levels        gerechnete Stufen (0-2) in Reihenfolge
-   *   job.result(l)     { pk: { agg, summary, traces } } der Stufe l
-   *                     (ohne l: die erste gerechnete Stufe)
-   *   job.comparison()  null bei einer Stufe; bei „Alle“ Kennzahlen aller Stufen
-   */
-  function createJob(cfg) {
-    var N = getPath(cfg, 'simulation.laeufe'), base = getPath(cfg, 'simulation.seed');
-    var sel = getPath(cfg, 'schwierigkeit.stufe'), all = sel === LEVEL_ALL;
-    var levels = all ? LEVEL_KEYS.map(function (k, i) { return i; }) : [sel];
-    var li = 0, pi = 0, r = 0, K = null, A = null, first = null, firstDeath = -1, lcfg = cfg;
-    var outs = {};
-    var job = {
-      total: N * PROFILE_KEYS.length * levels.length, done: 0, finished: false, levels: levels.slice(),
-      /** Rechnet bis budgetMs verbraucht ist (null = bis zum Ende). true = fertig. */
-      step: function (budgetMs) {
-        var t0 = Date.now();
-        while (li < levels.length) {
-          var pk = PROFILE_KEYS[pi];
-          if (!K) {
-            if (pi === 0 && all) { lcfg = clone(cfg); setPath(lcfg, 'schwierigkeit.stufe', levels[li]); }
-            K = compile(lcfg, pk); A = newAgg(); r = 0; first = null; firstDeath = -1;
-          }
-          if (r < N) {
-            var res = runCompiled(K, seedFor(base, r), A, r === 0);
-            if (r === 0) first = res.trace;
-            if (res.end === 'tod' && firstDeath < 0) firstDeath = r;
-            r++; job.done++;
-          } else {
-            var death = null;
-            if (firstDeath === 0) death = first;
-            else if (firstDeath > 0) death = runCompiled(K, seedFor(base, firstDeath), newAgg(), true).trace;
-            if (!outs[levels[li]]) outs[levels[li]] = {};
-            outs[levels[li]][pk] = { agg: A, summary: summarize(A), traces: { first: first, death: death, deathRun: firstDeath } };
-            K = null; pi++;
-            if (pi >= PROFILE_KEYS.length) { pi = 0; li++; }
-          }
-          if (budgetMs != null && Date.now() - t0 >= budgetMs) break;
-        }
-        job.finished = li >= levels.length;
-        return job.finished;
-      },
-      result: function (level) { return outs[level === undefined ? levels[0] : level] || {}; },
-      /** null bei einer Stufe; bei „Alle“ { levels: [ { stufe, factors: {abbau, hp_verlust, krankheit}, profiles: { pk: summary } } ] } in Stufen-Reihenfolge. */
-      comparison: function () {
-        if (!all) return null;
-        return {
-          levels: levels.map(function (l) {
-            var k = 'schwierigkeit.' + LEVEL_KEYS[l] + '.', profiles = {};
-            PROFILE_KEYS.forEach(function (pk) { if (outs[l] && outs[l][pk]) profiles[pk] = outs[l][pk].summary; });
-            return {
-              stufe: l, profiles: profiles,
-              factors: { abbau: getPath(cfg, k + 'abbau'), hp_verlust: getPath(cfg, k + 'hp_verlust'), krankheit: getPath(cfg, k + 'krankheit') }
-            };
-          })
-        };
-      }
-    };
-    return job;
-  }
-  /** Ganze Rechnung auf einmal; Ergebnis der ersten gerechneten Stufe (bei „Alle“: Normal). */
-  function runAll(cfg) {
-    var job = createJob(cfg);
-    job.step(null);
-    return job.result();
-  }
-
-  return {
+  // LEVEL_ALL wird von useSchema() gesetzt (Anzahl der Stufen; vorher 0)
+  var api = {
     VERSION: VERSION, WEEKDAYS: WEEKDAYS, PROFILE_KEYS: PROFILE_KEYS, PROFILE_INFO: PROFILE_INFO,
     SECTION_LABELS: SECTION_LABELS, SECTION_LABELS_WE: SECTION_LABELS_WE, STAGE_LABELS: STAGE_LABELS,
     ACTION_LABELS: ACTION_LABELS, TRACE_LABELS: TRACE_LABELS, CAUSE_LABELS: CAUSE_LABELS,
     NEED_LABELS: NEED_LABELS, MODE_LABELS: MODE_LABELS, MORNING_LABELS: MORNING_LABELS,
-    LEVEL_KEYS: LEVEL_KEYS, LEVEL_LABELS: LEVEL_LABELS, LEVEL_DEF: LEVEL_DEF, LEVEL_LEGACY: LEVEL_LEGACY,
-    LEVEL_ALL: LEVEL_ALL, LEVEL_CHOICES: LEVEL_CHOICES,
+    LEVEL_KEYS: LEVEL_KEYS, LEVEL_LABELS: LEVEL_LABELS, LEVEL_LEGACY: LEVEL_LEGACY,
+    LEVEL_ALL: 0, LEVEL_CHOICES: LEVEL_CHOICES,
     GROUPS: GROUPS, SCHEMA: SCHEMA, BY_PATH: BY_PATH, ORDER_CHAINS: ORDER_CHAINS,
-    WINDOW_RULES: WINDOW_RULES, fitWindow: fitWindow, quantile: quantile,
+    WINDOW_RULES: WINDOW_RULES, fitWindow: fitWindow,
     getPath: getPath, setPath: setPath, clone: clone, hhmm: hhmm, decimals: decimals, snap: snap,
-    defaults: defaults, normalize: normalize, useYaml: useYaml,
+    defaults: defaults, normalize: normalize, useYaml: useYaml, useSchema: useSchema, hasSchema: hasSchema,
     configToYaml: configToYaml, configFromYaml: configFromYaml, configHash: configHash, hashText: hashText,
-    mulberry32: mulberry32, seedFor: seedFor, sectionBounds: sectionBounds,
-    compile: compile, newAgg: newAgg, runCompiled: runCompiled, simulateRun: simulateRun,
-    summarize: summarize, createJob: createJob, runAll: runAll
+    sectionOf: sectionOf, sectionBounds: sectionBounds
   };
+  return api;
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = PflegeSim;
+</script>
+
+<!-- =====================================================================
+     2b. ANBINDUNG AN pflege_sim.exe (DOM-frei)
+     ===================================================================== -->
+<script id="sim-client">
+/*
+ * Gerechnet wird nur im PC-Programm pflege_sim.exe (C++-Kern; die Seite enthaelt keine Regeln)
+ * ueber den lokalen Server tools/html-helper/sim_server.py (Start: pflege_sim.ps1):
+ *   POST /run          { config, job, trace } -> JSON von pflege_sim.exe (format "pflege_sim")
+ *   GET  /progress     ?job=<k> -> { running, pct }
+ *   POST /cancel       ?job=<k>
+ *   GET  /sim_schema.json  Parameter-Schema fuer die Regler
+ * Dieser Block baut die Anfrage, bildet die Antwort auf die Anzeige-Strukturen ab
+ * (byLevel[stufe][profil] = { summary, traces: { first, death, deathRun } },
+ * Trace-Reihen als Float32Array/Uint8Array) und formuliert Fehlermeldungen.
+ * Node: module.exports.SimClient.
+ */
+var SimClient = (function () {
+  'use strict';
+
+  var SERIES = ['satt', 'fit', 'spass', 'hyg', 'hp'];
+
+  /**
+   * Rumpf fuer POST /run. yamlText: Konfiguration im Format von sim-config.yml (configToYaml) –
+   * so liest pflege_sim.exe sie genau wie eine gespeicherte Datei (Uhrzeiten als "HH:MM"; als
+   * JSON-Objekt waeren Uhrzeiten Minuten-Zahlen und braechten Umdeutungs-Hinweise).
+   */
+  function request(yamlText, job) {
+    return { config: yamlText, job: job, trace: true };
+  }
+
+  /** Trace der exe -> Anzeige-Trace (Reihen als Float32Array, Zustand als Uint8Array). */
+  function trace(t) {
+    if (!t) return null;
+    var o = {};
+    Object.keys(t).forEach(function (k) { o[k] = t[k]; });
+    SERIES.forEach(function (k) { o[k] = Float32Array.from(t[k] || []); });
+    o.state = Uint8Array.from(t.state || []);
+    return o;
+  }
+
+  /**
+   * Antwort von POST /run (HTTP 200) -> { byLevel, comparison, levels, hashes, config, warnings, ms }.
+   * byLevel[stufe][profil] = { summary, traces: { first, death, deathRun }, agg? }.
+   */
+  function results(json) {
+    if (!json || json.format !== 'pflege_sim' || json.version !== 1) {
+      throw new Error('Unerwartete Antwort des Servers (kein Ergebnis von pflege_sim.exe, Format ' +
+        (json && json.format) + ' Version ' + (json && json.version) + ').');
+    }
+    if (json.errors && json.errors.length) throw new Error(json.errors.join('\n'));
+    var byLevel = {};
+    (json.levels || []).forEach(function (l) {
+      var src = json.byLevel && json.byLevel[String(l)];
+      if (!src) throw new Error('Ergebnis der Stufe ' + l + ' fehlt in der Antwort.');
+      var out = {};
+      Object.keys(src).forEach(function (pk) {
+        var p = src[pk], tr = p.traces || {};
+        out[pk] = {
+          summary: p.summary,
+          traces: { first: trace(tr.first), death: trace(tr.death), deathRun: tr.deathRun === undefined ? -1 : tr.deathRun }
+        };
+        if (p.agg) out[pk].agg = p.agg;
+      });
+      byLevel[l] = out;
+    });
+    return {
+      byLevel: byLevel, comparison: json.comparison || null, levels: (json.levels || []).slice(),
+      hashes: json.hashes || {}, config: json.config, warnings: json.warnings || [], ms: json.ms
+    };
+  }
+
+  /**
+   * Fehler -> { title, text, list } fuer den Dialog. status: HTTP-Status (0 = keine Verbindung),
+   * body: Antwort-JSON des Servers (oder null), err: Ausnahme (Netzwerk).
+   */
+  function errorInfo(status, body, err) {
+    if (!status) {
+      return {
+        title: 'Server nicht erreichbar',
+        text: 'Die Seite rechnet nicht selbst, sondern über pflege_sim.exe und den lokalen Server. ' +
+          'Der Server antwortet nicht (beendet?). Bitte neu starten:\n\n    tools\\html-helper\\pflege_sim.ps1',
+        list: err ? [String(err && err.message || err)] : []
+      };
+    }
+    var list = [];
+    var res = body && body.result;
+    if (res && res.errors && res.errors.length) list = res.errors.slice();
+    else if (body && body.stderr) list = String(body.stderr).split('\n').filter(function (s) { return s.trim(); }).slice(-8);
+    var msg = body && body.error ? body.error : 'HTTP ' + status;
+    if (status === 404) {
+      return {
+        title: 'Server ohne Rechen-Funktion',
+        text: 'Der Server kennt /run nicht (HTTP 404) – vermutlich ein einfacher Datei-Server. Bitte mit ' +
+          'tools\\html-helper\\pflege_sim.ps1 starten; er baut pflege_sim.exe und startet sim_server.py.',
+        list: []
+      };
+    }
+    if (status === 422) return { title: 'Konfiguration fehlerhaft', text: 'pflege_sim.exe hat die Konfiguration abgelehnt.', list: list.length ? list : [msg] };
+    return { title: 'Simulation fehlgeschlagen', text: msg + ' (HTTP ' + status + (body && body.exit != null ? ', Exit-Code ' + body.exit : '') + ').', list: list };
+  }
+
+  return { request: request, trace: trace, results: results, errorInfo: errorInfo };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = SimClient;
 </script>
 
 <!-- =====================================================================
@@ -1843,7 +1167,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   var PK = S.PROFILE_KEYS;
   // Kategorische Reihe, dunkler Modus, feste Reihenfolge (validiert: adjazent; Slots 1-3 auch paarweise)
   var SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-  var PCOL = { aktiv: SERIES[0], normal: SERIES[1], faul: SERIES[2] };
+  // Farbe je Profil (Reihenfolge der Profile aus dem Schema); gefuellt in applySchemaUi()
+  var PCOL = {};
   var INK = {
     primary: '#e6e9ef', secondary: '#9aa1ad', grid: '#2a2f38', axis: '#4a505c',
     surface: '#1a1d23', band: 'rgba(255,255,255,0.035)'
@@ -1854,20 +1179,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
 
   var cfg = S.defaults();
   // showLevel: bei Stufe „Alle“ die Stufe, die die Karten unter dem Vergleich zeigen (nur Oberflaechen-Zustand)
-  var ui = { tab: 'allgemein', ptab: 'aktiv', live: false, showLevel: 0, closed: {}, dayType: 0, exProfile: 'aktiv', exRun: 'first', exDay: '0' };
+  // ptab/exProfile: erstes Profil des Schemas (gesetzt in applySchemaUi())
+  var ui = { tab: 'allgemein', ptab: '', live: false, showLevel: 0, closed: {}, dayType: 0, exProfile: '', exRun: 'first', exDay: '0' };
   var STUFE = 'schwierigkeit.stufe';
   // fileHandle: Datei, aus der die aktuellen Werte gelesen bzw. in die sie gespeichert wurden – nur dann
   // schreibt „Speichern“ ohne Rückfrage hinein. rememberedHandle: zuletzt benutzte Datei aus IndexedDB;
   // dient nur dem Knopf im Hinweis-Balken (Freigabe + Lesen) und als Startordner des Speichern-Dialogs.
   var fileHandle = null, rememberedHandle = null, fileName = null, savedYaml = null;
   // Herkunft der aktuellen Werte: 'loading' (Start), 'file' (aus einer Datei gelesen bzw. dorthin gespeichert),
-  // 'defaults' (Standardwerte aus dem Schema, sim-config.yml nicht gelesen)
+  // 'defaults' (Standardwerte aus dem Schema, sim-config.yml nicht gelesen), 'noschema' (kein Schema vom
+  // Server: keine Werte, keine Regler)
   var source = 'loading';
   // true: Werte per HTTP vom Server gelesen (SERVER_PATH), ohne Datei-Handle
   var fromServer = false;
   var SERVER_PATH = 'tools/html-helper/' + FILE_NAME;
   // { cfg, hash, ms, mode, all, byLevel: { stufe: { pk: {summary, traces} } }, level: gezeigte Stufe,
-  //   profiles: byLevel[level], compare: null | Vergleich aller Stufen (createJob().comparison()) }
+  //   profiles: byLevel[level], compare: null | Vergleich aller Stufen (comparison von pflege_sim.exe),
+  //   exeMs: Rechenzeit in pflege_sim.exe, hashes: Kennzahlen-Hash je Stufe (pflege_sim.exe) }
   var results = null;
   var controls = {};          // path -> { row, inp, out, e } (Auswahl: btns statt inp)
   var toolbarStufe = [];      // Knoepfe der Stufen-Auswahl in der Toolbar (gleicher Zustand wie der Regler)
@@ -2069,7 +1397,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
     });
   }
   function selectProfileTab(pk) {
-    if (!ppanels[pk]) pk = 'aktiv';
+    if (!ppanels[pk]) pk = PK[0];
     ui.ptab = pk;
     PK.forEach(function (k) {
       ptabButtons[k].setAttribute('aria-selected', k === pk ? 'true' : 'false');
@@ -2225,6 +1553,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   function updateFileInfo() {
     var el = $('fileinfo');
     el.textContent = '';
+    if (source === 'noschema') {
+      H('span', '', 'Keine Regler: ', el);
+      H('b', '', 'Parameter-Schema fehlt', el);
+      H('span', '', ' (nur über den lokalen Server, siehe Hinweis)', el);
+      el.title = el.textContent;
+      updateBanner();
+      return;
+    }
     if (source === 'loading') {
       H('span', '', 'Lese ' + FILE_NAME + ' …', el);
     } else if (source === 'file') {
@@ -2313,7 +1649,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   }
 
   function readFileObj(file, handle) {
-    if (!file) return;
+    if (!file || !needSchema()) return;
     if (!/\.(ya?ml|txt)$/i.test(file.name)) { toast('Bitte eine .yml-Datei wählen.'); return; }
     var reader = new FileReader();
     reader.onload = function () { applyLoaded(String(reader.result), file.name, handle); };
@@ -2322,6 +1658,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   }
 
   function openConfig() {
+    if (!needSchema()) return;
     if (HAS_FS) {
       window.showOpenFilePicker({ types: PICKER_TYPES, multiple: false }).then(function (hs) {
         var h = hs[0];
@@ -2374,6 +1711,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
    * ein nur gemerktes Handle wird nie ungefragt beschrieben.
    */
   function saveConfig() {
+    if (!needSchema()) return;
     if (!fileHandle) { saveConfigAs(); return; }
     var h = fileHandle, text = S.configToYaml(cfg);
     writeHandle(h, text).then(function () { markSaved(h.name, h); }).catch(function (e) {
@@ -2382,6 +1720,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
     });
   }
   function saveConfigAs() {
+    if (!needSchema()) return;
     var text = S.configToYaml(cfg);
     if (HAS_FS) {
       var opts = { suggestedName: fileName || FILE_NAME, types: PICKER_TYPES };
@@ -2410,36 +1749,86 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   }
 
   /* ===================================================================
-     Simulation (Web Worker aus Blob-URL, Fallback: Haeppchen)
+     Simulation: POST /run an den lokalen Server, der pflege_sim.exe rechnet
+     (sim_server.py, Start mit pflege_sim.ps1; Anfrage/Antwort siehe sim-client)
      =================================================================== */
-  var worker = null, workerUrl = null, workerBroken = false, chunkJob = null, runToken = 0, runStart = 0;
+  // pending: laufende Anfrage { token, job, ctrl (AbortController), timer (Fortschritts-Abfrage) }
+  var pending = null, runToken = 0, runStart = 0;
+  // Server-Zustand: ok null = unbekannt, true = erreichbar, false = nicht; why: 'file' (Seite als
+  // Datei geoeffnet), 'net' (keine Verbindung), 'old' (Server ohne /run bzw. /sim_schema.json),
+  // 'schema' (sim_schema.json unbrauchbar; detail: Grund)
+  var server = { ok: null, why: '', detail: '' };
+  // Die Seite hat kein eingebautes Schema: ohne sim_schema.json vom Server gibt es keine Regler,
+  // kein Laden/Speichern und keine Simulation – nur diesen Hinweis.
+  var START_HINT = 'Bitte tools\\html-helper\\pflege_sim.ps1 starten – es baut pflege_sim.exe, startet den lokalen Server ' +
+    'und öffnet die Seite unter http://127.0.0.1.';
+  var SERVER_HINT = {
+    file: 'Die Seite ist als Datei geöffnet (file://). Regler und Simulation gibt es nur über den lokalen Server: ' +
+      'Das Parameter-Schema (sim_schema.json) und das Rechnen (pflege_sim.exe) kommen von dort.\n' + START_HINT,
+    net: 'Server nicht erreichbar. Regler und Simulation gibt es nur über den lokalen Server (Parameter-Schema ' +
+      'sim_schema.json, Rechnen in pflege_sim.exe).\n' + START_HINT,
+    old: 'Dieser Server liefert kein Parameter-Schema bzw. rechnet nicht (kein /sim_schema.json bzw. /run, z. B. ein ' +
+      'einfacher Datei-Server).\n' + START_HINT,
+    schema: 'Das Parameter-Schema vom Server (sim_schema.json) ist unbrauchbar – ohne Schema gibt es keine Regler und ' +
+      'keine Simulation. Vermutlich passen Seite und Build nicht zusammen: pflege_sim.ps1 neu starten (baut neu) und ' +
+      'die Seite neu laden.'
+  };
 
-  function workerSource() {
-    return $('yaml-core').textContent + '\n' + $('sim-core').textContent + '\n' +
-      'self.onmessage = function (e) {\n' +
-      '  try {\n' +
-      '    var job = PflegeSim.createJob(e.data.cfg), byLevel = {};\n' +
-      '    while (!job.step(120)) self.postMessage({ type: "progress", token: e.data.token, done: job.done, total: job.total });\n' +
-      '    job.levels.forEach(function (l) { byLevel[l] = job.result(l); });\n' +
-      '    self.postMessage({ type: "done", token: e.data.token, byLevel: byLevel, comparison: job.comparison() });\n' +
-      '  } catch (err) {\n' +
-      '    self.postMessage({ type: "error", token: e.data.token, message: String(err && err.message || err) });\n' +
-      '  }\n' +
-      '};\n';
+  function setServer(ok, why, detail) {
+    server.ok = ok;
+    server.why = ok ? '' : (why || 'net');
+    server.detail = ok ? '' : (detail || '');
+    updateServerHint();
   }
-  /** Simulation mit Ausnahme: Lauf beenden, Fehler zeigen, „Simulieren“ wieder freigeben. */
-  function simFailed(err) {
+  /** Hinweis-Balken über den Ergebnissen: Server bzw. Schema fehlt. */
+  function updateServerHint() {
+    var el = $('srvhint');
+    var text = server.ok === false ? SERVER_HINT[server.why] + (server.detail ? '\nGrund: ' + server.detail : '') : '';
+    el.hidden = !text;
+    el.firstChild.textContent = text;
+  }
+  /**
+   * Parameter-Schema vom Server (sim_schema.json) übernehmen. Die Seite hat kein eingebautes:
+   * false = kein Schema (Hinweis gesetzt, Oberfläche bleibt ohne Regler).
+   */
+  function loadSchema() {
+    if (location.protocol === 'file:') { setServer(false, 'file'); return Promise.resolve(false); }
+    return fetch('/sim_schema.json', { cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) { setServer(false, 'old'); return false; }
+      if (!r.ok) { setServer(false, 'schema', 'HTTP ' + r.status); return false; }
+      return r.json().then(function (js) {
+        S.useSchema(js);
+        setServer(true);
+        return true;
+      }).catch(function (e) {
+        setServer(false, 'schema', String(e && e.message || e));
+        return false;
+      });
+    }, function () { setServer(false, 'net'); return false; });
+  }
+  /** Ohne Schema: Hinweis zeigen statt zu handeln (Laden, Speichern, Simulieren, Standardwerte). */
+  function needSchema() {
+    if (S.hasSchema()) return true;
+    updateServerHint();
+    toast('Ohne Parameter-Schema vom Server nicht möglich – siehe Hinweis.');
+    return false;
+  }
+
+  /** Laufende Anfrage beenden; tellServer: pflege_sim.exe per POST /cancel beenden lassen. */
+  function stopPending(tellServer) {
+    if (!pending) return;
+    var p = pending;
+    pending = null;
+    clearTimeout(p.timer);
+    if (tellServer) fetch('/cancel?job=' + encodeURIComponent(p.job), { method: 'POST' }).catch(function () {});
+    if (p.ctrl) { try { p.ctrl.abort(); } catch (e) { /* schon beendet */ } }
+  }
+  /** Simulation fehlgeschlagen: Lauf beenden, Meldung zeigen, „Simulieren“ wieder freigeben. info: { title, text, list }. */
+  function simFailed(info) {
     runToken++;
-    if (worker) { worker.terminate(); worker = null; }
-    chunkJob = null;
+    stopPending(false);
     setRunning(false);
-    messageDialog('Simulation fehlgeschlagen', 'Bei der Berechnung ist ein Fehler aufgetreten; die Simulation wurde abgebrochen.',
-      [String(err && err.message || err)]);
-  }
-  function jobResults(job) {
-    var byLevel = {};
-    job.levels.forEach(function (l) { byLevel[l] = job.result(l); });
-    return byLevel;
+    messageDialog(info.title, info.text, info.list);
   }
   function setRunning(on) {
     $('progress').hidden = !on;
@@ -2455,70 +1844,95 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   }
   function cancelSim(silent) {
     runToken++;
-    if (worker) { worker.terminate(); worker = null; }
-    chunkJob = null;
+    stopPending(true);
     setRunning(false);
     if (!silent) toast('Simulation abgebrochen.');
   }
+  function newJobId() {
+    return 'p' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36);
+  }
   function runSim() {
     clearTimeout(liveTimer);
-    if (worker || chunkJob) cancelSim(true);
+    if (pending) cancelSim(true);
+    if (!needSchema()) return;
+    if (server.ok === false && server.why === 'file') {
+      // fetch von file:// sperrt der Browser; der Hinweis über den Ergebnissen sagt, was zu tun ist
+      updateServerHint();
+      toast('Rechnen geht nur über den lokalen Server (pflege_sim.ps1).');
+      return;
+    }
     var token = ++runToken;
     var snap = S.clone(cfg);
     var hash = S.configHash(snap);
+    var job = newJobId();
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    pending = { token: token, job: job, ctrl: ctrl, timer: null };
     runStart = performance.now();
     setRunning(true);
     setProgress(0, 1);
-    function finish(byLevel, comparison, mode) {
-      if (token !== runToken) return;
-      worker = null; chunkJob = null;
+    function mine() { return token === runToken && pending && pending.token === token; }
+    // Fortschritt: pflege_sim.exe meldet Prozent (--progress), der Server reicht sie über /progress weiter
+    function poll() {
+      if (!mine()) return;
+      fetch('/progress?job=' + encodeURIComponent(job), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (p) { if (mine() && p && typeof p.pct === 'number') setProgress(p.pct, 100); })
+        .catch(function () { /* naechster Versuch */ })
+        .then(function () { if (mine()) pending.timer = setTimeout(poll, 250); });
+    }
+    pending.timer = setTimeout(poll, 250);
+    function finish(r) {
+      stopPending(false);
       var sel = snap.schwierigkeit.stufe, all = sel === S.LEVEL_ALL;
-      results = { cfg: snap, hash: hash, ms: performance.now() - runStart, mode: mode, all: all, byLevel: byLevel, compare: comparison || null };
+      results = {
+        cfg: snap, hash: hash, ms: performance.now() - runStart, exeMs: r.ms, mode: 'pflege_sim.exe', all: all,
+        byLevel: r.byLevel, compare: r.comparison || null, hashes: r.hashes
+      };
+      // Seite und pflege_sim.exe normalisieren nach demselben Schema: Abweichung = Seite bzw. Build veraltet
+      if (JSON.stringify(r.config) !== JSON.stringify(snap) || r.warnings.length) {
+        toast('Hinweis: pflege_sim.exe hat die Konfiguration anders gelesen als die Seite – Seite neu laden bzw. pflege_sim.ps1 neu starten.');
+        if (window.console) console.warn('pflege_sim.exe: Konfiguration weicht ab', r.warnings, r.config, snap);
+      }
       showLevel(all ? ui.showLevel : sel);
       setRunning(false);
       renderHead();
       renderResults();
     }
-    function chunked() {
-      var job;
-      try { job = S.createJob(snap); } catch (e) { simFailed(e); return; }
-      chunkJob = job;
-      (function pump() {
-        if (token !== runToken) return;
-        var fertig;
-        try { fertig = job.step(25); } catch (e) { simFailed(e); return; }
-        if (fertig) { finish(jobResults(job), job.comparison(), 'Hauptthread'); return; }
-        setProgress(job.done, job.total);
-        setTimeout(pump, 0);
-      })();
-    }
-    if (!workerBroken && typeof Worker === 'function') {
-      try {
-        if (!workerUrl) workerUrl = URL.createObjectURL(new Blob([workerSource()], { type: 'text/javascript' }));
-        worker = new Worker(workerUrl);
-        worker.onmessage = function (e) {
-          var m = e.data;
-          if (m.token !== token) return;
-          if (m.type === 'progress') setProgress(m.done, m.total);
-          else if (m.type === 'done') { worker.terminate(); finish(m.byLevel, m.comparison, 'Web Worker'); }
-          else if (m.type === 'error') simFailed(new Error(m.message));
-        };
-        worker.onerror = function (e) {
-          if (e && e.preventDefault) e.preventDefault();
-          if (token !== runToken) return;
-          workerBroken = true;
-          if (worker) worker.terminate();
-          worker = null;
-          chunked();
-        };
-        worker.postMessage({ cfg: snap, token: token });
+    var status = 0;
+    fetch('/run', {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(SimClient.request(S.configToYaml(snap), job)), signal: ctrl ? ctrl.signal : undefined
+    }).then(function (resp) {
+      status = resp.status;
+      return resp.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return null; } });
+    }).then(function (body) {
+      if (!mine()) return;
+      if (status !== 200 || !body) {
+        if (status === 409 && body && body.cancelled) { simFailed({ title: 'Simulation abgebrochen', text: 'Die Rechnung wurde auf dem Server beendet.', list: [] }); return; }
+        setServer(status !== 404, 'old');
+        simFailed(SimClient.errorInfo(status, body));
         return;
-      } catch (e) {
-        workerBroken = true;
-        worker = null;
       }
-    }
-    chunked();
+      var r;
+      try { r = SimClient.results(body); } catch (e) {
+        simFailed({ title: 'Simulation fehlgeschlagen', text: 'Die Antwort des Servers ist nicht lesbar.', list: [String(e && e.message || e)] });
+        return;
+      }
+      setServer(true);
+      finish(r);
+    }, function (err) {
+      if (!mine()) return;           // abgebrochen (AbortController)
+      var wasDown = server.ok === false;
+      setServer(false, 'net');
+      if (!wasDown) { simFailed(SimClient.errorInfo(0, null, err)); return; }
+      // schon gemeldet (Hinweis über den Ergebnissen): kein weiterer Dialog, z. B. bei Live
+      runToken++;
+      stopPending(false);
+      setRunning(false);
+      toast('Server nicht erreichbar – siehe Hinweis über den Ergebnissen.');
+    }).catch(function (e) {
+      simFailed({ title: 'Anzeige fehlgeschlagen', text: 'Beim Anzeigen der Ergebnisse ist ein Fehler aufgetreten.', list: [String(e && e.message || e)] });
+    });
   }
 
   /* ===================================================================
@@ -2548,10 +1962,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
     var stufe = results.all ? 'Alle (Diagramme: ' + S.LEVEL_LABELS[results.level] + ')' : levelText(c, results.level);
     var meta = H('span', 'meta', 'Seed ' + c.simulation.seed + ' · ' + c.simulation.laeufe + ' Läufe je Profil · Stufe: ' + stufe +
       ' · Start ' + S.WEEKDAYS[c.simulation.start_wochentag] + ' ' + S.hhmm(c.simulation.start_uhrzeit) +
-      ' · Konfig-Hash ' + results.hash + ' · ' + fmt(results.ms / 1000, 1) + ' s (' + results.mode + ')', el);
+      ' · Konfig-Hash ' + results.hash + ' · ' + fmt(results.ms / 1000, 1) + ' s (' + results.mode +
+      (typeof results.exeMs === 'number' ? ': ' + fmt(results.exeMs, 0) + ' ms gerechnet' : '') + ')', el);
+    var hashes = results.hashes || {};
     meta.title = 'Ergebnisse dieser Konfiguration (Stand der Simulation, nicht unbedingt die aktuellen Regler).\n' +
       'Stufe: Faktoren Abbau / HP-Verlust / Krankheit in Prozent' + (results.all ? '\n' +
-      S.LEVEL_KEYS.map(function (k, i) { return levelText(c, i); }).join('\n') : '');
+      S.LEVEL_KEYS.map(function (k, i) { return levelText(c, i); }).join('\n') : '') +
+      (Object.keys(hashes).length ? '\nKennzahlen-Hash je Stufe (pflege_sim.exe): ' +
+        Object.keys(hashes).map(function (l) { return S.LEVEL_LABELS[l] + ' ' + hashes[l]; }).join(', ') : '');
   }
   /**
    * Veraltet-Balken: Einstellungen weichen vom Stand der angezeigten Ergebnisse ab, Live ist aus und es
@@ -2614,7 +2032,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
     var body = $('res-body');
     body.textContent = '';
     hideTip();
-    if (!results) { H('div', 'empty', 'Noch keine Ergebnisse – „Simulieren“ drücken.', body); return; }
+    if (!results) {
+      H('div', 'empty', source === 'noschema' ? 'Keine Regler und keine Simulation ohne Parameter-Schema vom Server – siehe Hinweis oben.'
+        : 'Noch keine Ergebnisse – „Simulieren“ drücken.', body);
+      return;
+    }
     renderedOnce = true;
     if (results.all && results.compare) { renderCompare(body); renderLevelSwitch(body); }
     renderKpis(body);
@@ -2755,7 +2177,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
       yTitle: 'Bedarfe je Stunde', yFmt: function (v) { return fmt(v, 2); },
       tipTitle: function (x) {
         var hh = Math.floor(x);
-        var sec = S.compile(results.cfg, 'aktiv').sec[hh * 60 + 30];
+        var sec = S.sectionOf(hh * 60 + 30, S.sectionBounds(results.cfg));
         return hourLabel(hh) + ' · ' + (dt ? S.SECTION_LABELS_WE : S.SECTION_LABELS)[sec];
       },
       tipValue: function (v) { return fmt(v, 2); }, tipUnit: 'Bedarfe/h',
@@ -3261,6 +2683,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   $('btn-save').addEventListener('click', saveConfig);
   $('btn-saveas').addEventListener('click', saveConfigAs);
   $('btn-defaults').addEventListener('click', function () {
+    if (!needSchema()) return;
     confirmDialog('Standardwerte', 'Alle Regler und Profilnamen werden auf die Standardwerte zurückgesetzt. Fortfahren?', 'Zurücksetzen', true, function () {
       cfg = S.defaults();
       refreshControls();
@@ -3408,15 +2831,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports.PflegeSim = 
   $('btn-banner-open').addEventListener('click', openFromBanner);
 
   try { localStorage.removeItem(LEGACY_STORAGE_KEY); } catch (e) { /* localStorage evtl. nicht verfuegbar */ }
-  savedYaml = S.configToYaml(cfg);
   liveChk.checked = !!ui.live;
-  buildToolbarStufe();
-  buildParams();
-  refreshControls();
   updateFileInfo();
   renderHead();
   renderResults();
-  var started = startup();
+  /** Was am Schema haengt: Profil-Farben und -Reiter (Reihenfolge der Profile aus dem Schema). */
+  function applySchemaUi() {
+    PK.forEach(function (pk, i) { PCOL[pk] = SERIES[i % SERIES.length]; });
+    ui.ptab = ui.exProfile = PK[0];
+  }
+  /** Kein Schema: nur der Hinweis, keine Regler; Knöpfe, die Werte brauchen, gesperrt. */
+  function noSchema() {
+    source = 'noschema';
+    document.body.classList.add('no-schema');
+    ['btn-open', 'btn-save', 'btn-saveas', 'btn-defaults', 'btn-run', 'chk-live'].forEach(function (id) { $(id).disabled = true; });
+    updateFileInfo();
+    renderResults();
+  }
+  // Zuerst das Schema vom Server (Regler aus sim_schema.json), dann Oberflaeche und Werte
+  var started = loadSchema().then(function (ok) {
+    if (!ok || !S.hasSchema()) { noSchema(); return; }
+    applySchemaUi();
+    cfg = S.defaults();
+    savedYaml = S.configToYaml(cfg);
+    buildToolbarStufe();
+    buildParams();
+    refreshControls();
+    updateFileInfo();
+    return startup();
+  });
 
   // Fuer Tests/Debugging in der Konsole
   window.__pflegeSim = {

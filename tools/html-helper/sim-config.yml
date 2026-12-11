@@ -18,8 +18,8 @@ simulation:
 # eigene Faktoren je Strafart; die Standardwerte sind die Konzeptwerte, in
 # Prozent für Abbau/HP-Verlust/Krankheit: Normal 100/100/100, Schwer
 # 110/165/200, Ultra 115/200/200. Die Faktoren wirken getrennt: Abbau =
-# Abbauraten Satt, Fitness, Spaß, Hygiene und Hygiene-Kosten eines
-# Häufchens; HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der
+# Abbauraten Satt, Fitness, Spaß, Hygiene und Schmutz je Häufchen;
+# HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der
 # Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen und die
 # HP-Erholung bleiben gleich (Konzept).
 schwierigkeit:
@@ -85,15 +85,20 @@ abbau:
 # richtige Mahlzeit (Fisch/Knochen) gefressen, kommt sofort ein Häufchen;
 # sonst wartet es und kommt „Häufchen nach Mahlzeit“ nach der nächsten
 # richtigen Mahlzeit (weitere Mahlzeiten in der Wartezeit ändern daran
-# nichts). Der nächste Abstand zählt ab dem Häufchen. In der Betreuung
-# entsteht kein Häufchen: Ein Ablauf bzw. ein wartendes Häufchen, das dort
-# fällig wird, verfällt, und der nächste Abstand beginnt.
+# nichts). Der nächste Abstand zählt ab dem Häufchen. Liegen schon „Häufchen
+# höchstens“ viele, erscheint keines, die Uhr startet aber neu wie nach
+# einem Häufchen. In der Betreuung entsteht kein Häufchen: Ein Ablauf bzw.
+# ein wartendes Häufchen, das dort fällig wird, verfällt, und der nächste
+# Abstand beginnt. Jedes liegende Häufchen kostet laufend Hygiene („Schmutz
+# je Häufchen“, zusätzlich zum Hygiene-Abbau); Sauber machen nimmt das
+# Häufchen weg und stoppt diesen Verlust, sauber wird das Tier durchs Baden.
 hygiene:
   haeufchen_streuung: 15       # Häufchen-Streuung [%], 0–50 in 5er-Schritten
   haeufchen_nach_mahlzeit: 30  # Häufchen nach Mahlzeit [min], 0–120 in 5er-Schritten
-  haeufchen_kosten: 10         # Häufchen kostet Hygiene [Pkt.], 0–50 in 5er-Schritten
+  haeufchen_max: 3             # Häufchen höchstens [Stk.], 1–8
+  haeufchen_abbau: 10          # Schmutz je Häufchen [Pkt./h], 0–50 in 5er-Schritten
   haeufchen_toleranz: 60       # Häufchen liegt bis HP-Verlust [min], 0–240 in 15er-Schritten
-  sauber: 10                   # Sauber machen: Hygiene [Pkt.], 0–50 in 5er-Schritten
+  sauber: 0                    # Sauber machen: Hygiene [Pkt.], 0–50 in 5er-Schritten
   baden: 50                    # Baden: Hygiene [Pkt.], 10–100 in 5er-Schritten
   baden_unter: 80              # Baden möglich unter [Hyg.], 10–100 in 5er-Schritten
   dreckig_unter: 20            # Dreckig unter [Hyg.], 0–50 in 5er-Schritten

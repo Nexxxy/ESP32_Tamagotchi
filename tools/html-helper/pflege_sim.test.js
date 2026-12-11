@@ -1,19 +1,38 @@
 // Node-Tests fuer pflege_sim.html (ohne Abhaengigkeiten):
-//   node tools/html-helper/pflege_sim.test.js            Tests ausfuehren
-//   node tools/html-helper/pflege_sim.test.js --yaml     Standard-YAML auf stdout
+//   node tools/html-helper/pflege_sim.test.js                      Tests ausfuehren
+//   node tools/html-helper/pflege_sim.test.js --yaml               Standard-YAML auf stdout
+//   node tools/html-helper/pflege_sim.test.js --schema <datei>     anderes sim_schema.json
 //
-// Die DOM-freien Kerne (<script id="yaml-core">, <script id="sim-core">) werden
-// aus dem HTML gelesen und in einem vm-Kontext ausgefuehrt; das Anwendungs-
-// skript wird nur auf Syntax geprueft.
+// Die Seite rechnet nicht selbst (Regeln, Laeufe, Kennzahlen, Hashes: C++, Tests in
+// //tools/sim:test). Geprueft wird hier nur, was in JS bleibt: YAML lesen/schreiben,
+// Schema uebernehmen (useSchema), normalize, Laden/Speichern und die Abbildung der
+// Antworten von pflege_sim.exe (sim-client). Die DOM-freien Bloecke (<script id="yaml-core">,
+// "sim-core", "sim-client") laufen in einem vm-Kontext; das Anwendungsskript wird nur auf
+// Syntax geprueft. Das Schema kommt wie im Browser aus sim_schema.json, standardmaessig dem
+// Bazel-Ergebnis bazel-bin/tools/sim/schema/sim_schema.json (bauen mit
+// .\bz.ps1 build //tools/sim/schema:sim_schema_json).
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+const ROOT = path.resolve(__dirname, '..', '..');
 const HTML = path.join(__dirname, 'pflege_sim.html');
 const YML = path.join(__dirname, 'sim-config.yml');
 const html = fs.readFileSync(HTML, 'utf8');
+
+function arg(name) {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+const SCHEMA_FILE = path.resolve(arg('--schema') || path.join(ROOT, 'bazel-bin', 'tools', 'sim', 'schema', 'sim_schema.json'));
+if (!fs.existsSync(SCHEMA_FILE)) {
+  console.error('sim_schema.json fehlt: ' + SCHEMA_FILE + '\n' +
+    'Bitte zuerst bauen: .\\bz.ps1 build //tools/sim/schema:sim_schema_json (oder --schema <datei> angeben).');
+  process.exit(2);
+}
+const SCHEMA_JSON = JSON.parse(fs.readFileSync(SCHEMA_FILE, 'utf8'));
 
 function block(id) {
   const re = id ? new RegExp('^<script id="' + id + '">\\n([\\s\\S]*?)^</script>', 'm') : /^<script>\n([\s\S]*?)^<\/script>/m;
@@ -21,12 +40,17 @@ function block(id) {
   if (!m) throw new Error('Skriptblock nicht gefunden: ' + (id || 'Anwendung'));
   return m[1];
 }
+/** Frischer Kontext mit yaml-core, sim-core und sim-client; schema: gleich uebernehmen. */
+function load(schema) {
+  const ctx = vm.createContext({ console, Float32Array, Uint8Array });
+  vm.runInContext(block('yaml-core'), ctx, { filename: 'yaml-core' });
+  vm.runInContext(block('sim-core'), ctx, { filename: 'sim-core' });
+  vm.runInContext(block('sim-client'), ctx, { filename: 'sim-client' });
+  if (schema) ctx.PflegeSim.useSchema(JSON.parse(JSON.stringify(schema)));
+  return { Y: ctx.MiniYaml, S: ctx.PflegeSim, C: ctx.SimClient };
+}
 
-const ctx = vm.createContext({ console });
-vm.runInContext(block('yaml-core'), ctx, { filename: 'yaml-core' });
-vm.runInContext(block('sim-core'), ctx, { filename: 'sim-core' });
-const Y = ctx.MiniYaml;
-const S = ctx.PflegeSim;
+const { Y, S, C } = load(SCHEMA_JSON);
 
 if (process.argv.includes('--yaml')) {
   process.stdout.write(S.configToYaml(S.defaults()));
@@ -38,22 +62,83 @@ function test(name, fn) {
   try { fn(); passed++; console.log('ok   ' + name); }
   catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (e && e.message || e)); }
 }
+// Werte aus dem vm-Kontext haben eigene Prototypen: Vergleich ueber JSON
 function eq(a, b, msg) {
   const ja = JSON.stringify(a), jb = JSON.stringify(b);
-  if (ja !== jb) throw new Error((msg || 'ungleich') + '\n     ist:  ' + ja.slice(0, 300) + '\n     soll: ' + jb.slice(0, 300));
+  if (ja !== jb) throw new Error((msg || 'ungleich') + '\n     ist:  ' + String(ja).slice(0, 300) + '\n     soll: ' + String(jb).slice(0, 300));
 }
 function ok(c, msg) { if (!c) throw new Error(msg || 'Bedingung verletzt'); }
+function throws(fn, re, msg) {
+  let err = null;
+  try { fn(); } catch (e) { err = e; }
+  ok(err, (msg || 'keine Ausnahme') + ' (erwartet: ' + re + ')');
+  ok(re.test(String(err && err.message)), (msg || 'falsche Meldung') + ': ' + (err && err.message));
+}
 
 test('Anwendungsskript ist syntaktisch gueltig', () => { new vm.Script(block(null), { filename: 'app' }); });
 
-test('Schema: eindeutige Pfade, Defaults im Bereich und auf Schrittweite', () => {
+test('Keine Spielregeln mehr in der Seite (Rechnen nur in pflege_sim.exe)', () => {
+  ['compile', 'runAll', 'createJob', 'simulateRun', 'summarize', 'quantile', 'seedFor', 'newAgg', 'LEVEL_DEF'].forEach(k =>
+    ok(S[k] === undefined, 'PflegeSim.' + k + ' gibt es noch'));
+  ['mulberry32', 'runCompiled', 'poopDue', 'function simulateRun', 'function createJob'].forEach(w =>
+    ok(html.indexOf(w) < 0, '„' + w + '“ steht noch in pflege_sim.html'));
+});
+
+test('Ohne Schema: keine Parameter, defaults() nur mit Version, Laden ohne Werte', () => {
+  const f = load(null);
+  ok(!f.S.hasSchema(), 'hasSchema() ohne Schema');
+  eq(f.S.SCHEMA.length, 0, 'Parameter ohne Schema');
+  eq(f.S.PROFILE_KEYS.length, 0, 'Profile ohne Schema');
+  eq(f.S.defaults(), { version: 1 }, 'defaults()');
+  eq(f.S.LEVEL_ALL, 0, 'LEVEL_ALL ohne Schema');
+});
+
+test('useSchema: uebernimmt Schema, Schluessel und Beschriftungen aus sim_schema.json', () => {
+  const f = load(null);
+  const keep = { weekdays: f.S.WEEKDAYS, profiles: f.S.PROFILE_KEYS, schema: f.S.SCHEMA, by: f.S.BY_PATH };
+  const n = f.S.useSchema(JSON.parse(JSON.stringify(SCHEMA_JSON)));
+  ok(f.S.hasSchema(), 'hasSchema()');
+  eq(n, f.S.SCHEMA.length, 'Rueckgabe = Anzahl Parameter');
+  eq(n, SCHEMA_JSON.groups.reduce((a, g) => a + (g.params || []).length, 0), 'Anzahl Parameter');
+  // an Ort und Stelle gefuellt (die Anwendung haelt Verweise)
+  ok(f.S.WEEKDAYS === keep.weekdays && f.S.PROFILE_KEYS === keep.profiles && f.S.SCHEMA === keep.schema && f.S.BY_PATH === keep.by,
+    'Listen ersetzt statt gefuellt');
+  eq(f.S.WEEKDAYS, SCHEMA_JSON.labels.weekdays, 'Wochentage');
+  eq(f.S.PROFILE_KEYS, SCHEMA_JSON.profiles.keys, 'Profile');
+  eq(f.S.LEVEL_KEYS, SCHEMA_JSON.levels.keys, 'Stufen');
+  eq(f.S.LEVEL_ALL, SCHEMA_JSON.levels.keys.length, 'LEVEL_ALL');
+  eq(f.S.TRACE_LABELS.length, 11, 'Trace-Codes');
+  eq(f.S.MORNING_LABELS, SCHEMA_JSON.labels.morning, 'Morgen-Werte');
+  ok(typeof SCHEMA_JSON.labels.stage_help === 'string' && SCHEMA_JSON.labels.stage_help.length > 50, 'labels.stage_help fehlt');
+  eq(f.S.configToYaml(f.S.defaults()), S.configToYaml(S.defaults()), 'Standard-YAML');
+});
+
+test('useSchema: unbrauchbares Schema abgelehnt, bisheriger Stand bleibt', () => {
+  const f = load(SCHEMA_JSON);
+  const before = JSON.stringify([f.S.SCHEMA, f.S.WEEKDAYS, f.S.PROFILE_KEYS, f.S.ORDER_CHAINS, f.S.WINDOW_RULES, f.S.LEVEL_ALL]);
+  const bad = edit => { const js = JSON.parse(JSON.stringify(SCHEMA_JSON)); edit(js); return js; };
+  throws(() => f.S.useSchema({}), /unbekanntes Format/, 'leeres Objekt');
+  throws(() => f.S.useSchema(bad(js => { js.version = 2; })), /unbekanntes Format/, 'Version 2');
+  throws(() => f.S.useSchema(bad(js => { js.labels.weekdays.pop(); })), /labels\.weekdays braucht 7/, 'Wochentage');
+  throws(() => f.S.useSchema(bad(js => { delete js.labels.trace; })), /labels\.trace fehlt/, 'Trace-Beschriftungen');
+  throws(() => f.S.useSchema(bad(js => { js.levels.choices.pop(); })), /levels\.choices braucht/, 'Stufen-Auswahl');
+  throws(() => f.S.useSchema(bad(js => { delete js.levels.legacy[js.levels.keys[0]]; })), /levels\.legacy/, 'alte Stufenfaktoren');
+  throws(() => f.S.useSchema(bad(js => { delete js.profiles.info[js.profiles.keys[0]]; })), /profiles\.info/, 'Profil-Info');
+  throws(() => f.S.useSchema(bad(js => { js.groups[1].params.push(JSON.parse(JSON.stringify(js.groups[0].params[0]))); })), /doppelt/, 'doppelter Pfad');
+  throws(() => f.S.useSchema(bad(js => { js.groups[0].params[0].max = 'x'; })), /ohne Zahlen/, 'Bereich ohne Zahl');
+  throws(() => f.S.useSchema(bad(js => { js.order_chains.push(['gibt.es.nicht']); })), /Ordnungskette/, 'Ordnungskette');
+  throws(() => f.S.useSchema(bad(js => { js.window_rules.push({ path: 'x', from: 'y', to: 'z' }); })), /Zeitfenster/, 'Zeitfenster');
+  eq(JSON.stringify([f.S.SCHEMA, f.S.WEEKDAYS, f.S.PROFILE_KEYS, f.S.ORDER_CHAINS, f.S.WINDOW_RULES, f.S.LEVEL_ALL]), before, 'Stand nach Ablehnung veraendert');
+});
+
+test('Schema: eindeutige Pfade, Defaults im Bereich und auf Schrittweite, Label und Hilfe', () => {
   const seen = new Set();
   S.SCHEMA.forEach(e => {
     ok(!seen.has(e.path), 'doppelt: ' + e.path); seen.add(e.path);
+    ok(e.label && e.help, e.path + ' ohne Label/Hilfe');
     if (e.type === 'text') return;
     ok(e.def >= e.min && e.def <= e.max, e.path + ' Default ausserhalb');
     ok(S.snap(e, e.def) === e.def, e.path + ' Default nicht auf Schrittweite');
-    ok(e.label && e.help, e.path + ' ohne Label/Hilfe');
   });
 });
 
@@ -66,6 +151,7 @@ test('YAML-Roundtrip: defaults -> yml -> parse -> normalize == defaults', () => 
   eq(n.config, S.defaults());
   ok(!/\r/.test(text), 'CR im YAML');
   ok(/^version: 1(\s|$)/m.test(text), 'version: 1 fehlt');
+  ok(text.indexOf('Dauer in Stunden, Faktoren in Prozent;') > 0, 'Erklaerung der Altersstufen (labels.stage_help) fehlt im YAML');
 });
 
 test('sim-config.yml im Repo == Serialisierung der Defaults', () => {
@@ -142,9 +228,6 @@ test('Rueckwaertskompatibel: alte sim-config ohne neue Schluessel laedt mit Stan
   want.alter.baby.hunger = 150;
   eq(r.config, want);
   eq(S.normalize(Y.parse(text).data).missing.slice().sort(), NEW_PATHS.slice().sort(), 'fehlende Pfade');
-  const small = S.clone(r.config);
-  small.simulation.laeufe = 10;
-  ok(S.runAll(small).normal.summary.runs === 10, 'Simulation mit alter Konfiguration');
 });
 
 test('Rueckwaertskompatibel: altes Haeufchen-Modell (haeufchen_nach, %-Faktor je Stufe) laedt, alte Schluessel ignoriert', () => {
@@ -161,109 +244,36 @@ test('Rueckwaertskompatibel: altes Haeufchen-Modell (haeufchen_nach, %-Faktor je
   ok(/Unbekannter Schlüssel „hygiene\.haeufchen_nach“ – ignoriert/.test(w), 'haeufchen_nach nicht gemeldet: ' + w);
   STAGES.forEach(k => ok(w.indexOf('Unbekannter Schlüssel „alter.' + k + '.haeufchen“ – ignoriert') >= 0, k + ': %-Faktor nicht gemeldet'));
   ok(/7 Schlüssel fehlten/.test(w), 'Fehlend-Warnung: ' + w);
-  const small = S.clone(r.config);
-  small.simulation.laeufe = 10;
-  ok(S.runAll(small).normal.summary.runs === 10, 'Simulation mit alter Konfiguration');
 });
 
-/**
- * Neutrale Werte: unruhige Nacht und allein wie die alte Regel, Stufenfaktoren (Portion, Hygiene) 100, Baby-Hunger 150,
- * HP-Verluste 5/3/3/3/3, Schwierigkeit Normal mit 100/100/100 (= alte simulation.schwierigkeit 100).
- * Die Haeufchen-Uhr (Abstand je Stufe, Streuung) hat kein neutrales Gegenstueck zum alten Haeufchen je Mahlzeit;
- * sie laeuft mit ihren Standardwerten.
- */
-function neutralCfg() {
-  const c = S.defaults();
-  S.setPath(c, 'schwierigkeit.stufe', 0);
-  ['abbau', 'hp_verlust', 'krankheit'].forEach(f => S.setPath(c, 'schwierigkeit.normal.' + f, 100));
-  S.setPath(c, 'hp.verlust_hunger', 5);
-  ['muede', 'langeweile', 'haeufchen', 'dreckig'].forEach(k => S.setPath(c, 'hp.verlust_' + k, 3));
-  ['satt', 'spass', 'hygiene', 'fitness', 'hp_verlust'].forEach(k => S.setPath(c, 'schlaf.unruhig.' + k, 100));
-  S.setPath(c, 'schlaf.unruhig.hp_boden', 0);
-  S.setPath(c, 'allein.hp_verlust', 100);
-  S.setPath(c, 'allein.hp_boden', 0);
-  STAGES.forEach(k => ['portion', 'hygiene'].forEach(f => S.setPath(c, 'alter.' + k + '.' + f, 100)));
-  S.setPath(c, 'alter.baby.hunger', 150);
-  return c;
+test('Migration: alte hygiene.haeufchen_kosten (Einmalkosten) ignoriert mit Hinweis, neue Schluessel Standard', () => {
+  // alte Datei: Einmalkosten je Haeufchen statt Grenze und Schmutz je Haeufchen (wie der C++-Test)
+  const data = Y.parse(S.configToYaml(S.defaults())).data;
+  delete data.hygiene.haeufchen_max;
+  delete data.hygiene.haeufchen_abbau;
+  data.hygiene.haeufchen_kosten = 20;
+  const r = S.configFromYaml(Y.serialize(data, {}));
+  eq(r.errors, [], 'Fehler beim Laden');
+  eq(r.config, S.defaults(), 'Konfiguration (neue Schluessel mit Standardwerten)');
+  const hint = 'hygiene.haeufchen_kosten: alte Regel (einmaliger Hygiene-Verlust je Häufchen) – ignoriert; jetzt kostet jedes liegende ' +
+    'Häufchen laufend Hygiene (hygiene.haeufchen_abbau: 10 Pkt./h). Beim Speichern entfällt der alte Schlüssel.';
+  ok(r.warnings.indexOf(hint) >= 0, 'Hinweis fehlt: ' + r.warnings.join(' | '));
+  ok(!r.warnings.some(w => w.indexOf('Unbekannter Schlüssel „hygiene.haeufchen_kosten“') >= 0), 'als unbekannt gemeldet');
+  ok(r.warnings.length === 2 && /2 Schlüssel fehlten/.test(r.warnings.join('\n')), 'Fehlend-Warnung: ' + r.warnings.join(' | '));
+  ok(S.configToYaml(r.config).indexOf('haeufchen_kosten') < 0, 'alter Schluessel wird wieder geschrieben');
+  const b = S.configFromYaml('hygiene:\n  haeufchen_kosten: quatsch\n  haeufchen_abbau: 25\n');
+  eq(b.config.hygiene.haeufchen_abbau, 25, 'haeufchen_abbau');
+  ok(b.warnings.some(w => w.indexOf('hygiene.haeufchen_kosten: alte Regel') === 0 && w.indexOf('(hygiene.haeufchen_abbau: 25 Pkt./h)') > 0),
+    'Hinweis mit gesetztem Wert: ' + b.warnings.join(' | '));
+  ok(!b.warnings.some(w => /quatsch/.test(w)), 'alter Wert gemeldet');
+});
+
+/** Standardfaktoren einer Stufe aus dem Schema (Abbau, HP-Verlust, Krankheit). */
+function levelDef(k) {
+  const d = {};
+  ['abbau', 'hp_verlust', 'krankheit'].forEach(f => { d[f] = S.BY_PATH['schwierigkeit.' + k + '.' + f].def; });
+  return d;
 }
-
-test('Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe)', () => {
-  const c = neutralCfg();
-  eq(c.simulation.seed, 1); eq(c.simulation.laeufe, 100);
-  const r = S.runAll(c);
-  // Fingerabdruck des Modells vor unruhiger Nacht, allein gelassen und den neuen Stufenfaktoren;
-  // neu aufgenommen beim wartenden Haeufchen (Haeufchen nach Mahlzeit; vorher: Uhr ohne Mahlzeit ohne Haeufchen)
-  const OLD = {
-    aktiv: { deaths: 0, lifeDays: 17.0158, minPerDay: 59.6918, eventsPerDay: 11.2188, looksPerDay: 46.8906 },
-    normal: { deaths: 76, lifeDays: 8.5541, minPerDay: 33.3196, eventsPerDay: 9.5224, looksPerDay: 15.5373 },
-    faul: { deaths: 100, lifeDays: 1.6158, minPerDay: 9.3492, eventsPerDay: 4.6793, looksPerDay: 4.4356 }
-  };
-  S.PROFILE_KEYS.forEach(pk => {
-    const s = r[pk].summary;
-    const got = { deaths: s.deaths };
-    ['lifeDays', 'minPerDay', 'eventsPerDay', 'looksPerDay'].forEach(k => { got[k] = +s[k].toFixed(4); });
-    eq(got, OLD[pk], pk);
-  });
-  eq(summaryHash(r), '09c58719', 'Hash aller Kennzahlen (Normal 100/100/100 = alte simulation.schwierigkeit 100)');
-});
-
-/** Hash ueber alle Kennzahlen aller Profile (exakter Vergleich mit dem alten Code). */
-function summaryHash(r) {
-  const full = {};
-  S.PROFILE_KEYS.forEach(pk => { full[pk] = r[pk].summary; });
-  return S.hashText(JSON.stringify(full));
-}
-
-test('Schwierigkeit: Fingerabdruck Schwer 110/110/110 und Ultra 125/125/125 (= alte simulation.schwierigkeit 110 bzw. 125)', () => {
-  // Referenz: urspruenglich der alte Code (ein Faktor "diff" auf Abbau, Haeufchen-Hygiene, HP-Verluste, Krankheit),
-  // neutrale Werte, Seed 1, 100 Laeufe; neu aufgenommen beim wartenden Haeufchen (Haeufchen nach Mahlzeit)
-  const REF = {
-    schwer: {
-      pct: 110, hash: 'bbc1c32a',
-      fp: {
-        aktiv: { deaths: 0, lifeDays: 17.0158, minPerDay: 59.7541, eventsPerDay: 11.6094, looksPerDay: 47.0082 },
-        normal: { deaths: 77, lifeDays: 8.3348, minPerDay: 35.4011, eventsPerDay: 10.0342, looksPerDay: 15.4997 },
-        faul: { deaths: 100, lifeDays: 1.3671, minPerDay: 8.6833, eventsPerDay: 4.8446, looksPerDay: 4.3934 }
-      }
-    },
-    ultra: { pct: 125, hash: 'a4f71e80', fp: null }
-  };
-  Object.keys(REF).forEach(k => {
-    const c = neutralCfg(), ref = REF[k];
-    S.setPath(c, 'schwierigkeit.stufe', S.LEVEL_KEYS.indexOf(k));
-    ['abbau', 'hp_verlust', 'krankheit'].forEach(f => S.setPath(c, 'schwierigkeit.' + k + '.' + f, ref.pct));
-    const r = S.runAll(c);
-    if (ref.fp) S.PROFILE_KEYS.forEach(pk => {
-      const s = r[pk].summary, got = { deaths: s.deaths };
-      ['lifeDays', 'minPerDay', 'eventsPerDay', 'looksPerDay'].forEach(x => { got[x] = +s[x].toFixed(4); });
-      eq(got, ref.fp[pk], k + ' ' + pk);
-    });
-    eq(summaryHash(r), ref.hash, k + ': Hash aller Kennzahlen');
-  });
-});
-
-test('Schwierigkeit: Faktoren der gewaehlten Stufe wirken getrennt, andere Stufen nicht', () => {
-  const c = S.defaults();
-  S.setPath(c, 'schwierigkeit.stufe', 1);
-  S.setPath(c, 'schwierigkeit.schwer.abbau', 150);
-  S.setPath(c, 'schwierigkeit.schwer.hp_verlust', 80);
-  S.setPath(c, 'schwierigkeit.schwer.krankheit', 200);
-  ['normal', 'ultra'].forEach(k => ['abbau', 'hp_verlust', 'krankheit'].forEach(f => S.setPath(c, 'schwierigkeit.' + k + '.' + f, 50)));
-  const K = S.compile(c, 'normal'), K0 = S.compile(S.defaults(), 'normal');
-  const near = (a, b, what) => ok(Math.abs(a - b) < 1e-12, what + ': ' + a + ' statt ' + b);
-  near(K.rSatt, 1.5 / c.abbau.satt, 'Satt-Abbau');
-  near(K.rFit, 1.5 / c.abbau.fitness, 'Fitness-Abbau');
-  near(K.rSpass, 1.5 / c.abbau.spass, 'Spass-Abbau');
-  near(K.rHyg, 1.5 / c.abbau.hygiene, 'Hygiene-Abbau');
-  near(K.poopCost, 1.5 * c.hygiene.haeufchen_kosten, 'Haeufchen-Hygiene');
-  near(K.loss[0], 0.8 * c.hp.verlust_hunger / 60, 'HP-Verlust Hunger');
-  near(K.loss[4], 0.8 * c.hp.verlust_dreckig / 60, 'HP-Verlust Schmutz');
-  for (let s = 1; s <= 5; s++) near(K.krankP[s], 2 * K0.krankP[s], 'Krankheit Stufe ' + s);
-  // unberuehrt: Kuchen-HP, Wecken, Aktionswirkungen, Erholung
-  ['kuchenHp', 'weckFit', 'fishSatt', 'playSpass', 'playCost', 'sauberHyg', 'badenHyg', 'heal', 'medHp'].forEach(x => eq(K[x], K0[x], x));
-  // ohne Stufe in der Konfiguration (Standard Normal) gelten die Normal-Faktoren
-  eq(S.compile(S.defaults(), 'normal').rSatt, 1 / c.abbau.satt, 'Normal 100 %');
-});
 
 test('Schwierigkeit: Standardfaktoren je Stufe und Reglerbereiche', () => {
   eq(S.defaults().schwierigkeit, {
@@ -302,7 +312,7 @@ test('Migration: alte simulation.schwierigkeit -> Stufe (100/110/125/117) mit Hi
     ok(w.indexOf('simulation.schwierigkeit: ' + pct + ' %') === 0 && w.indexOf('Stufe ' + name) > 0, pct + ': Hinweis ' + w);
     ok(/nächstliegende/.test(w) === ![100, 110, 125].includes(pct), pct + ': „nächstliegende“ falsch: ' + w);
     // uebernommen werden die Standardwerte der Zielstufe (nicht der alte Faktor), der Hinweis nennt sie
-    const d = S.LEVEL_DEF[S.LEVEL_KEYS[stufe]];
+    const d = levelDef(S.LEVEL_KEYS[stufe]);
     ok(w.indexOf('deren Standardwerten Abbau ' + d.abbau + ' %, HP-Verlust ' + d.hp_verlust + ' %, Krankheit ' + d.krankheit + ' %') > 0,
       pct + ': Faktoren im Hinweis: ' + w);
     const want = S.defaults(); want.schwierigkeit.stufe = stufe;
@@ -350,349 +360,6 @@ test('Stufe „Alle“ (3): laden als Zahl und Wort, speichern, Schema', () => {
   eq(back.config, c, 'Roundtrip');
   // die Migration der alten Einstellung bildet weiterhin nur auf 0-2 ab
   eq(S.configFromYaml('simulation:\n  schwierigkeit: 400\n').config.schwierigkeit.stufe, 2, 'Migration nie auf Alle');
-  // Einzelrechnung mit „Alle“ (ohne Job) nimmt die Normal-Faktoren
-  const K = S.compile(c, 'normal'), K0 = S.compile(S.defaults(), 'normal');
-  eq([K.rSatt, K.poopCost, K.loss[0], K.krankP[1]], [K0.rSatt, K0.poopCost, K0.loss[0], K0.krankP[1]], 'compile mit Alle = Normal');
-});
-
-test('Job mit Stufe „Alle“: je Stufe exakt == Einzellauf der Stufe (inkl. Beispiel-Laeufe), Haeppchen', () => {
-  const c = S.defaults();
-  c.simulation.laeufe = 20;
-  c.schwierigkeit.stufe = 3;
-  const job = S.createJob(c);
-  eq(job.total, 20 * 3 * 3, 'Fortschritt deckt alle Stufen ab');
-  eq(job.levels, [0, 1, 2], 'Stufen');
-  let guard = 0, steps = 0;
-  while (!job.step(0) && guard++ < 1e6) steps++;
-  eq(job.done, job.total, 'done != total');
-  ok(steps >= 100, 'Haeppchen: zu wenige Schritte ' + steps);
-  const cmp = job.comparison();
-  eq(cmp.levels.map(l => l.stufe), [0, 1, 2], 'Reihenfolge der Stufen');
-  eq(cmp.levels[0].factors, { abbau: 100, hp_verlust: 100, krankheit: 100 }, 'Faktoren Normal');
-  eq(cmp.levels[1].factors, { abbau: 110, hp_verlust: 165, krankheit: 200 }, 'Faktoren Schwer');
-  eq(cmp.levels[2].factors, { abbau: 115, hp_verlust: 200, krankheit: 200 }, 'Faktoren Ultra');
-  [0, 1, 2].forEach(i => {
-    const ci = S.clone(c); ci.schwierigkeit.stufe = i;
-    const single = S.runAll(ci), res = job.result(i);
-    S.PROFILE_KEYS.forEach(pk => {
-      const what = 'Stufe ' + i + ' ' + pk;
-      eq(res[pk].summary, single[pk].summary, what);
-      eq(cmp.levels[i].profiles[pk], single[pk].summary, what + ' (Vergleich)');
-      ok(res[pk].traces.first && res[pk].traces.first.len > 0, what + ': Beispiel-Lauf fehlt');
-      eq(res[pk].traces.deathRun, single[pk].traces.deathRun, what + ': Todes-Lauf');
-      eq(res[pk].traces.first, single[pk].traces.first, what + ': Beispiel-Lauf');
-      eq(res[pk].traces.death, single[pk].traces.death, what + ': Todes-Beispiel');
-    });
-    eq(summaryHash(res), summaryHash(single), 'Stufe ' + i + ': Hash');
-  });
-  eq(summaryHash(job.result()), summaryHash(job.result(0)), 'result() ohne Stufe = Normal');
-  // runAll mit Alle: Ergebnis der Stufe Normal
-  eq(summaryHash(S.runAll(c)), summaryHash(job.result(0)), 'runAll mit Alle');
-  // eine Stufe: kein Vergleich, nur diese Stufe
-  const c1 = S.clone(c); c1.schwierigkeit.stufe = 1;
-  const j1 = S.createJob(c1);
-  ok(j1.comparison() === null, 'eine Stufe: comparison() == null');
-  eq(j1.total, 20 * 3, 'eine Stufe: total');
-  eq(j1.levels, [1], 'eine Stufe: levels');
-});
-
-/** Alle zusammenhaengenden Abschnitte, in denen das Zustandsbit gesetzt ist: [start, ende) */
-function segments(tr, bit) {
-  const out = [];
-  for (let j = 0; j < tr.len; j++) {
-    if (!(tr.state[j] & bit)) continue;
-    const s = j;
-    while (j < tr.len && (tr.state[j] & bit)) j++;
-    out.push([s, j]);
-  }
-  return out;
-}
-/** HP faellt in den Abschnitten nie unter min(HP beim Eintritt, Boden); liefert [Abschnitte, davon Boden erreicht]. */
-function checkFloor(tr, bit, boden, what) {
-  let n = 0, hit = 0;
-  segments(tr, bit).forEach(([s, e]) => {
-    ok(s > 0, what + ' ab Minute 0');
-    const floor = Math.min(tr.hp[s - 1], boden);   // HP beim Eintritt = Stand am Ende der Minute davor
-    let lo = Infinity;
-    for (let j = s; j < e; j++) {
-      if (tr.hp[j] < floor - 1e-3) throw new Error(what + ': HP ' + tr.hp[j] + ' < Boden ' + floor + ' (Minute ' + j + ', Eintritt ' + s + ')');
-      lo = Math.min(lo, tr.hp[j]);
-    }
-    n++;
-    if (floor > 0 && lo <= floor + 0.01) hit++;
-  });
-  return [n, hit];
-}
-/** Stress-Konfiguration fuer die Boden-Tests: keine Zufallskrankheit, Kuchen kostet kein HP. */
-function stressCfg(edits) {
-  const c = S.defaults();
-  S.setPath(c, 'hp.krankheit_chance', 0);
-  S.setPath(c, 'aktionen.kuchen_hp', 0);
-  Object.keys(edits).forEach(p => S.setPath(c, p, edits[p]));
-  return c;
-}
-
-test('Unruhige Nacht: HP faellt nie unter min(HP beim Eintritt, Boden 40)', () => {
-  const c = stressCfg({ 'schlaf.unruhig.hp_boden': 40, 'schlaf.unruhig.hp_verlust': 200, 'schlaf.unruhig.satt': 200, 'schlaf.unruhig.spass': 200, 'schlaf.unruhig.hygiene': 200 });
-  let n = 0, hit = 0;
-  ['normal', 'faul'].forEach(pk => {
-    for (let r = 0; r < 40; r++) {
-      const tr = S.simulateRun(c, pk, S.seedFor(1, r), { trace: true }).trace;
-      const [a, b] = checkFloor(tr, 64, 40, pk + ' Lauf ' + r);
-      n += a; hit += b;
-      for (let j = 0; j < tr.len; j++) {
-        if ((tr.state[j] & 64) && (tr.state[j] & 7) !== 0) throw new Error('unruhige Nacht, aber Tier nicht wach (Minute ' + j + ')');
-      }
-    }
-  });
-  console.log('     ' + n + ' unruhige Naechte, davon ' + hit + ' mit HP am Boden');
-  ok(n >= 10 && hit >= 1, 'Test ohne Aussagekraft: ' + n + ' Naechte, ' + hit + ' am Boden');
-});
-
-test('Allein gelassen: HP-Boden 30, Tagesbudget, Blick beendet den Schutz', () => {
-  const c = stressCfg({ 'allein.hp_boden': 30, 'allein.hp_verlust': 200 });
-  const ab = c.allein.ab, max = c.allein.max_pro_tag;
-  let n = 0, hit = 0;
-  ['normal', 'faul'].forEach(pk => {
-    for (let r = 0; r < 40; r++) {
-      const tr = S.simulateRun(c, pk, S.seedFor(1, r), { trace: true }).trace;
-      const [a, b] = checkFloor(tr, 128, 30, pk + ' Lauf ' + r);
-      n += a; hit += b;
-      const perDay = {};
-      for (let j = 0; j < tr.len; j++) {
-        const st = tr.state[j];
-        if (!(st & 128)) continue;
-        // Zustand im Trace = Ende der Minute (Abgabe in die Betreuung kommt nach der Allein-Pruefung):
-        // in Betreuung sicher nur, wenn schon die Minute davor in Betreuung endete
-        ok(!((st & 7) === 3 && (tr.state[j - 1] & 7) === 3), 'allein in der Betreuung (Minute ' + j + ')');
-        ok(!(st & 64), 'allein in der unruhigen Nacht (Minute ' + j + ')');
-        const d = Math.floor((tr.startMin + j) / 1440);
-        perDay[d] = (perDay[d] || 0) + 1;
-      }
-      Object.keys(perDay).forEach(d => ok(perDay[d] <= max, 'Tag ' + d + ': ' + perDay[d] + ' min allein > ' + max));
-      for (let k = 0; k < tr.acts.length; k += 2) {
-        const t = tr.acts[k], code = tr.acts[k + 1];
-        if (code > 8) continue;                    // Zufallskrankheit, Geweckt: kein Blick
-        for (let j = t + 1; j < Math.min(tr.len, t + ab); j++) {
-          if (tr.state[j] & 128) throw new Error('allein ' + (j - t) + ' min nach Blick (Minute ' + j + ')');
-        }
-      }
-    }
-  });
-  console.log('     ' + n + ' Allein-Phasen, davon ' + hit + ' mit HP am Boden');
-  ok(n >= 10 && hit >= 1, 'Test ohne Aussagekraft: ' + n + ' Phasen, ' + hit + ' am Boden');
-});
-
-test('Erster Blick nach unruhiger Nacht: Werte vor den Aktionen, Naechte ohne Blick nicht im Mittel', () => {
-  // keine Zufallskrankheit: HP aendert sich in der Blick-Minute vor den Aktionen hoechstens um eine Minute Verlust
-  const c = stressCfg({});
-  const morgenAb = c.tagesabschnitte.morgen_ab, poopCost = S.compile(c, 'normal').poopCost;
-  let caps = 0, noLook = 0, raised = 0, handoff = 0;
-  ['normal', 'faul'].forEach(pk => {
-    for (let r = 0; r < 40; r++) {
-      const A = S.newAgg();
-      const tr = S.simulateRun(c, pk, S.seedFor(1, r), { trace: true, agg: A }).trace;
-      const what = pk + ' Lauf ' + r;
-      const looks = [];   // Minuten mit Aktion eines Blicks (Codes 0-8)
-      for (let k = 0; k < tr.acts.length; k += 2) if (tr.acts[k + 1] <= 8) looks.push(tr.acts[k]);
-      const delays = [];
-      tr.nights.forEach(n => {
-        eq((tr.startMin + n) % 1440, morgenAb, what + ': Nacht nicht bei "Morgen ab"');
-        ok(tr.state[n - 1] & 64, what + ': Nacht ohne unruhige Vorminute (Minute ' + n + ')');
-      });
-      for (let q = 0; q < tr.morning.length; q += 6) {
-        const t = tr.morning[q], cap = tr.morning.slice(q + 1, q + 6);
-        // zugehoerige Nacht: letzte "Morgen ab"-Minute davor; dazwischen kein Blick
-        const n = tr.nights.filter(x => x <= t).pop();
-        ok(n !== undefined, what + ': Erfassung ohne Nacht (Minute ' + t + ')');
-        ok(!looks.some(x => x >= n && x < t), what + ': Blick zwischen "Morgen ab" und Erfassung (Minute ' + t + ')');
-        ok(looks.includes(t), what + ': Erfassung ohne Blick-Aktion (Minute ' + t + ')');
-        delays.push(t - n);
-        // Zustand vor den Aktionen = Ende der Vorminute plus hoechstens eine Minute Abbau/Verlust (Hygiene: plus Haeufchen)
-        const before = [tr.hp[t - 1], tr.satt[t - 1], tr.fit[t - 1], tr.spass[t - 1], tr.hyg[t - 1]];
-        [0, 1, 2, 3].forEach(k => ok(Math.abs(cap[k] - before[k]) <= 1, what + ': ' + S.MORNING_LABELS[k] + ' ' + cap[k] + ' statt ~' + before[k] + ' (Minute ' + t + ')'));
-        ok(cap[4] <= before[4] + 1 && cap[4] >= before[4] - poopCost - 1, what + ': Hygiene ' + cap[4] + ' statt ~' + before[4]);
-        // nach den Aktionen (Trace-Stand der Blick-Minute) ist Satt bzw. Spass oft hoeher: Beleg fuer "vorher"
-        if (tr.satt[t] > cap[1] + 5 || tr.spass[t] > cap[3] + 5) raised++;
-        for (let k = 0; k < tr.acts.length; k += 2) if (tr.acts[k] === t && tr.acts[k + 1] === 6) handoff++;
-      }
-      const nCap = tr.morning.length / 6;
-      eq(A.morning.map(a => a.slice()), [0, 1, 2, 3, 4].map(k => { const o = []; for (let q = 0; q < tr.morning.length; q += 6) o.push(tr.morning[q + 1 + k]); return o; }), what + ': Aggregat != Trace');
-      eq(A.morningDelay, delays, what + ': Verzoegerung');
-      eq(A.morningNoLook, tr.nights.length - nCap, what + ': Naechte ohne Blick');
-      const s = S.summarize(A);
-      eq(s.morning.nights, nCap, what + ': erfasste Naechte');
-      if (!nCap) ok(s.morning.mean.every(v => v === null) && s.morning.delay === null, what + ': Mittel ohne erfasste Nacht');
-      caps += nCap; noLook += A.morningNoLook;
-    }
-  });
-  console.log('     ' + caps + ' erfasste Naechte (' + raised + ' mit Aktion danach, ' + handoff + ' davon Betreuung), ' + noLook + ' ohne Blick');
-  ok(caps >= 10 && raised >= 1 && noLook >= 1, 'Test ohne Aussagekraft: ' + caps + ' erfasst, ' + raised + ' mit Aktion, ' + noLook + ' ohne Blick');
-});
-
-test('Erster Blick nach unruhiger Nacht: Naechte mit Nachtschlaf in der Schonzeit zaehlen nicht (Taghell 06:00)', () => {
-  // Taghell vor "Morgen ab": das Tier wacht nach dem Nachtschlaf noch in der unruhigen Phase auf
-  const c = S.defaults();
-  S.setPath(c, 'schlaf.taghell_ab', 6 * 60);
-  const K = S.compile(c, 'normal'), schonAb = c.schlaf.schonzeit_ab;
-  let counted = 0, sleptLn = 0;
-  S.PROFILE_KEYS.forEach(pk => {
-    for (let r = 0; r < 30; r++) {
-      const tr = S.simulateRun(c, pk, S.seedFor(1, r), { trace: true }).trace;
-      const what = pk + ' Lauf ' + r;
-      /** Nachtschlaf (Stand am Minutenende) in der Schonzeit seit dem letzten Schonzeit-Beginn vor Minute n */
-      const slept = n => {
-        let s = n;
-        while (s > 0 && (tr.startMin + s) % 1440 !== schonAb) s--;
-        for (let j = s; j < n; j++) if ((tr.state[j] & 7) === 1 && K.schon[(tr.startMin + j) % 1440] === 1) return true;
-        return false;
-      };
-      tr.nights.forEach(n => {
-        ok(!slept(n), what + ': Nacht mit Nachtschlaf erfasst (Minute ' + n + ')');
-        counted++;
-      });
-      // Gegenprobe: unruhig wach bei "Morgen ab" nach Nachtschlaf (frueher faelschlich erfasst)
-      for (let j = 1; j < tr.len; j++) {
-        if ((tr.startMin + j) % 1440 === c.tagesabschnitte.morgen_ab && (tr.state[j] & 64) && slept(j)) {
-          sleptLn++;
-          ok(!tr.nights.includes(j), what + ': Schlafnacht in nights (Minute ' + j + ')');
-        }
-      }
-    }
-  });
-  console.log('     ' + counted + ' erfasste Naechte, ' + sleptLn + ' Schlafnaechte mit unruhigem Morgen nicht erfasst');
-  ok(sleptLn >= 10, 'Test ohne Aussagekraft: ' + sleptLn + ' Schlafnaechte');
-});
-
-/** Stufe (1-5) zur Minute t eines Beispiel-Laufs, wie in der Simulation (ends[s-1] <= t < ends[s]). */
-function stageAt(tr, t) {
-  let s = 0;
-  while (s < 5 && t >= tr.ends[s]) s++;
-  return s;
-}
-
-/**
- * Prueft die Haeufchen-Uhr eines Beispiel-Laufs gegen die Regel (aus Planungen, Mahlzeiten und Zustand
- * nachgerechnet): Planung (Minute t, Abstand d) -> Ablauf E = t + d. In der Betreuung verfaellt der Ablauf
- * (neue Planung bei E). Mit richtiger Mahlzeit in [t, E) Haeufchen bei E, neue Planung bei E. Ohne wartet
- * es: erste Mahlzeit m >= E (Mahlzeit im Blick nach Schritt 3), Haeufchen bei P = m + max(1, Verzoegerung)
- * (in der Betreuung verfaellt es), neue Planung bei P; keines dazwischen, auch bei mehreren Mahlzeiten.
- * Ohne Mahlzeit bis Lebensende: keine Planung, kein Haeufchen mehr. Zaehlt die Faelle in cnt.
- */
-function checkPoopClock(c, tr, what, cnt) {
-  const sp = c.hygiene.haeufchen_streuung / 100, delay = Math.max(1, c.hygiene.haeufchen_nach_mahlzeit);
-  const pl = tr.poopPlans;
-  ok(pl.length >= 2, what + ': keine Planung');
-  eq(pl[0], tr.ends[0], what + ': Uhr startet nicht beim Schluepfen');
-  const meals = [];
-  for (let k = 0; k < tr.acts.length; k += 2) if (tr.acts[k + 1] === 0) meals.push(tr.acts[k]);
-  const poopList = [];
-  for (let k = 0; k < tr.poops.length; k += 2) poopList.push(tr.poops[k]);
-  const poopAt = new Set(poopList);
-  const md = t => tr.state[t] & 7;
-  const inBetr = t => md(t - 1) === 3 && md(t) === 3, outBetr = t => md(t - 1) !== 3 && md(t) !== 3;
-  const replans = new Set();
-  for (let q = 0; q < pl.length; q += 2) {
-    const t = pl[q], d = pl[q + 1], s = stageAt(tr, t), A = c.alter[STAGES[s - 1]].haeufchen_alle;
-    const next = q + 2 < pl.length ? pl[q + 2] : null, at = ' (Planung Minute ' + t + ')';
-    if (next !== null) replans.add(next);
-    ok(d >= Math.round(A * (1 - sp)) && d <= A, what + ': Abstand ' + d + ' ausserhalb [' + Math.round(A * (1 - sp)) + ', ' + A + '] (Stufe ' + s + ', Minute ' + t + ')');
-    if (d === A) cnt.drawn.add('max'); else if (d <= Math.round(A * (1 - sp)) + 1) cnt.drawn.add('min');
-    cnt.plans++;
-    const E = t + d;
-    if (E >= tr.len) { eq(next, null, what + ': Planung nach Lebensende' + at); continue; }
-    if (stageAt(tr, E) !== s) cnt.stageSwitch++;
-    if (inBetr(E)) {
-      ok(!poopAt.has(E), what + ': Haeufchen in der Betreuung (Minute ' + E + ')');
-      eq(next, E, what + ': Ablauf in der Betreuung, keine neue Planung' + at);
-      cnt.betr++;
-      continue;
-    }
-    if (!outBetr(E)) { ok(next === null || next >= E, what + ': Planung vor Ablauf' + at); continue; }   // Betreuung wechselt
-    if (meals.some(m => m >= t && m < E)) {
-      ok(poopAt.has(E), what + ': Haeufchen fehlt nach Mahlzeit (Minute ' + E + ')');
-      eq(next, E, what + ': naechste Planung nicht beim Haeufchen' + at);
-      cnt.withMeal++;
-      continue;
-    }
-    // ohne Mahlzeit: Haeufchen wartet auf die naechste Mahlzeit
-    ok(!poopAt.has(E), what + ': Haeufchen ohne Mahlzeit (Minute ' + E + ')');
-    const m = meals.find(x => x >= E);
-    const P = m === undefined ? Infinity : m + delay;
-    const early = poopList.filter(p => p > E && p < P);
-    ok(early.length === 0, what + ': Haeufchen in der Wartezeit (Minute ' + early[0] + ')' + at);
-    if (P >= tr.len) {
-      eq(next, null, what + ': neue Planung ohne Mahlzeit bis Lebensende' + at);
-      cnt.waitEnd++;
-      continue;
-    }
-    eq(next, P, what + ': naechste Planung nicht ' + delay + ' min nach der Mahlzeit (Minute ' + m + ')' + at);
-    if (meals.some(x => x > m && x < P)) cnt.multiMeal++;
-    if (inBetr(P)) { ok(!poopAt.has(P), what + ': wartendes Haeufchen in der Betreuung (Minute ' + P + ')'); cnt.waitBetr++; }
-    else if (outBetr(P)) { ok(poopAt.has(P), what + ': wartendes Haeufchen fehlt (Minute ' + P + ')'); cnt.waited++; }
-  }
-  poopList.forEach(p => ok(replans.has(p), what + ': Haeufchen ohne Neuplanung der Uhr (Minute ' + p + ')'));
-  cnt.poops += poopList.length;
-}
-function newPoopCnt() {
-  return { plans: 0, poops: 0, withMeal: 0, betr: 0, waited: 0, waitBetr: 0, waitEnd: 0, multiMeal: 0, stageSwitch: 0, drawn: new Set() };
-}
-function poopCntText(n) {
-  return n.plans + ' Planungen, ' + n.poops + ' Haeufchen; Ablauf mit Mahlzeit ' + n.withMeal + ', in Betreuung ' + n.betr +
-    '; gewartet ' + n.waited + ' (davon mit mehreren Mahlzeiten ' + n.multiMeal + '), in Betreuung verfallen ' + n.waitBetr +
-    ', bis Lebensende ' + n.waitEnd + '; Stufenwechsel im Abstand ' + n.stageSwitch;
-}
-
-test('Haeufchen-Uhr: Abstand je Stufe gewuerfelt in [Abstand x (1 - Streuung), Abstand]; ohne Mahlzeit wartet das Haeufchen', () => {
-  const c = S.defaults();
-  eq(STAGES.map(k => c.alter[k].haeufchen_alle), [60, 180, 240, 300, 360], 'Standard-Abstaende');
-  eq(c.hygiene.haeufchen_streuung, 15, 'Standard-Streuung');
-  eq(c.hygiene.haeufchen_nach_mahlzeit, 30, 'Standard Haeufchen nach Mahlzeit');
-  const n = newPoopCnt();
-  S.PROFILE_KEYS.forEach(pk => {
-    for (let r = 0; r < 30; r++) checkPoopClock(c, S.simulateRun(c, pk, S.seedFor(1, r), { trace: true }).trace, pk + ' Lauf ' + r, n);
-  });
-  console.log('     ' + poopCntText(n));
-  ok(n.withMeal >= 100 && n.waited >= 10 && n.multiMeal >= 1 && n.betr >= 1 && n.stageSwitch >= 10, 'Test ohne Aussagekraft');
-  ok(n.drawn.has('max') && n.drawn.has('min'), 'Wuerfel deckt den Bereich nicht ab: ' + [...n.drawn].join(','));
-});
-
-test('Haeufchen-Uhr: Haeufchen nach Mahlzeit 0 und 120 min (0 = Minute nach der Mahlzeit)', () => {
-  [0, 120].forEach(dl => {
-    const c = S.defaults();
-    S.setPath(c, 'hygiene.haeufchen_nach_mahlzeit', dl);
-    const n = newPoopCnt();
-    ['aktiv', 'normal'].forEach(pk => {
-      for (let r = 0; r < 15; r++) checkPoopClock(c, S.simulateRun(c, pk, S.seedFor(1, r), { trace: true }).trace, dl + ' min ' + pk + ' Lauf ' + r, n);
-    });
-    console.log('     ' + dl + ' min: ' + poopCntText(n));
-    ok(n.withMeal >= 50 && n.waited >= 5, dl + ' min: Test ohne Aussagekraft');
-  });
-});
-
-test('Haeufchen-Uhr: ohne jede Mahlzeit nie ein Haeufchen (Uhr wartet), Streuung 0 = fester Abstand', () => {
-  // Kind fuettert nie Fisch/Knochen (Kuchen zaehlt nicht als Mahlzeit)
-  const c = S.defaults();
-  S.setPath(c, 'profile.aktiv.reaktion.fuettern_unter', 0);
-  const n = newPoopCnt();
-  for (let r = 0; r < 10; r++) {
-    const tr = S.simulateRun(c, 'aktiv', S.seedFor(1, r), { trace: true }).trace;
-    ok(!tr.acts.some((x, k) => k % 2 === 1 && x === 0), 'Lauf ' + r + ': trotzdem gefuettert');
-    eq(tr.poops.length, 0, 'Lauf ' + r + ': Haeufchen ohne Mahlzeit');
-    checkPoopClock(c, tr, 'ohne Mahlzeit Lauf ' + r, n);
-  }
-  ok(n.waitEnd >= 10, 'Uhr wartet nicht bis Lebensende: ' + poopCntText(n));
-  // Streuung 0: jeder Abstand genau der Stufenwert
-  const c0 = S.defaults();
-  S.setPath(c0, 'hygiene.haeufchen_streuung', 0);
-  S.setPath(c0, 'alter.kind.haeufchen_alle', 135);
-  for (let r = 0; r < 5; r++) {
-    const tr = S.simulateRun(c0, 'aktiv', S.seedFor(1, r), { trace: true }).trace;
-    for (let q = 0; q < tr.poopPlans.length; q += 2) {
-      const s = stageAt(tr, tr.poopPlans[q]);
-      eq(tr.poopPlans[q + 1], c0.alter[STAGES[s - 1]].haeufchen_alle, 'Lauf ' + r + ': Abstand Stufe ' + s);
-    }
-  }
 });
 
 test('Uhrzeiten: Zahl als H.MM, ungueltige Stunden/Minuten, Minuten seit Mitternacht', () => {
@@ -723,7 +390,6 @@ test('Uhrzeiten: Zahl als H.MM, ungueltige Stunden/Minuten, Minuten seit Mittern
   });
   // Schonzeit-Ende als Zahl: 7.00 -> 07:00 (frueher 00:00)
   eq(S.hhmm(S.configFromYaml('schlaf:\n  schonzeit_bis: 7.00\n').config.schlaf.schonzeit_bis), '07:00', 'schonzeit_bis 7.00');
-  // Standard-YAML schreibt "HH:MM" und laedt ohne Hinweise (Roundtrip-Test oben)
 });
 
 test('Parser/normalize: leere Werte, verbotene Schluessel, version als Text', () => {
@@ -744,7 +410,9 @@ test('Parser/normalize: leere Werte, verbotene Schluessel, version als Text', ()
   eq(p.errors, [], 'Fehler');
   eq(p.warnings.map(w => w.line), [1, 4, 6], 'Warnzeilen');
   ok(p.warnings.every(w => /nicht erlaubt – ignoriert/.test(w.msg)), 'Warntext: ' + JSON.stringify(p.warnings));
-  eq(Object.getPrototypeOf(p.data), Object.prototype, 'Prototyp veraendert');
+  // Prototyp = Object.prototype des vm-Kontexts (kein „simulation“ ueber __proto__ untergeschoben)
+  const proto = Object.getPrototypeOf(p.data);
+  ok(proto !== null && Object.getPrototypeOf(proto) === null && p.data.simulation === undefined, 'Prototyp veraendert');
   eq(Object.keys(p.data), ['a', 'version'], 'Schluessel');
   eq(p.data.a, { c: 2 }, 'Unterschluessel');
   ok(({}).simulation === undefined, 'Object.prototype veraendert');
@@ -769,74 +437,75 @@ test('YAML-Parser: Kommentare, Quotes, Fehler bei Listen/Tabs', () => {
   eq(Y.stripComment("'a''b # c' # d"), "'a''b # c' ", 'stripComment');
 });
 
-const cfgSmall = S.defaults();
-cfgSmall.simulation.laeufe = 20;
-
-test('Determinismus: gleicher Seed -> gleiche Ergebnisse', () => {
-  const a = S.runAll(cfgSmall), b = S.runAll(cfgSmall);
-  S.PROFILE_KEYS.forEach(pk => eq(a[pk].summary, b[pk].summary, pk));
-  const c2 = JSON.parse(JSON.stringify(cfgSmall));
-  c2.simulation.seed = 2;
-  const c = S.runAll(c2);
-  ok(S.PROFILE_KEYS.some(pk => JSON.stringify(a[pk].summary) !== JSON.stringify(c[pk].summary)), 'anderer Seed aendert nichts');
+test('Tagesabschnitte (Anzeige): sectionOf/sectionBounds nach den Standardwerten', () => {
+  const tb = S.sectionBounds(S.defaults());
+  eq(tb.length, 6, 'sechs Grenzen');
+  for (let i = 1; i < 6; i++) ok(tb[i] > tb[i - 1], 'Grenzen nicht aufsteigend: ' + tb.join(','));
+  eq(S.sectionOf(tb[0] - 1, tb), 0, 'vor Morgen = Nacht');
+  for (let i = 0; i < 5; i++) eq(S.sectionOf(tb[i], tb), i + 1, 'Beginn Abschnitt ' + (i + 1));
+  eq(S.sectionOf(tb[5], tb), 0, 'ab Nacht = Nacht');
 });
 
-test('Haeppchen-Job == Gesamtlauf', () => {
-  const job = S.createJob(cfgSmall);
-  let guard = 0;
-  while (!job.step(0) && guard++ < 1e6) { /* je Aufruf mindestens ein Lauf */ }
-  const a = job.result(), b = S.runAll(cfgSmall);
-  S.PROFILE_KEYS.forEach(pk => eq(a[pk].summary, b[pk].summary, pk));
+/* ---------- sim-client: Anfrage und Antwort von pflege_sim.exe ---------- */
+
+test('sim-client: Anfrage mit YAML-Text, Job und Beispiel-Laeufen', () => {
+  const text = S.configToYaml(S.defaults());
+  eq(C.request(text, 'p1'), { config: text, job: 'p1', trace: true });
 });
 
-let def = null;
-test('Plausibilitaet mit Standardwerten', () => {
-  const t0 = Date.now();
-  def = S.runAll(S.defaults());
-  const ms = Date.now() - t0;
-  const s = {};
-  S.PROFILE_KEYS.forEach(pk => { s[pk] = def[pk].summary; });
-  console.log('     ' + S.defaults().simulation.laeufe + ' Laeufe x 3 Profile in ' + ms + ' ms');
-  S.PROFILE_KEYS.forEach(pk => {
-    const x = s[pk];
-    console.log('     ' + pk.padEnd(7) + ' Tod ' + x.deathRate.toFixed(0).padStart(3) + ' %  Engel ' + x.angelRate.toFixed(0).padStart(3) +
-      ' %  Leben ' + x.lifeDays.toFixed(1).padStart(4) + ' d  ' + x.minPerDay.toFixed(1).padStart(5) + ' min/Tag  ' +
-      x.looksPerDay.toFixed(1).padStart(5) + ' Blicke/Tag  ' + x.eventsPerDay.toFixed(1).padStart(5) + ' Bedarfe/Tag  Tod nachts bei Licht ' +
-      x.deathLightNightRate.toFixed(0) + ' %');
-    const m = x.morning, f0 = v => v === null ? '-' : v.toFixed(0);
-    const t = m.delay === null ? '-' : S.hhmm(S.sectionBounds(S.defaults())[0] + m.delay);
-    console.log('             allein ' + x.alonePerDay.toFixed(0) + ' min/Tag;  erster Blick nach unruhiger Nacht: ' + m.perLife.toFixed(2) +
-      ' Naechte/Leben (' + m.nights + ', ohne Blick ' + m.noLook + ', Ø ' + t + ')  ' +
-      S.MORNING_LABELS.map((l, i) => l + ' ' + f0(m.mean[i]) + ' (10 % ' + f0(m.q10[i]) + ')').join(', '));
-    console.log('             Takt: ' + x.stages.map((st, i) => S.STAGE_LABELS[i + 1] + ' Aktion/' + f0(st.actEvery) + ' Bedarf/' + f0(st.needEvery)).join('  '));
-  });
-  ok(s.aktiv.deathRate <= 2, 'Aktiv stirbt zu oft');
-  ok(s.normal.deathRate < s.faul.deathRate, 'Normal stirbt nicht seltener als Faul');
-  ok(s.faul.deathRate >= 90, 'Faul stirbt zu selten');
-  ['aktiv', 'normal'].forEach(pk => ok(s[pk].minPerDay >= 15 && s[pk].minPerDay <= 120, pk + ' Minuten/Tag ausserhalb 15-120'));
-  ok(s.faul.minPerDay > 0, 'Faul ohne Zeitaufwand');
-  S.PROFILE_KEYS.forEach(pk => {
-    const m = s[pk].morning;
-    ok(m.mean.every(v => m.nights ? v >= 0 && v <= 100 : v === null), pk + ' Morgen-Werte ausserhalb 0-100');
-    ok(s[pk].alonePerDay >= 0 && s[pk].alonePerDay <= def[pk].summary.aliveDays * 1440, pk + ' Minuten allein');
-  });
-  ok(s.normal.morning.nights > 0, 'keine unruhige Nacht bei Normal');
-  ok(s.aktiv.stages[0].actEvery > 0 && s.aktiv.stages[0].needEvery > 0, 'Takt fuer Aktiv/Baby fehlt');
-  ok(ms < 15000, 'zu langsam: ' + ms + ' ms');
+test('sim-client: Trace-Reihen als Float32Array/Uint8Array, uebrige Felder unveraendert', () => {
+  eq(C.trace(null), null, 'ohne Trace');
+  const t = C.trace({ len: 2, startMin: 5, satt: [1.5, 2], fit: [3, 4], spass: [5, 6], hyg: [7, 8], hp: [9, 10], state: [0, 65], acts: [1, 0], end: 'tod' });
+  ['satt', 'fit', 'spass', 'hyg', 'hp'].forEach(k => ok(t[k].constructor.name === 'Float32Array', k + ' kein Float32Array'));
+  ok(t.state.constructor.name === 'Uint8Array', 'state kein Uint8Array');
+  eq(Array.from(t.satt), [1.5, 2], 'satt');
+  eq(Array.from(t.state), [0, 65], 'state');
+  eq([t.len, t.startMin, t.acts, t.end], [2, 5, [1, 0], 'tod'], 'uebrige Felder');
+  const e = C.trace({ len: 0 });
+  eq([e.hp.length, e.state.length], [0, 0], 'fehlende Reihen = leer');
 });
 
-test('Beispiel-Laeufe vorhanden und konsistent', () => {
-  S.PROFILE_KEYS.forEach(pk => {
-    const tr = def[pk].traces.first;
-    ok(tr && tr.len > 0 && tr.hp.length >= tr.len, pk + ' ohne Trace');
-    for (let i = 0; i < tr.len; i++) {
-      for (const k of ['hp', 'satt', 'fit', 'spass', 'hyg']) {
-        const v = tr[k][i];
-        if (!(v >= 0 && v <= 100.0001)) throw new Error(pk + ' ' + k + '[' + i + '] = ' + v);
-      }
+test('sim-client: Antwort -> byLevel je Stufe und Profil, Vergleich, Hashes, Fehler', () => {
+  const tr = { len: 1, satt: [1], fit: [1], spass: [1], hyg: [1], hp: [1], state: [0] };
+  const json = {
+    format: 'pflege_sim', version: 1, levels: [0, 2], ms: 12, warnings: ['w'], config: { version: 1 },
+    hashes: { 0: 'aaaa', 2: 'bbbb' }, comparison: { levels: [] },
+    byLevel: {
+      0: { aktiv: { summary: { runs: 1 }, traces: { first: tr, death: null, deathRun: 3 } } },
+      2: { aktiv: { summary: { runs: 2 }, traces: {}, agg: { x: 1 } } }
     }
-    if (def[pk].traces.death) ok(def[pk].traces.death.end === 'tod', pk + ' Todes-Lauf endet nicht mit Tod');
-  });
+  };
+  const r = C.results(json);
+  eq(r.levels, [0, 2], 'Stufen');
+  eq(r.byLevel[0].aktiv.summary, { runs: 1 }, 'Kennzahlen Stufe 0');
+  eq(r.byLevel[0].aktiv.traces.deathRun, 3, 'Todes-Lauf');
+  ok(r.byLevel[0].aktiv.traces.first.hp.constructor.name === 'Float32Array', 'Beispiel-Lauf nicht umgewandelt');
+  eq(r.byLevel[0].aktiv.traces.death, null, 'ohne Todes-Lauf');
+  eq(r.byLevel[2].aktiv.traces.deathRun, -1, 'deathRun fehlt -> -1');
+  eq(r.byLevel[2].aktiv.agg, { x: 1 }, 'Aggregat durchgereicht');
+  eq([r.hashes, r.comparison, r.config, r.warnings, r.ms], [{ 0: 'aaaa', 2: 'bbbb' }, { levels: [] }, { version: 1 }, ['w'], 12], 'Kopfdaten');
+  eq(C.results({ format: 'pflege_sim', version: 1, levels: [], byLevel: {} }).comparison, null, 'ohne Vergleich: null');
+  throws(() => C.results({ format: 'x', version: 1 }), /Unerwartete Antwort/, 'fremdes Format');
+  throws(() => C.results(null), /Unerwartete Antwort/, 'leere Antwort');
+  throws(() => C.results({ format: 'pflege_sim', version: 1, errors: ['a', 'b'] }), /^a\nb$/, 'Fehler der exe');
+  throws(() => C.results({ format: 'pflege_sim', version: 1, levels: [1], byLevel: {} }), /Stufe 1 fehlt/, 'Stufe fehlt');
+});
+
+test('sim-client: Fehlermeldungen (keine Verbindung, 404, 422, 500)', () => {
+  let e = C.errorInfo(0, null, new Error('Failed to fetch'));
+  eq(e.title, 'Server nicht erreichbar');
+  ok(/pflege_sim\.ps1/.test(e.text), 'Startanleitung fehlt');
+  eq(e.list, ['Failed to fetch'], 'Netzwerkfehler');
+  eq(C.errorInfo(0, null, null).list, [], 'ohne Ausnahme');
+  e = C.errorInfo(404, null);
+  eq([e.title, e.list], ['Server ohne Rechen-Funktion', []], '404');
+  e = C.errorInfo(422, { error: 'abgelehnt', result: { errors: ['Zeile 3: Tab'] } });
+  eq([e.title, e.list], ['Konfiguration fehlerhaft', ['Zeile 3: Tab']], '422 mit Fehlern der exe');
+  eq(C.errorInfo(422, { error: 'abgelehnt' }).list, ['abgelehnt'], '422 ohne Liste');
+  e = C.errorInfo(500, { error: 'abgestuerzt', exit: 255, stderr: 'a\n\nb\n' });
+  eq(e.title, 'Simulation fehlgeschlagen');
+  ok(e.text.indexOf('abgestuerzt (HTTP 500, Exit-Code 255)') === 0, 'Text: ' + e.text);
+  eq(e.list, ['a', 'b'], 'stderr-Zeilen');
 });
 
 console.log('\n' + passed + ' ok, ' + failed + ' fehlgeschlagen');
