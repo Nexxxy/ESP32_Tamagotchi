@@ -15,14 +15,13 @@ simulation:
 # === Schwierigkeit ===
 # Drei Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle drei mit
 # denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat
-# eigene Faktoren je Strafart; die Standardwerte stammen aus dem Balancing,
-# in Prozent für Abbau/HP-Verlust/Krankheit: Normal 80/70/100, Schwer
-# 120/85/100, Ultra 165/85/100. Die Schwierigkeit läuft vor allem über den
-# Abbau; die Krankheit ist auf allen Stufen gleich (100 %). Die Faktoren
-# wirken getrennt: Abbau = Abbauraten Satt, Fitness, Spaß, Hygiene und
-# Schmutz je Häufchen; HP-Verlust = HP-Verluste aus Mängeln; Krankheit =
-# Chance der Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen
-# und die HP-Erholung bleiben gleich (Konzept).
+# eigene Faktoren je Strafart; die Standardwerte stammen aus dem Balancing
+# (Faktoren in Prozent). Die Schwierigkeit läuft vor allem über den Abbau;
+# die Krankheit ist auf allen Stufen gleich. Die Faktoren wirken getrennt:
+# Abbau = Abbauraten Satt, Fitness, Spaß, Hygiene und Schmutz je Häufchen;
+# HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der
+# Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen und die
+# HP-Erholung bleiben gleich.
 schwierigkeit:
   stufe: 0  # Stufe (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle)
 
@@ -251,21 +250,15 @@ start:
 # Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance
 # der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen
 # alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe
-# Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Das Konzept
-# legt fest: „normal“ = 100 %; beim Baby Hunger 180 %, Spieltrieb 50 %,
-# Portion 50 % und Hygiene 200 %; bei der Jugend Hunger 130 % und Spieltrieb
-# 150 %; Portion und Hygiene sonst 100 %. Für „erhöht“, „hoch“ und „niedrig“
-# nennt das Konzept nur die Richtung, die Zahlen sind Vorschlag (im Konzept
-# offen): erhöht ×1,5, hoch ×2, niedrig ×0,5. Häufchen alle:
-# 60/180/240/300/360 min (Baby, Kind, Jugend, Erwachsen, Alt). Nach „Alt“
-# fliegt das Tier als Engel davon.
+# Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. „Normal“ ist
+# 100 %. Nach „Alt“ fliegt das Tier als Engel davon.
 alter:
   ei_min: 15  # Schlüpfen frühestens nach [min], 5–120 in 5er-Schritten
   ei_max: 30  # Schlüpfen spätestens nach [min], 5–120 in 5er-Schritten
 
   # --- Baby ---
   # frisst oft kleine Portionen, macht schnell Häufchen, wird schnell
-  # schmutzig, will wenig spielen (Konzept: 20–25 h).
+  # schmutzig, will wenig spielen.
   baby:
     dauer: 24           # Dauer [h], 1–240
     hunger: 180         # Hunger [%], 0–300 in 10er-Schritten
@@ -276,7 +269,7 @@ alter:
     hygiene: 200        # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Kind ---
-  # normaler Hunger, will viel spielen (Konzept: ca. 3 Tage).
+  # normaler Hunger, will viel spielen.
   kind:
     dauer: 72            # Dauer [h], 1–240
     hunger: 100          # Hunger [%], 0–300 in 10er-Schritten
@@ -287,7 +280,7 @@ alter:
     hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Jugend ---
-  # viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage).
+  # viel Hunger, viel Spieltrieb, oft krank.
   jugend:
     dauer: 72            # Dauer [h], 1–240
     hunger: 130          # Hunger [%], 0–300 in 10er-Schritten
@@ -298,7 +291,7 @@ alter:
     hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Erwachsen ---
-  # die ruhige Phase (Konzept: ca. 5 Tage).
+  # die ruhige Phase.
   erwachsen:
     dauer: 120           # Dauer [h], 1–240
     hunger: 100          # Hunger [%], 0–300 in 10er-Schritten
@@ -309,8 +302,7 @@ alter:
     hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
   # --- Alt ---
-  # wenig Hunger, wenig Spieltrieb, oft krank (Konzept: ca. 5 Tage); danach
-  # Engel.
+  # wenig Hunger, wenig Spieltrieb, oft krank; danach Engel.
   alt:
     dauer: 120           # Dauer [h], 1–240
     hunger: 50           # Hunger [%], 0–300 in 10er-Schritten

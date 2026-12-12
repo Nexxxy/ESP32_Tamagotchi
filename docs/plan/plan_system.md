@@ -193,11 +193,15 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F1 Log-Kern
 
-- **Ziel:** Log-API mit Stufe und Modul, Ausgabe auf `Serial`; beim Start
-  Reset-Grund (`esp_reset_reason`) und die letzten Zeilen aus dem
-  `RTC_NOINIT`-Ring des vorigen Laufs.
+- **Ziel:** Log-API mit Stufe und Modul auf Basis von NexLogMonitor
+  (`libs/NexLogMonitor`, Kern unverändert; Boot-Marker mit Reset-Grund kommt
+  aus der Lib): eigene Hülle außerhalb des Kerns für Modul-Präfix und
+  Laufzeit-Stufe (`log level`); beim Start die letzten Zeilen aus dem
+  `RTC_NOINIT`-Ring des vorigen Laufs. Plattformneutrale Aufrufe in
+  `src/core` loggen über eine schmale Schnittstelle, die auf dem PC auf
+  stdout bzw. nichts zeigt ([[plan_system_debug#Log]]).
 - **Dateien:** `src/debug/` (bzw. `src/core/` für die plattformneutrale
-  Schnittstelle).
+  Schnittstelle), `libs/NexLogMonitor` (nur Nicht-Kern-Dateien, falls nötig).
 - **Abnahme:** Nach einem Soft-Reset (Konsole `reboot`, ab F2) zeigt der
   Monitor die Zeilen vor dem Reset.
 
@@ -211,9 +215,11 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
   Firmware-`Host` (Tasten über `Host::button`); Parameter-Registry nach Namen
   (Vorschlag: Pfad-Tabelle aus dem Schema-Generator); Firmware-Befehle über
   `Host::command` (`reboot`, `log level`, `time set`/`scale`, `sleep`, `save`
-  …, [[plan_system_debug#Debug-Konsole]]); Host-Werkzeug `tools/dbg/` (Python
-  mit pyserial aus der PlatformIO-Umgebung): Befehl senden, Antwort lesen,
-  Block speichern.
+  …, [[plan_system_debug#Debug-Konsole]]); Host-Werkzeug `tools/dbg/` (Python,
+  Standardbibliothek): Befehl über debugMonitor senden (`POST /api/send`),
+  Antwort ab der letzten Zeilen-`id` lesen, Block speichern
+  ([[plan_system_debug#debugMonitor]]). Die Konsolen-Ausgabe ist Protokoll
+  ohne Log-Format (in debugMonitor `raw`).
 - **Abnahme:** Build grün, Host-Werkzeug zeigt seine Hilfe ohne Gerät; der
   Nutzer prüft `info` und `set` am Gerät.
 
@@ -350,7 +356,8 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 - **Schon geliefert (S7):** `testkind` gegen `pflege_sim --console`
   (Transport-Schnittstelle, Lockstep, `--compare`, `--log`; [[arch_sim_konsole]]).
-- **Ziel (fehlt noch):** serieller Transport zum Gerät, Tasten-Modus des
+- **Ziel (fehlt noch):** Transport zum Gerät über debugMonitor (Standard),
+  wahlweise direkt seriell nach `release` des Ports; Tasten-Modus des
   Test-Kinds, CSV-Protokoll ([[plan_system_debug#Test-Kind]]).
 - **Dateien:** `tools/sim/`, `src/debug/`.
 - **Abnahme:** ein Leben am Gerät im Lockstep ohne Hand am Gerät; die

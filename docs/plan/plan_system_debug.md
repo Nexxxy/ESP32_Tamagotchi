@@ -13,8 +13,18 @@ ohne Hand am Gerät und schneller als in Echtzeit gehen.
 
 ## Log
 
-- **Live:** Textzeilen mit Stufe und Modul über `Serial` (115200 Baud), Stufe
-  per Konsole umschaltbar.
+- **Live:** über die Lib NexLogMonitor (Kopie in `libs/NexLogMonitor`, Kern
+  byte-identisch zur Referenz in debugMonitor): Kanäle `debug`, `info`,
+  `warn`, `error`, jede Zeile mit Board-Zeit (`millis`) und Farbe je Kanal,
+  beim Start der Boot-Marker `#NEXLOG BOOT reason=<ESP_RST_*>`; 115200 Baud.
+  Das Modul steht als Präfix im Text (eigene Hülle außerhalb des Kerns),
+  die Live-Stufe ist per Konsole umschaltbar (`log level`; die Lib selbst
+  kennt nur eine Compile-Zeit-Stufe, das Umschalten zur Laufzeit gehört in
+  die eigene Hülle). Kein `Serial.print` für Logs: Nur Lib-Zeilen tragen
+  Level und Board-Zeit.
+- **Am PC:** Der Daemon von debugMonitor hält den Port, speichert jede Zeile
+  dauerhaft, erkennt Sitzungen und Reset-Gründe und stellt alles über
+  Web-UI, REST und `dbgmon` bereit ([[#debugMonitor]]).
 - **Persistent:** Binär-Einträge zu 16 Byte (Wanduhr, Spielminute,
   Ereignis-Nummer, zwei Argumente) in einem Ringpuffer, der roh in der
   vorhandenen Partition `spiffs` liegt (Partitionstabelle unverändert), 256 KB, also rund 16.000 Einträge. Beim Start sucht das Gerät den
@@ -30,7 +40,11 @@ ohne Hand am Gerät und schneller als in Echtzeit gehen.
 
 Die Konsole ist in jeder Firmware einkompiliert, auch im Release; es gibt
 keine Variante ohne Konsole. Zeilenbasiert über die USB-Seriell-Verbindung, lesbar im Monitor
-(`bz run //src:monitor`) und für Skripte parsebar: Antworten beginnen mit
+(debugMonitor bzw. `bz run //src:monitor`) und für Skripte parsebar.
+Konsolen-Antworten, Datenblöcke und `#evt`-Zeilen sind Protokoll, kein Log:
+Sie gehen ohne Log-Format hinaus und erscheinen in debugMonitor als `raw`
+(die Regel „kein `Serial.print`“ gilt für Logs, nicht für das
+Konsolen-Protokoll). Antworten beginnen mit
 `> ok` oder `> err`, Datenblöcke stehen zwischen `#begin <name>` und
 `#end`. Über die Konsole lässt sich alles tun, was am Gerät geht, und mehr.
 Vorgesehene Befehle:
@@ -96,8 +110,30 @@ unverändert. Beschreibung: [[spec_sim#Konsolen-Protokoll]], vollständig in
   `start`.
 
 Das Host-Werkzeug `tools/dbg/` schickt Befehle, speichert das Log als
-CSV/Text und Screenshots als PNG; es startet nur der Nutzer, denn es greift
-auf den COM-Port zu.
+CSV/Text und Screenshots als PNG. Es öffnet den COM-Port nicht selbst,
+sondern spricht über debugMonitor ([[#debugMonitor]]); Befehle an das Gerät
+startet nur der Nutzer bzw. ein Agent nach seiner Freigabe.
+
+## debugMonitor
+
+Der Daemon von debugMonitor (Vertrag 0.4.0, Repo `debugMonitor` neben diesem
+Projekt, Einstieg dort `docs/howto/howto_esp32.md`) hält den COM-Port und ist
+die einzige Stelle, die ihn öffnet. Das Projekt ist dort als
+`ESP32_Tamagotchi` eingetragen; `.dbgmon.json` im Repo trägt dessen `id`.
+
+- **Mitlesen:** `dbgmon tail`, `lines`, `wait`, `mark` bzw. REST
+  `GET /api/lines`, `GET /api/wait`, `WS /api/stream`. Lesen dürfen auch
+  Agenten.
+- **Senden:** `POST /api/send` (Konsolen-Befehle); die Antwort liest man ab
+  einem Marker bzw. ab der letzten Zeilen-`id` (`lines?after=`).
+- **Flashen:** Der Flash-Hook gibt den Port per `release` mit dem Projekt
+  frei und holt ihn per `acquire` zurück; der Flash-Schutz verhindert das
+  Flashen eines fremden Boards (409 `device_owned`).
+- **Versionswechsel:** Meldet der Handshake `spec_changed`, werden Specs und
+  der Kern von NexLogMonitor neu abgeglichen (`dbgmon lib check`).
+- Alles, was Board oder Port berührt (Senden, Reset, Identifizieren,
+  Flashen), startet der Nutzer oder ein Agent nur nach seiner Freigabe im
+  Einzelfall.
 
 ## Testen: SIL vor HIL
 
@@ -158,5 +194,9 @@ Schnittstelle (HIL). Ein Werkzeug, zwei Ziele.
 - **Umsetzung:** C++ unter `tools/sim/` (`testkind`), mit dem Kind-Modell des
   Simulators, gebaut mit dem MSYS2-GCC; gegen `pflege_sim.exe --console` ist es
   fertig ([[plan_sim]] S7, [[arch_sim_konsole]]). Für das Gerät fehlen
-  serieller Transport, Tasten-Modus und CSV-Log ([[plan_system]] F15). Läufe
-  gegen das Gerät startet der Nutzer, denn sie greifen auf den COM-Port zu.
+  der Transport, Tasten-Modus und CSV-Log ([[plan_system]] F15). Standard-
+  Transport ist debugMonitor (`POST /api/send`, Antworten per `lines?after=`
+  bzw. Strom): Das Log bleibt dabei vollständig im Monitor. Reicht die
+  Rundlauf-Zeit darüber nicht, gibt das Test-Kind den Port für den Lauf per
+  `release` frei, spricht direkt seriell und holt ihn per `acquire` zurück.
+  Läufe gegen das Gerät startet der Nutzer.

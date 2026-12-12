@@ -35,7 +35,7 @@ src/hal/         einzige Schicht mit Hardwarezugriff
 src/debug/       serielle Konsole, Variablen-Registry, Log-Ausgabe
 assets/          Quelldateien der Grafiken (Text-Raster, A7)
 tools/assets/    Konverter Grafik -> C-Header (Python-Standardbibliothek), Bazel-Regel
-tools/dbg/       Host-Werkzeug: Befehle senden, Log und Screenshot holen (pyserial aus PlatformIO)
+tools/dbg/       Host-Werkzeug: Befehle senden, Log und Screenshot holen (über debugMonitor, REST)
 ```
 
 Jedes Modul ist ein eigenes `cc_library` in Bazel; `core` hängt nicht am

@@ -83,13 +83,9 @@ Gleicher Seed und gleiche Konfiguration ergeben exakt dieselben Ergebnisse.
    Kopfzeile setzt nur diese Gruppe auf die Standardwerte.
 3. Mit der Maus über einen Regler fahren: Der Tooltip nennt den Hilfetext,
    den Standardwert und den Bereich. Doppelklick auf den Regler setzt den
-   Standardwert. Der Hilfetext kennzeichnet die Herkunft des Standardwerts:
-   „[Konzeptwert]“ steht für einen im Spielkonzept festgelegten Wert (u. a.
-   unruhige Nacht, allein gelassen, HP-Verluste, Schwierigkeitsstufen, die
-   Stufenfaktoren Portion, Häufchen und Hygiene, Baby-Hunger und -Spieltrieb),
-   „[Vorschlag, im Konzept offen]“ für einen Vorschlag, den das Konzept noch
-   nicht festlegt, „[Balancing]“ für einen Wert, der aus der Balancing-Runde
-   stammt (die Konzeptzahl steht dann im Hilfetext).
+   Standardwert. Der Hilfetext erklärt, was der Parameter bewirkt; den Wert
+   nennt nur der Regler. Das Spielkonzept verweist auf dieselben
+   Parameter-Pfade, die Zahlen stehen allein in `tools/sim/schema/params.json`.
 4. Im Reiter **Kinder** lässt sich der Anzeigename jedes Profils ändern.
 5. **Standardwerte** (Toolbar) setzt alle Regler und Profilnamen zurück, nach
    Bestätigung.
