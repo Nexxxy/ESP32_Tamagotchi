@@ -98,8 +98,15 @@ enum StateBits : uint32_t {
     kBitMedicine = 16,   // Medizin moeglich (krank, keine Wirkung)
     kBitWatch = 17,      // Bits 17-20: Schwelle 0-3 unterschritten (evt unter)
     kBitStrong = 21,     // Bits 21-25: Mangel in der starken Zone je Ursache (nur 0, 2, 4)
+    kBitMedRefused = 26, // Medizin abgelehnt (krank, keine Wirkung, starker Mangel: medizin_grund)
 };
 constexpr int kWatchMax = 4;
+
+// Namen der Ursachen (game::Cause) im Protokoll (medizin_grund): hunger, muedigkeit,
+// langeweile, haeufchen, schmutz; -1 = "-".
+const char* causeName(int cause);
+// Ursache zum Namen: 0-4, -1 fuer "-", -2 = unbekannt.
+int causeIndex(const char* name);
 
 // Werte des Tieres fuer set/get und evt unter.
 enum PetValue : int { kValHp = 0, kValSatt, kValFit, kValSpass, kValHyg, kValCount };

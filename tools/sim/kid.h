@@ -95,6 +95,8 @@ public:
     int8_t cause() const { return pet_.cause(); }
 
     bool canMedicine() const { return pet_.canMedicine(); }
+    int medicineBlockedBy() const { return pet_.medicineBlockedBy(); }
+    bool medicineRefused() const { return pet_.medicineBlockedBy() >= 0; }
     bool canBath() const { return pet_.canBath(); }
     bool canFeed() const { return pet_.canFeed(); }
     bool canPlay() const { return pet_.canPlay(); }
@@ -104,7 +106,7 @@ public:
     bool canDaycareEnd() const { return pet_.canDaycareEnd(); }
 
     void noteLook() { pet_.noteLook(); }
-    void giveMedicine() { pet_.giveMedicine(); }
+    bool giveMedicine() { return pet_.giveMedicine(); }
     bool clean(int q) { return pet_.clean(q); }
     bool bath() { return pet_.bath(); }
     bool feed() { return pet_.feed(); }
@@ -293,30 +295,49 @@ void KidLife<P>::look(int kind) {
     bool care = true;
     if (mode == game::kNightSleep && schonWin_) care = false;     // nachts: nur Medizin
     else if (asleep && rnd_.next() < K_.respekt) care = false;   // Schlaf am Tag respektieren
-    if (p.canMedicine() && rnd_.next() >= K_.medVerg) {          // Medizin weckt nicht
-        p.giveMedicine();
-        spend(4, K_.cMed);
-    }
-    if (care) {
-        for (int q = p.poopCount() - 1; q >= 0; q--) {
-            if (rnd_.next() < K_.verg) continue;
-            poopGone(q);
-            woke(p.clean(q));
-            spend(3, K_.cSauber);
+    // Medizin (weckt im Nachtschlaf, schlaf.nacht_medizin_weckt). Lehnt das Tier sie ab
+    // (hp.medizin_ablehnen: starker Mangel), kuemmert sich das Kind um das gezeigte Beduerfnis
+    // (medWant: auch nachts bzw. bei respektiertem Schlaf, ohne Vergessen, unabhaengig von seinen
+    // Schwellen) und gibt die Medizin danach einmal, wenn sie jetzt geht (kein weiterer Versuch
+    // in diesem Blick). Die Ablehnung selbst kostet keine Zeit.
+    bool medWant = false;
+    {
+        const bool canMed = p.canMedicine();
+        if ((canMed || p.medicineRefused()) && rnd_.next() >= K_.medVerg) {
+            if (canMed) {
+                woke(p.giveMedicine());
+                spend(4, K_.cMed);
+            } else {
+                medWant = true;
+            }
         }
-        if (p.hyg() < K_.pBaden && p.canBath() && rnd_.next() >= K_.verg) {
+    }
+    // Pflege fuer das Beduerfnis, das die Medizin gerade sperrt (nur mit medWant)
+    auto force = [&](int cause) { return medWant && p.medicineBlockedBy() == cause; };
+    if (care || medWant) {
+        if (care) {
+            for (int q = p.poopCount() - 1; q >= 0; q--) {
+                if (rnd_.next() < K_.verg) continue;
+                poopGone(q);
+                woke(p.clean(q));
+                spend(3, K_.cSauber);
+            }
+        }
+        if (p.canBath() && (force(game::kCauseDirt) || (care && p.hyg() < K_.pBaden && rnd_.next() >= K_.verg))) {
             woke(p.bath());
             spend(2, K_.cBaden);
         }
-        if (p.satt() < K_.pFeed && p.canFeed() && rnd_.next() >= K_.verg) {
-            while (p.satt() < K_.pFeed && p.canFeed()) {
+        const bool feedForced = force(game::kCauseHunger);
+        if (p.canFeed() && (feedForced || (care && p.satt() < K_.pFeed && rnd_.next() >= K_.verg))) {
+            while (p.canFeed() && (p.satt() < K_.pFeed || force(game::kCauseHunger))) {
                 woke(p.feed());
                 spend(0, K_.cFeed);
             }
         }
-        if (p.spass() < K_.pPlay && rnd_.next() >= K_.verg) {
+        const bool playForced = force(game::kCauseBored);
+        if (playForced || (care && p.spass() < K_.pPlay && rnd_.next() >= K_.verg)) {
             int r = 0;
-            while (r < K_.rounds && p.spass() < K_.pZiel && p.canPlay()) {
+            while (r < K_.rounds && (p.spass() < K_.pZiel || force(game::kCauseBored)) && p.canPlay()) {
                 // JS: wake(); fit -= ...; spass += ... * skill() - Wecken zieht keine Zufallszahl
                 const double sk = skill();
                 woke(p.play(sk));
@@ -329,6 +350,10 @@ void KidLife<P>::look(int kind) {
             }
         }
         p.clampAll();
+        if (medWant && p.canMedicine()) {  // zweiter und letzter Versuch in diesem Blick
+            woke(p.giveMedicine());
+            spend(4, K_.cMed);
+        }
     }
     if (!nightCheck && p.canLightOff() && (kind == 2 || (K_.pastBed.has(mod_) && rnd_.next() >= K_.lichtVerg))) {
         p.lightOff();
@@ -512,7 +537,7 @@ RunResult KidLife<P>::run() {
         needStep(1, p.below(console::kValSpass, K_.nSpass));
         needStep(2, p.below(console::kValHyg, K_.nHyg));
         needStep(3, p.poopCount() > 0);
-        needStep(4, p.canMedicine());
+        needStep(4, p.canMedicine() || p.medicineRefused());  // krank ohne Heil-Buff (auch abgelehnt)
         if (needOpen_[0] || needOpen_[1] || needOpen_[2] || needOpen_[3] || needOpen_[4]) A_.openMin[si_]++;
 
         // 8. Kind (zuerst: Ende eines Kontroll-Blicks, Licht wieder aus)

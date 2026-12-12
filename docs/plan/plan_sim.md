@@ -126,18 +126,21 @@ Begründungen im [[decisions|Entscheidungs-Log]].
     in keiner Zone. So gibt es keine Sackgasse aus krank, müde und
     gelangweilt: Das Kind lässt das Tier schlafen, danach kann es wieder
     spielen. Hunger und Schmutz kosten weiter HP.
-  - **Spaß in der Jugend:** Erst mit den Regeln zu Betreuung und Müdigkeit
-    neu messen. Stört der Langeweile-Mangel der Jugend danach noch, wird der
-    Spieltrieb der Jugend von 200 % gesenkt (Richtwert 150 %, Zahl aus der
-    Messung), nicht die Fitness-Kosten des Spielens.
+  - **Spaß in der Jugend:** Spieltrieb der Jugend 150 % statt 200 %
+    (`alter.jugend.spieltrieb`). Die Todesrate bleibt gleich, die Jugend ist
+    seltener gelangweilt und braucht etwas weniger Pflege. Die
+    Fitness-Kosten des Spielens bleiben.
   - **Rückmeldung bei Medizin:** Bei starkem Mangel (Satt, Spaß oder
     Hygiene unter 20) lehnt das Tier die Pille ab und zeigt das fehlende
     Bedürfnis; die Pille wird nicht verbraucht. Der Kern sperrt die Medizin
     dann und nennt den Grund (welcher Wert fehlt). Die Balken bekommen Marken
     bei 20 und 50 (Display-Aufgabe in [[plan_system]]).
   - **Nickerchen am Abend:** Der Schutz der unruhigen Nacht (Böden,
-    gebremster Abbau) gilt ab 18:00 auch, wenn das Tier bei Licht an ein
-    Nickerchen macht, nicht nur, solange es wach ist.
+    gebremster Abbau) gilt auch, wenn das Tier bei Licht an ein Nickerchen
+    macht, nicht nur, solange es wach ist. Die unruhige Nacht beginnt
+    weiter um 21:00: Zwischen 18 und 21 Uhr ist das Kind da, auf Normal
+    stirbt in dieser Zeit ohne jede Aktion kein Tier, und auf Schwer und
+    Ultra darf abendliches Vergessen Folgen haben.
   - **Aktionen im Nachtschlaf:** Jede Aktion weckt das Tier, auch Medizin;
     nur das Licht anmachen weckt es nicht (Kontroll-Blick, weckt erst nach
     mehr als 3 min Licht). Ein nachts gewecktes Tier schläft von selbst wieder
@@ -152,8 +155,12 @@ Begründungen im [[decisions|Entscheidungs-Log]].
     auf die Ziele 5/25/46 % Tod (Profil „normal“; „faul“ hat kein eigenes
     Ziel und darf immer sterben). Zusätzliches Ziel auf Normal: Vergisst das
     Kind einmal die Abgabe, überlebt das Tier den Schultag (7:30 bis 16:00
-    ohne Betreuung, aus dem üblichen Morgenstand, jede Lebensstufe); der Sim
-    prüft das mit einem eigenen Szenario. Der Krankheits-Faktor wirkt nicht (Krankheit
+    ohne Betreuung, jede Lebensstufe), und zwar aus dem mittleren Morgenstand
+    (Median) und aus einem schwächeren (25-%-Stand). Ein am Morgen krankes
+    Tier gehört nicht dazu: Es braucht vor der Schule Medizin. Reicht es
+    nicht, wird der Hunger der Jugend gesenkt (Wert aus der Messung) und
+    Normal danach neu eingemessen. Der Sim prüft das mit einem eigenen
+    Szenario (`helper/analysis/schultag.js`). Der Krankheits-Faktor wirkt nicht (Krankheit
     ist sofort mit Medizin heilbar) und steht auf allen Stufen auf 100 %; der
     Regler bleibt im Schema.
   - **Balancing-Paket:**
@@ -166,10 +173,16 @@ Begründungen im [[decisions|Entscheidungs-Log]].
       - Betreuung „sinkt langsam“ mit 50 % Abbau, Minima 40/50 für Satt und
         Fitness, Spaß ohne Untergrenze (Spaß-Minimum 0, Wert nach J1 neu
         einmessen).
-    - **Schwierigkeit:** HP-Verlust-Faktor auf allen Stufen 70 %, nur der
-      Abbau-Faktor steigt: 60 / 90 / 115 % (Normal / Schwer / Ultra; Ultra
-      115 statt 120 nach der Bestätigung, [[decisions]]).
-    - **Ergebnis der Balancing-Runde:** bestätigt mit mehr Leben und anderen
+    - **Schwierigkeit mit den Regeln aus Runde J:** HP-Verlust-Faktor /
+      Abbau-Faktor je Stufe: Normal 70 / 80 %, Schwer 85 / 115 %, Ultra
+      85 / 160 % (gemessen 4,4 / 25,8 / 46,1 % Tod für „normal“, Pflege
+      39 / 49 / 57 min am Tag). Der HP-Verlust ist nicht mehr auf allen
+      Stufen gleich: Normal behält 70 %, damit ein Schultag ohne Abgabe zu
+      überleben bleibt. Endgültige Werte nach K2/K3 mit neuen Seeds bestätigen.
+    - **Vorher (Paket A ohne Runde J):** HP-Verlust-Faktor auf allen Stufen
+      70 %, Abbau-Faktor 60 / 90 / 115 % (Ultra 115 statt 120 nach der
+      Bestätigung, [[decisions]]).
+    - **Ergebnis der Balancing-Runde zu Paket A:** bestätigt mit mehr Leben und anderen
       Seeds 5 / 27 / 44 % Tod für „normal“, Pflege 32 / 42 / 50 min am Tag.
     - **Folge:** Auf Normal sinken die Werte 40 % langsamer als die
       Konzeptwerte, z. B. Satt −1 je 8,3 statt 5 min.

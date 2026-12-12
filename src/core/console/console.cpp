@@ -93,6 +93,7 @@ const StopName kStopNames[] = {{"rng", kStopRng},     {"haeufchen", kStopPoop}, 
                                {"schlaf", kStopSleep}, {"stufe", kStopStage},   {"zustand", kStopWord}};
 
 const char* const kValueNames[kValCount] = {"hp", "satt", "fit", "spass", "hyg"};
+const char* const kCauseNames[game::kCauseCount] = {"hunger", "muedigkeit", "langeweile", "haeufchen", "schmutz"};
 const char* const kLevelNames[game::kLevelCount] = {"normal", "schwer", "ultra"};
 
 bool parseLevel(const char* s, int& level) {
@@ -131,6 +132,18 @@ const char* const kHelp[] = {
 };
 
 }  // namespace
+
+// --- Ursachen -------------------------------------------------------------------------------
+
+const char* causeName(int cause) { return cause >= 0 && cause < game::kCauseCount ? kCauseNames[cause] : "-"; }
+
+int causeIndex(const char* name) {
+    if (eq(name, "-")) return -1;
+    for (int c = 0; c < game::kCauseCount; c++) {
+        if (eq(name, kCauseNames[c])) return c;
+    }
+    return -2;
+}
 
 // --- Zahlen ---------------------------------------------------------------------------------
 
@@ -609,6 +622,7 @@ uint32_t Console::stateWord() const {
     }
     if (pet_.poopCount() > 0) w |= 1u << kBitPoop;
     if (pet_.canMedicine()) w |= 1u << kBitMedicine;
+    if (pet_.medicineBlockedBy() >= 0) w |= 1u << kBitMedRefused;
     for (int k = 0; k < watchCount_; k++) {
         const double v = watchVar_[k] == kValHp     ? pet_.hp
                          : watchVar_[k] == kValSatt ? pet_.satt
@@ -698,6 +712,7 @@ void Console::status(Writer& w) {
     w.key("haeufchen").i32(p.poopCount()).key("licht").i32(p.lampOn() ? 1 : 0).key("krank").i32(p.sick() ? 1 : 0);
     w.key("kann");
     canLetters(w);
+    w.key("medizin_grund").str(causeName(p.minute() >= 0 && !p.dead() && p.mode() != game::kEgg ? p.medicineBlockedBy() : -1));
     w.key("zustand").hex(word_).key("rng").hex(rng_.state());
     w.key("tot").i32(p.dead() ? 1 : 0).key("ende").i32(p.endMinute()).key("ursache").i32(p.cause());
 }
@@ -748,8 +763,9 @@ double* Console::petValue(int v) {
 namespace {
 const char* const kStateNames[] = {"min",    "tag",     "uhr",   "stufe",  "modus",       "hp",      "satt",
                                    "fit",    "spass",   "hyg",   "haeufchen", "licht",    "krank",   "medizin_bis",
-                                   "unruhig", "allein", "mangel", "mangel_stark", "kann", "zustand", "rng", "tot",
-                                   "ende",   "ursache", "gesamt", "enden", "seed",        "schwierigkeit", "start"};
+                                   "medizin_grund", "unruhig", "allein", "mangel", "mangel_stark", "kann", "zustand",
+                                   "rng",    "tot",     "ende",  "ursache", "gesamt", "enden", "seed", "schwierigkeit",
+                                   "start"};
 }
 
 bool Console::value(const char* name, Writer& w) {
@@ -795,6 +811,8 @@ bool Console::value(const char* name, Writer& w) {
         w.i32(p.sick() ? 1 : 0);
     } else if (eq(name, "medizin_bis")) {
         w.num(p.buffUntil(), exact_);
+    } else if (eq(name, "medizin_grund")) {
+        w.str(causeName(p.minute() >= 0 && !p.dead() && p.mode() != game::kEgg ? p.medicineBlockedBy() : -1));
     } else if (eq(name, "unruhig")) {
         w.i32(p.restlessNight() ? 1 : 0);
     } else if (eq(name, "allein")) {
@@ -969,6 +987,7 @@ void Console::cmdAct(int argc, char** argv) {
     game::Pet& p = pet_;
     if (an->act == kClean && q < 0) q = p.poopCount() - 1;
     const char* deny = nullptr;
+    char why[32];  // Text der Ablehnung (Medizin)
     switch (an->act) {
         case kFeed:
             if (!p.canFeed()) deny = "nicht moeglich (satt)";
@@ -987,7 +1006,15 @@ void Console::cmdAct(int argc, char** argv) {
             else if (q >= p.poopCount()) deny = "Index ausserhalb";
             break;
         case kMed:
-            if (!p.canMedicine()) deny = "nicht moeglich (nicht krank bzw. wirkt noch)";
+            if (p.medicineBlockedBy() >= 0) {
+                // abgelehnt: das fehlende Beduerfnis nennen (wie medizin_grund)
+                std::strcpy(why, "abgelehnt (");
+                std::strcat(why, causeName(p.medicineBlockedBy()));
+                std::strcat(why, ")");
+                deny = why;
+            } else if (!p.canMedicine()) {
+                deny = "nicht moeglich (nicht krank bzw. wirkt noch)";
+            }
             break;
         case kLight:
             if (!p.canLightOff()) deny = "nicht moeglich (aus bzw. Uhrzeit)";
@@ -1030,7 +1057,7 @@ void Console::cmdAct(int argc, char** argv) {
             woke = p.clean(q);
             break;
         case kMed:
-            p.giveMedicine();
+            woke = p.giveMedicine();
             break;
         case kLight:
             p.lightOff();

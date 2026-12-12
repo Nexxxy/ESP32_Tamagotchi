@@ -277,6 +277,51 @@ void testActions() {
     const std::string k2 = field(N.reply("get"), "kann");
     check(contains(k2, "S") && !contains(k2, "R"), "HP 90: normales Spiel, kein R (" + k2 + ")");
     check(S.ok("get mangel_stark"), "get mangel_stark");
+    // Medizin-Ablehnung (hp.medizin_ablehnen, Standard an): krank (HP 40), Satt 5 -> kein M in
+    // "kann", Grund hunger; nach dem Fuettern sofort moeglich
+    {
+        Session M;
+        M.ok("start seed=1 uhr=12:00");
+        M.reply("time run until rng");
+        check(M.reply("get medizin_grund") == "> ok medizin_grund=-" && field(M.reply("get"), "medizin_grund") == "-", "gesund: medizin_grund=-");
+        M.ok("set hp 40");
+        M.ok("time run 1");
+        M.ok("set satt 5");
+        const std::string st = M.reply("get");
+        check(field(st, "krank") == "1" && !contains(field(st, "kann"), "M") && field(st, "medizin_grund") == "hunger",
+              "krank, Satt 5: Medizin abgelehnt (" + st + ")");
+        check(M.reply("get medizin_grund") == "> ok medizin_grund=hunger", "get medizin_grund");
+        check(M.err("act medizin", "abgelehnt (hunger)"), "act medizin: abgelehnt mit Grund");
+        M.ok("set hyg 5");
+        check(M.reply("get medizin_grund") == "> ok medizin_grund=schmutz", "Hygiene 5 und Satt 5: zuerst schmutz");
+        M.ok("set hyg 100");
+        const std::string fed = M.reply("act fuettern");
+        check(contains(field(fed, "kann"), "M") && field(fed, "medizin_grund") == "-", "nach dem Fuettern: Medizin moeglich (" + fed + ")");
+        check(startsWith(M.reply("act medizin"), "> ok act=medizin geweckt=0"), "act medizin");
+        M.ok("set hp.medizin_ablehnen 0");
+        M.ok("set satt 5");
+        check(field(M.reply("get"), "medizin_grund") == "-", "Regel aus: kein Grund");
+        // Zustandswort: Bit 26 = Medizin abgelehnt
+        M.ok("set hp.medizin_ablehnen 1");
+        const std::string w = M.reply("time run 61");
+        uint32_t word = 0;
+        console::parseU32(field(w, "zustand").c_str(), word);
+        check(field(w, "medizin_grund") == "hunger" && ((word >> console::kBitMedRefused) & 1u) && !((word >> console::kBitMedicine) & 1u),
+              "Zustandswort: Bit 26 bei Ablehnung (" + w + ")");
+    }
+    // Medizin weckt im Nachtschlaf (schlaf.nacht_medizin_weckt, Standard an)
+    {
+        Session W;
+        W.ok("start seed=1 uhr=19:00");
+        W.reply("time run until 60");
+        W.ok("act licht_aus");
+        W.ok("time run 10");
+        W.ok("set hp 40");
+        const std::string s = W.reply("time run 1");
+        check(fieldInt(s, "modus") == game::kNightSleep && field(s, "krank") == "1", "krank im Nachtschlaf: " + s);
+        const std::string med = W.reply("act medizin");
+        check(startsWith(med, "> ok act=medizin geweckt=1") && fieldInt(med, "modus") == game::kAwake, "Medizin weckt: " + med);
+    }
     check(S.ok("act blick") && S.ok("act wecken"), "blick, wecken");
     check(S.ok("fmt exakt") && startsWith(field(S.reply("get"), "hp"), "0x"), "fmt exakt: Hex-Gleitkomma");
 }
@@ -515,6 +560,34 @@ void testKidViaProtocol() {
             const std::string what = "Betreuung sinkt langsam + Kontroll-Blick (aufwachen_licht " + std::to_string(static_cast<int>(wl)) + "), ";
             check(ns, what + schema::kProfileKeys[pk] + ": " + ni);
             note(what + schema::kProfileKeys[pk] + ": " + ni);
+        }
+    }
+    // Regeln aus Runde J (Standard an): Zufallskrankheit haeufig und lange, Blicke nachts, viel
+    // Vergessen (Pflege nur nach abgelehnter Medizin, Grund ueber medizin_grund), Medizin weckt nachts,
+    // Wiedereinschlafen, unruhige Nacht ab 18:00 (Nickerchen im Fenster)
+    {
+        SimConfig j;
+        for (const auto& e : std::vector<std::pair<const char*, double>>{{"hp.krankheit_chance", 40},
+                                                                          {"hp.gesund_ab", 90},
+                                                                          {"schlaf.unruhig.ab", 1080},
+                                                                          {"schlaf.wieder_einschlafen_an", 30},
+                                                                          {"profile.aktiv.verhalten.vergessen", 60},
+                                                                          {"profile.normal.verhalten.vergessen", 100},
+                                                                          {"profile.normal.blick.nacht", 90},
+                                                                          {"profile.faul.verhalten.vergessen", 80},
+                                                                          {"profile.faul.blick.nacht", 120}}) {
+            sim::setNum(j, e.first, e.second);
+        }
+        for (int pk = 0; pk < schema::kProfileCount; pk++) {
+            std::string ji;
+            bool js = false;
+            try {
+                js = sameAsDirect(j, pk, 6, ji);
+            } catch (const sim::ProtoError& e) {
+                ji = std::string("Protokollfehler: ") + e.what();
+            }
+            check(js, std::string("Regeln aus Runde J, ") + schema::kProfileKeys[pk] + ": " + ji);
+            note(std::string("Runde J, ") + schema::kProfileKeys[pk] + ": " + ji);
         }
     }
 }

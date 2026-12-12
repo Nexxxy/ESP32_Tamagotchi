@@ -149,6 +149,9 @@ Status parseStatus(const std::string& text) {
             s.end = toI32(v, "ende");
         } else if (k == "ursache") {
             s.cause = toI32(v, "ursache");
+        } else if (k == "medizin_grund") {
+            s.medBlock = console::causeIndex(v.c_str());
+            if (s.medBlock < -1) fail("Statuszeile: " + tok);
         } else if (k == "gesamt") {
             s.total = toI32(v, "gesamt");
         } else if (k == "stop") {
@@ -340,6 +343,7 @@ void ProtoPet::apply(const Status& s) {
     mode_ = static_cast<uint8_t>(s.mode);
     lamp_ = s.lamp;
     can_ = s.can;
+    medBlock_ = s.medBlock;
     poops_ = s.poops;
     dead_ = s.dead;
     endMin_ = s.end;
@@ -367,6 +371,11 @@ void ProtoPet::needStop(const char* what) const {
 double ProtoPet::value(int v) const {
     if (!valid_) fail("Werte des Tieres nur am Halt bekannt (Minute " + std::to_string(cur_) + ")");
     return v_[v];
+}
+
+int ProtoPet::medicineBlockedBy() const {
+    if (!valid_) fail("medizin_grund nur am Halt bekannt (Minute " + std::to_string(cur_) + ")");
+    return medBlock_;
 }
 
 bool ProtoPet::can(char c) const {

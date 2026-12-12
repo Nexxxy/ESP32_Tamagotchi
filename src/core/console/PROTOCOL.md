@@ -42,6 +42,7 @@ Antwort von `get` (ohne Namen), `start`, `act` und `time run`/`time warp`:
 | `haeufchen` | liegende Häufchen |
 | `licht`, `krank` | 0/1 |
 | `kann` | mögliche Aktionen: `M` Medizin, `B` Baden, `F` Füttern, `S` Spielen, `K` Kuchen, `L` Licht aus, `E` Licht an (ein), `H` Abholen aus der Betreuung (Mindestdauer um), `R` Spielen wäre ein ruhiges Spiel (HP unter `aktionen.spielen_ab_hp`, mit `aktionen.spielen_krank_spass` > 0; nur zusammen mit `S`); `-` keine bzw. keine Spielminute |
+| `medizin_grund` | warum das kranke Tier die Medizin ablehnt (`hp.medizin_ablehnen`): `hunger`, `langeweile` oder `schmutz` (Mangel in der starken Zone nach den aktuellen Werten, Prüfreihenfolge Schmutz, Hunger, Langeweile; ruhende Langeweile zählt nicht); `-` nimmt sie bzw. nicht krank oder Medizin wirkt noch |
 | `zustand` | Zustandswort der letzten Spielminute (siehe unten), hex |
 | `rng` | Stand des Zufallsgenerators, hex |
 | `tot`, `ende`, `ursache` | 0/1; Todesminute bzw. Lebensende als Engel; Ursache 0 Verhungern, 1 Müdigkeit, 2 Langeweile, 3 Häufchen, 4 Schmutz (−1 keine) |
@@ -61,9 +62,9 @@ und Stufen 1–5 in Spielminuten) und `gesamt`; `act` ergänzt `act` und `geweck
 | `reset` | neues Leben mit den Angaben des letzten `start` |
 | `state` | Block `state`: alle Werte `name=wert` (Namen wie bei `get`) |
 | `get` | Statuszeile; vor dem ersten `start`: `> ok leben=0` |
-| `get <name>` | ein Wert: `min tag uhr stufe modus hp satt fit spass hyg haeufchen licht krank medizin_bis unruhig allein mangel mangel_stark kann zustand rng tot ende ursache gesamt enden seed schwierigkeit start` (`mangel`, `mangel_stark`: Bitmaske je Ursache, hex), sonst Balancing-Parameter über den Gastgeber (Pfad wie in `sim-config.yml`, z. B. `hp.erholung`) |
+| `get <name>` | ein Wert: `min tag uhr stufe modus hp satt fit spass hyg haeufchen licht krank medizin_bis medizin_grund unruhig allein mangel mangel_stark kann zustand rng tot ende ursache gesamt enden seed schwierigkeit start` (`mangel`, `mangel_stark`: Bitmaske je Ursache, hex), sonst Balancing-Parameter über den Gastgeber (Pfad wie in `sim-config.yml`, z. B. `hp.erholung`) |
 | `set <name> <wert>` | `hp satt fit spass hyg` (0–100), `rng` (Zufallsstand), `seed` (für das nächste `start`/`reset`), Balancing-Parameter (mit den Grenzen des Schemas; wirken sofort, Stufendauern und Brutdauer ab dem nächsten `start`) |
-| `act <aktion> [arg]` | Aktion ohne Menü in der aktuellen Spielminute: `blick` (Allein-Uhr zurück), `fuettern`, `kuchen`, `spielen [geschick 0-1]` (Ergebnis des Minispiels, Standard 1; unter `aktionen.spielen_ab_hp` als ruhiges Spiel, siehe `R` in `kann`), `baden`, `sauber [index]` (Standard: jüngstes), `medizin`, `licht` bzw. `licht_aus` (aus, ab `schlaf.licht_aus_ab` bis `schlaf.taghell_ab`), `licht_an` (jederzeit, wenn aus; weckt nicht sofort, ein schlafendes Tier wacht wie beim Tageslicht auf), `abgabe` bzw. `betreuung`, `abholen` (erst nach `betreuung.min_dauer`), `wecken`. Nicht möglich (z. B. satt): `> err act: <aktion>: <grund>` |
+| `act <aktion> [arg]` | Aktion ohne Menü in der aktuellen Spielminute: `blick` (Allein-Uhr zurück), `fuettern`, `kuchen`, `spielen [geschick 0-1]` (Ergebnis des Minispiels, Standard 1; unter `aktionen.spielen_ab_hp` als ruhiges Spiel, siehe `R` in `kann`), `baden`, `sauber [index]` (Standard: jüngstes), `medizin` (bei starkem Mangel abgelehnt: `> err act: medizin: abgelehnt (<grund>)`, Grund wie `medizin_grund`; im Nachtschlaf weckt sie mit `schlaf.nacht_medizin_weckt`, dann `geweckt=1`), `licht` bzw. `licht_aus` (aus, ab `schlaf.licht_aus_ab` bis `schlaf.taghell_ab`), `licht_an` (jederzeit, wenn aus; weckt nicht sofort, ein schlafendes Tier wacht wie beim Tageslicht auf), `abgabe` bzw. `betreuung`, `abholen` (erst nach `betreuung.min_dauer`), `wecken`. Nicht möglich (z. B. satt): `> err act: <aktion>: <grund>` |
 | `time` | `min tag uhr` |
 | `time run <dauer> [until …] [draw <ab>]` | Lockstep: so schnell wie möglich rechnen, Ereignisse melden, dann anhalten |
 | `time run until <bedingung>… [draw <ab>]` | Bedingungen: Spielminute (Halt nach dieser Minute), `rng` (die Spiellogik hat Zufallszahlen gezogen), `haeufchen` (erschienen), `krank` (Zufallskrankheit), `schlaf` (Nickerchen bzw. Nachtschlaf beginnt), `stufe`, `zustand` (Zustandswort geändert); mit Dauer gilt das Frühere |
@@ -119,6 +120,7 @@ dass jede Minute ein Befehl nötig ist (siehe Test-Kind).
 | 16 | Medizin möglich |
 | 17–20 | Schwelle 0–3 (`evt unter`) unterschritten |
 | 21–25 | Mangel in der starken Zone, Reihenfolge wie 10–14 (nur Hunger, Langeweile, Schmutz; Müdigkeit und Häufchen haben keine Zonen, Bits 22 und 24 sind immer 0) |
+| 26 | Medizin abgelehnt (krank, aber `medizin_grund` ist nicht `-`) |
 
 Mit den Ereignissen kennt ein Leser für jede Minute zwischen zwei Halten alles,
 was die Auswertung des Simulators je Minute braucht, ohne jede Minute zu fragen.

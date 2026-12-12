@@ -113,29 +113,31 @@ hygiene:
 # „Mittlere Zone unter“ den Anteil „Faktor mittlere Zone“. Im Nachtschlaf
 # (Schonzeit) und in der Betreuung sinkt HP nie.
 hp:
-  verhungern_unter: 20     # Verhungern unter [Satt], 0–50 in 5er-Schritten
-  verlust_hunger: 7        # HP-Verlust Verhungern [HP/h], 0–30
-  muede_unter: 10          # Müdigkeit unter [Fit.], 0–50 in 5er-Schritten
-  verlust_muede: 4         # HP-Verlust Müdigkeit [HP/h], 0–30
-  langeweile_unter: 20     # Langeweile unter [Spaß], 0–50 in 5er-Schritten
-  verlust_langeweile: 4    # HP-Verlust Langeweile [HP/h], 0–30
-  verlust_haeufchen: 4     # HP-Verlust Häufchen [HP/h], 0–30
-  verlust_dreckig: 4       # HP-Verlust Schmutz [HP/h], 0–30
-  mittel_unter: 50         # Mittlere Zone unter [Pkt.], 0–80 in 5er-Schritten
-  mittel_faktor: 25        # Faktor mittlere Zone [%], 0–100 in 5er-Schritten
-  mittel_erholung: 1       # Erholung bei mittlerer Zone (0 = blockiert, 1 = läuft weiter)
-  erholung: 2              # HP-Erholung ohne Mangel [HP/h], 0–20
-  krank_unter: 50          # Krank unter [HP], 10–90 in 5er-Schritten
-  gesund_ab: 60            # Gesund ab [HP], 10–100 in 5er-Schritten
-  sterben_unter: 20        # Im Sterben unter [HP], 5–50 in 5er-Schritten
-  fitness_schwach: 150     # Fitness-Abbau schwach [%], 100–300 in 10er-Schritten
-  fitness_sterben: 200     # Fitness-Abbau im Sterben [%], 100–400 in 10er-Schritten
-  medizin_dauer: 60        # Heil-Buff Dauer [min], 15–240 in 15er-Schritten
-  medizin_hp: 30           # Heil-Buff [HP/h], 5–100 in 5er-Schritten
-  medizin_modus: 1         # Heil-Buff bei Mängeln (0 = immer, 1 = nur Stillstand)
-  krankheit_intervall: 15  # Zufallskrankheit: Wurf alle [min], 5–60 in 5er-Schritten
-  krankheit_chance: 6      # Zufallskrankheit: Chance [/10 000], 0–50
-  krankheit_verlust: 60    # Zufallskrankheit: HP-Verlust [%], 10–90 in 5er-Schritten
+  verhungern_unter: 20       # Verhungern unter [Satt], 0–50 in 5er-Schritten
+  verlust_hunger: 7          # HP-Verlust Verhungern [HP/h], 0–30
+  muede_unter: 10            # Müdigkeit unter [Fit.], 0–50 in 5er-Schritten
+  verlust_muede: 4           # HP-Verlust Müdigkeit [HP/h], 0–30
+  langeweile_unter: 20       # Langeweile unter [Spaß], 0–50 in 5er-Schritten
+  verlust_langeweile: 4      # HP-Verlust Langeweile [HP/h], 0–30
+  langeweile_muede_pause: 1  # Langeweile bei Müdigkeit (0 = zählt, 1 = ruht)
+  verlust_haeufchen: 4       # HP-Verlust Häufchen [HP/h], 0–30
+  verlust_dreckig: 4         # HP-Verlust Schmutz [HP/h], 0–30
+  mittel_unter: 50           # Mittlere Zone unter [Pkt.], 0–80 in 5er-Schritten
+  mittel_faktor: 25          # Faktor mittlere Zone [%], 0–100 in 5er-Schritten
+  mittel_erholung: 1         # Erholung bei mittlerer Zone (0 = blockiert, 1 = läuft weiter)
+  erholung: 2                # HP-Erholung ohne Mangel [HP/h], 0–20
+  krank_unter: 50            # Krank unter [HP], 10–90 in 5er-Schritten
+  gesund_ab: 60              # Gesund ab [HP], 10–100 in 5er-Schritten
+  sterben_unter: 20          # Im Sterben unter [HP], 5–50 in 5er-Schritten
+  fitness_schwach: 150       # Fitness-Abbau schwach [%], 100–300 in 10er-Schritten
+  fitness_sterben: 200       # Fitness-Abbau im Sterben [%], 100–400 in 10er-Schritten
+  medizin_dauer: 60          # Heil-Buff Dauer [min], 15–240 in 15er-Schritten
+  medizin_ablehnen: 1        # Medizin bei starkem Mangel (0 = nimmt sie, 1 = lehnt ab)
+  medizin_hp: 30             # Heil-Buff [HP/h], 5–100 in 5er-Schritten
+  medizin_modus: 1           # Heil-Buff bei Mängeln (0 = immer, 1 = nur Stillstand)
+  krankheit_intervall: 15    # Zufallskrankheit: Wurf alle [min], 5–60 in 5er-Schritten
+  krankheit_chance: 6        # Zufallskrankheit: Chance [/10 000], 0–50
+  krankheit_verlust: 60      # Zufallskrankheit: HP-Verlust [%], 10–90 in 5er-Schritten
 
 # === Tier – Aktionen ===
 # Wirkung und Voraussetzungen der Aktionen.
@@ -159,30 +161,35 @@ aktionen:
 # Nachtschlaf (Schonzeit), Licht und Nickerchen. Die Zeiten hier sind die
 # des Tieres, getrennt von den Tagesabschnitten des Kindes.
 schlaf:
-  schonzeit_ab: "18:00"     # Nacht/Schonzeit ab (HH:MM, Schritt 15 min)
-  schonzeit_bis: "07:00"    # Nacht/Schonzeit bis (HH:MM, Schritt 15 min)
-  schonzeit_abbau: 25       # Abbau in der Schonzeit [%], 0–100 in 5er-Schritten
-  schonzeit_spass_modus: 1  # Spaß-Abbau in der Schonzeit (0 = wie Abbau, 1 = eigener Wert)
-  schonzeit_spass: 50       # Spaß-Abbau in der Schonzeit: Wert [%], 0–200 in 5er-Schritten
-  haeufchen_nacht_max: 1    # Häufchen nachts höchstens [Stk.], 0–3
-  schonzeit_haeufchen: 1    # Häufchen in der Schonzeit (0 = wie am Tag, 1 = ruhen)
-  fitness_nacht: 10         # Fitness im Nachtschlaf [Pkt./h], 0–50
-  licht_aus_ab: "18:00"     # Licht aus möglich ab (HH:MM, Schritt 15 min)
-  taghell_ab: "08:00"       # Taghell ab (HH:MM, Schritt 15 min)
-  einschlafen: 4            # Einschlafen nach Licht aus [min], 1–30
-  aufwachen_fitness: 90     # Aufwachen über Fitness [Fit.], 50–100 in 5er-Schritten
-  aufwachen_licht: 3        # Aufwachen: Licht an länger als [min], 0–15
-  nickerchen_unter: 40      # Nickerchen unter Fitness [Fit.], 0–100 in 5er-Schritten
-  nickerchen_ruhe: 5        # Nickerchen nach Ruhe von [min], 1–60
-  fitness_nickerchen: 20    # Fitness im Nickerchen [Pkt./h], 0–60
-  nickerchen_bis: 70        # Nickerchen endet ab Fitness [Fit.], 10–100 in 5er-Schritten
-  wecken_kosten: 5          # Wecken kostet Fitness [Pkt.], 0–30
+  schonzeit_ab: "18:00"       # Nacht/Schonzeit ab (HH:MM, Schritt 15 min)
+  schonzeit_bis: "07:00"      # Nacht/Schonzeit bis (HH:MM, Schritt 15 min)
+  schonzeit_abbau: 25         # Abbau in der Schonzeit [%], 0–100 in 5er-Schritten
+  schonzeit_spass_modus: 1    # Spaß-Abbau in der Schonzeit (0 = wie Abbau, 1 = eigener Wert)
+  schonzeit_spass: 50         # Spaß-Abbau in der Schonzeit: Wert [%], 0–200 in 5er-Schritten
+  haeufchen_nacht_max: 1      # Häufchen nachts höchstens [Stk.], 0–3
+  schonzeit_haeufchen: 1      # Häufchen in der Schonzeit (0 = wie am Tag, 1 = ruhen)
+  fitness_nacht: 10           # Fitness im Nachtschlaf [Pkt./h], 0–50
+  licht_aus_ab: "18:00"       # Licht aus möglich ab (HH:MM, Schritt 15 min)
+  taghell_ab: "08:00"         # Taghell ab (HH:MM, Schritt 15 min)
+  einschlafen: 4              # Einschlafen nach Licht aus [min], 1–30
+  aufwachen_fitness: 90       # Aufwachen über Fitness [Fit.], 50–100 in 5er-Schritten
+  aufwachen_licht: 3          # Aufwachen: Licht an länger als [min], 0–15
+  nickerchen_unter: 40        # Nickerchen unter Fitness [Fit.], 0–100 in 5er-Schritten
+  nickerchen_ruhe: 5          # Nickerchen nach Ruhe von [min], 1–60
+  fitness_nickerchen: 20      # Fitness im Nickerchen [Pkt./h], 0–60
+  nickerchen_bis: 70          # Nickerchen endet ab Fitness [Fit.], 10–100 in 5er-Schritten
+  wecken_kosten: 5            # Wecken kostet Fitness [Pkt.], 0–30
+  nacht_medizin_weckt: 1      # Medizin im Nachtschlaf (0 = weckt nicht, 1 = weckt)
+  wieder_einschlafen_aus: 15  # Wieder einschlafen bei Licht aus [min], 0–60
+  wieder_einschlafen_an: 60   # Wieder einschlafen bei Licht an [min], 0–240 in 5er-Schritten
+  unruhig_nickerchen: 1       # Unruhige Nacht im Nickerchen (0 = nur wach, 1 = auch im Nickerchen)
 
   # --- Tier – Unruhige Nacht ---
   # Das Tier ist nachts wach, meist weil das Licht noch brennt (Licht aus
   # vergessen). Von „Unruhig ab“ bis zum Ende der Schonzeit gelten dann
   # gedämpfte Regeln statt der vollen Tagesregeln: Abbau in Prozent der
-  # Tagesrate, weniger HP-Verlust und ein HP-Boden. Nicht in der Betreuung.
+  # Tagesrate, weniger HP-Verlust und ein HP-Boden; mit „Unruhige Nacht im
+  # Nickerchen“ (Tier – Schlaf) auch im Nickerchen. Nicht in der Betreuung.
   # Alte Regel (volle Tagesregeln): Abbau und HP-Verlust je 100 %, Boden 0.
   unruhig:
     ab: "21:00"     # Unruhig ab (HH:MM, Schritt 15 min)
@@ -203,11 +210,11 @@ schlaf:
 # Abgabe weggeräumt, Satt, Fitness und Spaß auf die Untergrenzen angehoben
 # und sinken in der Betreuung bis dorthin.
 betreuung:
-  max_dauer: 8     # Höchstdauer [h], 1–12 in 0,5er-Schritten
+  max_dauer: 10    # Höchstdauer [h], 1–12 in 0,5er-Schritten
   min_dauer: 60    # Mindestdauer [min], 0–240 in 15er-Schritten
   satt_min: 40     # Untergrenze Satt [Satt], 0–80 in 5er-Schritten
   fitness_min: 50  # Untergrenze Fitness [Fit.], 0–80 in 5er-Schritten
-  spass_min: 20    # Untergrenze Spaß [Spaß], 0–80 in 5er-Schritten
+  spass_min: 0     # Untergrenze Spaß [Spaß], 0–80 in 5er-Schritten
   modus: 1         # Betreuung: Modus (0 = Untergrenzen, 1 = sinkt langsam)
   abbau: 50        # Abbau in der Betreuung [%], 0–100 in 5er-Schritten
 

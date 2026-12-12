@@ -104,6 +104,7 @@ struct Status {
     uint32_t word = 0, rng = 0;
     int32_t end = 0, total = 0;
     int cause = -1;
+    int medBlock = -1;  // medizin_grund: Ursache (game::Cause), -1 = keine Ablehnung
     int32_t ends[game::kStageCount + 1] = {};
 };
 Status parseStatus(const std::string& text);
@@ -155,6 +156,10 @@ public:
     int8_t cause() const { return static_cast<int8_t>(cause_); }
 
     bool canMedicine() const { return valid_ ? can('M') : bit(console::kBitMedicine); }
+    // Ablehnung der Medizin: Grund nur am Halt bzw. nach Aktionen (Statuszeile medizin_grund),
+    // ob abgelehnt auch zwischen den Halten (Zustandswort).
+    int medicineBlockedBy() const;
+    bool medicineRefused() const { return valid_ ? medBlock_ >= 0 : bit(console::kBitMedRefused); }
     bool canBath() const { return can('B'); }
     bool canFeed() const { return can('F'); }
     bool canPlay() const { return can('S'); }
@@ -164,7 +169,7 @@ public:
     bool canDaycareEnd() const { return can('H'); }
 
     void noteLook();
-    void giveMedicine() { act("medizin"); }
+    bool giveMedicine() { return act("medizin"); }
     bool clean(int q) { return act("sauber " + std::to_string(q)); }
     bool bath() { return act("baden"); }
     bool feed() { return act("fuettern"); }
@@ -217,6 +222,7 @@ private:
     bool lamp_ = true, valid_ = false, atStop_ = false;
     double v_[console::kValCount] = {};
     std::string can_;
+    int medBlock_ = -1;
     int poops_ = 0;
     bool dead_ = false;
     int32_t endMin_ = 0;

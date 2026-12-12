@@ -4,8 +4,10 @@
 // und dessen Node-Tests), den die C++-Fassung bitgleich nachrechnete; seit der Haeufchen-Grenze
 // und dem Schmutz je Haeufchen (S8) sind Hashes und Fingerabdruecke aus der C++-Fassung
 // neu eingefroren. Die neutralen Fingerabdruecke rechnen mit den Werten vor dem Balancing
-// (setPreBalancing); die Hashes der Standardwerte sind seit Paket A (Balancing) und der Regel
-// "Licht aus bis Taghell" neu eingefroren. Bereiche:
+// (setPreBalancing); die Hashes der Standardwerte sind seit Paket A (Balancing), der Regel
+// "Licht aus bis Taghell" und den Regeln aus Runde J neu eingefroren. Der Heil-Buff wirkt seit
+// N1 genau medizin_dauer Minuten (vorher eine Minute zu kurz); das hat auch die neutralen
+// Fingerabdruecke und Hashes neu eingefroren. Bereiche:
 //   test.cpp         Zufallsgenerator (mulberry32, seedFor), JS-Mathematik (Math.round,
 //                    Math.log, Math.cos), Zahlformat (String(x), toFixed), Parameter-Schema,
 //                    eingefrorene Fingerabdruecke und Hashes aller Kennzahlen
@@ -13,17 +15,19 @@
 //   test_rules.cpp   Regeln, Laeufe, Statistik und Beispiel-Laeufe
 //   test_regler.cpp  Regeln aus Runde G als Regler (S9): mittlere Zone, Heil-Buff, Haeufchen
 //                    nachts, Spass in der Schonzeit, Licht an, Mindestdauer der Betreuung,
-//                    Licht aus bis Taghell
+//                    Licht aus bis Taghell; Regeln aus Runde J (Betreuung, Langeweile bei
+//                    Muedigkeit, Medizin-Ablehnung, Medizin nachts, Wieder-Einschlafen,
+//                    unruhige Nacht im Nickerchen) und Heil-Buff-Dauer (N1)
 //   test_console.cpp Konsolen-Protokoll (Zahlen, Befehle, time run), Test-Kind ueber das
 //                    Protokoll (gleich dem direkten Lauf), Replay
 // Exit-Code 0 = alles gruen, 1 = mindestens ein Fehler.
 //
 // Eingefrorene Hashes (Kennzahlen aller drei Profile, Seed 1, 100 Laeufe):
-//   neutrale Werte Normal 100/100/100  abd0b2f4   (= alte simulation.schwierigkeit 100)
-//   neutrale Werte Schwer 110/110/110  d1c1d548
-//   neutrale Werte Ultra 125/125/125   89eefcfc
-//   Standardwerte (Stufe Normal)       92e3c1f1
-//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: db85e4e7 / 5b5cddb2 / 9d447b3e
+//   neutrale Werte Normal 100/100/100  e6e70833   (= alte simulation.schwierigkeit 100)
+//   neutrale Werte Schwer 110/110/110  0a9e12ad
+//   neutrale Werte Ultra 125/125/125   7155121c
+//   Standardwerte (Stufe Normal)       f9028a9e
+//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: 5b3e9649 / 3d31f320 / 954bea0c
 
 #include <chrono>
 #include <cmath>
@@ -97,6 +101,13 @@ void setPreBalancing(SimConfig& c) {
                                                   {"betreuung.satt_min", 40},
                                                   {"betreuung.fitness_min", 40},
                                                   {"betreuung.spass_min", 10},
+                                                  {"betreuung.max_dauer", 8},
+                                                  {"hp.langeweile_muede_pause", 0},
+                                                  {"hp.medizin_ablehnen", 0},
+                                                  {"schlaf.unruhig_nickerchen", 0},
+                                                  {"schlaf.nacht_medizin_weckt", 0},
+                                                  {"schlaf.wieder_einschlafen_aus", 0},
+                                                  {"schlaf.wieder_einschlafen_an", 0},
                                                   {"schwierigkeit.normal.abbau", 100},
                                                   {"schwierigkeit.normal.hp_verlust", 100},
                                                   {"schwierigkeit.normal.krankheit", 100},
@@ -332,11 +343,13 @@ void testNeutralNormal() {
     const sim::JobResult r = run(c);
     // Fingerabdruck des Modells vor unruhiger Nacht, allein gelassen und den neuen Stufenfaktoren;
     // neu aufgenommen beim wartenden Haeufchen (Haeufchen nach Mahlzeit) und bei Haeufchen-Grenze
-    // und Schmutz je Haeufchen (S8: Standardwerte der Haeufchen-Regeln, nicht neutralisiert)
-    const Fp fp[] = {{0, 17.0158, 59.8209, 10.6224, 46.8906}, {80, 8.3994, 34.6951, 9.3843, 15.5638}, {100, 1.6127, 9.6206, 4.6882, 4.4254}};
+    // und Schmutz je Haeufchen (S8: Standardwerte der Haeufchen-Regeln, nicht neutralisiert) sowie
+    // beim Bugfix der Heil-Buff-Dauer (N1: wirkt genau hp.medizin_dauer Minuten statt eine Minute
+    // weniger; kein Regler, darum auch in den neutralen Werten; vorher abd0b2f4)
+    const Fp fp[] = {{0, 17.0158, 59.9156, 10.6488, 46.86}, {75, 8.7261, 34.6832, 9.3975, 15.5565}, {100, 1.6229, 9.5157, 4.677, 4.422}};
     checkFingerprint(r.levels[0], fp, "Neutral Normal");
     const std::string h = sim::summaryHash(r.levels[0]);
-    check(h == "abd0b2f4", "Neutral Normal: Hash " + h + ", soll abd0b2f4");
+    check(h == "e6e70833", "Neutral Normal: Hash " + h + ", soll e6e70833");
 }
 
 void testNeutralLevels() {
@@ -347,8 +360,9 @@ void testNeutralLevels() {
         const char* hash;
         bool hasFp;
     };
-    const L ls[] = {{"schwer", 1, 110, "d1c1d548", true}, {"ultra", 2, 125, "89eefcfc", false}};
-    const Fp schwer[] = {{0, 17.0158, 60.4621, 11.0829, 46.8924}, {90, 6.9056, 35.3582, 9.9166, 15.3632}, {100, 1.3188, 9.1353, 4.9473, 4.4334}};
+    // seit dem Bugfix der Heil-Buff-Dauer (N1) neu eingefroren; vorher d1c1d548 / 89eefcfc
+    const L ls[] = {{"schwer", 1, 110, "0a9e12ad", true}, {"ultra", 2, 125, "7155121c", false}};
+    const Fp schwer[] = {{0, 17.0158, 60.5138, 11.0729, 46.8306}, {90, 6.6814, 35.8006, 10.0072, 15.5395}, {100, 1.3184, 9.1539, 4.9491, 4.435}};
     for (const L& l : ls) {
         SimConfig c = neutralCfg();
         sim::setNum(c, "schwierigkeit.stufe", l.level);
@@ -364,9 +378,13 @@ void testNeutralLevels() {
 
 void testDefaultHashes() {
     {
+        // Neu eingefroren mit den Standardwerten aus Runde J (Betreuung bis 10 h ohne
+        // Spass-Untergrenze, Langeweile ruht bei Muedigkeit, Medizin-Ablehnung, Medizin weckt
+        // nachts samt Wieder-Einschlafen, unruhige Nacht im Nickerchen) und dem Heil-Buff von
+        // genau medizin_dauer Minuten (N1); vorher 92e3c1f1 bzw. db85e4e7/5b5cddb2/9d447b3e.
         const sim::JobResult r = run(SimConfig{});
         const std::string h = sim::summaryHash(r.levels[0]);
-        check(h == "92e3c1f1", "Standardwerte: Hash " + h + ", soll 92e3c1f1");
+        check(h == "f9028a9e", "Standardwerte: Hash " + h + ", soll f9028a9e");
     }
     {
         SimConfig c;
@@ -374,7 +392,7 @@ void testDefaultHashes() {
         sim::setNum(c, "simulation.laeufe", 20);
         sim::setNum(c, "simulation.seed", 7);
         const sim::JobResult r = run(c);
-        const char* const want[] = {"db85e4e7", "5b5cddb2", "9d447b3e"};
+        const char* const want[] = {"5b3e9649", "3d31f320", "954bea0c"};
         check(r.all && r.levels.size() == 3, "Alle: drei Stufen");
         for (size_t l = 0; l < r.levels.size() && l < 3; l++) {
             const std::string h = sim::summaryHash(r.levels[l]);
@@ -395,9 +413,9 @@ int main() {
     runCase("Zahlformat: String(x) und toFixed wie im JS", testFormat);
     runCase("Schema: eindeutige Pfade, Standardwerte im Bereich und auf Schrittweite", testSchema);
     configCases();
-    runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash abd0b2f4", testNeutralNormal);
-    runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (d1c1d548) und Ultra 125/125/125 (89eefcfc)", testNeutralLevels);
-    runCase("Standardwerte: Hash 92e3c1f1; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
+    runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash e6e70833", testNeutralNormal);
+    runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (0a9e12ad) und Ultra 125/125/125 (7155121c)", testNeutralLevels);
+    runCase("Standardwerte: Hash f9028a9e; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
     ruleCases();
     reglerCases();
     consoleCases();

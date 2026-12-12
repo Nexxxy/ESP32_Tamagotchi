@@ -51,7 +51,10 @@ const ALT = [
   'schwierigkeit.schwer.abbau=110', 'schwierigkeit.schwer.hp_verlust=165', 'schwierigkeit.schwer.krankheit=200',
   'schwierigkeit.ultra.abbau=115', 'schwierigkeit.ultra.hp_verlust=200', 'schwierigkeit.ultra.krankheit=200',
   'profile.aktiv.verhalten.licht_morgen=0', 'profile.normal.verhalten.licht_morgen=0', 'profile.faul.verhalten.licht_morgen=0',
-  'profile.aktiv.verhalten.nacht_licht=0', 'profile.normal.verhalten.nacht_licht=0', 'profile.faul.verhalten.nacht_licht=0'
+  'profile.aktiv.verhalten.nacht_licht=0', 'profile.normal.verhalten.nacht_licht=0', 'profile.faul.verhalten.nacht_licht=0',
+  // Fragerunde J (Stand 12.12.): neue Regler mit neutralem Wert = alte Regel. Der Heil-Buff-Bugfix (volle 60 min) ist kein Regler und gilt auch fuer ALT.
+  'hp.langeweile_muede_pause=0', 'hp.medizin_ablehnen=0', 'schlaf.nacht_medizin_weckt=0', 'schlaf.wieder_einschlafen_aus=0',
+  'schlaf.wieder_einschlafen_an=0', 'schlaf.unruhig_nickerchen=0', 'betreuung.max_dauer=8'   // betreuung.spass_min steht oben (ALT 10, Paket U/A 20)
 ];
 
 /** Letzter Wert je Schluessel gewinnt, Reihenfolge des ersten Auftretens bleibt (bereinigte --set-Liste). */

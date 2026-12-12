@@ -12,7 +12,11 @@
 // Licht an (lightOn) und Mindestdauer der Betreuung (betreuung.min_dauer; Standard 60 min),
 // ruhiges Spiel unter der HP-Grenze (aktionen.spielen_krank_*), Erholung trotz mittlerer
 // Zone (hp.mittel_erholung) und Betreuung "sinkt langsam" (betreuung.modus, betreuung.abbau).
-// Licht aus geht von schlaf.licht_aus_ab bis schlaf.taghell_ab (Rules::lightOk).
+// Licht aus geht von schlaf.licht_aus_ab bis schlaf.taghell_ab (Rules::lightOk). Regeln aus
+// Runde J: Langeweile ruht bei Muedigkeit (hp.langeweile_muede_pause), Medizin-Ablehnung bei
+// starkem Mangel (hp.medizin_ablehnen, medicineBlockedBy), unruhige Nacht auch im Nickerchen
+// (schlaf.unruhig_nickerchen), Medizin weckt im Nachtschlaf (schlaf.nacht_medizin_weckt) und
+// Wiedereinschlafen nach naechtlichem Wecken (schlaf.wieder_einschlafen_aus/_an).
 // Plattformneutral (Firmware und PC): kein Heap, keine Exceptions, keine Ein-/Ausgabe.
 //
 // Ablauf einer Spielminute (wie im JS):
@@ -96,6 +100,8 @@ struct Rules {
     double midF = 0;   // Anteil des Verlusts in der mittleren Zone (0-1)
     int medMode = 0;   // Heil-Buff bei Maengeln: 0 immer, 1 hoechstens Stillstand
     int midHeal = 0;   // Erholung bei mittlerer Zone: 0 blockiert, 1 laeuft weiter (minus Verlust)
+    int lwPause = 0;   // Langeweile ruht im Nickerchen bzw. bei Fitness unter napU (1) oder zaehlt (0)
+    int medRefuse = 0; // Medizin bei starkem Mangel: 0 nimmt sie, 1 lehnt ab (medicineBlockedBy)
     double lnSatt = 0, lnSpass = 0, lnHyg = 0, lnFit = 0, lnHp = 0, lnBoden = 0;
     double alAb = 0, alHp = 0, alBoden = 0, alMax = 0;
     double heal = 0, medHp = 0, medDur = 0;
@@ -114,6 +120,10 @@ struct Rules {
     double schonAb = 0, schonBis = 0, lichtAusAb = 0;
     double taghell = 0, einschlafen = 0, wakeFit = 0, wakeLight = 0;
     double napU = 0, napRuhe = 0, napBis = 0, weckFit = 0;
+    int lnNap = 0;          // unruhige Nacht auch im Nickerchen (1) bzw. nur wach (0)
+    int nightMedWake = 0;   // Medizin weckt ein Tier im Nachtschlaf (1)
+    double reSleepOff = 0;  // nachts geweckt: wieder einschlafen bei Licht aus nach ... min (0 = alte Regel)
+    double reSleepOn = 0;   // nachts geweckt: wieder einschlafen bei Licht an nach ... min (0 = aus)
     int32_t betrMax = 0;
     int32_t betrMin = 0;  // Abholen fruehestens nach so vielen Minuten
     double bSatt = 0, bFit = 0, bSpass = 0;
@@ -165,15 +175,31 @@ public:
 
     // --- Aktionen in der aktuellen Minute (nach tick) ------------------------------------
     // Jede Pflege-Aktion weckt ein schlafendes Tier (Fitness-Kosten); Rueckgabe true, wenn
-    // es dabei geweckt wurde. Medizin und Licht wecken nicht.
+    // es dabei geweckt wurde. Medizin weckt nur im Nachtschlaf (schlaf.nacht_medizin_weckt),
+    // Licht weckt nicht sofort.
 
     // Blick des Spielers (setzt die Allein-Uhr zurueck).
     void noteLook() { lastLook_ = minute_; }
-    // Wecken bzw. Ruhe stoeren (setzt die Nickerchen-Ruhe zurueck).
+    // Wecken bzw. Ruhe stoeren (setzt die Nickerchen-Ruhe zurueck). Aus dem Nachtschlaf
+    // geweckt: das Tier schlaeft in der Schonzeit von selbst wieder ein (Schritt 6).
     bool wake();
 
-    bool canMedicine() const { return sick_ && buffUntil_ <= minute_; }
-    void giveMedicine() { buffUntil_ = minute_ + r_->medDur; }
+    // Medizin moeglich: krank, kein Heil-Buff mehr und nicht abgelehnt (medicineBlockedBy).
+    bool canMedicine() const { return sick_ && buffUntil_ <= minute_ && medicineBlockedBy() < 0; }
+    // Grund, aus dem ein krankes Tier ohne Heil-Buff die Medizin ablehnt (hp.medizin_ablehnen):
+    // starker Mangel als Ursache (kCauseDirt, kCauseHunger, kCauseBored, in dieser Reihenfolge
+    // geprueft = Reihenfolge der Pflege Baden, Fuettern, Spielen); -1 = keiner bzw. Regel aus,
+    // nicht krank oder Heil-Buff laeuft noch. Gerechnet aus den aktuellen Werten (nicht aus
+    // dem Stand des letzten Minuten-Schritts), damit eine Aktion zwischen zwei Minuten (z. B.
+    // Fuettern) die Ablehnung sofort aufhebt; Langeweile zaehlt nicht, solange sie ruht
+    // (boredomPaused, ebenfalls aus dem aktuellen Zustand).
+    int medicineBlockedBy() const;
+    // Heil-Buff fuer hp.medizin_dauer Minuten ab der naechsten (nicht stapelbar; vorher
+    // canMedicine). Weckt ein Tier im Nachtschlaf (schlaf.nacht_medizin_weckt).
+    bool giveMedicine();
+    // Langeweile ruht (hp.langeweile_muede_pause): Nickerchen oder Fitness unter der
+    // Nickerchen-Grenze. Kostet dann keine HP, blockiert nichts, bleibt als Mangel sichtbar.
+    bool boredomPaused() const { return r_->lwPause == 1 && (mode_ == kNap || fit < r_->napU); }
 
     int poopCount() const { return poopCount_; }
     int32_t poopTime(int q) const { return poops_[q]; }
@@ -209,7 +235,9 @@ public:
     void lightOff();
     // Licht an: jederzeit, wenn es aus ist. Weckt nicht sofort; ein schlafendes Tier wacht wie
     // beim Tageslicht auf (Fitness ueber "Aufwachen ueber Fitness", Licht laenger als
-    // "Aufwachen: Licht an"), auch in der Schonzeit. Zaehlt wie Licht aus nicht als Pflege.
+    // "Aufwachen: Licht an"), auch in der Schonzeit; nicht, wenn es bei Licht an wieder
+    // eingeschlafen ist (bis Licht aus und wieder an bzw. Taghell). Zaehlt wie Licht aus nicht
+    // als Pflege.
     bool canLightOn() const { return !lampOn_; }
     void lightOn();
 
@@ -228,6 +256,7 @@ public:
     int32_t minute() const { return minute_; }
     bool lampOn() const { return lampOn_; }
     bool sick() const { return sick_; }
+    // Heil-Buff wirkt in den Minuten-Schritten bis einschliesslich dieser Minute (-1 = nie).
     double buffUntil() const { return buffUntil_; }
     bool restlessNight() const { return ln_; }  // unruhige Nacht (diese Minute)
     bool alone() const { return al_; }          // allein gelassen (diese Minute)
@@ -263,6 +292,8 @@ private:
     int32_t lampOffAt_ = -1000000000;
     int32_t lightOnMin_ = 1000000000;
     int32_t lastAct_ = 0;
+    bool nightWoke_ = false;  // durch eine Aktion aus dem Nachtschlaf geweckt (wieder einschlafen)
+    bool sleepLit_ = false;   // bei Licht an wieder eingeschlafen: Licht weckt nicht bis aus/an bzw. Taghell
     int32_t poops_[kMaxPoops] = {};
     int32_t poopAge_[kMaxPoops] = {};  // Liegezeit ohne angehaltene Minuten (nur mit Rules::poopAgeOwn)
     int poopCount_ = 0;

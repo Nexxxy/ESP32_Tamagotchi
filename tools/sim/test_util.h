@@ -40,9 +40,12 @@ std::string getText(const SimConfig& c, const std::string& path);
 // Standardwerte vor dem Balancing (Paket A) setzen: Schwellen Verhungern/Langeweile 10, keine
 // mittlere Zone, Erholung blockiert, Heil-Buff immer, Spielen ab 80 HP ohne ruhiges Spiel,
 // Allein-Schutz 360 min/Tag, Haeufchen nachts wie am Tag, Spass in der Schonzeit wie Abbau,
-// Aufwachen nach 1 min Licht, Betreuung Untergrenzen 40/40/10, kein Morgen-Ritual, kein
-// Kontroll-Blick, Schwierigkeit 100/100/100, 110/165/200, 115/200/200. Das Licht-Fenster
-// (Licht aus bis Taghell) ist kein Regler und bleibt neu.
+// Aufwachen nach 1 min Licht, Betreuung Untergrenzen 40/40/10 und hoechstens 8 h, kein
+// Morgen-Ritual, kein Kontroll-Blick, Schwierigkeit 100/100/100, 110/165/200, 115/200/200; Regeln
+// aus Runde J aus (Langeweile zaehlt immer, keine Medizin-Ablehnung, unruhige Nacht nur wach,
+// Medizin weckt nicht, Wiedereinschlafen wie Einschlafen bzw. bei Licht an nie). Das
+// Licht-Fenster (Licht aus bis Taghell) und die Heil-Buff-Dauer (Bugfix N1) sind keine Regler und
+// bleiben neu.
 void setPreBalancing(SimConfig& c);
 
 // Testfaelle je Bereich

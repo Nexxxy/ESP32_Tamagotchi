@@ -77,6 +77,8 @@ void compile(const Balance& b, Rules& K) {
     K.midF = b.hp.mittel_faktor / 100;
     K.medMode = b.hp.medizin_modus == 1 ? 1 : 0;
     K.midHeal = b.hp.mittel_erholung == 1 ? 1 : 0;
+    K.lwPause = b.hp.langeweile_muede_pause == 1 ? 1 : 0;
+    K.medRefuse = b.hp.medizin_ablehnen == 1 ? 1 : 0;
     K.lnSatt = b.schlaf.unruhig.satt / 100;
     K.lnSpass = b.schlaf.unruhig.spass / 100;
     K.lnHyg = b.schlaf.unruhig.hygiene / 100;
@@ -131,6 +133,10 @@ void compile(const Balance& b, Rules& K) {
     K.napRuhe = b.schlaf.nickerchen_ruhe;
     K.napBis = b.schlaf.nickerchen_bis;
     K.weckFit = b.schlaf.wecken_kosten;
+    K.lnNap = b.schlaf.unruhig_nickerchen == 1 ? 1 : 0;
+    K.nightMedWake = b.schlaf.nacht_medizin_weckt == 1 ? 1 : 0;
+    K.reSleepOff = b.schlaf.wieder_einschlafen_aus;
+    K.reSleepOn = b.schlaf.wieder_einschlafen_an;
     K.betrMax = static_cast<int32_t>(js::round(b.betreuung.max_dauer * 60));
     K.betrMin = static_cast<int32_t>(js::round(b.betreuung.min_dauer));
     K.bSatt = b.betreuung.satt_min;
@@ -191,12 +197,34 @@ void Pet::start(const Rules& rules, rng::Mulberry32& rng, int32_t startMinute) {
 bool Pet::wake() {
     bool woke = false;
     if (mode_ == kNightSleep || mode_ == kNap) {
+        // aus dem Nachtschlaf: schlaeft in der Schonzeit von selbst wieder ein (Schritt 6)
+        if (mode_ == kNightSleep) nightWoke_ = true;
+        sleepLit_ = false;
         mode_ = kAwake;
         fit -= r_->weckFit;
         if (fit < 0) fit = 0;
         woke = true;
     }
     lastAct_ = minute_;
+    return woke;
+}
+
+int Pet::medicineBlockedBy() const {
+    const Rules& K = *r_;
+    if (K.medRefuse != 1 || !sick_ || buffUntil_ > minute_) return kCauseNone;
+    // aktuelle Werte (Aktionen seit dem letzten Minuten-Schritt zaehlen), Pruefung in der
+    // Reihenfolge der Pflege (Baden, Fuettern, Spielen)
+    if (hyg < K.dreckU) return kCauseDirt;
+    if (satt < K.hungerU) return kCauseHunger;
+    if (spass < K.lwU && !boredomPaused()) return kCauseBored;
+    return kCauseNone;
+}
+
+bool Pet::giveMedicine() {
+    // Nachtschlaf: wecken wie jede Pflege-Aktion (Nickerchen nicht)
+    const bool woke = r_->nightMedWake == 1 && mode_ == kNightSleep ? wake() : false;
+    // Heil-Buff in den Minuten-Schritten minute_+1 .. minute_+medDur (Schritt 4: i <= buffUntil_)
+    buffUntil_ = minute_ + r_->medDur;
     return woke;
 }
 
@@ -290,6 +318,7 @@ void Pet::lightOff() {
     lampOn_ = false;
     lampOffAt_ = minute_;
     lightOnMin_ = 0;
+    sleepLit_ = false;  // bei Licht an eingeschlafen: ab dem naechsten Einschalten weckt Licht wieder
 }
 
 // Die Lampe war aus, lightOnMin_ steht darum schon auf 0 (Schritt 6 bzw. lightOff); ab der
@@ -300,6 +329,7 @@ void Pet::lightOn() {
 }
 
 void Pet::daycareStart() {
+    nightWoke_ = false;
     if (r_->betrMode == 1) {
         // sinkt langsam: nichts anheben, Haeufchen bleiben; Boden = min(Wert jetzt, Untergrenze)
         mode_ = kDaycare;
@@ -354,7 +384,14 @@ const MinuteInfo& Pet::tick() {
         in.mode0 = mode_;
         return in;
     }
-    if (mod == K.taghell) lampOn_ = true;
+    if (mod == K.taghell) {
+        lampOn_ = true;
+        // bei Licht an wieder eingeschlafen: ab Taghell zaehlt das Licht neu (Morgen-Aufwachen)
+        if (sleepLit_) {
+            sleepLit_ = false;
+            lightOnMin_ = 0;
+        }
+    }
     const bool schonWin = K.schon.has(mod);
     in.schon = schonWin;
     if (mode_ == kDaycare && i - betrStart_ >= K.betrMax) {
@@ -363,8 +400,9 @@ const MinuteInfo& Pet::tick() {
     }
     const bool prot = mode_ == kNightSleep && schonWin;
     in.prot = prot;
-    // unruhige Nacht: wach im Fenster "Unruhig ab" bis Schonzeit-Ende (nicht in Betreuung)
-    ln_ = mode_ == kAwake && K.unruhig.has(mod);
+    // unruhige Nacht: wach (mit lnNap auch im Nickerchen) im Fenster "Unruhig ab" bis
+    // Schonzeit-Ende (nicht in Betreuung, nicht im Nachtschlaf)
+    ln_ = (mode_ == kAwake || (K.lnNap == 1 && mode_ == kNap)) && K.unruhig.has(mod);
     if (ln_) {
         if (!lnOn_) {
             lnOn_ = true;
@@ -409,7 +447,8 @@ const MinuteInfo& Pet::tick() {
         spass -= dP * K.lnSpass;
         hyg -= dH * K.lnHyg;
         hyg -= dD * K.lnHyg;
-        fit -= K.rFit * fitF * K.lnFit;
+        if (mode_ == kNap) fit += K.gNap;  // Nickerchen (lnNap): Fitness steigt wie sonst im Nickerchen
+        else fit -= K.rFit * fitF * K.lnFit;
     } else {
         satt -= dS;
         spass -= dP;
@@ -467,12 +506,18 @@ const MinuteInfo& Pet::tick() {
     const int32_t poopAge = poopCount_ > 0 ? (K.poopAgeOwn ? poopAge_[0] : i - poops_[0]) : 0;
     defAct_[kCausePoop] = poopCount_ > 0 && poopAge >= K.poopTol;
     defAct_[kCauseDirt] = defStrong_[kCauseDirt] || defMid_[kCauseDirt];
-    const bool anyDef = defAct_[0] || defAct_[1] || defAct_[2] || defAct_[3] || defAct_[4];
+    // Maengel, die in dieser Minute zaehlen (HP-Verlust, Ursachen-Zaehler, Erholung, Heil-Buff,
+    // Todesursache): alle aktiven, ausser ruhender Langeweile (lwPause: Nickerchen bzw. muede);
+    // sie bleibt als Mangel sichtbar (deficit, deficitStrong).
+    bool eff[kCauseCount];
+    for (int c = 0; c < kCauseCount; c++) eff[c] = defAct_[c];
+    if (boredomPaused()) eff[kCauseBored] = false;
+    const bool anyDef = eff[0] || eff[1] || eff[2] || eff[3] || eff[4];
     // Mangel, der die Erholung blockiert (und fuer Heil-Buff-Modus 1 zaehlt): jeder; mit
     // midHeal 1 nur starke Zone, Muedigkeit und Haeufchen (Maengel nur der mittleren Zone
     // kosten ihren Verlust, die Erholung laeuft weiter).
-    const bool block = K.midHeal == 1 ? (defStrong_[kCauseHunger] || defAct_[kCauseTired] || defStrong_[kCauseBored] ||
-                                         defAct_[kCausePoop] || defStrong_[kCauseDirt])
+    const bool block = K.midHeal == 1 ? (defStrong_[kCauseHunger] || eff[kCauseTired] || (defStrong_[kCauseBored] && eff[kCauseBored]) ||
+                                         eff[kCausePoop] || defStrong_[kCauseDirt])
                                       : anyDef;
     double soft = 0;  // HP-Verlust dieser Minute aus nicht starken Maengeln (Heil-Buff-Modus 1)
     const double hpStep4 = hp;
@@ -494,7 +539,7 @@ const MinuteInfo& Pet::tick() {
             const double floor = ln_ ? lnFloor_ : (al_ ? alFloor_ : 0);
             const double hp0 = hp;
             for (int c = 0; c < kCauseCount; c++) {
-                if (defAct_[c]) {
+                if (eff[c]) {
                     const double l = (defMid_[c] ? K.loss[c] * K.midF : K.loss[c]) * lf;
                     hp -= l;
                     causeLoss_[c] += l;
@@ -509,14 +554,15 @@ const MinuteInfo& Pet::tick() {
     if (!block) {
         hp += K.heal;  // mit midHeal 1 ggf. nach den Verlusten der mittleren Zone
         // Mangel-Phase vorbei: Ursachen-Zaehler fuer die naechste Phase leeren (nicht, solange
-        // ein Mangel der mittleren Zone besteht)
+        // ein Mangel der mittleren Zone besteht; ruhende Langeweile zaehlt nicht)
         if (!anyDef) {
             for (int c = 0; c < kCauseCount; c++) causeLoss_[c] = 0;
         }
     }
-    // Heil-Buff; Modus 1 bei blockierenden Maengeln: gleicht hoechstens die nicht starken
+    // Heil-Buff (Gabe in Minute m: wirkt in den Schritten m+1 .. m+medDur = buffUntil_, also genau
+    // medDur Minuten); Modus 1 bei blockierenden Maengeln: gleicht hoechstens die nicht starken
     // Verluste dieser Minute aus, HP steigt dabei nie (auch nicht um eine Rundungsstelle)
-    if (buffUntil_ > i) {
+    if (i <= buffUntil_) {
         if (K.medMode == 1 && block) {
             hp += soft < K.medHp ? soft : K.medHp;
             if (hp > hpStep4) hp = hpStep4;
@@ -531,7 +577,7 @@ const MinuteInfo& Pet::tick() {
         endMin_ = i;
         int c;
         for (c = 0; c < kCauseCount; c++) {
-            if (defAct_[c] && (cause_ < 0 || causeLoss_[c] > causeLoss_[cause_])) cause_ = static_cast<int8_t>(c);
+            if (eff[c] && (cause_ < 0 || causeLoss_[c] > causeLoss_[cause_])) cause_ = static_cast<int8_t>(c);
         }
         if (cause_ < 0) {
             for (c = 0; c < kCauseCount; c++) {
@@ -557,11 +603,27 @@ const MinuteInfo& Pet::tick() {
     if (lampOn_) lightOnMin_++;
     else lightOnMin_ = 0;
     const uint8_t before = mode_;
+    // Aus dem Nachtschlaf geweckt: gilt nur in der Schonzeit (danach normale Regeln)
+    if (nightWoke_ && (mode_ != kAwake || !schonWin)) nightWoke_ = false;
     if (mode_ == kAwake) {
-        if (!lampOn_ && schonWin && i - lampOffAt_ >= K.einschlafen) mode_ = kNightSleep;
-        else if (!schonWin && fit < K.napU && i - lastAct_ >= K.napRuhe) mode_ = kNap;
+        const int32_t sinceOff = i - (lampOffAt_ > lastAct_ ? lampOffAt_ : lastAct_);
+        if (nightWoke_ && !lampOn_ && K.reSleepOff > 0) {
+            // wieder einschlafen bei Licht aus: seit max(Licht aus, letzte Aktion)
+            if (sinceOff >= K.reSleepOff) mode_ = kNightSleep;
+        } else if (nightWoke_ && lampOn_) {
+            // wieder einschlafen bei Licht an (0 = aus: bleibt wach); dann weckt das Licht nicht
+            if (K.reSleepOn > 0 && i - lastAct_ >= K.reSleepOn) {
+                mode_ = kNightSleep;
+                sleepLit_ = true;
+            }
+        } else if (!lampOn_ && schonWin && i - lampOffAt_ >= K.einschlafen) {
+            mode_ = kNightSleep;
+        } else if (!schonWin && fit < K.napU && i - lastAct_ >= K.napRuhe) {
+            mode_ = kNap;
+        }
+        if (mode_ == kNightSleep) nightWoke_ = false;
     } else if (mode_ == kNightSleep) {
-        if (fit > K.wakeFit && lightOnMin_ > K.wakeLight) mode_ = kAwake;
+        if (fit > K.wakeFit && lightOnMin_ > K.wakeLight && !sleepLit_) mode_ = kAwake;
     } else if (mode_ == kNap) {
         if (!lampOn_ && schonWin) mode_ = kNightSleep;
         else if (fit >= K.napBis) mode_ = kAwake;

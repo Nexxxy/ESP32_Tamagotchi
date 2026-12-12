@@ -202,10 +202,10 @@ void testOldWithoutRoundG() {
               d.sim.profile.faul.verhalten.licht_morgen == 50,
           "Licht an am Morgen: Standard 100/90/50");
     check(d.bal.betreuung.modus == 1 && d.bal.betreuung.abbau == 50 && d.bal.betreuung.satt_min == 40 &&
-              d.bal.betreuung.fitness_min == 50 && d.bal.betreuung.spass_min == 20 &&
+              d.bal.betreuung.fitness_min == 50 && d.bal.betreuung.spass_min == 0 && d.bal.betreuung.max_dauer == 10 &&
               d.sim.profile.aktiv.verhalten.nacht_licht == 100 && d.sim.profile.normal.verhalten.nacht_licht == 100 &&
               d.sim.profile.faul.verhalten.nacht_licht == 100,
-          "Standardwerte: Betreuung sinkt langsam (Abbau 50 %, Untergrenzen 40/50/20), Kontroll-Blick 100 %");
+          "Standardwerte: Betreuung sinkt langsam (Abbau 50 %, Untergrenzen 40/50/0, hoechstens 10 h), Kontroll-Blick 100 %");
     // Auswahl als Wort
     const sim::LoadResult w = sim::configFromYaml(
         "hp:\n  medizin_modus: \"nur Stillstand\"\n  mittel_erholung: \"läuft weiter\"\nschlaf:\n  schonzeit_haeufchen: ruhen\n"

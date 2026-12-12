@@ -592,6 +592,8 @@ void testPoopNoMeal() {
     // Kind fuettert nie Fisch/Knochen (Kuchen zaehlt nicht als Mahlzeit)
     SimConfig c;
     sim::setNum(c, "profile.aktiv.reaktion.fuettern_unter", 0);
+    // Medizin-Ablehnung aus: sonst fuettert das Kind, wenn das hungrige kranke Tier die Pille ablehnt
+    sim::setNum(c, "hp.medizin_ablehnen", 0);
     {
         const std::unique_ptr<Compiled> C(new Compiled(c));
         PoopCnt n;
