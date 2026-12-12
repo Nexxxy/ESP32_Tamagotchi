@@ -34,8 +34,11 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
   ausgibt.
 - **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
   Windows PowerShell 5.1).
-- **Nicht Teil des Scopes:** OTA-Update, weitere Arduino-Libs außer dem Core,
-  Lint. Sie stehen als Ideen in [[todo]]. Andere
+- **Serielle Logs:** Die Firmware loggt über NexLogMonitor. Der debugMonitor
+  (eigenes Projekt, Vertrag 0.4.0) ist **optional**: Er hält den COM-Port und
+  speichert die Zeilen; Build und Flash funktionieren ohne ihn.
+- **Nicht Teil des Scopes:** OTA-Update, weitere Arduino-Libs außer dem Core und
+  den Logging-Libs (NexLogMonitor, SoftwareSerial, ghostl), Lint. Sie stehen als Ideen in [[todo]]. Andere
   Boards oder Chips sind nicht unterstützt (Attribute der Image-Regel erlauben
   Anpassungen, s. [[arch_build_firmware]]).
 
@@ -48,6 +51,8 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `libs/<name>/` | je Lib ein Ordner mit eigenem `BUILD.bazel`; eigene Libs haben `src/` und `h/`, Include ohne Pfadpräfix als `-I` (nicht `-isystem`); jede Lib ist als Abhängigkeit anziehbar und steht in `//libs` |
 | `libs/<name>/` (PlatformIO-Libs) | vollständig kopiert, Original-Struktur, byte-getreu; nur `BUILD.bazel` und `VENDOR.md` stammen von uns; je Lib eine `VENDOR.md` (Herkunft, Version oder Commit, Lizenz) |
 | `libs/arduino_esp32/` | wird nie von Hand geändert, nur mit `tools/ps/vendor-arduino.ps1 -Update` |
+| `libs/NexLogMonitor/` | Logger; die Kern-Dateien (`Log/Log.h`, `Log/LogTypes.h`, `Log/LogOutInterface.h`, `LogOutInterface.cpp`, `Log.cpp`) sind byte-identisch zur Referenz im debugMonitor-Repo (Prüfung: `tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`), Änderungen am Kern nur dort, eigene Anpassungen in eigenen Dateien |
+| `libs/SoftwareSerial/`, `libs/ghostl/` | unveränderte Fremdkopien (EspSoftwareSerial 8.2.0, ghostl 1.0.1, beide LGPL-2.1+) mit `VERSION.md` und `SHA256SUMS`; werden nie von Hand geändert |
 | `tools/` | Werkzeuge, Regeln, Pins, PC-spezifisches (portables Bazel) |
 | `tools/sim/` | PC-Programme; deklariert mit `host_cc_binary` aus `//tools/toolchain:host_binary.bzl`, damit sie per Plattform-Übergang mit dem PC-Compiler bauen |
 | `_build/` | Output-Root von Bazel; wird nur mit `bz clean --expunge` gelöscht, nie rekursiv |
@@ -101,6 +106,8 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `tools/uv/`, `helper/analysis/.venv/`, `__pycache__/` | ignoriert | `setup.ps1` Schritt 11 (lädt uv per SHA-256, installiert das Python, `uv sync`) |
 | `helper/analysis/pyproject.toml`, `.python-version`, `uv.lock` | eingecheckt | git |
 | `.env.local.ps1` | ignoriert (rechnerspezifisch) | `setup.ps1` |
+| `.dbgmon.json` | eingecheckt (Projekt-`id` und -Name im debugMonitor) | git |
+| `libs/NexLogMonitor/`, `libs/SoftwareSerial/`, `libs/ghostl/` | eingecheckt | git |
 | `_build/`, `bazel-*` an der Wurzel | ignoriert | entstehen beim Bauen |
 | `.vscode/settings.json` | eingecheckt (`.gitignore` gibt `.vscode/` frei) | git |
 | `.claude/settings.local.json` | ignoriert (rechnerspezifisch) | — |
@@ -134,11 +141,12 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `bz run //tools/sim:hello` | startet das PC-Programm |
   | `bz build //src:firmware` | `bazel-bin/src/firmware.elf`, `firmware.map` |
   | `bz build //src:image` | `bazel-bin/src/image/{bootloader,partitions,boot_app0,firmware}.bin` |
-  | `bz run //src:flash` | flasht die vier Images |
-  | `bz run //src:monitor` | serieller Monitor |
+  | `bz run //src:flash` | flasht die vier Images (mit laufendem debugMonitor über dessen Flash-Hook) |
+  | `bz run //src:monitor` | mit laufendem debugMonitor die Live-Zeilen des Projekts, sonst serieller Monitor |
 
-- **`ESP_*`- und `HOST_CC_*`-Variablen** setzt `setup.ps1` über `.env.local.ps1`;
-  sie werden nicht von Hand gepflegt. Alle außer `ESP_PORT` sind Pflicht: Fehlt
+- **`ESP_*`-, `HOST_CC_*`- und `DBGMON_ROOT`-Variablen** setzt `setup.ps1` über
+  `.env.local.ps1`; sie werden nicht von Hand gepflegt. Alle außer `ESP_PORT` und
+  `DBGMON_ROOT` sind Pflicht: Fehlt
   eine oder zeigt sie ins Leere, wird die Umgebung nicht aktiviert; ohne MSYS2
   gibt es also keinen Build:
 
@@ -151,15 +159,41 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `ESP_BAZEL_EXE` | portables Bazel |
   | `HOST_CC_DIR`, `HOST_CC_BIN` | PC-Compiler: Umgebung im MSYS2-Ordner (z. B. `<MSYS2>\ucrt64`) und deren `bin` |
   | `ESP_PORT` | optional: COM-Port des Boards; fehlt bei keinem oder mehreren erkannten Geräten |
+  | `DBGMON_ROOT` | optional: Ordner des debugMonitors; `setup.ps1 -DbgmonRoot <Ordner>` bzw. sonst der Ordner `debugMonitor` neben dem Repo |
+  | `DBGMON_URL` | optional, nicht aus `.env.local.ps1`: Adresse der REST-API des debugMonitors, Standard `http://127.0.0.1:3333`; `off` schaltet die Anbindung der Ziele ab |
 
 - **Port:** `bz run //src:flash` und `//src:monitor` nehmen den Port aus
   `--port COMn` (nach `'--'`), sonst aus `ESP_PORT`; ohne beides Abbruch, es wird
-  kein Port geraten. Der Port ist exklusiv: Der Monitor muss vor dem Flashen
-  geschlossen sein. Die Baudrate des Monitors muss zu `APP_SERIAL_BAUD` in
+  kein Port geraten (ausgenommen `//src:monitor` mit laufendem debugMonitor, das
+  keinen Port öffnet). Der Port ist exklusiv: Ein miniterm-Monitor muss vor dem
+  Flashen geschlossen sein. Die Baudrate des Monitors muss zu `APP_SERIAL_BAUD` in
   `h/app_config.h` passen.
+- **debugMonitor (optional):** Läuft der Daemon (REST-API unter `DBGMON_URL`),
+  gilt für die Ziele: `//src:flash` gibt den Port vor esptool per
+  `POST /api/port/release` frei und holt ihn danach immer per `acquire` zurück,
+  mit den Markern `flash start` und `flash end rc=<n>`; das Projekt kommt aus
+  `.dbgmon.json` (eingecheckt, enthält die Projekt-`id`). Gehört das Board einem
+  anderen Projekt (409 `device_owned`), wird nicht geflasht (Exit 5);
+  `'--' --force-flash` ordnet das Board dem Projekt zu und gilt nur für den
+  einzelnen Aufruf, nur nach ausdrücklicher Zustimmung des Nutzers. `//src:monitor`
+  öffnet den Port nicht, sondern zeigt die Live-Zeilen des Projekts
+  (`GET /api/lines`); `--port` und `--baud` haben dann keine Wirkung. Ohne
+  erreichbaren Daemon oder mit `DBGMON_URL=off` laufen beide Ziele direkt mit
+  esptool bzw. miniterm. Der Dry-Run macht höchstens lesende Anfragen. Die Details
+  stehen in [[arch_build_firmware#debugMonitor-Anbindung]], der Vertrag im
+  debugMonitor-Repo (`spec_rest_port.md`).
+- **`dbgmon` aufrufen:** nur über `.\tools\ps\dbgmon.ps1 <befehl>`, nie per
+  `uv run --project <debugMonitor> dbgmon` aus der aktivierten Umgebung: Deren
+  `UV_*`-Variablen könnten die venv des debugMonitors neu bauen. Ein nacktes `--`
+  wird auch hier als `'--'` gequotet.
 - **Gerätezugriff:** Flashen, Monitor und jeder Zugriff auf COM-Ports startet der
-  Nutzer selbst. Agenten prüfen nur im Dry-Run (`'--' --dry-run`); eine Ausnahme
-  gilt nur bei ausdrücklicher Freigabe im Einzelfall.
+  Nutzer selbst, ebenso jede Aktion, die das Board oder den Port über den
+  debugMonitor berührt (`dbgmon flash`, `reset`, `identify`, `assign`, `device
+  set`/`device rm`, `send`, `release`/`acquire`, `init`, `clear`, schreibende
+  REST-Aufrufe). Agenten prüfen nur im Dry-Run (`'--' --dry-run`); eine Ausnahme
+  gilt nur bei ausdrücklicher Freigabe im Einzelfall. Ausgenommen ist das lesende
+  Abfragen der Logs (`dbgmon handshake`, `status`, `tail`, `lines`, `sessions`,
+  `wait`, `mark`, `lib check`): Es öffnet keinen Port und schickt nichts ans Board.
 - **Test-Kommando:** `.\bz.ps1 build //...` — alle Ziele müssen bauen, Firmware
   und PC-Programme in einem Lauf. Es gibt
   keine Unit-Tests; `bazel test` ist nicht eingerichtet (es braucht Bash).
@@ -185,7 +219,10 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
   (`C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`) und mit
   dem Referenz-Sketch als `src/main.cpp`: Der Build bildet die Quellpfade der Libs
   auf diesen Pfad ab, damit die `__FILE__`-Strings im Image gleich sind. Der
-  Windows-Benutzername steht deshalb im Image.
+  Windows-Benutzername steht deshalb im Image. `src/main.cpp` loggt über
+  NexLogMonitor und ist damit nicht der Referenz-Sketch: `firmware.bin` weicht
+  vom Golden-Hash ab, `verify-image.ps1` meldet dafür die Warnung; die drei
+  exakten Dateien bleiben maßgeblich.
 - Code, der `__DATE__` oder `__TIME__` benutzt, macht ein Image zeitabhängig; der
   Build redigiert sie nicht.
 
@@ -236,6 +273,7 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
 ## Was ausdrücklich nicht gilt
 
 Es gibt keine Testregel (`bazel test`) und kein Lint-Kommando; OTA und weitere
-Arduino-Libs sind nicht eingerichtet ([[todo]]). Die Referenz-Hashes
+Arduino-Libs außer dem Core und den Logging-Libs sind nicht eingerichtet
+([[todo]]). Die Referenz-Hashes
 gelten nicht für andere Framework-Pfade oder andere Sketches. `setup.ps1` kennt
 keinen anderen Chip und kein anderes Board.

@@ -2,7 +2,8 @@
 #
 #   :app       cc_library mit den eigenen Quellen (main.cpp); haengt am Arduino-Core
 #              (//libs/arduino_esp32, bringt SDK-Header, Defines und Link-Flags mit) und
-#              an den eigenen Headern (//h:headers, -Ih). Compile-Flags aus der
+#              an den eigenen Headern (//h:headers, -Ih) sowie am Logger
+#              //libs/NexLogMonitor (<Log/Log.h>, Define __ESP32__). Compile-Flags aus der
 #              Toolchain (Referenz-Flags), danach copts.
 #   :firmware  esp32_link (//tools/esp:firmware.bzl): Objekte von :app direkt auf der
 #              Link-Zeile, Core-Archiv und SDK-Libs in einer Gruppe, wie PlatformIO.
@@ -15,9 +16,13 @@
 #              tools/ps/verify-image.ps1.
 #   :flash     esp32_flash (//tools/esp:flash.bzl): flasht die vier Dateien von :image
 #              mit esptool write_flash wie PlatformIO (Baudrate 460800). Port aus
-#              --port oder ESP_PORT (setup.ps1), sonst Abbruch.
-#   :monitor   esp32_monitor: serieller Monitor (pyserial miniterm) mit 115200 Baud
-#              (= APP_SERIAL_BAUD in h/app_config.h), beenden mit Strg+].
+#              --port oder ESP_PORT (setup.ps1), sonst Abbruch. Ein laufender
+#              debugMonitor (DBGMON_URL) gibt den Port dafuer frei und holt ihn danach
+#              zurueck (Flash-Hook, s. tools/esp/flash_monitor.py.tpl).
+#   :monitor   esp32_monitor: Laeuft der debugMonitor, zeigt es die Live-Zeilen des
+#              Projekts (.dbgmon.json) ueber seine REST-API und oeffnet den Port nicht.
+#              Sonst serieller Monitor (pyserial miniterm) mit 115200 Baud
+#              (= APP_SERIAL_BAUD in h/app_config.h), beenden mit Strg+] bzw. Strg+C.
 #
 #   bz build //src:firmware
 #   bz build //src:image
@@ -43,6 +48,7 @@ cc_library(
     target_compatible_with = _ESP32_ONLY,
     deps = [
         "//h:headers",
+        "//libs/NexLogMonitor",
         "//libs/arduino_esp32",
     ],
 )

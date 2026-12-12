@@ -1,0 +1,28 @@
+# ghostl (Upstream https://github.com/dok-net/ghostl, Tag 1.0.1, s. VERSION.md):
+# unveraenderte Kopie von src/, LICENSE und library.* in Upstream-Struktur. Diese Datei
+# stammt von uns, nicht von Upstream.
+#
+#   :ghostl  (Label //libs/ghostl) alle Header aus src/, Include-Pfad src/ als -I
+#            (Regel idf_headers, kein -isystem): #include <circular_queue.h>
+#
+# Nur Header-Ziel, es wird nichts kompiliert. Verbraucher ist //libs/SoftwareSerial
+# (8.2.0), das nur die Header-only-Teile circular_queue.h/Delegate.h/ghostl.h braucht.
+# Die einzige Quelldatei src/FastScheduler.cpp (eigenstaendiger Scheduler mit globalen
+# Funktionen wie schedule_function) nutzt hier niemand; sie wuerde nur ein unbenutztes
+# Archiv erzeugen. Die Coroutine-Header (task.h, generator.h, ...) brauchen
+# <coroutine> (C++20) und sind mit gnu++11/gnu++17 ohnehin nicht einbindbar.
+#
+# Keine Defines, keine Abhaengigkeiten. circular_queue.h bindet <Arduino.h> ein; das
+# liefert der Verbraucher ueber //libs/arduino_esp32. Bewusst ohne
+# target_compatible_with (wie //libs/NexEspUtils, //h:headers): reine Header, die
+# Regel braucht keine Toolchain.
+
+load("//tools/idf:idf.bzl", "idf_headers")
+
+idf_headers(
+    name = "ghostl",
+    hdrs = glob(["src/*.h"]),
+    include_dirs = ["src"],
+    missing_hint = "ghostl-Header fehlen (libs/ghostl/src/*.h):",
+    visibility = ["//visibility:public"],
+)

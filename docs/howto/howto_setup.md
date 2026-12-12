@@ -31,7 +31,8 @@ Quelle der Wahrheit.
 
 1. `setup.ps1` ausführen. Es liest die Versionen aus den Lockfiles, prüft die
    Hashes, installiert Fehlendes per `pio pkg install`, sucht den PC-Compiler
-   (Schritt 6), erkennt den COM-Port (Schritt 7), kopiert das SDK (Schritt 9) und
+   (Schritt 6), erkennt den COM-Port (Schritt 7), sucht den debugMonitor
+   (Schritt 7b, optional), kopiert das SDK (Schritt 9) und
    holt die Bazel-Abhängigkeiten nach `vendor/` (Schritt 10) und richtet uv mit
    projektlokalem Python für die Analyse-Skripte ein (Schritt 11).
 2. Den Lauf bei Bedarf wiederholen: `setup.ps1` ist idempotent.
@@ -70,6 +71,25 @@ bricht `setup.ps1` in Schritt 6 ab, bevor es `.env.local.ps1` schreibt.
    `bz run //src:flash '--' --port COM5` ([[howto_build_flash]]).
 3. Den Port nach einem Wechsel des USB-Anschlusses neu erkennen: `setup.ps1`
    erneut ausführen.
+
+### debugMonitor einrichten (optional)
+
+Der debugMonitor ist ein eigenes Projekt, das den COM-Port hält und die Logs der
+Firmware speichert. Build und Flash laufen auch ohne ihn.
+
+1. Den debugMonitor wie in seinem Repo beschrieben einrichten, bevorzugt in
+   `D:\projekte\arduino\debugMonitor` (neben diesem Repo); es braucht
+   `.venv\Scripts\dbgmon.exe`.
+2. `setup.ps1` ausführen. Es findet den Ordner (Schritt 7b) und trägt
+   `DBGMON_ROOT` in `.env.local.ps1` ein. Fehlt der Ordner, gibt es nur einen
+   Hinweis.
+3. Liegt der debugMonitor woanders: `.\setup.ps1 -DbgmonRoot D:\tools\debugMonitor`
+   oder die Umgebungsvariable `DBGMON_ROOT` setzen.
+4. Prüfen: `.\tools\ps\dbgmon.ps1 --which` zeigt den gefundenen Ordner und die
+   Quelle, ohne etwas zu starten. Den Aufruf von `dbgmon` immer über diesen
+   Wrapper machen ([[howto_build_flash#debugMonitor]]).
+5. Nach dem Einrichten die Lib-Kopie prüfen:
+   `.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`.
 
 ### Pins aktualisieren
 
@@ -158,5 +178,7 @@ bricht `setup.ps1` in Schritt 6 ab, bevor es `.env.local.ps1` schreibt.
   Download-Fehlern: `bz shutdown`, dann wiederholen.
 - `bz mod graph` oder `bz mod deps` brechen ohne Netz ab: sie brauchen Module, die
   nicht in `vendor/` liegen. Mit Netz ausführen; der Build ist davon nicht betroffen.
+- `dbgmon.ps1` meldet „debugMonitor nicht gefunden“ (Exit 127): `setup.ps1`
+  ausführen, ggf. mit `-DbgmonRoot`; der Ordner braucht `.venv\Scripts\dbgmon.exe`.
 - Gcc-Temp-Dateien (`cc*.s`) in `%TEMP%` nach einem abgebrochenen Build: von Hand
   löschen.

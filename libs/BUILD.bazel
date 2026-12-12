@@ -8,12 +8,16 @@
 # z. B. in deps, heisst das Sammelziel //libs (= //libs:libs).
 #
 # Neue Libs hier in srcs eintragen. Mit --config=x86 wird das Ziel uebersprungen
-# ("Target //libs:libs was skipped", Exit 0): alle Libs sind ESP32-only.
+# ("Target //libs:libs was skipped", Exit 0): das Sammelziel ist ESP32-only (alle Libs
+# ausser dem plattformneutralen Header-Ziel //libs/ghostl sind es ohnehin).
 
 filegroup(
     name = "libs",
     srcs = [
+        "//libs/NexLogMonitor",
+        "//libs/SoftwareSerial",
         "//libs/arduino_esp32",
+        "//libs/ghostl",
         "//libs/pIO-IDF:sdk",
     ],
     target_compatible_with = ["//platforms:mcu_esp32"],

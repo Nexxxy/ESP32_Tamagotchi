@@ -18,7 +18,7 @@ Bedienung: [[howto_build_flash]]. Das Warum steht in [[decisions]], Messungen in
 | Ziel | Regel | Ergebnis |
 |---|---|---|
 | `//h:headers` | `idf_headers` | `h/*.h` als `-Ih`; plattformneutral |
-| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers` und `//libs/arduino_esp32` |
+| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers`, `//libs/arduino_esp32` und dem Logger `//libs/NexLogMonitor` ([[arch_build_libs#Logging-Libs]]) |
 | `//src:firmware` | `esp32_link` | `bazel-bin/src/firmware.elf` und `firmware.map` |
 | `//src:image` | `esp32_image` | `bazel-bin/src/image/{bootloader,partitions,boot_app0,firmware}.bin` |
 | `//src:flash` | `esp32_flash` | Starter zum Flashen (nur mit `bz run`) |
@@ -27,9 +27,12 @@ Bedienung: [[howto_build_flash]]. Das Warum steht in [[decisions]], Messungen in
 Alle Ziele außer `//h:headers` tragen `target_compatible_with =
 ["//platforms:mcu_esp32"]`. `src/main.cpp` ist ein Arduino-Sketch (`setup()` und
 `loop()`), der `h/app_config.h` (`APP_SERIAL_BAUD`, `APP_GREETING`) einbindet:
-Er öffnet die serielle Schnittstelle mit `APP_SERIAL_BAUD` und gibt im
-Sekundentakt `Hello ESP32 NodeMCU #<Zähler>` aus. Firmware-Deklaration und
-`cc_library` sind getrennte Ziele (kein Makro, das beides verbindet).
+Er öffnet die serielle Schnittstelle mit `APP_SERIAL_BAUD`, übergibt sie mit
+`Log::setGlobalOutputDev(&Serial)` an NexLogMonitor (das schreibt den Boot-Marker
+`#NEXLOG BOOT reason=…`) und loggt im Sekundentakt mit `Log::info` eine Zeile
+`Hello ESP32 NodeMCU #<Zähler>`. Die Firmware loggt nur über NexLogMonitor, nie
+per `Serial.print`. Firmware-Deklaration und `cc_library` sind getrennte Ziele
+(kein Makro, das beides verbindet).
 
 ## Link-Regel `esp32_link`
 
@@ -125,10 +128,11 @@ stehen trotzdem in den Runfiles, damit `bz run` sie zuerst baut.
 
 Chip, Flash-Parameter, Offsets und Dateien kommen aus `EspImageInfo`.
 
-**`esp32_monitor`** (Attribut `baud` 115200) startet `<python> -m
-serial.tools.miniterm <PORT> <baud>` (pyserial aus dem PlatformIO-Python; 8N1,
-keine Flusssteuerung). Die Baudrate muss zu `APP_SERIAL_BAUD` in `h/app_config.h`
-passen. Beenden mit Strg+].
+**`esp32_monitor`** (Attribut `baud` 115200) startet ohne laufenden debugMonitor
+`<python> -m serial.tools.miniterm <PORT> <baud>` (pyserial aus dem
+PlatformIO-Python; 8N1, keine Flusssteuerung). Die Baudrate muss zu
+`APP_SERIAL_BAUD` in `h/app_config.h` passen. Beenden mit Strg+]. Mit laufendem
+debugMonitor öffnet das Ziel den Port nicht ([[#debugMonitor-Anbindung]]).
 
 **Argumente beider Ziele** (alles andere ist ein Fehler mit Hilfetext):
 
@@ -137,12 +141,56 @@ passen. Beenden mit Strg+].
 | `--port COMn` | serieller Port (nur `COMn`, auch kleingeschrieben) |
 | `--baud N` | Baudrate (positive ganze Zahl) |
 | `--dry-run` | gibt die aufgelöste Kommandozeile aus, prüft die Dateien, startet nichts und öffnet keinen Port |
+| `--force-flash` | nur `esp32_flash`: ordnet das Board dem Projekt zu, auch wenn es einem anderen gehört (nur Option des einzelnen Aufrufs, keine Umgebungsvariable) |
 | `-h`, `--help` | Hilfe |
 
 Der Port kommt aus `--port`, sonst aus der Umgebungsvariable `ESP_PORT`; fehlt
 beides, bricht das Ziel mit Hinweis ab. Ein Port wird nie geraten. Exit-Codes: 2 =
-Bedienfehler, 1 = fehlende Datei oder Umgebung, sonst der Exit-Code von esptool
-bzw. miniterm. Der Port ist exklusiv: Ein offener Monitor blockiert das Flashen.
+Bedienfehler, 1 = fehlende Datei oder Umgebung, 5 = Flash verweigert (Board gehört
+einem anderen Projekt), 130 = Strg+C während der Port-Freigabe, sonst der
+Exit-Code von esptool bzw. miniterm. Der Port ist exklusiv: Ein offener
+miniterm-Monitor blockiert das Flashen.
+
+### debugMonitor-Anbindung
+
+Der debugMonitor (eigenes Projekt, optional) hält den COM-Port und bietet eine
+REST-API; die Anbindung steckt im Skript `flash_monitor.py.tpl` (nur
+Standardbibliothek). Adresse: Umgebungsvariable `DBGMON_URL`, sonst
+`http://127.0.0.1:3333`; `DBGMON_URL=off` schaltet die Anbindung ab. Das Projekt
+kommt aus `.dbgmon.json` (ab dem Workspace aufwärts, die erste gefundene gilt);
+ohne Datei arbeiten die Ziele nur per Port, ohne Flash-Schutz. Ohne erreichbaren
+Daemon oder mit `DBGMON_URL=off` verhalten sich beide Ziele ohne Anbindung
+(direkt esptool bzw. miniterm); Fehler der Anbindung verhindern nie das Flashen,
+außer `device_owned`. Vertrag: im debugMonitor-Repo `spec_rest_port.md`
+(„Flash-Hook“).
+
+**Flash-Hook (`esp32_flash`):**
+
+1. `POST /api/port/release?project=<id>` gibt den Port frei; der Monitor liest
+   dazu ggf. die MAC des Boards (Antwort bis 45 s).
+2. 409 `device_owned`: Das Board gehört einem anderen Projekt, es wird nicht
+   geflasht (Exit 5). Mit `--force-flash` wird das Board stattdessen dem Projekt
+   zugeordnet. 404 `not_found`: Der Monitor kennt das Projekt nicht; die Freigabe
+   wird einmal nur per Port wiederholt (ohne Flash-Schutz, mit Hinweis auf
+   `dbgmon init`).
+3. Nach der Freigabe setzt das Ziel die Marker `flash start` und, nach esptool,
+   `flash end rc=<n>` (`POST /api/mark`) und holt den Port mit
+   `POST /api/port/acquire` zurück. Die beiden letzten Schritte laufen immer,
+   auch bei esptool-Fehler oder Strg+C.
+
+**`--dry-run` von `esp32_flash`** zeigt zusätzlich, ob der Hook aktiv wäre, das
+Projekt, das Board (`own`, `other` oder `unknown`) und die Schritte
+`release`/`mark`/`acquire`, die ein echter Lauf ausführen würde. Es macht dazu
+höchstens ein lesendes `GET /api/handshake?project=<id>` bzw. `GET /api/status`.
+
+**`esp32_monitor` mit laufendem debugMonitor** (`GET /api/status` antwortet
+innerhalb von 0,5 s): Das Ziel öffnet den Port nicht, `--port` und `--baud` haben
+keine Wirkung. Es zeigt die Zeilen des Projekts über `GET /api/lines?project=<id>`
+wie `dbgmon tail -f`: zuerst die letzten 20, danach eine Abfrage alle 0,5 s mit
+`after=<last_id>`. Strg+C beendet (Exit 0). Ohne Projekt (keine oder kaputte
+`.dbgmon.json`, dem Monitor unbekannt) endet das Ziel mit Hinweis und Exit 1,
+ebenfalls ohne den Port zu öffnen. Scheitert miniterm, weil der debugMonitor den
+Port hält, folgt ein Hinweis darauf.
 
 ## Prüfung gegen die Referenz
 

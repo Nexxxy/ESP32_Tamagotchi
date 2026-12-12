@@ -25,8 +25,14 @@
          "bz run //src:flash" und "//src:monitor"). Bei keinem oder mehreren Geraeten
          kein ESP_PORT, nur ein Hinweis (beim Flashen dann --port COMn angeben). Liest
          nur die Geraeteliste von Windows, oeffnet keinen Port. ESP_PORT ist optional.
-      8. .env.local.ps1 (pc-spezifische Pfade ESP_* und HOST_CC_*, ggf. ESP_PORT)
-         schreiben, nur wenn sich der Inhalt aendert.
+     7b. debugMonitor (optional, tools/ps/dbgmon-env.ps1): Ordner des debugMonitors suchen
+         (-DbgmonRoot, sonst DBGMON_ROOT, sonst der Ordner "debugMonitor" neben diesem Repo;
+         Standard D:\projekte\arduino\debugMonitor) und als DBGMON_ROOT festhalten, wenn
+         <Ordner>\.venv\Scripts\dbgmon.exe existiert (oder ein uv-Projekt mit src\dbgmon).
+         Fehlt er, nur ein Hinweis, kein Abbruch (Build und Flash laufen ohne ihn).
+         Aufruf von dbgmon danach ueber tools\ps\dbgmon.ps1. Startet nichts, fragt nichts ab.
+      8. .env.local.ps1 (pc-spezifische Pfade ESP_* und HOST_CC_*, ggf. ESP_PORT und
+         DBGMON_ROOT) schreiben, nur wenn sich der Inhalt aendert.
       9. SDK-Kopie libs/pIO-IDF (tools/ps/idf-sdk.ps1): Teilmenge von
          <Framework>/tools/sdk/esp32 (include, lib, ld, dio_qspi, bootloader_dio_40m.elf,
          sdkconfig). Ohne -Update: gegen die Lockfiles VERSION.yaml/SHA256SUMS pruefen,
@@ -67,17 +73,25 @@
     vendor/ ist git-ignoriert und wird nicht eingecheckt. Ausserdem darf "uv sync"
     helper/analysis/uv.lock aktualisieren (nach einer Aenderung an pyproject.toml).
 
+.PARAMETER DbgmonRoot
+    Ordner des debugMonitors (Schritt 7b), z. B. D:\projekte\arduino\debugMonitor. Ohne
+    Angabe gilt die Umgebungsvariable DBGMON_ROOT, sonst der Ordner "debugMonitor" neben
+    diesem Repo. Ein unbrauchbarer Ordner ist nur ein Hinweis, kein Fehler.
+
 .EXAMPLE
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 .EXAMPLE
     pwsh -NoProfile -File .\setup.ps1 -Update
 .EXAMPLE
     pwsh -NoProfile -File .\setup.ps1 -Msys2Root D:\tools\msys64
+.EXAMPLE
+    pwsh -NoProfile -File .\setup.ps1 -DbgmonRoot D:\tools\debugMonitor
 #>
 [CmdletBinding()]
 param(
     [switch]$Update,
-    [string]$Msys2Root
+    [string]$Msys2Root,
+    [string]$DbgmonRoot
 )
 
 Set-StrictMode -Version Latest
@@ -92,6 +106,7 @@ $RepoRoot = $PSScriptRoot
 . (Join-Path $RepoRoot 'tools\ps\bazel-vendor.ps1')
 . (Join-Path $RepoRoot 'tools\ps\host-gcc.ps1')
 . (Join-Path $RepoRoot 'tools\ps\uv-env.ps1')
+. (Join-Path $RepoRoot 'tools\ps\dbgmon-env.ps1')
 
 # ---------------------------------------------------------------------------
 # Hilfsfunktionen
@@ -489,6 +504,31 @@ function Get-EspPortForEnv {
     }
 }
 
+# debugMonitor (Schritt 7b, optional): Liefert den Ordner oder $null. Ein unbrauchbarer
+# Ordner oder ein fehlender debugMonitor ist nur ein Hinweis, nie ein Abbruch.
+function Get-DbgmonRootForEnv {
+    param([string]$Explicit)
+    $found = $null
+    try {
+        $found = Find-DbgmonRoot -Explicit $Explicit -RepoRoot $RepoRoot
+    }
+    catch {
+        Write-Host "[setup] Hinweis: debugMonitor-Suche fehlgeschlagen ($($_.Exception.Message)); DBGMON_ROOT wird nicht gesetzt." -ForegroundColor Yellow
+        return $null
+    }
+    foreach ($r in @($script:DbgmonRootRejected)) {
+        Write-Host "[setup] Hinweis: debugMonitor-Ordner unbrauchbar (weder .venv\Scripts\dbgmon.exe noch uv-Projekt): $r" -ForegroundColor Yellow
+    }
+    if ($null -eq $found) {
+        Write-Host "[setup] debugMonitor: nicht gefunden (optional). DBGMON_ROOT wird nicht gesetzt; tools\ps\dbgmon.ps1 nutzt dann den laufenden Daemon (docs.root) oder den Ordner neben dem Repo. Ordner angeben: setup.ps1 -DbgmonRoot <Ordner>." -ForegroundColor Yellow
+        return $null
+    }
+    $how = 'dbgmon.exe in .venv'
+    if ($null -eq (Get-DbgmonExePath -Root $found.Root)) { $how = 'uv-Projekt, dbgmon per "uv run --project"' }
+    Write-Step "debugMonitor: $($found.Root) ($($found.Source); $how) -> DBGMON_ROOT"
+    return $found.Root
+}
+
 # ---------------------------------------------------------------------------
 # Hauptablauf
 # ---------------------------------------------------------------------------
@@ -542,6 +582,9 @@ function Invoke-Setup {
     # 7: COM-Port (optional)
     $espPort = Get-EspPortForEnv
 
+    # 7b: debugMonitor (optional)
+    $dbgmonRoot = Get-DbgmonRootForEnv -Explicit $DbgmonRoot
+
     # 8: .env.local.ps1
     $vars = [ordered]@{
         ESP_PIO_HOME      = $pioEnv.Home
@@ -571,6 +614,10 @@ function Invoke-Setup {
     if ($null -ne $espPort) {
         $lines.Add('# Serieller Port des Boards (genau ein CH340 erkannt); optional, --port ueberschreibt.')
         $lines.Add(('$env:ESP_PORT = {0}' -f (ConvertTo-PsLiteral $espPort)))
+    }
+    if ($null -ne $dbgmonRoot) {
+        $lines.Add('# debugMonitor (eigenes Projekt, optional); tools/ps/dbgmon.ps1 startet dbgmon von dort.')
+        $lines.Add(('$env:DBGMON_ROOT = {0}' -f (ConvertTo-PsLiteral $dbgmonRoot)))
     }
     $content = ($lines -join "`n") + "`n"
     $envFile = Join-Path $RepoRoot '.env.local.ps1'
@@ -617,7 +664,9 @@ function Invoke-Setup {
     if ($uv.Downloaded) { $uvState = 'neu geladen' }
     $portState = 'nicht gesetzt'
     if ($null -ne $espPort) { $portState = $espPort }
-    Write-Step "Fertig. Bazel $($bazelPins.Version) ($bazelState), gcc $($pioPins['gcc_version']), esptool $($pioPins['esptool_version']), Python $($pioPins['python_version']), uv $($uvPins.Version) ($uvState) mit Analyse-Python $($uvPins.PythonVersion), PC-Compiler GCC $($hostGcc.Version) ($($hostGcc.Dir)); nachinstallierte pio-Pakete: $installed; SDK $($sdk.State) ($($sdk.Files) Dateien); ESP_PORT $portState; vendor/ $($vendor.State) ($($vendor.Files) Dateien)."
+    $dbgmonState = 'nicht gefunden (optional)'
+    if ($null -ne $dbgmonRoot) { $dbgmonState = $dbgmonRoot }
+    Write-Step "Fertig. Bazel $($bazelPins.Version) ($bazelState), gcc $($pioPins['gcc_version']), esptool $($pioPins['esptool_version']), Python $($pioPins['python_version']), uv $($uvPins.Version) ($uvState) mit Analyse-Python $($uvPins.PythonVersion), PC-Compiler GCC $($hostGcc.Version) ($($hostGcc.Dir)); nachinstallierte pio-Pakete: $installed; SDK $($sdk.State) ($($sdk.Files) Dateien); ESP_PORT $portState; debugMonitor $dbgmonState; vendor/ $($vendor.State) ($($vendor.Files) Dateien)."
 }
 
 try {

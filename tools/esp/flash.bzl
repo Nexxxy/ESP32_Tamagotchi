@@ -13,13 +13,24 @@ esp32_flash
                  <boot_app0_offset> boot_app0.bin <app_offset> firmware.bin
 
     chip, flash_mode/-freq/-size, Offsets und Dateien kommen aus EspImageInfo (nicht hier
-    hartkodiert). Attribute (Standard = Board nodemcu-32s wie bei PlatformIO):
+    hartkodiert). Laeuft der debugMonitor (REST-API, Adresse DBGMON_URL, sonst
+    http://127.0.0.1:3333; DBGMON_URL=off schaltet ab), gibt er den Port vor esptool
+    frei und uebernimmt ihn danach wieder (Flash-Hook im Skript, nur Standardbibliothek;
+    ohne Monitor nur eine Hinweiszeile). Das Projekt kommt aus .dbgmon.json (ab dem
+    Workspace aufwaerts); damit greift der Flash-Schutz des Monitors: gehoert das Board
+    einem anderen Projekt, flasht das Ziel nicht (Exit 5). Zusatzargument nur hier:
+    --force-flash (Board trotzdem uebernehmen; nur nach Rueckfrage beim Nutzer).
+    Attribute (Standard = Board nodemcu-32s wie bei PlatformIO):
         baud    460800          Board-JSON upload.speed (UPLOAD_SPEED); per --baud aenderbar
         before  "default_reset" main.py: board upload.before_reset, Standard default_reset
         after   "hard_reset"    main.py: board upload.after_reset, Standard hard_reset
 
 esp32_monitor
-    Serieller Monitor: pyserial miniterm aus dem PlatformIO-Python,
+    Laeuft der debugMonitor (REST-API, Adresse DBGMON_URL, sonst http://127.0.0.1:3333;
+    DBGMON_URL=off schaltet ab), gehoert der Port ihm: Das Ziel oeffnet ihn dann nicht,
+    sondern zeigt die Live-Zeilen des Projekts aus .dbgmon.json ueber GET /api/lines
+    (wie "dbgmon tail -f", Strg+C beendet); --port und --baud sind dabei ohne Wirkung.
+    Ohne laufenden Monitor serieller Monitor: pyserial miniterm aus dem PlatformIO-Python,
 
         <python> -m serial.tools.miniterm <PORT> <baud>
 
@@ -31,9 +42,12 @@ esp32_monitor
 Gemeinsam (beide Regeln):
     Port: "--port COMn" nach "--" oder Umgebungsvariable ESP_PORT (setup.ps1 schreibt sie
     nach .env.local.ps1, wenn genau ein CH340-Adapter erkannt wird); ohne beides bricht
-    das Ziel ab, es wird kein Port geraten. Weitere Argumente: --baud N, --dry-run (gibt
+    das Ziel ab, es wird kein Port geraten (nicht noetig, wenn der debugMonitor laeuft und
+    esp32_monitor nur seine Zeilen zeigt). Weitere Argumente: --baud N, --dry-run (gibt
     die aufgeloeste Kommandozeile aus und prueft die Dateien, startet nichts, oeffnet
-    keinen Port), --help. Unbekannte Argumente sind ein Fehler.
+    keinen Port; mit laufendem debugMonitor zeigt es zusaetzlich Projekt, Board und die
+    Schritte, die ein echter Lauf ausfuehren wuerde, mit nur lesenden Anfragen), --help.
+    Unbekannte Argumente sind ein Fehler.
 
         bz run //src:flash '--' --port COM3        (PowerShell: das -- quoten, s. bz.ps1)
         bz run //src:monitor '--' --dry-run
@@ -182,7 +196,7 @@ def _esp32_monitor_impl(ctx):
 esp32_monitor = rule(
     implementation = _esp32_monitor_impl,
     executable = True,
-    doc = "bz run: serieller Monitor (pyserial miniterm aus dem PlatformIO-Python).",
+    doc = "bz run: Live-Zeilen ueber den debugMonitor, wenn er laeuft; sonst serieller Monitor (pyserial miniterm aus dem PlatformIO-Python).",
     attrs = {
         "baud": attr.int(
             default = 115200,

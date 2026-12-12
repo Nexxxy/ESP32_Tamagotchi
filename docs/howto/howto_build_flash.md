@@ -19,6 +19,9 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
   `. .\start_env.ps1` (oder im VS-Code-Terminalprofil `ESP32 env`) genügt `bz`.
 - Ein nacktes `--` quoten: `'--'`. Sonst hält Bazel `--port` für eine eigene Option.
 - Flashen, Monitor und jeden Zugriff auf COM-Ports startet der Nutzer selbst.
+- Optional: der debugMonitor läuft (der Nutzer startet ihn). Dann übernehmen
+  `//src:flash` und `//src:monitor` den Port-Wechsel selbst ([[#debugMonitor]]);
+  ohne ihn läuft alles direkt über den Port.
 
 ## Ablauf
 
@@ -41,13 +44,18 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
 4. Mit `-Strict` ist auch eine Abweichung von `firmware.bin` ein Fehler.
 5. Bei einer Warnung zu `firmware.bin` den Framework-Pfad prüfen: Der Referenz-Hash
    gilt nur für `C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`
-   und den Referenz-Sketch.
+   und den Referenz-Sketch. Die Firmware in `src/main.cpp` loggt über
+   NexLogMonitor und ist nicht der Referenz-Sketch; die Warnung zu `firmware.bin`
+   ist deshalb erwartet, die drei übrigen Images müssen exakt stimmen.
 
 ### Flashen
 
-1. Einen offenen Monitor schließen (der Port ist exklusiv).
+1. Einen offenen miniterm-Monitor schließen (der Port ist exklusiv). Der
+   debugMonitor muss nicht geschlossen werden; das Ziel gibt ihm den Port frei.
 2. Trockenlauf: `bz run //src:flash '--' --dry-run` — zeigt Port, Dateien und
-   Kommandozeile, startet nichts und öffnet keinen Port.
+   Kommandozeile, startet nichts und öffnet keinen Port. Mit laufendem
+   debugMonitor zeigt er zusätzlich Projekt, Board (`own`, `other`, `unknown`) und
+   die Schritte `release`/`mark`/`acquire`.
 3. Flashen: `bz run //src:flash` — nimmt den Port aus `ESP_PORT` und flasht mit
    460800 Baud.
 4. Anderen Port angeben: `bz run //src:flash '--' --port COM5`
@@ -56,11 +64,29 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
 
 ### Monitor
 
-1. `bz run //src:monitor` — zeigt die serielle Ausgabe (115200 Baud, Port aus
-   `ESP_PORT`, oder `'--' --port COM5`).
-2. Erwartet: einmal pro Sekunde eine Zeile `Hello ESP32 NodeMCU #<Zähler>`.
-3. Beenden mit Strg+].
-4. Den Monitor schließen, bevor erneut geflasht wird.
+1. `bz run //src:monitor` — zeigt die Ausgabe der Firmware. Mit laufendem
+   debugMonitor sind das die Live-Zeilen des Projekts (der Port bleibt beim
+   debugMonitor, `--port` und `--baud` haben keine Wirkung); sonst die serielle
+   Ausgabe über miniterm (115200 Baud, Port aus `ESP_PORT`, oder `'--' --port COM5`).
+2. Erwartet: einmal pro Sekunde eine Log-Zeile `Hello ESP32 NodeMCU #<Zähler>`
+   (beim Start davor der Boot-Marker `#NEXLOG BOOT reason=…`).
+3. Beenden mit Strg+C (debugMonitor) bzw. Strg+] (miniterm).
+4. Einen miniterm-Monitor schließen, bevor erneut geflasht wird.
+
+### debugMonitor
+
+1. Der Nutzer startet den debugMonitor; die Ziele starten ihn nie. Ohne ihn
+   entfällt dieser Abschnitt.
+2. Das Projekt steht in `.dbgmon.json` im Repo. Fehlt der Eintrag im Monitor
+   (404 `not_found`), im Repo `dbgmon init` ausführen (berührt den Port, startet
+   der Nutzer).
+3. Logs lesen: `.\tools\ps\dbgmon.ps1 tail -n 50`, `lines --session current --level
+   warn` oder `wait "<Regex>" --timeout 20`. Den Aufruf immer über den Wrapper
+   `dbgmon.ps1`; `'--'` quoten.
+4. Aufrufort prüfen: `.\tools\ps\dbgmon.ps1 --which`.
+5. Lib-Kopie prüfen: `.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`.
+6. Ohne den Monitor `DBGMON_URL=off` setzen, um die Anbindung der Ziele
+   auszuschalten (Flash und Monitor laufen dann direkt über den Port).
 
 ### Port festlegen
 
@@ -80,7 +106,17 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
   keinen Port.
 - **Port belegt:** esptool bzw. der Monitor kann den Port nicht öffnen. Einen
   anderen Monitor, ein anderes Terminal oder ein anderes Programm schließen, das
-  den Port hält.
+  den Port hält. Meldet das Ziel „Port gehoert debugMonitor“, hält ihn der
+  debugMonitor: die Logs über ihn lesen (`dbgmon tail -f`) und `DBGMON_URL`
+  prüfen (bei `off` greift die Anbindung nicht).
+- **„Board … gehoert Projekt … - NICHT geflasht" (Exit 5, `device_owned`):** Am
+  Port steckt das Board eines anderen Projekts. Nicht wiederholen. Gehört das
+  Board doch zu diesem Projekt, den Nutzer entscheiden lassen:
+  `bz run //src:flash '--' --force-flash` ordnet es zu und flasht (nur für diesen
+  Aufruf).
+- **Monitor: „keine .dbgmon.json" (Exit 1):** mit laufendem debugMonitor braucht
+  das Ziel ein Projekt. `dbgmon init` im Repo ausführen oder `dbgmon tail -f -p
+  <Projekt>` nutzen.
 - **Falscher Port:** esptool verbindet sich nicht oder meldet ein anderes Gerät.
   Den COM-Port im Geräte-Manager prüfen und mit `'--' --port COMn` angeben.
 - **Exit 2:** Bedienfehler (unbekanntes Argument, ungültiger Port, ungültige

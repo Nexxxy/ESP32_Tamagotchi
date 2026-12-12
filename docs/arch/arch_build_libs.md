@@ -7,7 +7,8 @@ status: aktuell
 # Architektur Build: Libs, SDK und Arduino-Core
 
 Wie `libs/` aufgebaut ist: das vorkompilierte ESP-IDF-SDK (`libs/pIO-IDF`), der
-Arduino-Core (`libs/arduino_esp32`), die Regeln `idf_headers` und `idf_link`
+Arduino-Core (`libs/arduino_esp32`), die Logging-Libs (`libs/NexLogMonitor`,
+`libs/SoftwareSerial`, `libs/ghostl`), die Regeln `idf_headers` und `idf_link`
 (`tools/idf/idf.bzl`) und der Vertrag zwischen SDK, Core und Firmware. Hub:
 [[arch_build]]. Verbindliche Regeln: [[spec_build]]. Das Warum steht in
 [[decisions]], Messungen in [[research_build_sdk]] (SDK) und
@@ -20,10 +21,12 @@ Abhängigkeit anziehbar. Eigene Libs haben `src/` und `h/` und werden ohne
 Pfadpräfix eingebunden (`-I`, nicht `-isystem`). Libs aus PlatformIO liegen
 vollständig und mit Original-Struktur im Repo; von uns stammen nur `BUILD.bazel`
 und `VENDOR.md`. Das Sammelziel `//libs` (`filegroup` `:libs`, ESP32-only) fasst
-alle Libs zusammen; `//libs:all` ist Bazels Platzhalter für alle Regeln im Paket
+alle Libs zusammen (SDK, Core und die [[#Logging-Libs]]); `//libs:all` ist Bazels Platzhalter für alle Regeln im Paket
 und baut dasselbe. Ein Ziel namens `all` gibt es bewusst nicht (sonst meldet
 Bazel das Muster als mehrdeutig). Neue Libs werden in `libs/BUILD.bazel` in die
-`srcs` eingetragen.
+`srcs` eingetragen. Die [[#Logging-Libs]] weichen vom Layout ab: NexLogMonitor und SoftwareSerial
+liegen flach im Lib-Root (ohne `src/` und `h/`), die Herkunft der Fremdkopien
+steht in `VERSION.md` statt `VENDOR.md`.
 
 ## Regeln in `tools/idf/idf.bzl`
 
@@ -107,6 +110,36 @@ die Link-Flags des SDK über `CcInfo`. Der Core wird mit `-std=gnu++11` überset
 der Core-Quellen und der SDK-Header bildet die Toolchain auf die
 PlatformIO-Pfade ab ([[arch_build_toolchain]]).
 
+## Logging-Libs
+
+Die Firmware loggt über NexLogMonitor. Drei Libs gehören dazu, alle ESP32-only
+(`ghostl` ausgenommen) und im Sammelziel `//libs`:
+
+| Lib | Inhalt | Herkunft |
+|---|---|---|
+| `libs/NexLogMonitor` | Logger mit den Kanälen `Log::debug`, `info`, `warn`, `error`; Quellen im Lib-Root, Header in `Log/` (`#include <Log/Log.h>`) | Kopie der Referenz im debugMonitor-Repo (`lib/NexLogMonitor`) |
+| `libs/SoftwareSerial` | EspSoftwareSerial 8.2.0 (LGPL-2.1+); `Log.h` bindet `<SoftwareSerial.h>` ein | unveränderte Fremdkopie, Herkunft in `VERSION.md`, Hashes in `SHA256SUMS` |
+| `libs/ghostl` | ghostl 1.0.1 (LGPL-2.1+); SoftwareSerial braucht `circular_queue.h` | unveränderte Fremdkopie in Upstream-Struktur, Herkunft in `VERSION.md`, Hashes in `SHA256SUMS` |
+
+**NexLogMonitor** besteht aus dem Kern (`Log/Log.h`, `Log/LogTypes.h`,
+`Log/LogOutInterface.h`, `LogOutInterface.cpp`, `Log.cpp`) und den Adaptern
+`LogOut_*`. Der Kern ist byte-identisch zur Referenz im debugMonitor-Repo;
+`.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor` prüft das. Änderungen am Kern
+gehören in die Referenz, eigene Anpassungen in eigene Dateien. Das Ziel
+`//libs/NexLogMonitor` (`idf_headers` `:headers` plus `cc_library`) setzt
+`defines = ["__ESP32__"]` für sich und alle Abhängigen (`Log.h` braucht es für
+`setGlobalOutputDev(HardwareSerial*)`) und `local_defines = ["__LOG_LEVEL_DEBUG"]`
+nur für die eigenen Compiles: Die Log-Stufe ist eine Compile-Zeit-Einstellung der
+Lib und schaltet hier alle vier Kanäle frei. Das Ziel hängt an `:headers`,
+`//libs/SoftwareSerial` und `//libs/arduino_esp32`.
+
+**SoftwareSerial** exportiert seinen Header über `idf_headers` (Abhängigkeit
+`//libs/ghostl`, dessen `-I` stehen vor dem eigenen) und kompiliert
+`SoftwareSerial.cpp` gegen den Core. **ghostl** ist ein reines Header-Ziel
+(`idf_headers` mit Include-Pfad `src/`, ohne `target_compatible_with`): Genutzt
+werden nur die Header-only-Teile `circular_queue.h`, `Delegate.h` und `ghostl.h`;
+die Quelle `FastScheduler.cpp` wird nicht kompiliert.
+
 ## Vertrag zwischen SDK, Core und Firmware
 
 - **Linker-Eingaben:** Aus der `CcInfo` des Cores nimmt die Link-Regel das Archiv
@@ -124,4 +157,5 @@ PlatformIO-Pfade ab ([[arch_build_toolchain]]).
   Link-Zeile mit einer eigenen Regel zusammen ([[arch_build_firmware]]).
 - **Weitere Libs:** Eine weitere Arduino-Lib bekommt einen eigenen Ordner unter
   `libs/`, einen Eintrag in `//libs` und, wenn ihre Quellen oder Header ins Image
-  gelangen, einen Eintrag in `_FRAMEWORK_PREFIX_MAP` der Toolchain.
+  gelangen, einen Eintrag in `_FRAMEWORK_PREFIX_MAP` der Toolchain. Die
+  Logging-Libs ([[#Logging-Libs]]) haben keinen Eintrag dort.

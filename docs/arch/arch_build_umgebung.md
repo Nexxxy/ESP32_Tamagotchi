@@ -22,7 +22,8 @@ Konsolenmeldungen sind reines ASCII.
 Ein Lauf ist idempotent: Er prüft den Zustand und ergänzt nur, was fehlt oder
 abweicht. Schalter `-Update` gleicht SDK-Kopie und Bazel-Abhängigkeiten
 bewusst neu ab (s. unten). Der Parameter `-Msys2Root <Ordner>` gibt den
-MSYS2-Ordner für den PC-Compiler vor (s. [[#PC-Compiler finden]]).
+MSYS2-Ordner für den PC-Compiler vor (s. [[#PC-Compiler finden]]), der Parameter
+`-DbgmonRoot <Ordner>` den Ordner des debugMonitors (s. [[#debugMonitor finden]]).
 `setup.ps1` führt nie `pio upgrade`, `pio pkg update` oder `pio system prune`
 aus und installiert nichts in MSYS2. Schritte:
 
@@ -34,6 +35,7 @@ aus und installiert nichts in MSYS2. Schritte:
 | 5 | Gegenproben: `gcc --version` (Version und Build), `esptool.py version`, Python-Version |
 | 6 | PC-Compiler (MSYS2-GCC, `tools/ps/host-gcc.ps1`) suchen, prüfen und mit einem Testprogramm erproben, s. [[#PC-Compiler finden]]; ergibt `HOST_CC_DIR` und `HOST_CC_BIN`. Fehlt ein geeigneter Compiler, bricht `setup.ps1` mit einer Anleitung ab, bevor `.env.local.ps1` geschrieben wird |
 | 7 | COM-Port erkennen (`tools/ps/esp-port.ps1`): genau eine angeschlossene CH340-Bridge (USB VID 1A86, PID 7523) mit `(COMn)` im Gerätenamen ergibt `ESP_PORT`; bei keinem oder mehreren Geräten kein `ESP_PORT` und ein Hinweis. Die Abfrage liest nur die Geräteliste von Windows und öffnet keinen Port; ein Fehler der Abfrage ist eine Warnung |
+| 7b | debugMonitor suchen (optional, `tools/ps/dbgmon-env.ps1`), s. [[#debugMonitor finden]]; ergibt `DBGMON_ROOT`. Fehlt der Ordner, gibt es nur einen Hinweis, keinen Abbruch; der Schritt startet nichts und fragt nichts ab |
 | 8 | `.env.local.ps1` schreiben, nur wenn sich der Inhalt ändert |
 | 9 | SDK-Kopie `libs/pIO-IDF` (`tools/ps/idf-sdk.ps1`, `Sync-IdfSdk`): Teilmenge von `<Framework>/tools/sdk/esp32` gegen `VERSION.yaml` und `SHA256SUMS` prüfen und Fehlendes aus der (zuvor geprüften) Quelle ergänzen; mit `-Update` Teilmenge abgleichen und die Lockfiles neu schreiben |
 | 10 | Bazel-Abhängigkeiten vendoren (`tools/ps/bazel-vendor.ps1`, `Sync-BazelVendor`), s. Abschnitt `vendor/` unten |
@@ -45,9 +47,10 @@ flache YAML der Pins), `pio-pkg.ps1` (Paketsuche), `tool-check.ps1`
 (Aktivieren und Wiederherstellen), `idf-sdk.ps1`, `esp-port.ps1`,
 `host-gcc.ps1` (Suche und Prüfung des PC-Compilers, auch von `esp-env.ps1`
 genutzt), `bazel-vendor.ps1`, `uv-env.ps1` (uv-Pins, Umgebungsvariablen,
-Versionsprüfung; auch von `esp-env.ps1` genutzt). Unabhängig von `setup.ps1` laufen `vendor-arduino.ps1`
-(Arduino-Core kopieren und prüfen) und `verify-image.ps1`
-([[arch_build_firmware]]).
+Versionsprüfung; auch von `esp-env.ps1` genutzt), `dbgmon-env.ps1` (Suche des
+debugMonitors, Aufruf der CLI). Unabhängig von `setup.ps1` laufen
+`vendor-arduino.ps1` (Arduino-Core kopieren und prüfen), `verify-image.ps1`
+([[arch_build_firmware]]) und `dbgmon.ps1` ([[#debugMonitor finden]]).
 
 ## Umgebung zur Laufzeit
 
@@ -67,11 +70,12 @@ geladen) setzt die rechnerabhängigen Pfade als Umgebungsvariablen:
 | `HOST_CC_DIR` | Umgebung des PC-Compilers im MSYS2-Ordner, z. B. `<MSYS2>\ucrt64` |
 | `HOST_CC_BIN` | `HOST_CC_DIR\bin` mit `g++.exe`, `gcc.exe`, `ar.exe` und den DLLs des Compilers |
 | `ESP_PORT` | optional: serieller Port des Boards |
+| `DBGMON_ROOT` | optional: Ordner des debugMonitors |
 
 Die `UV_*`-Variablen stehen nicht in dieser Datei; die Aktivierung setzt sie
 selbst (s. [[#uv und Python für die Analyse-Skripte]]).
 
-Alle Pflichtvariablen (alle außer `ESP_PORT`) müssen auf existierende Pfade
+Alle Pflichtvariablen (alle außer `ESP_PORT` und `DBGMON_ROOT`) müssen auf existierende Pfade
 zeigen, sonst bricht die Aktivierung ab; ohne PC-Compiler gibt es also keine
 aktivierte Umgebung und keinen Build. `ESP_ENV_ACTIVE` markiert eine
 aktivierte Umgebung (Wert = Repo-Wurzel).
@@ -147,6 +151,35 @@ Programme ohne MSYS2 im PATH laufen. Die Fehlermeldungen schließen mit der
 Anleitung, MSYS2 zu installieren (`pacman -S mingw-w64-ucrt-x86_64-gcc` in der
 Shell „MSYS2 UCRT64"), `-Msys2Root` bzw. `MSYS2_ROOT` zu setzen oder einen zu
 alten Compiler mit `pacman -Syu` zu aktualisieren.
+
+## debugMonitor finden
+
+Der debugMonitor ist ein eigenes Projekt (Standardort neben diesem Repo,
+`..\debugMonitor`) mit eigener Python-Umgebung und optional: Build und Flash
+laufen ohne ihn. `tools/ps/dbgmon-env.ps1` findet seinen Ordner (`Find-DbgmonRoot`
+für `setup.ps1`); ein Ordner gilt, wenn `<Ordner>\.venv\Scripts\dbgmon.exe`
+existiert oder er ein uv-Projekt mit `src\dbgmon` ist. Quellen von `setup.ps1`
+(Schritt 7b), in dieser Reihenfolge:
+
+1. Parameter `-DbgmonRoot`,
+2. Umgebungsvariable `DBGMON_ROOT`,
+3. der Ordner `debugMonitor` neben dem Repo.
+
+Ein unbrauchbarer Kandidat wird übersprungen und als Hinweis gemeldet; der
+Treffer landet als `DBGMON_ROOT` in `.env.local.ps1`. Ohne Treffer setzt
+`setup.ps1` die Variable nicht.
+
+**`tools/ps/dbgmon.ps1`** ruft die CLI `dbgmon` auf (PowerShell 7 und 5.1; alle
+Argumente gehen unverändert durch, der Exit-Code ist der von `dbgmon`; das
+Arbeitsverzeichnis bleibt das des Aufrufers, damit `dbgmon` die `.dbgmon.json`
+findet). Den Ordner des debugMonitors bestimmt es in der Reihenfolge
+`DBGMON_ROOT`, `docs.root` aus `GET /api/handshake` des laufenden Daemons, Ordner
+neben dem Repo; `--which` zeigt Ort und Quelle, ohne `dbgmon` zu starten; ohne
+Treffer endet es mit Exit 127. Es startet `<debugMonitor>\.venv\Scripts\dbgmon.exe`
+direkt (Rückfall: `uv run --project <debugMonitor> dbgmon`) und entfernt für den
+Aufruf alle `UV_*`-Variablen: Die aktivierte Umgebung setzt sie für das
+Analyse-Python ([[#uv und Python für die Analyse-Skripte]]), und uv könnte damit
+die venv des debugMonitors neu bauen.
 
 ## uv und Python für die Analyse-Skripte
 

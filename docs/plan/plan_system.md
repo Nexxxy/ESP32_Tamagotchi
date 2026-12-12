@@ -43,13 +43,16 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
 ## Ist-Zustand
 
 - **Firmware:** [src/main.cpp](../../src/main.cpp) ist ein Hello-World
-  (Zähler über `Serial`), [h/app_config.h](../../h/app_config.h) enthält nur
+  (Zähler, geloggt über NexLogMonitor mit Boot-Marker, [[arch_build_firmware]]),
+  [h/app_config.h](../../h/app_config.h) enthält nur
   Baudrate und Text. Ein einziges Ziel `:app` in
   [src/BUILD.bazel:39](../../src/BUILD.bazel#L39) (`cc_library`, gnu++17).
 - **Arduino-Core ohne Bibliotheken:** Vendort sind nur `cores/esp32` und die
   Variante ([libs/arduino_esp32/VENDOR.md:18](../../libs/arduino_esp32/VENDOR.md#L18)),
   also **kein** `SPI`, `Wire`, `Preferences`, `LittleFS`. Jede
-  Arduino-Bibliothek müsste erst vendort werden.
+  Arduino-Bibliothek müsste erst vendort werden. Als Libs liegen nur die
+  Logging-Libs NexLogMonitor, SoftwareSerial und ghostl im Repo
+  ([[arch_build_libs#Logging-Libs]]).
 - **ESP-IDF-Komponenten sind gelinkt** (SDK-Kopie `libs/pIO-IDF`, Header unter
   `include/`): `esp_lcd` mit ST7789-Treiber
   (`esp_lcd_panel_vendor.h`), `driver` (SPI-Master mit DMA, I2C, UART, LEDC),
@@ -193,10 +196,16 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F1 Log-Kern
 
-- **Ziel:** Log-API mit Stufe und Modul auf Basis von NexLogMonitor
+- **Schon geliefert (debugMonitor-Anbindung):** `libs/NexLogMonitor` (Kern
+  byte-identisch zur Referenz) samt `libs/SoftwareSerial` und `libs/ghostl`;
+  `src/main.cpp` loggt über NexLogMonitor (`Log::setGlobalOutputDev(&Serial)`
+  schreibt den Boot-Marker), Flash-Hook und Monitor-Ziel sprechen mit dem
+  debugMonitor ([[arch_build_libs#Logging-Libs]],
+  [[arch_build_firmware#debugMonitor-Anbindung]]).
+- **Ziel (fehlt noch):** Log-API mit Stufe und Modul auf Basis von NexLogMonitor
   (`libs/NexLogMonitor`, Kern unverändert; Boot-Marker mit Reset-Grund kommt
-  aus der Lib): eigene Hülle außerhalb des Kerns für Modul-Präfix und
-  Laufzeit-Stufe (`log level`); beim Start die letzten Zeilen aus dem
+  aus der Lib): eigene Hülle außerhalb des Kerns für Modul-Präfix (der
+  Modul-Wrapper) und Laufzeit-Stufe (`log level`); beim Start die letzten Zeilen aus dem
   `RTC_NOINIT`-Ring des vorigen Laufs. Plattformneutrale Aufrufe in
   `src/core` loggen über eine schmale Schnittstelle, die auf dem PC auf
   stdout bzw. nichts zeigt ([[plan_system_debug#Log]]).
@@ -211,6 +220,12 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
   `execute()`/`feed()`, Antwortformat, `get`/`set`/`state`, `act`, `time run`,
   `evt`; [[plan_system_debug#Protokoll im SIL festgelegt]]), im SIL als
   `pflege_sim --console`.
+- **Schon geliefert (debugMonitor-Anbindung):** Der Transport über den
+  debugMonitor steht als Grundlage: Logging über NexLogMonitor, Flash-Hook,
+  `//src:monitor` über die REST-API und der Aufruf der `dbgmon`-CLI über
+  `tools/ps/dbgmon.ps1` ([[arch_build_firmware#debugMonitor-Anbindung]],
+  [[arch_build_umgebung#debugMonitor finden]]). Das Host-Werkzeug `tools/dbg/`
+  und die Firmware-Seite der Konsole fehlen noch.
 - **Ziel (fehlt noch):** nicht blockierender UART0-Leser, der `feed()` ruft;
   Firmware-`Host` (Tasten über `Host::button`); Parameter-Registry nach Namen
   (Vorschlag: Pfad-Tabelle aus dem Schema-Generator); Firmware-Befehle über
@@ -356,6 +371,9 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 - **Schon geliefert (S7):** `testkind` gegen `pflege_sim --console`
   (Transport-Schnittstelle, Lockstep, `--compare`, `--log`; [[arch_sim_konsole]]).
+- **Schon geliefert (debugMonitor-Anbindung):** Die Anbindung des Repos an den
+  debugMonitor ist die Grundlage für den Transport ([[arch_build_umgebung#debugMonitor finden]],
+  [[arch_build_firmware#debugMonitor-Anbindung]]); der Transport selbst fehlt.
 - **Ziel (fehlt noch):** Transport zum Gerät über debugMonitor (Standard),
   wahlweise direkt seriell nach `release` des Ports; Tasten-Modus des
   Test-Kinds, CSV-Protokoll ([[plan_system_debug#Test-Kind]]).

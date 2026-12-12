@@ -47,13 +47,14 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 | `h/` | eigene Header (`app_config.h`), Ziel `//h:headers` |
 | `libs/pIO-IDF/` | vorkompiliertes ESP-IDF-SDK (Header, Archive, Linker-Skripte, Bootloader-ELF); Kopie aus PlatformIO, git-ignoriert, eingecheckt sind nur die Lockfiles und `BUILD.bazel` |
 | `libs/arduino_esp32/` | Arduino-Core samt Variante `nodemcu-32s`, binärgetreue Kopie, eingecheckt |
+| `libs/NexLogMonitor/`, `libs/SoftwareSerial/`, `libs/ghostl/` | Logger der Firmware und seine Fremd-Abhängigkeiten, eingecheckt ([[arch_build_libs#Logging-Libs]]) |
 | `libs/BUILD.bazel` | Sammelziel `//libs` |
 | `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
 | `tools/toolchain/` | Repo-Regeln `@xtensa_gcc` und `@host_gcc`, `cc_toolchain`-Konfigurationen, Plattform-Übergang für PC-Programme (`host_binary.bzl`) |
 | `tools/sim/` | PC-Programme (Simulator, Tests), gebaut mit dem MSYS2-GCC |
 | `tools/idf/` | Regeln `idf_headers` und `idf_link`, Provider `IdfLinkInfo` |
-| `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln, Repo-Regel `@esp_tools` |
-| `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte |
+| `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln (mit der debugMonitor-Anbindung), Repo-Regel `@esp_tools` |
+| `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte (u. a. `dbgmon.ps1`, der Aufruf der `dbgmon`-CLI) |
 | `tools/bazel/` | portables `bazel.exe`, git-ignoriert |
 | `tools/ref-pio/` | PlatformIO-Referenzpaket (Messlatte für Flags und Images) |
 | `tools/uv/` | portables uv samt projektlokalem Python und Cache für die Analyse-Skripte unter `helper/analysis/`, git-ignoriert |
@@ -71,10 +72,10 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
   `@esp_tools`, `cc_toolchain`, Flags in Referenz-Reihenfolge, `__FILE__`-Abbildung.
 - [[arch_build_host]] — PC-Toolchain: MSYS2-GCC als zweite C++-Toolchain
   (`@host_gcc`), Flags, Plattform-Übergang für PC-Programme.
-- [[arch_build_libs]] — SDK-Paket und Arduino-Core, Regeln `idf_headers` und
-  `idf_link`, Provider-Vertrag zwischen SDK, Core und Firmware.
+- [[arch_build_libs]] — SDK-Paket und Arduino-Core, Logging-Libs, Regeln
+  `idf_headers` und `idf_link`, Provider-Vertrag zwischen SDK, Core und Firmware.
 - [[arch_build_firmware]] — Link-Regel, Firmware-Ziele, Image-Regel, Flash- und
-  Monitor-Ziel, Image-Prüfung gegen die Referenz.
+  Monitor-Ziel samt debugMonitor-Anbindung, Image-Prüfung gegen die Referenz.
 
 ## Grenzen
 

@@ -1,0 +1,37 @@
+# EspSoftwareSerial (Upstream https://github.com/plerup/espsoftwareserial, Tag 8.2.0,
+# s. VERSION.md), Kopie der Dateien aus src/ im Lib-Root. Diese Datei stammt von uns,
+# nicht von Upstream.
+#
+#   :headers         SoftwareSerial.h, Include-Pfad Lib-Root als -I (Regel idf_headers,
+#                    kein -isystem): #include <SoftwareSerial.h>. Haengt an
+#                    //libs/ghostl, weil SoftwareSerial.h <circular_queue.h> einbindet
+#                    (dessen -I steht vor dem eigenen).
+#   :SoftwareSerial  (Label //libs/SoftwareSerial) cc_library, Archiv
+#                    libSoftwareSerial.a; haengt am Arduino-Core.
+#
+# Compile-Flags unveraendert aus der Toolchain (C++ mit -std=gnu++11 wie der Core).
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//tools/idf:idf.bzl", "idf_headers")
+
+_ESP32_ONLY = ["//platforms:mcu_esp32"]
+
+idf_headers(
+    name = "headers",
+    hdrs = ["SoftwareSerial.h"],
+    include_dirs = [""],
+    missing_hint = "SoftwareSerial-Header fehlen (libs/SoftwareSerial/SoftwareSerial.h):",
+    target_compatible_with = _ESP32_ONLY,
+    deps = ["//libs/ghostl"],
+)
+
+cc_library(
+    name = "SoftwareSerial",
+    srcs = ["SoftwareSerial.cpp"],
+    target_compatible_with = _ESP32_ONLY,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":headers",
+        "//libs/arduino_esp32",
+    ],
+)

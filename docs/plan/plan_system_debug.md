@@ -21,7 +21,10 @@ ohne Hand am Gerät und schneller als in Echtzeit gehen.
   die Live-Stufe ist per Konsole umschaltbar (`log level`; die Lib selbst
   kennt nur eine Compile-Zeit-Stufe, das Umschalten zur Laufzeit gehört in
   die eigene Hülle). Kein `Serial.print` für Logs: Nur Lib-Zeilen tragen
-  Level und Board-Zeit.
+  Level und Board-Zeit. Als Grundlage ist das umgesetzt (`src/main.cpp` loggt
+  über NexLogMonitor mit Boot-Marker, [[arch_build_libs#Logging-Libs]]); der
+  Modul-Wrapper mit Präfix, die Laufzeit-Stufe und der `RTC_NOINIT`-Ring
+  sind offen ([[plan_system]] F1).
 - **Am PC:** Der Daemon von debugMonitor hält den Port, speichert jede Zeile
   dauerhaft, erkennt Sitzungen und Reset-Gründe und stellt alles über
   Web-UI, REST und `dbgmon` bereit ([[#debugMonitor]]).
@@ -128,7 +131,9 @@ die einzige Stelle, die ihn öffnet. Das Projekt ist dort als
   einem Marker bzw. ab der letzten Zeilen-`id` (`lines?after=`).
 - **Flashen:** Der Flash-Hook gibt den Port per `release` mit dem Projekt
   frei und holt ihn per `acquire` zurück; der Flash-Schutz verhindert das
-  Flashen eines fremden Boards (409 `device_owned`).
+  Flashen eines fremden Boards (409 `device_owned`). Umgesetzt in
+  `//src:flash`, ebenso `//src:monitor` über die REST-API
+  ([[arch_build_firmware#debugMonitor-Anbindung]]).
 - **Versionswechsel:** Meldet der Handshake `spec_changed`, werden Specs und
   der Kern von NexLogMonitor neu abgeglichen (`dbgmon lib check`).
 - Alles, was Board oder Port berührt (Senden, Reset, Identifizieren,
