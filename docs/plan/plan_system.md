@@ -120,8 +120,7 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   ([[plan_system_entwurf#Start und OTA]]).
 - **Firmware-Spiellogik in eigenem Plan:** Die Spiellogik am Gerät
   (`GameSession` mit Regeln, Zufall und Tier, Wanduhr von außen mit
-  EU-Sommerzeit, Aus-Modus, Speichern/Laden, „einmal am Tag“, „Licht an“,
-  SIL-Tests) bekommt einen eigenen Plan `plan_core`, der vor F5, F12 und F15
+  EU-Sommerzeit, Aus-Modus, Speichern/Laden, „Licht an“, SIL-Tests) bekommt einen eigenen Plan `plan_core`, der vor F5, F12 und F15
   steht. Dieser Plan führt sie nicht als Tasks.
 - **Drei Zeitbasen im Scheduler bleiben:** Echtzeit, Wanduhr und Spielzeit
   ([[plan_system_entwurf]]); die Spielzeit ist eine eigene Basis im

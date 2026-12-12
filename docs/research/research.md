@@ -68,4 +68,5 @@ Die Tabelle erzeugt `_hooks/befunde.py` — nicht von Hand ändern.
 | 9.36 | [[research_spiel_balancing#^9-36\|HP-Verluste und Schwierigkeits-Hebel]] | [[research_spiel_balancing]] |
 | 9.37 | [[research_spiel_balancing#^9-37\|Kennzahlen mit den aktuellen Standardwerten, Stufe Normal]] | [[research_spiel_balancing]] |
 | 9.38 | [[research_spiel_balancing#^9-38\|Schwierigkeitsstufen: Faktoren je Strafart]] | [[research_spiel_balancing]] |
+| 9.39 | [[research_spiel_balancing#^9-39\|Balancing nach den Runden J und K: Schwierigkeit, Schultag, Baby-Takt]] | [[research_spiel_balancing]] |
 <!-- BEFUNDE:END -->

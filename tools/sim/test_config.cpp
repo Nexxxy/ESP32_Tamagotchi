@@ -263,10 +263,12 @@ void testLevelDefaults() {
     const SimConfig d;
     const auto& s = d.bal.schwierigkeit;
     check(s.stufe == 0, "Standard-Stufe Normal");
-    // Balancing (Paket A): Schwierigkeit ueber den Abbau, HP-Verlust 70 %, Krankheit 100 % auf allen Stufen
-    check(s.normal.abbau == 60 && s.normal.hp_verlust == 70 && s.normal.krankheit == 100, "Normal 60/70/100");
-    check(s.schwer.abbau == 90 && s.schwer.hp_verlust == 70 && s.schwer.krankheit == 100, "Schwer 90/70/100");
-    check(s.ultra.abbau == 115 && s.ultra.hp_verlust == 70 && s.ultra.krankheit == 100, "Ultra 115/70/100");
+    // Standardwerte Fragerunde K: Schwierigkeit vor allem ueber den Abbau, HP-Verlust 70/85/85 %,
+    // Krankheit 100 % auf allen Stufen; Jugend Hunger 130 %, Spieltrieb 150 %
+    check(s.normal.abbau == 80 && s.normal.hp_verlust == 70 && s.normal.krankheit == 100, "Normal 80/70/100");
+    check(s.schwer.abbau == 120 && s.schwer.hp_verlust == 85 && s.schwer.krankheit == 100, "Schwer 120/85/100");
+    check(s.ultra.abbau == 165 && s.ultra.hp_verlust == 85 && s.ultra.krankheit == 100, "Ultra 165/85/100");
+    check(d.bal.alter.jugend.hunger == 130 && d.bal.alter.jugend.spieltrieb == 150, "Jugend Hunger 130, Spieltrieb 150");
     for (int l = 0; l < schema::kLevelCount; l++) {
         const std::string k = std::string("schwierigkeit.") + schema::kLevelKeys[l] + ".";
         const struct {
@@ -321,8 +323,9 @@ void testMigration() {
     const sim::LoadResult part = sim::configFromYaml("simulation:\n  schwierigkeit: 110\nschwierigkeit:\n  schwer:\n    hp_verlust: 120\n");
     check(part.cfg.bal.schwierigkeit.stufe == 1, "teilweise gesetzt: Stufe");
     const auto& sw = part.cfg.bal.schwierigkeit.schwer;
-    check(sw.abbau == 90 && sw.hp_verlust == 120 && sw.krankheit == 100, "teilweise gesetzt: Faktoren");
-    check(anyContains(part.warnings, "mit den Faktoren Abbau 90 %, HP-Verlust 120 %, Krankheit 100 %"),
+    // Abbau und Krankheit: Standardwerte Fragerunde K (Schwer 120/85/100)
+    check(sw.abbau == 120 && sw.hp_verlust == 120 && sw.krankheit == 100, "teilweise gesetzt: Faktoren");
+    check(anyContains(part.warnings, "mit den Faktoren Abbau 120 %, HP-Verlust 120 %, Krankheit 100 %"),
           "teilweise gesetzt: Hinweis " + join(part.warnings));
     // neue Stufe hat Vorrang; alter Schluessel nur als Hinweis
     const sim::LoadResult both = sim::configFromYaml("simulation:\n  schwierigkeit: 125\nschwierigkeit:\n  stufe: schwer\n");

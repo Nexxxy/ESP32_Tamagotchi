@@ -5,7 +5,8 @@
 // und dem Schmutz je Haeufchen (S8) sind Hashes und Fingerabdruecke aus der C++-Fassung
 // neu eingefroren. Die neutralen Fingerabdruecke rechnen mit den Werten vor dem Balancing
 // (setPreBalancing); die Hashes der Standardwerte sind seit Paket A (Balancing), der Regel
-// "Licht aus bis Taghell" und den Regeln aus Runde J neu eingefroren. Der Heil-Buff wirkt seit
+// "Licht aus bis Taghell", den Regeln aus Runde J und den Standardwerten Fragerunde K
+// (Schwierigkeit, Jugend Hunger/Spieltrieb) neu eingefroren. Der Heil-Buff wirkt seit
 // N1 genau medizin_dauer Minuten (vorher eine Minute zu kurz); das hat auch die neutralen
 // Fingerabdruecke und Hashes neu eingefroren. Bereiche:
 //   test.cpp         Zufallsgenerator (mulberry32, seedFor), JS-Mathematik (Math.round,
@@ -26,8 +27,8 @@
 //   neutrale Werte Normal 100/100/100  e6e70833   (= alte simulation.schwierigkeit 100)
 //   neutrale Werte Schwer 110/110/110  0a9e12ad
 //   neutrale Werte Ultra 125/125/125   7155121c
-//   Standardwerte (Stufe Normal)       f9028a9e
-//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: 5b3e9649 / 3d31f320 / 954bea0c
+//   Standardwerte (Stufe Normal)       4aad6d0b   (Standardwerte Fragerunde K)
+//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: 75c912bf / 0d6b1d47 / c8205975
 
 #include <chrono>
 #include <cmath>
@@ -116,7 +117,9 @@ void setPreBalancing(SimConfig& c) {
                                                   {"schwierigkeit.schwer.krankheit", 200},
                                                   {"schwierigkeit.ultra.abbau", 115},
                                                   {"schwierigkeit.ultra.hp_verlust", 200},
-                                                  {"schwierigkeit.ultra.krankheit", 200}};
+                                                  {"schwierigkeit.ultra.krankheit", 200},
+                                                  {"alter.jugend.hunger", 200},
+                                                  {"alter.jugend.spieltrieb", 200}};
     for (const auto& e : old) sim::setNum(c, e.first, e.second);
     for (int pk = 0; pk < schema::kProfileCount; pk++) {
         const std::string p = std::string("profile.") + schema::kProfileKeys[pk] + ".verhalten.";
@@ -378,13 +381,13 @@ void testNeutralLevels() {
 
 void testDefaultHashes() {
     {
-        // Neu eingefroren mit den Standardwerten aus Runde J (Betreuung bis 10 h ohne
-        // Spass-Untergrenze, Langeweile ruht bei Muedigkeit, Medizin-Ablehnung, Medizin weckt
-        // nachts samt Wieder-Einschlafen, unruhige Nacht im Nickerchen) und dem Heil-Buff von
-        // genau medizin_dauer Minuten (N1); vorher 92e3c1f1 bzw. db85e4e7/5b5cddb2/9d447b3e.
+        // Neu eingefroren mit den Standardwerten Fragerunde K (Schwierigkeit Normal 80/70/100,
+        // Schwer 120/85/100, Ultra 165/85/100; Jugend Hunger 130 %, Spieltrieb 150 %); vorher
+        // f9028a9e bzw. 5b3e9649/3d31f320/954bea0c (Standardwerte Runde J und N1), davor
+        // 92e3c1f1 bzw. db85e4e7/5b5cddb2/9d447b3e.
         const sim::JobResult r = run(SimConfig{});
         const std::string h = sim::summaryHash(r.levels[0]);
-        check(h == "f9028a9e", "Standardwerte: Hash " + h + ", soll f9028a9e");
+        check(h == "4aad6d0b", "Standardwerte: Hash " + h + ", soll 4aad6d0b");
     }
     {
         SimConfig c;
@@ -392,7 +395,7 @@ void testDefaultHashes() {
         sim::setNum(c, "simulation.laeufe", 20);
         sim::setNum(c, "simulation.seed", 7);
         const sim::JobResult r = run(c);
-        const char* const want[] = {"5b3e9649", "3d31f320", "954bea0c"};
+        const char* const want[] = {"75c912bf", "0d6b1d47", "c8205975"};  // Standardwerte Fragerunde K
         check(r.all && r.levels.size() == 3, "Alle: drei Stufen");
         for (size_t l = 0; l < r.levels.size() && l < 3; l++) {
             const std::string h = sim::summaryHash(r.levels[l]);
@@ -415,7 +418,7 @@ int main() {
     configCases();
     runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash e6e70833", testNeutralNormal);
     runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (0a9e12ad) und Ultra 125/125/125 (7155121c)", testNeutralLevels);
-    runCase("Standardwerte: Hash f9028a9e; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
+    runCase("Standardwerte: Hash 4aad6d0b; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
     ruleCases();
     reglerCases();
     consoleCases();

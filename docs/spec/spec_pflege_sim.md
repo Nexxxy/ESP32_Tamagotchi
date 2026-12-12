@@ -65,9 +65,9 @@ Reihenfolge:
 | `zeitaufwand` | Minuten je Aktion: Füttern, Sauber machen, Baden, Medizin, Spielen (je Runde), Licht, Betreuung (je Weg), Draufschauen |
 | `abbau` | Abbau am Tag in Minuten je Punkt: `satt`, `fitness`, `spass`, `hygiene` |
 | `hygiene` | Häufchen (Abstand und Streuung, Verzögerung nach der Mahlzeit, Obergrenze `haeufchen_max`, Schmutz je Häufchen `haeufchen_abbau`, Toleranz), Wirkung von Sauber machen und Baden, Schwellen (s. u.) |
-| `hp` | Schwellen für Mängel und Krankheit, HP-Verlust je Mangel und Stunde, mittlere Zone, Erholung, Heil-Buff und sein Modus, Zufallskrankheit (s. u.) |
+| `hp` | Schwellen für Mängel und Krankheit, HP-Verlust je Mangel und Stunde, mittlere Zone, Erholung, Langeweile bei Müdigkeit, Heil-Buff mit Modus und Ablehnung, Zufallskrankheit (s. u.) |
 | `aktionen` | Voraussetzungen und Wirkung von Füttern (Fisch/Knochen, Kuchen) und Spielen, ruhiges Spiel unter der HP-Grenze (s. u.) |
-| `schlaf` | Schonzeit mit Spaß-Abbau und Häufchen, Licht, Einschlafen und Aufwachen, Nickerchen; verschachtelt die Gruppe `unruhig` (unruhige Nacht, s. u.) |
+| `schlaf` | Schonzeit mit Spaß-Abbau und Häufchen, Licht, Einschlafen und Aufwachen, Medizin und Wieder-Einschlafen in der Nacht, Nickerchen; verschachtelt die Gruppe `unruhig` (unruhige Nacht, s. u.) |
 | `betreuung` | Mindest- und Höchstdauer, Modus, Abbau, Untergrenzen für Satt, Fitness und Spaß (s. u.) |
 | `allein` | Allein-Schutz: `ab`, `hp_verlust`, `hp_boden`, `max_pro_tag` (s. u.) |
 | `start` | Startwerte nach dem Schlüpfen: HP, Satt, Fitness, Spaß, Hygiene |
@@ -115,7 +115,7 @@ Je Stufe (Unter-Gruppen `schwierigkeit.normal`, `schwierigkeit.schwer`,
 Unberührt bleiben der HP-Preis des Kuchens, das Wecken, die Wirkung der
 Aktionen und die HP-Erholung. Die Standardwerte stehen in
 [`sim-config.yml`](../../tools/html-helper/sim-config.yml); ihre Wirkung
-beschreibt [[research_spiel_balancing#^9-38]].
+beschreibt [[research_spiel_balancing#^9-39]].
 
 ### Häufchen und Hygiene
 
@@ -148,6 +148,24 @@ sind `hp.verhungern_unter` (Satt), `hp.langeweile_unter` (Spaß) und
 | `mittel_erholung` | 0 = blockiert; 1 = läuft weiter: Mängel nur der mittleren Zone gelten für die Erholung nicht als Mangel, die Erholung wirkt neben ihren Verlusten (netto). Die Todesursache zählt weiter, solange irgendein Mangel besteht |
 | `medizin_modus` | 0 = immer: Der Heil-Buff gibt seine HP zusätzlich, auch bei Mängeln. 1 = nur Stillstand: Besteht in einer Minute ein Mangel, gleicht er höchstens die Verluste der nicht starken Mängel dieser Minute aus (mittlere Zone, Müdigkeit, Häufchen), HP steigt dabei nie; Verluste der starken Zone gleicht er nie aus. Ohne Mangel wirkt er voll. Mit `mittel_erholung` = 1 zählen Mängel nur der mittleren Zone auch hier nicht als Mangel |
 
+### Langeweile bei Müdigkeit und Medizin-Ablehnung
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `langeweile_muede_pause` | 0 = zählt: Langeweile kostet immer HP. 1 = ruht: Solange das Tier ein Nickerchen macht oder müde ist (Fitness unter `schlaf.nickerchen_unter`), kostet Langeweile keine HP, in keiner Zone. Sie blockiert dann die Erholung nicht und zählt weder für den Heil-Buff-Modus noch für die Medizin-Ablehnung noch für die Todesursache; als Mangel bleibt sie sichtbar (`Pet::deficit`, `Pet::deficitStrong`). Hunger, Schmutz, Müdigkeit und Häufchen kosten weiter HP |
+| `medizin_ablehnen` | 0 = nimmt sie: Ein krankes Tier nimmt die Medizin immer. 1 = lehnt ab: Ein krankes Tier ohne laufenden Heil-Buff lehnt die Medizin ab, solange ein starker Mangel besteht (Satt, Spaß oder Hygiene unter ihrer Schwelle der starken Zone; ruhende Langeweile zählt nicht). Die Pille wird nicht verbraucht |
+| `medizin_dauer` | Der Heil-Buff wirkt in genau so vielen Spielminuten nach der Gabe; er ist nicht stapelbar |
+
+`Pet::medicineBlockedBy()` nennt den Grund der Ablehnung als Ursache
+(Schmutz, Hunger, Langeweile, in dieser Reihenfolge geprüft, also in der
+Reihenfolge der Pflege Baden, Füttern, Spielen) und `-1`, wenn die Medizin
+geht; `canMedicine()` ist dann falsch. Der Grund wird aus den aktuellen Werten
+gerechnet, nicht aus dem Stand der letzten Minute: Eine Aktion zwischen zwei
+Minuten (z. B. Füttern) hebt die Ablehnung sofort auf. Die Konsole meldet den
+Grund als Statusfeld `medizin_grund` und als Zustandsbit 26; `act medizin`
+antwortet mit `> err act: medizin: abgelehnt (<grund>)`
+([[spec_sim#Konsolen-Protokoll]]).
+
 ### Spielen unter der HP-Grenze
 
 `spielen_ab_hp` ist die HP-Grenze für volles Spielen. Darunter ist Spielen
@@ -167,6 +185,19 @@ normalen Fitness-Kosten.
 | `haeufchen_nacht_max` | Im Schlaf der Schonzeit erscheint ein fälliges Häufchen nur, wenn weniger als so viele liegen; sonst bleibt es weg, und die Häufchen-Uhr startet neu wie an der Grenze `hygiene.haeufchen_max`. 0 = aus |
 | `schonzeit_haeufchen` | 0 = wie am Tag: liegende Häufchen kosten gedämpft Hygiene, und ihre Liegezeit bis zum HP-Verlust (`hygiene.haeufchen_toleranz`) läuft weiter. 1 = ruhen: sie kosten im Schlaf der Schonzeit keine Hygiene, und diese Minuten zählen nicht zur Liegezeit |
 
+### Medizin und Wieder-Einschlafen in der Nacht
+
+Jede Pflege-Aktion weckt ein schlafendes Tier (Kosten `schlaf.wecken_kosten`
+Fitness); Licht an weckt nicht sofort. Ein aus dem Nachtschlaf geweckte Tier
+schläft in der Schonzeit von selbst wieder ein.
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `nacht_medizin_weckt` | 0 = weckt nicht: Medizin weckt nie. 1 = weckt: Medizin weckt ein Tier im Nachtschlaf wie jede Pflege-Aktion; im Nickerchen weckt sie nicht |
+| `wieder_einschlafen_aus` | Minuten bei ausgeschaltetem Licht, nach denen ein nachts geweckte Tier von selbst wieder einschläft, gerechnet ab dem Ausschalten bzw. der letzten Aktion (das Spätere zählt). 0 = keine Sonderregel: wie `einschlafen`, gerechnet ab dem Ausschalten |
+| `wieder_einschlafen_an` | dasselbe bei brennendem Licht, gerechnet ab der letzten Aktion; 0 = das Tier bleibt wach. Danach weckt das Licht das Tier nicht (auch nicht nach `aufwachen_licht`), bis das Licht aus- und wieder angeschaltet wird oder `taghell_ab` erreicht ist; ab dann zählt das Licht neu |
+| `unruhig_nickerchen` | 0 = nur wach: Die unruhige Nacht gilt nur für ein waches Tier. 1 = auch im Nickerchen: Sie gilt auch, solange das Tier im Fenster der unruhigen Nacht ein Nickerchen macht; die Fitness steigt dabei wie im Nickerchen |
+
 ### Licht
 
 - **Licht an** ist jederzeit möglich, solange die Lampe aus ist; es ist eine
@@ -183,20 +214,26 @@ normalen Fitness-Kosten.
 | Schlüssel | Bedeutung |
 |---|---|
 | `min_dauer` | Minuten, vor denen sich das Tier nicht abholen lässt; 0 = jederzeit |
-| `max_dauer` | Stunden bis zum Ende von selbst |
+| `max_dauer` | Stunden bis zum Ende von selbst; danach steht das Tier wieder im Zimmer und zählt normal |
 | `modus` | 0 = Untergrenzen: Die Abgabe räumt alle liegenden Häufchen weg und hebt Satt, Fitness und Spaß auf die Untergrenzen an; in der Betreuung sinken sie mit der vollen Tagesrate bis dorthin. 1 = sinkt langsam: Die Abgabe hebt nichts an und räumt nichts weg; Satt, Spaß und Fitness sinken mit `abbau` Prozent der Tagesrate (mal Stufen-, Schwierigkeits- und Fitness-Faktor), aber nie unter min(Wert bei der Abgabe, Untergrenze); liegende Häufchen kosten keine Hygiene, und ihre Liegezeit ruht bis zum Abholen |
 | `abbau` | Prozent der Tagesrate im Modus 1 |
-| `satt_min`, `fitness_min`, `spass_min` | Untergrenzen |
+| `satt_min`, `fitness_min`, `spass_min` | Untergrenzen; `spass_min` 0 heißt keine Untergrenze: Spaß sinkt bis 0 |
 
 In beiden Modi bleibt die Hygiene unverändert, HP sinkt nicht, es entstehen
 keine neuen Häufchen (eine fällige Häufchen-Uhr verfällt), und es gibt keinen
 Krankheitswurf. Das Tier altert weiter.
 
+Die Abgabe (`Pet::daycareStart`) geht immer und hat keine Bedingung; auch
+Aktionen bleiben in der Betreuung möglich. „Einmal am Tag“ gilt nur im
+Kind-Modell ([[arch_sim_konsole#Kind-Modell als Vorlage (kid.h)]]), nicht im
+Kern. Die Rückfrage vor der Abgabe gehört zur Bedienung des Geräts, nicht zur
+Spiellogik.
+
 ### Unruhige Nacht (`schlaf.unruhig`)
 
 Regeln für ein nachts wach gebliebenes Tier (Licht nicht ausgeschaltet) von
-`ab` bis zum Ende der Schonzeit; im Schlaf und in der Betreuung gelten sie
-nicht.
+`ab` bis zum Ende der Schonzeit; im Nachtschlaf und in der Betreuung gelten sie
+nicht, im Nickerchen nur mit `schlaf.unruhig_nickerchen` = 1.
 
 | Schlüssel | Inhalt |
 |---|---|

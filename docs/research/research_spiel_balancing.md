@@ -7,10 +7,11 @@ teil_von: research_spiel
 
 # Research: Pflege-Simulation, Balancing mit den neuen Standardwerten
 
-Befunde 9.32 bis 9.38 aus dem Pflege-Simulator ([[howto_pflege_sim]]): die
+Befunde 9.32 bis 9.39 aus dem Pflege-Simulator ([[howto_pflege_sim]]): die
 Standardwerte nach den Konzept-Entscheidungen vom 2026-12-06 (unruhige Nacht,
 Allein gelassen, Baby-Takt, HP-Verluste 7/4) und die Schwierigkeitsstufen vom
-2026-12-07, gemessen mit den Seeds 1 bis 3 (je 100 Läufe je Profil). Fortsetzung
+2026-12-07, gemessen mit den Seeds 1 bis 3 (je 100 Läufe je Profil); 9.39
+misst die Standardwerte nach den Fragerunden J und K. Fortsetzung
 von [[research_spiel_erstwerte]] (9.27 bis 9.31); Modell, Profile und
 Vereinfachungen stehen in [[research_spiel]]. Vergangenheit, mit Datum.
 
@@ -261,3 +262,52 @@ weil der Abbau nur um 10 bis 15 % steigt. Das Profil Aktiv bleibt auch in Ultra
 fast immer beim Engel, Faul stirbt in allen Stufen. Wer die Betreuung nicht
 nutzt, verliert das Tier in Schwer meist und in Ultra fast immer
 ([[konzept_spiel#Anspruch und Schwierigkeit]], [[decisions]]).
+
+## 9.39 Balancing nach den Runden J und K: Schwierigkeit, Schultag, Baby-Takt (2026-12-12)
+
+**Frage:** Treffen die Standardwerte nach den Regeln aus Runde J (Betreuung
+kostet Spaß, Langeweile ruht bei Müdigkeit, Medizin-Ablehnung,
+Wieder-Einschlafen) und den Werten aus Runde K die Ziele: Tod 5 / 25 / 46 % je
+Stufe für das Profil „normal“, und überlebt das Tier auf Normal einen Schultag
+mit vergessener Abgabe? ^9-39
+
+**Messung:** Standardwerte, Profil „normal“. Schwierigkeit: 2500 neue Leben je
+Stufe (andere Seeds als die Runde davor). Schultag: Morgenstände (7:30) nicht
+kranker Tiere aus echten Sim-Leben (Montag bis Freitag), je Lebensstufe;
+jeder Stand wird in der Konsole nachgebaut und 7:30 bis 16:00 ohne jede Aktion
+gerechnet (`helper/analysis/schultag_echt.js`, `echt.js`). Hunger der Jugend
+130 und 140 % in zwei unabhängigen Stichproben. Baby-Takt (Profil Aktiv, Normal,
+300 Läufe, Seed 1) und Morgenstände der unruhigen Nacht (Profil „normal“, 500
+Läufe, Seed 1) mit den Auswertungen wie in 9.35 und 9.37.
+
+**Befund:**
+
+| Stufe | Tod | Pflege je Tag |
+|---|---|---|
+| Normal (Abbau 80 %, HP-Verlust 70 %) | 3,4 % | 37 min |
+| Schwer (120 %, 85 %) | 23,8 % | 48 min |
+| Ultra (165 %, 85 %) | 45,0 % | 56 min |
+
+- **Profile:** Aktiv verliert so gut wie nie ein Tier, Faul immer. Zwischen 21
+  und 7 Uhr stirbt kein Tier.
+- **Schultag auf Normal** (Überleben je Lebensstufe, nicht kranke Morgen):
+  Baby 95 %, Kind 95 %, Jugend 80 bis 82 %, Erwachsen 90 %, Alt 100 %. Die
+  Jugend ist die knappste Stufe: Ohne Häufchen am Morgen überlebt sie zu 98 %,
+  mit einem liegenden Häufchen nur zu 57 %.
+- **Hunger der Jugend:** 140 % erfüllte das Ziel (mindestens 75 % je Stufe) in
+  der unabhängigen Stichprobe nicht (Jugend 74 %); 130 % lag in beiden
+  Stichproben bei mindestens 80 %.
+- **Normal liegt am Rand des Ziels** (3,4 % statt 5 ± 2 %): Mehr Abbau auf
+  Normal senkt das Schultag-Überleben aller Lebensstufen.
+- **Baby-Takt** (Aktiv, Normal; „Aktion alle“ / „Bedarf alle“ in Minuten der
+  Wach-Zeit, Pflege je Tag): Baby 29 / 62, 71 min; Kind 28 / 68, 71 min; Jugend
+  28 / 77, 75 min; Erwachsen 40 / 92, 62 min; Alt 73 / 135, 46 min.
+- **Unruhige Nacht auf Normal:** 1,7 Nächte je Leben; Stand am Morgen beim
+  ersten Blick im Mittel HP 78, Satt 11, Fitness 14, Spaß 12, Hygiene 16. Auf
+  Schwer HP 57, Satt 5, Fitness 5, Spaß 6, Hygiene 3.
+
+**Konsequenz:** Die Standardwerte aus Runde K treffen die Ziele (Normal mit
+3,4 % am unteren Rand). Das Ziel „Baby alle 20 min“ ([[decisions]], 2026-12-06)
+erreicht Normal mit Abbau 80 % nicht mehr; das Baby verlangt etwa alle halbe
+Stunde etwas. Die Zahlen aus 9.35 und 9.37 gelten für die damaligen Werte
+([[konzept_spiel#Anspruch und Schwierigkeit]], [[konzept_spiel_tag#Allein gelassen]]).

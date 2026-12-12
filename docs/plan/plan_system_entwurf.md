@@ -140,8 +140,9 @@ die Engine.
   kommt mit der Bedien-Feinplanung.
 - **Spielzeit:** zählt nur Minuten mit eingeschaltetem Gerät; daraus folgen
   Alter und die Uhren des Tieres (Ei, Heil-Buff, Einschlafen, Nickerchen);
-  in der Aus-Zeit pausieren sie. Kalender-Regeln („einmal am Tag“, „6 h je
-  Tag“) und das 8-h-Ende der Betreuung laufen nach der Wanduhr.
+  in der Aus-Zeit pausieren sie. Das Ende der Betreuung nach 10 h läuft nach
+  der Wanduhr; Kalender-Regeln gibt es im Kern keine mehr („einmal am Tag“
+  gilt nur im Kind-Modell des Simulators).
 - **Spiellogik im Minutentakt** wie der Simulator: Eine Funktion rechnet eine
   Minute; Laufen, Nachrechnen und Zeitsprung nutzen sie alle. So bleiben
   Gerät und Simulator vergleichbar.

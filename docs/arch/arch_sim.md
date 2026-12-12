@@ -84,14 +84,30 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
   `midHeal`, `medMode`), Häufchen und Spaß im Schlaf der Schonzeit
   (`poopNightMax`, `poopRest`, `brakeSpass`), ruhiges Spiel (`quietSpass`,
   `quietFit`), Mindestdauer und Modus der Betreuung (`betrMin`, `betrMode`,
-  `betrAbbau`) sind Parameter ([[spec_pflege_sim]]); `compile()` macht daraus
+  `betrAbbau`), ruhende Langeweile bei Müdigkeit (`lwPause`), Ablehnung der
+  Medizin (`medRefuse`), unruhige Nacht im Nickerchen (`lnNap`), Wecken durch
+  Medizin im Nachtschlaf (`nightMedWake`) und Wieder-Einschlafen
+  (`reSleepOff`, `reSleepOn`) sind Parameter ([[spec_pflege_sim]]); `compile()` macht daraus
   Felder in `Rules`. Jede dieser Regeln lässt sich über ihren Regler
   abschalten; die Standardwerte stammen aus dem Balancing. Das Fenster für
   Licht aus (`Rules::lightOk`) reicht von `licht_aus_ab` bis `taghell_ab`.
   Hält die Regel Minuten an (`poopRest`, Betreuung Modus 1), zählt das `Pet`
   die Liegezeit der Häufchen selbst (`poopAge_`); in der Betreuung Modus 1
   merkt es sich bei der Abgabe die Böden von Satt, Fitness und Spaß
-  (`betrFloor_`).
+  (`betrFloor_`). Aus dem Nachtschlaf durch eine Aktion geweckt, merkt es sich
+  das Wecken (`nightWoke_`) und schläft in der Schonzeit nach den Fristen der
+  Regler von selbst wieder ein; ist es bei Licht an wieder eingeschlafen
+  (`sleepLit_`), weckt das Licht es nicht, bis das Licht aus- und wieder
+  angeschaltet wird oder Taghell ist.
+- **Medizin:** `canMedicine()` gilt für ein krankes Tier ohne laufenden
+  Heil-Buff und ohne Ablehnung; `medicineBlockedBy()` liefert den Grund der
+  Ablehnung (Ursache des starken Mangels, aus den aktuellen Werten) oder
+  `kCauseNone`, `boredomPaused()` sagt, ob die Langeweile gerade ruht. Der
+  Mangel-Satz je Minute (`eff`) lässt ruhende Langeweile aus: Sie zählt weder
+  für HP-Verlust noch für Erholung, Heil-Buff, Ursachen-Zähler und
+  Todesursache, bleibt aber über `deficit(c)` sichtbar. `giveMedicine()` setzt
+  den Heil-Buff, der bis einschließlich Minute `minute + hp.medizin_dauer`
+  wirkt, und weckt im Nachtschlaf (Rückgabe: geweckt).
 - Auswertung und Kind-Modell liegen nicht in `game`, sondern in `tools/sim`.
 
 ### Gleiche Zahlen

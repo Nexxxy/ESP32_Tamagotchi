@@ -61,8 +61,9 @@ alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
    Nickerchen, und der Nachtschlaf braucht Dunkelheit. Kleine Überraschungen
    (Zufallskrankheit, ausgelostes Minispiel) halten es lebendig.
 5. **Jedes Leben ist einmalig.** Der Tod ist endgültig, das Leben hat ein
-   festes Ende, und von einem Leben bleibt nichts gespeichert. Licht und
-   Betreuung sind Rituale der Verantwortung.
+   festes Ende, und von einem Leben bleibt nichts gespeichert, bis auf den
+   Engel-Zähler ([[konzept_spiel_leben#Enden]]). Licht und Betreuung sind
+   Rituale der Verantwortung.
 
 ## Kern-Loop
 
@@ -119,17 +120,17 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 | Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness −20, Spaß +30 plus Bonus bis +20 je nach Ergebnis; unter HP 50 nur als ruhiges Spiel (halber Spaß, halbe Fitness-Kosten) | Fitness mindestens 40, Satt mindestens 30; HP mindestens 50 (darunter ruhiges Spiel) |
 | Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg; die Hygiene bleibt gleich (+0), es stoppt nur den Abfluss des liegenden Häufchens; Gestank und Fliegen verschwinden | ein Häufchen liegt da |
 | Baden | ein kurzes Minispiel; Hygiene steigt (Menge **[offen]**) | **[offen]** |
-| Medizin | Pille anbieten; gibt einen Heil-Buff, der eine Stunde lang HP regeneriert (Rate **[offen]**); bei Mängeln hält er HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter 50) |
-| Betreuung | gibt das Tier ab, z. B. für die Schule; später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | einmal am Tag; abholen nach mindestens 1 h, spätestens nach 8 h |
+| Medizin | Pille anbieten; gibt einen Heil-Buff, der eine Stunde lang HP regeneriert (Rate **[offen]**); bei starkem Mangel lehnt das Tier ab und zeigt das fehlende Bedürfnis, bei Müdigkeit und Häufchen hält der Heil-Buff HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter 50) und hat keinen starken Mangel |
+| Betreuung | gibt das Tier ab, z. B. für die Schule (mit Rückfrage); später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | Abgabe jederzeit; abholen nach mindestens 1 h, spätestens nach 10 h von selbst |
 | Licht an / aus | bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | Licht an jederzeit; Licht aus von 18 bis 8 Uhr |
 | Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer, mehrstufige Tastenfolge |
 
 ## Zeit und Rhythmus
 
 Die Werte sinken in Echtzeit mit festen Raten, z. B. Satt −1 je 5 min als
-Grundrate, auf Normal mit 60 % davon, also −1 je 8,3 min
+Grundrate, auf Normal mit 80 % davon, also −1 je 6,25 min
 ([[konzept_spiel_werte#Balancing-Werte]]). Ein volles Tier ist so nach gut
-11 Stunden am Verhungern (Satt unter 20).
+8 Stunden am Verhungern (Satt unter 20).
 
 Tag und Nacht folgen der echten Uhr: Ein Fenster zeigt von 7 bis 18 Uhr die
 Sonne, sonst den Mond. Ab 18 Uhr kann der Spieler das Licht ausschalten, dann
@@ -178,15 +179,17 @@ sofort ([[konzept_spiel_werte#Krankheit]]).
 ## Anspruch und Schwierigkeit
 
 Das Tier ist fordernd: Es will alle ein bis zwei Stunden etwas, wer es einen
-halben Tag allein lässt, riskiert seinen Tod. Schutz gibt es nur im
+halben Tag allein lässt, riskiert seinen Tod; einen einmal vergessenen
+Schultag übersteht es auf Normal meist ([[konzept_spiel_tag#Allein gelassen]]).
+Schutz gibt es nur im
 Nachtschlaf, in der unruhigen Nacht, in der Betreuung und bei ausgeschaltetem
 Gerät, und jeder dieser Schutz ist begrenzt; für bloßes Nicht-Hinschauen gibt
 es keinen. Den Engel zu erreichen ist eine echte Leistung.
 
 Wie viel Aufmerksamkeit das Tier braucht, hängt von der Altersstufe ab
-([[konzept_spiel_leben#Stufen]]). Am meisten fordert das Baby: Ein
-aufmerksamer Spieler muss etwa alle 20 Minuten etwas tun, damit er gleich nach
-dem Start etwas zu tun hat.
+([[konzept_spiel_leben#Stufen]]). Am meisten fordern Baby und Jugend: Ein
+aufmerksamer Spieler muss beim Baby etwa alle halbe Stunde etwas tun, damit er
+gleich nach dem Start etwas zu tun hat ([[research_spiel_balancing#^9-39]]).
 
 „Fordernd“ heißt: Ein Bedürfnis **entsteht** in diesem Takt, es eilt aber
 nicht sofort. Die Balken sinken langsam, der Spieler hat genug Zeit zu
@@ -195,30 +198,32 @@ reagieren. Das Tier ruft nicht; der Spieler sieht selbst nach
 
 **Schwierigkeitsgrad:** Drei Stufen verschärfen das Spiel, ohne die Regeln zu
 ändern. Jede Stufe hat für jede Art von Strafe einen eigenen Faktor; die
-Stufen unterscheiden sich aber nur über den Abbau:
+Stufen unterscheiden sich über Abbau und HP-Verlust:
 
 | Stufe | Abbau | HP-Verlust | Krankheitschance |
 |---|---|---|---|
-| Normal (Standard) | 60 % | 70 % | 100 % |
-| Schwer | 90 % | 70 % | 100 % |
-| Ultra | 115 % | 70 % | 100 % |
+| Normal (Standard) | 80 % | 70 % | 100 % |
+| Schwer | 120 % | 85 % | 100 % |
+| Ultra | 165 % | 85 % | 100 % |
 
 Als Strafe zählen: der **Abbau** (Satt, Fitness, Spaß, Hygiene und der Schmutz
 je liegendem Häufchen), die **HP-Verluste aus Mängeln** und die **Chance der
 Zufallskrankheit**. Nicht berührt werden der HP-Preis des Kuchens, das Wecken,
-die Wirkung der Aktionen (Füttern, Medizin, Schlaf) und die HP-Erholung. Der
-Abbau ist der Hebel, HP-Verlust und Krankheitschance sind auf allen Stufen
-gleich: Eine eigene Krankheitschance je Stufe wirkte nicht, weil Krankheit mit
-Medizin sofort heilbar ist. Die Werte der Grundraten sind die Konzeptwerte;
-Normal läuft mit 60 % davon, also gut zwei Fünftel langsamer.
+die Wirkung der Aktionen (Füttern, Medizin, Schlaf) und die HP-Erholung. Die
+Krankheitschance ist auf allen Stufen gleich: Eine eigene Chance je Stufe
+wirkte nicht, weil Krankheit mit Medizin sofort heilbar ist. Die Werte der
+Grundraten sind die Konzeptwerte; Normal läuft mit 80 % davon, also ein Fünftel
+langsamer. Normal hat zugleich den niedrigeren HP-Verlust, damit ein einmal
+vergessener Schultag überlebbar bleibt ([[decisions]]).
 
 Die Stufen trennen deutlich: In der Simulation stirbt das Tier eines normal
-aufmerksamen Kindes auf Normal selten (etwa 5 %, jedes zwanzigste Mal), auf
-Schwer etwa jedes vierte (27 %) und auf Ultra etwas weniger als jedes zweite
-Mal (44 %). Ein aktives Kind verliert so gut wie nie ein Tier, ein faules immer
-(gewollt: Vernachlässigung tötet). Das normale Kind braucht dafür etwa 32
-(Normal), 42 (Schwer) und 50 Minuten (Ultra) Pflege am Tag
-([[decisions]]).
+aufmerksamen Kindes auf Normal selten (etwa 3 %), auf Schwer etwa jedes vierte
+Mal (24 %) und auf Ultra etwas weniger als jedes zweite Mal (45 %). Ein aktives
+Kind verliert so gut wie nie ein Tier, ein faules immer (gewollt:
+Vernachlässigung tötet). Das normale Kind braucht dafür etwa 37 (Normal), 48
+(Schwer) und 56 Minuten (Ultra) Pflege am Tag
+([[research_spiel_balancing#^9-39]], [[decisions]]). Zwischen 21 und 7 Uhr
+stirbt in der Simulation kein Tier.
 
 **[offen]**
 
@@ -284,7 +289,6 @@ Erste Simulationsbefunde dazu: [[research_spiel]].
 
 - Hygiene: Häufchen und Baden im Detail ([[konzept_spiel_werte#Hygiene]]).
 - Stufenwechsel und Engel-Ende: [[konzept_spiel_leben#Offene Fragen]].
-- Nachtaktionen und Wecken: [[konzept_spiel_tag#Offene Fragen]].
 - Ausgänge der Screens, Zustände des Zimmers, Einstellungen, Reset-Ablauf:
   [[konzept_spiel_bedienung#Offene Fragen]].
 - Spannungsbogen: Die letzten zehn Tage (Erwachsen, Alt) sind die ruhigsten.

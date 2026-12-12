@@ -66,6 +66,24 @@ kann es einen **Kontroll-Blick** machen: Licht an, schauen, Licht wieder aus.
 Das weckt das Tier nicht und ändert keine Werte, solange das Licht nicht länger
 als 3 Minuten brennt; das Kind ist beruhigt, das Tier schläft weiter.
 
+### Aktionen in der Nacht
+
+Nachts kann das Kind alles tun, aber jede Aktion weckt das schlafende Tier,
+auch die Medizin (das Wecken kostet etwas Fitness). Nur **Licht an** weckt es
+nicht, weil es der Kontroll-Blick ist. Das Tier wacht nachts nicht von selbst
+auf, weil es etwas braucht: Es ruft nie. Ein nachts geweckte Tier schläft in der
+Schonzeit von selbst wieder ein, die Nacht stellt sich also von allein wieder
+her:
+
+- **Bei Licht aus** 15 Minuten nach dem Ausschalten bzw. nach der letzten
+  Aktion (das Spätere zählt).
+- **Bei Licht an** 60 Minuten nach der letzten Aktion. Dann weckt das Licht es
+  nicht, bis das Licht aus- und wieder angeschaltet wird oder um 8 Uhr Taghell
+  ist.
+
+Solange es wach ist, gilt ab 21 Uhr der Schutz der unruhigen Nacht
+([[#Unruhige Nacht]]).
+
 ## Schonzeit
 
 Der Nachtschlaf ist die Schonzeit, aber nur von 18 bis 7 Uhr:
@@ -101,11 +119,19 @@ Tier ein, weil das Licht doch noch ausgeht, gilt wieder die Schonzeit.
 | HP-Verlust | Mängel kosten nur 25 % der sonst fälligen HP |
 | HP-Boden | HP fällt in dieser Nacht nicht unter 40; lag sie bei Beginn schon darunter, nicht unter den Stand bei Beginn |
 
+Der Schutz gilt auch, wenn das Tier bei Licht an ein Nickerchen macht, nicht
+nur, solange es wach ist; die Fitness steigt dabei wie im Nickerchen. Die
+unruhige Nacht beginnt um 21 Uhr: Zwischen 18 und 21 Uhr ist das Kind noch da,
+und auf Normal stirbt in dieser Zeit ohne jede Aktion kein Tier; auf Schwer und
+Ultra darf abendliches Vergessen Folgen haben.
+
 Am Morgen findet das Kind ein hungriges, schmutziges, gelangweiltes,
-übermüdetes Tier: Es lebt, braucht aber viel Pflege. In der Simulation sind
-das bei einem normalen Kind etwa HP 56, Satt 8, Hygiene 16, Spaß 7 und Fitness 7
-([[research_spiel_balancing#^9-37]]). Ein vergessenes Licht ist damit teuer, aber kein
-Todesurteil ([[decisions]]).
+übermüdetes Tier: Es lebt, braucht aber viel Pflege. In der Simulation hat ein
+normales Kind auf Normal am Morgen noch recht viel HP, aber niedrige Werte bei
+Satt, Spaß, Fitness und Hygiene; dass der Spaß morgens niedrig ist, ist
+gewollt, denn nach dem Aufwachen ist erst Spielen dran
+([[research_spiel_balancing#^9-39]]). Ein vergessenes Licht ist damit teuer,
+aber kein Todesurteil ([[decisions]]).
 
 Ab 7 Uhr gelten die normalen Tagesregeln, auch wenn das Tier noch wach ist.
 
@@ -120,6 +146,10 @@ Aktionen wie Füttern, Baden oder Spielen wecken es; weil es geweckt wurde,
 verliert es etwas Fitness.
 
 Das Nickerchen ist keine Schonzeit; die übrigen Werte sinken normal weiter.
+Es hängt nur von der Fitness ab: Auch ein krankes, müdes Tier macht ein
+Nickerchen, wenn man es lässt. Im Nickerchen kostet Langeweile keine HP
+([[konzept_spiel_werte#Was HP kostet]]); so kann sich ein krankes, gelangweiltes
+und müdes Tier ausschlafen, ohne weiter zu verlieren.
 
 **[offen]** Wie lange ein Nickerchen dauert, wie viel Fitness es bringt und
 wie viel das Wecken kostet; ob auch der Blick auf den Status weckt.
@@ -132,21 +162,26 @@ an der Tür hängt ein Zettel. Später holt der Spieler das Tier wieder ab; daf�
 braucht es einen Sperrcode, damit es nicht aus Versehen geschieht
 ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]).
 
-- **Grenzen:** einmal am Tag, mindestens 1 Stunde und höchstens 8 Stunden;
-  abgeben kann der Spieler es auch früh am Morgen vor 7 Uhr. Vor Ablauf der
-  Stunde lässt es sich nicht abholen, damit Abgeben und sofortiges Abholen
-  nicht als Reset taugt; die Betreuung ist für Schule und Geburtstag da. Holt
-  der Spieler das Tier nicht ab, steht es nach den 8 Stunden wieder im Zimmer,
-  und die normalen Regeln gelten.
+- **Grenzen:** Die Abgabe geht jederzeit, das Tier weigert sich nie; das Kind
+  muss morgens zur Schule oder auf einen Geburtstag können. Eine Rückfrage
+  („Wirklich abgeben?“) verhindert die versehentliche Abgabe. Die Betreuung dauert
+  mindestens 1 Stunde und höchstens 10 Stunden; abgeben kann der Spieler es
+  auch früh am Morgen vor 7 Uhr. Vor Ablauf der Stunde lässt es sich nicht
+  abholen, damit Abgeben und sofortiges Abholen nicht als Reset taugt; die
+  Betreuung ist für Schule und Geburtstag da. Holt der Spieler das Tier nicht
+  ab, steht es nach den 10 Stunden wieder im Zimmer, und die normalen Regeln
+  gelten; ein Ganztag von 7:30 bis 16:00 passt hinein.
 - **Keine Anhebung, kein Aufräumen:** Die Abgabe hebt keinen Wert an und
   räumt nichts weg. Liegende Häufchen bleiben liegen, kosten in der Betreuung
   aber keine Hygiene, und ihre Liegezeit ruht bis zum Abholen. Es entstehen
   keine neuen Häufchen. HP sinkt nicht.
-- **Sinkt langsam:** Satt, Fitness und Spaß sinken mit der Hälfte der
-  Tagesrate, aber nie unter min(Wert bei der Abgabe, Untergrenze): Satt 40,
-  Fitness 50, Spaß 20. Die Untergrenzen liegen über den Nickerchen- und
-  Langeweile-Grenzen; das Tier kommt wach zurück, vermisst den Spieler und
-  will spielen. Die Hygiene bleibt unverändert.
+- **Sinkt langsam:** Satt und Fitness sinken mit der Hälfte der Tagesrate,
+  aber nie unter min(Wert bei der Abgabe, Untergrenze): Satt 40, Fitness 50.
+  Diese Untergrenzen liegen über den Nickerchen- und Hunger-Grenzen; das Tier
+  kommt wach zurück. Die Hygiene bleibt unverändert.
+- **Spaß kostet:** Spaß hat keine Untergrenze und sinkt mit der Hälfte der
+  Tagesrate bis 0. Das Tier vermisst den Spieler: Die Betreuung kostet
+  spürbar, und nach dem Abholen ist erst Spielen dran.
 - **Altern:** Das Tier altert in der Betreuung normal weiter.
 
 ## Allein gelassen
@@ -156,6 +191,12 @@ vollen Strafen, auch an einem Schultag ohne Betreuung: Nicht-Hinschauen darf
 nie helfen, auch kein HP-Boden. Faule Pflege bleibt tödlich, das ist gewollt
 ([[decisions]]). Wer die Schule überbrücken will, gibt das Tier in die
 Betreuung ([[#Betreuung]]).
+
+Vergisst das Kind die Abgabe einmal, soll das auf Normal nicht den Tod
+bedeuten: Ein Schultag von 7:30 bis 16:00 ohne jede Aktion übersteht das Tier
+in jeder Altersstufe in der Regel, auch wenn der Morgen schlecht war. Der
+Preis ist viel Pflege danach. Ein am Morgen krankes Tier ist ausgenommen: Es
+braucht vor der Schule Medizin ([[research_spiel_balancing#^9-39]]).
 
 ## Wenn das Gerät aus ist
 
@@ -170,17 +211,20 @@ Schutzregeln:
   dem Einschalten nur schlafen, und der Spieler könnte sich nicht um es
   kümmern.
 - **Bedürfnisse wachsen:** Satt, Hygiene und Spaß sinken weiter. Das Tier
-  kann beim Einschalten am Verhungern sein, ein Häufchen gemacht haben oder
-  sich langweilen, und von da an kostet jeder Mangel wieder HP.
+  kann beim Einschalten hungrig sein, ein Häufchen gemacht haben oder
+  sich langweilen. Satt und Spaß sinken in der Aus-Zeit aber höchstens bis 20:
+  Ein leerer Akku soll das Tier nicht töten.
+- **Schonfrist:** Nach dem Einschalten kostet kein Mangel 30 Minuten lang HP;
+  danach kostet jeder Mangel wieder HP.
 - **Nachts gebremst:** Fällt die Aus-Zeit in die Nacht (18 bis 7 Uhr), sinken
   diese Werte für die Nachtstunden nur so stark wie in der Schonzeit des
   Nachtschlafs, für die Tagstunden mit der Tagesrate. Ein über Nacht
   ausgeschaltetes Gerät bestraft also nicht ([[decisions]]).
 - **Uhren des Tieres pausieren:** Die Brutzeit des Eis, der Heil-Buff, das
   Einschlafen und das Nickerchen laufen wie das Alter nur bei
-  eingeschaltetem Gerät. Nach der echten Uhr gehen dagegen die Regeln für
-  einen Kalendertag („einmal am Tag“) und das Ende der Betreuung nach
-  8 Stunden: Wer länger ausschaltet, findet das Tier danach im Zimmer.
+  eingeschaltetem Gerät. Nach der echten Uhr geht dagegen das Ende der
+  Betreuung nach 10 Stunden: Wer länger ausschaltet, findet das Tier danach
+  im Zimmer.
 
 Davon zu unterscheiden ist das **dunkle Display**
 ([[konzept_spiel_bedienung#Display aus]]): Dann ist das Gerät an, und das
@@ -188,5 +232,5 @@ Tier lebt nach den normalen Regeln weiter.
 
 ## Offene Fragen
 
-- Welche Aktionen gehen nachts, während das Tier schläft, und welche wecken
-  es? Wacht es nachts auf, wenn es dringend etwas braucht?
+Derzeit keine zu Tag, Nacht und Schlaf; die Aktionen in der Nacht stehen in
+[[#Aktionen in der Nacht]].

@@ -16,33 +16,33 @@ simulation:
 # Drei Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle drei mit
 # denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat
 # eigene Faktoren je Strafart; die Standardwerte stammen aus dem Balancing,
-# in Prozent für Abbau/HP-Verlust/Krankheit: Normal 60/70/100, Schwer
-# 90/70/100, Ultra 115/70/100 (Konzept: Normal 100/100/100, Schwer
-# 110/165/200, Ultra 115/200/200). Die Schwierigkeit läuft über den Abbau;
-# HP-Verlust und Krankheit sind auf allen Stufen gleich (Krankheit 100 %).
-# Die Faktoren wirken getrennt: Abbau = Abbauraten Satt, Fitness, Spaß,
-# Hygiene und Schmutz je Häufchen; HP-Verlust = HP-Verluste aus Mängeln;
-# Krankheit = Chance der Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung
-# der Aktionen und die HP-Erholung bleiben gleich (Konzept).
+# in Prozent für Abbau/HP-Verlust/Krankheit: Normal 80/70/100, Schwer
+# 120/85/100, Ultra 165/85/100 (Konzept: Normal 100/100/100, Schwer
+# 110/165/200, Ultra 115/200/200). Die Schwierigkeit läuft vor allem über
+# den Abbau; die Krankheit ist auf allen Stufen gleich (100 %). Die Faktoren
+# wirken getrennt: Abbau = Abbauraten Satt, Fitness, Spaß, Hygiene und
+# Schmutz je Häufchen; HP-Verlust = HP-Verluste aus Mängeln; Krankheit =
+# Chance der Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen
+# und die HP-Erholung bleiben gleich (Konzept).
 schwierigkeit:
   stufe: 0  # Stufe (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle)
 
   # --- Stufe Normal: eigene Faktoren je Strafart in Prozent ---
   normal:
-    abbau: 60       # Abbau [%], 50–200 in 5er-Schritten
+    abbau: 80       # Abbau [%], 50–200 in 5er-Schritten
     hp_verlust: 70  # HP-Verlust [%], 50–300 in 5er-Schritten
     krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
 
   # --- Stufe Schwer: eigene Faktoren je Strafart in Prozent ---
   schwer:
-    abbau: 90       # Abbau [%], 50–200 in 5er-Schritten
-    hp_verlust: 70  # HP-Verlust [%], 50–300 in 5er-Schritten
+    abbau: 120      # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 85  # HP-Verlust [%], 50–300 in 5er-Schritten
     krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
 
   # --- Stufe Ultra: eigene Faktoren je Strafart in Prozent ---
   ultra:
-    abbau: 115      # Abbau [%], 50–200 in 5er-Schritten
-    hp_verlust: 70  # HP-Verlust [%], 50–300 in 5er-Schritten
+    abbau: 165      # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 85  # HP-Verlust [%], 50–300 in 5er-Schritten
     krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
 
 # === Tagesabschnitte ===
@@ -284,8 +284,8 @@ alter:
   # viel Hunger, viel Spieltrieb, oft krank (Konzept: ca. 3 Tage).
   jugend:
     dauer: 72            # Dauer [h], 1–240
-    hunger: 200          # Hunger [%], 0–300 in 10er-Schritten
-    spieltrieb: 200      # Spieltrieb [%], 0–300 in 10er-Schritten
+    hunger: 130          # Hunger [%], 0–300 in 10er-Schritten
+    spieltrieb: 150      # Spieltrieb [%], 0–300 in 10er-Schritten
     krankheit: 200       # Krankheit [%], 0–300 in 10er-Schritten
     portion: 100         # Portion [%], 10–400 in 10er-Schritten
     haeufchen_alle: 240  # Häufchen alle [min], 30–600 in 15er-Schritten

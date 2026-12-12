@@ -286,7 +286,10 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
   `get`/`set` (Werte des Tieres, `rng`, `seed`, Balancing-Parameter nach
   YAML-Pfad wie `hp.erholung`, mit den Grenzen des Schemas), `act <aktion>`
   (Aktion ohne Menü, darunter `licht_an` jederzeit bei ausgeschaltetem Licht;
-  `abholen` erst nach `betreuung.min_dauer`), `time` (`time run <dauer> [until …] [draw <ab>]`,
+  `abholen` erst nach `betreuung.min_dauer`; `medizin` lehnt das Tier bei
+  starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; im
+  Nachtschlaf weckt sie mit `schlaf.nacht_medizin_weckt`, dann meldet die
+  Antwort `geweckt=1`), `time` (`time run <dauer> [until …] [draw <ab>]`,
   `time warp <dauer>`), `evt on|off` und `evt unter <wert> <schwelle>`. Die
   Tasten `B_L`, `B_M`, `B_R`, `B_LR` und `btn` kennt die Konsole, im SIL
   antwortet sie „im SIL nicht verfügbar“ (kein Menü-Modell); ein Gastgeber mit
@@ -294,11 +297,14 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
 - **Statusfelder:** `kann` nennt die möglichen Aktionen als Buchstaben (`M`
   Medizin, `B` Baden, `F` Füttern, `S` Spielen, `K` Kuchen, `L` Licht aus, `E`
   Licht an, `H` Abholen aus der Betreuung, `R` Spielen wäre ein ruhiges Spiel,
-  nur zusammen mit `S`). `mangel` und `mangel_stark` sind Bitmasken je
+  nur zusammen mit `S`). `M` fehlt, solange das Tier die Medizin ablehnt.
+  `medizin_grund` nennt dann den Grund (`hunger`, `langeweile` oder
+  `schmutz`), sonst `-`. `mangel` und `mangel_stark` sind Bitmasken je
   Ursache (hex); `mangel_stark` trägt nur die starke Zone. Das Zustandswort
   hat dazu die Bits 21 bis 25 (Mangel der starken Zone, Reihenfolge wie die
-  Mangel-Bits 10 bis 14). `act abholen` vor Ablauf der Mindestdauer antwortet
-  mit `> err act: abholen: …`.
+  Mangel-Bits 10 bis 14) und das Bit 26 (Medizin abgelehnt: krank, aber
+  `medizin_grund` ist nicht `-`). `act abholen` vor Ablauf der Mindestdauer
+  antwortet mit `> err act: abholen: …`.
 - **`time run`:** rechnet so schnell wie möglich, meldet Ereignisse und hält
   bei der Dauer oder schon an einer Bedingung davor (`until`: Spielminute —
   Halt nach dieser Minute —, `rng`, `haeufchen`, `krank`, `schlaf`, `stufe`,

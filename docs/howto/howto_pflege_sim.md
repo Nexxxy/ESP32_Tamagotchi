@@ -107,8 +107,8 @@ HP-Stufen).
 3. Je Stufe stehen in der Gruppe **Schwierigkeit** drei Faktoren: **Abbau**
    (Abbauraten und Schmutz je Häufchen), **HP-Verlust** (aus
    Mängeln) und **Krankheit** (Chance der Zufallskrankheit), jeweils in
-   Prozent. Standard: Normal 60/70/100, Schwer 90/70/100, Ultra 115/70/100
-   (die Stufen unterscheiden sich über den Abbau). Kuchen-HP, Wecken,
+   Prozent. Standard: Normal 80/70/100, Schwer 120/85/100, Ultra 165/85/100
+   (die Stufen unterscheiden sich über Abbau und HP-Verlust). Kuchen-HP, Wecken,
    Aktionswirkungen und Erholung bleiben von den Stufen unberührt.
 4. Bei **Alle** zeigt die erste Karte den **Vergleich der
    Schwierigkeitsstufen** (Profil mal Stufe: Tod, Engel, Lebensdauer, Zeit je
@@ -210,6 +210,10 @@ Pflege-Ereignisse aus dem Beispiel-Lauf, Vergleich zweier Ergebnisse). Vorher
 [helper/analysis/helper.md](../../helper/analysis/helper.md). Für eine
 Balancing-Runde (Varianten, Raster über Abbau und HP-Verlust, Bestätigung mit
 mehr Leben, Nur-Medizin-Szenario) gibt es dort die Skripte `balancing_*.js`.
+Das Schultag-Ziel (Tier übersteht 7:30 bis 16:00 ohne jede Aktion, gemessen an
+echten, nicht kranken Morgenständen aus Sim-Leben je Lebensstufe) prüft
+`schultag_echt.js` mit `echt.js`; Ergebnisse stehen in
+[[research_spiel_balancing#^9-39]].
 
 ### Test-Kind benutzen
 
@@ -241,7 +245,8 @@ Das Test-Kind spielt Leben über das Konsolen-Protokoll gegen
    Ein Test, der eine einzelne Regel oder eingefrorene Kennzahlen prüft, setzt
    seinen Ausgangswert ausdrücklich mit `setPreBalancing` (`test_util.h`) statt
    sich auf die Standardwerte zu verlassen; Fachtests der Regler stehen in
-   `test_regler.cpp`.
+   `test_regler.cpp`, die der Konsole (u. a. Medizin-Ablehnung) in
+   `test_console.cpp`.
 2. `.\bz.ps1 build //tools/sim/schema:sim_schema_json`, danach
    `node tools/html-helper/pflege_sim.test.js` führt die Node-Tests der Seite
    aus (nur das, was in JS geblieben ist: YAML, `normalize`, `useSchema`,

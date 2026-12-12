@@ -311,11 +311,12 @@ function levelDef(k) {
 }
 
 test('Schwierigkeit: Standardfaktoren je Stufe und Reglerbereiche', () => {
+  // Standardwerte Fragerunde K
   eq(S.defaults().schwierigkeit, {
     stufe: 0,
-    normal: { abbau: 60, hp_verlust: 70, krankheit: 100 },
-    schwer: { abbau: 90, hp_verlust: 70, krankheit: 100 },
-    ultra: { abbau: 115, hp_verlust: 70, krankheit: 100 }
+    normal: { abbau: 80, hp_verlust: 70, krankheit: 100 },
+    schwer: { abbau: 120, hp_verlust: 85, krankheit: 100 },
+    ultra: { abbau: 165, hp_verlust: 85, krankheit: 100 }
   });
   S.LEVEL_KEYS.forEach(k => {
     const e = f => S.SCHEMA.find(x => x.path === 'schwierigkeit.' + k + '.' + f);
@@ -357,8 +358,9 @@ test('Migration: alte simulation.schwierigkeit -> Stufe (100/110/125/117) mit Hi
   // in der Datei gesetzte Faktoren der Zielstufe bleiben; der Hinweis nennt die tatsaechlich geltenden
   const part = S.configFromYaml('simulation:\n  schwierigkeit: 110\nschwierigkeit:\n  schwer:\n    hp_verlust: 120\n');
   eq(part.config.schwierigkeit.stufe, 1, 'teilweise gesetzt: Stufe');
-  eq(part.config.schwierigkeit.schwer, { abbau: 90, hp_verlust: 120, krankheit: 100 }, 'teilweise gesetzt: Faktoren');
-  ok(part.warnings.some(w => w.indexOf('mit den Faktoren Abbau 90 %, HP-Verlust 120 %, Krankheit 100 %') > 0),
+  // Abbau und Krankheit: Standardwerte Fragerunde K (Schwer 120/85/100)
+  eq(part.config.schwierigkeit.schwer, { abbau: 120, hp_verlust: 120, krankheit: 100 }, 'teilweise gesetzt: Faktoren');
+  ok(part.warnings.some(w => w.indexOf('mit den Faktoren Abbau 120 %, HP-Verlust 120 %, Krankheit 100 %') > 0),
     'teilweise gesetzt: Hinweis ' + part.warnings.join(' | '));
   // neue Stufe hat Vorrang; alter Schluessel nur als Hinweis
   const both = S.configFromYaml('simulation:\n  schwierigkeit: 125\nschwierigkeit:\n  stufe: schwer\n');

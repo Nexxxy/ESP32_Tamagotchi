@@ -49,14 +49,17 @@ noch stdio.
   Tasten-Befehle mit „im SIL nicht verfügbar“, nicht still.
 - **Zustandswort:** je Minute fasst die Konsole Zustand, Licht, unruhige Nacht,
   Allein-Schutz, Mängel (je Ursache, dazu der Mangel der starken Zone in eigenen
-  Bits), liegende Häufchen und die unterschrittenen Schwellen in ein Wort
+  Bits), die Medizin-Ablehnung, liegende Häufchen und die unterschrittenen
+  Schwellen in ein Wort
   (`StateBits`); ein Ereignis meldet jede Änderung. Damit kennt ein Leser jede
   Minute zwischen zwei Halten, ohne zu fragen.
 - **Aktionen und `kann`:** Neben den Menü-Aktionen kennt `act` `licht_an` (jederzeit
   bei ausgeschaltetem Licht) und `licht_aus`; `abholen` prüft die Mindestdauer
   der Betreuung und antwortet davor mit einem Fehler. Die Buchstaben von `kann`
   bilden `Pet::can…()` ab; `E` (Licht an), `H` (Abholen möglich) und `R` (Spielen
-  wäre ruhig) kommen zu den übrigen hinzu.
+  wäre ruhig) kommen zu den übrigen hinzu. `M` (Medizin) fehlt, solange
+  `Pet::medicineBlockedBy()` einen Grund nennt; der Grund steht im Statusfeld
+  `medizin_grund`, und `act medizin` antwortet dann mit einem Fehler.
 - **Späte Begrenzung:** Aktionen begrenzen Werte erst vor der nächsten Minute,
   wie der Simulator; Spaß kann kurz über 100 liegen.
 - **`time run` mit Bedingungen:** `until` hält bei Spielminute, `rng`, Häufchen,
@@ -101,6 +104,23 @@ Würfel fallen nur bei einer Wahrscheinlichkeit über 0, damit eine ausgeschalte
 Regel den Zufallsstrom nicht verschiebt. Vor dem Ablauf der Mindestdauer der
 Betreuung blickt das Kind nicht auf das abgegebene Tier. Parameter:
 [[spec_pflege_sim#Aufbau]].
+
+Weitere Regeln des Kind-Modells:
+
+- **Medizin und Ablehnung:** Ist das Tier krank, versucht das Kind beim Blick
+  die Medizin (außer mit der Vergessens-Wahrscheinlichkeit für Medizin). Geht
+  sie, weckt sie im Nachtschlaf; lehnt das Tier sie ab
+  (`Pet::medicineBlockedBy()`, [[spec_pflege_sim#Langeweile bei Müdigkeit und Medizin-Ablehnung]]),
+  kümmert sich das Kind um das gezeigte Bedürfnis (Baden, Füttern oder Spielen,
+  auch nachts bzw. bei respektiertem Schlaf, ohne zu vergessen und
+  unabhängig von seinen Schwellen) und gibt die Medizin danach einmal, wenn sie
+  jetzt geht, in demselben Blick. Die Ablehnung selbst kostet keine Zeit. Ein
+  krankes Tier ohne Heil-Buff zählt für das Kind als offener Bedarf Krank, auch
+  wenn es die Medizin ablehnt.
+- **Abgabe in die Betreuung:** „Einmal am Tag“ ist eine Regel des Kind-Modells:
+  Es gibt das Tier an einem Schultag zu Schulbeginn höchstens einmal je
+  Kalendertag ab, mit der Wahrscheinlichkeit `verhalten.betreuung` des Profils;
+  der Kern lässt die Abgabe immer zu.
 
 ## Test-Kind über das Protokoll
 

@@ -129,8 +129,8 @@ void testLevelFactors() {
                 {"playSpass", K.playSpass, K0.playSpass}, {"playCost", K.playCost, K0.playCost},    {"sauberHyg", K.sauberHyg, K0.sauberHyg},
                 {"badenHyg", K.badenHyg, K0.badenHyg},    {"heal", K.heal, K0.heal},                {"medHp", K.medHp, K0.medHp}};
     for (const auto& x : same) check(x.a == x.b, x.name);
-    // Standard (Normal 60 %)
-    check(K0.rSatt == 0.6 / SimConfig{}.bal.abbau.satt, "Normal 60 %");
+    // Standard (Normal 80 %, Standardwerte Fragerunde K)
+    check(K0.rSatt == 0.8 / SimConfig{}.bal.abbau.satt, "Normal 80 %");
     check(K.level == 1 && K0.level == 0, "gerechnete Stufe");
 }
 
@@ -188,9 +188,10 @@ void testJobAll() {
     const Value* lv = cmp.isObj() ? cmp.get("levels") : nullptr;
     check(lv && lv->items().size() == 3, "Vergleich: drei Stufen");
     if (!lv || lv->items().size() != 3) return;
-    const char* const factors[] = {"{\"abbau\":60,\"hp_verlust\":70,\"krankheit\":100}",
-                                   "{\"abbau\":90,\"hp_verlust\":70,\"krankheit\":100}",
-                                   "{\"abbau\":115,\"hp_verlust\":70,\"krankheit\":100}"};
+    // Standardwerte Fragerunde K
+    const char* const factors[] = {"{\"abbau\":80,\"hp_verlust\":70,\"krankheit\":100}",
+                                   "{\"abbau\":120,\"hp_verlust\":85,\"krankheit\":100}",
+                                   "{\"abbau\":165,\"hp_verlust\":85,\"krankheit\":100}"};
     for (int i = 0; i < 3; i++) {
         const Value& l = lv->items()[static_cast<size_t>(i)];
         check(l.get("stufe")->asNum() == i, "Vergleich: Stufe " + std::to_string(i));

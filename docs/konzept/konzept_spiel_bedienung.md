@@ -35,7 +35,7 @@ Zimmers, keine eigenen Screens.
 
 | Taste | Wirkung |
 |---|---|
-| L | Status-Ansicht: die Balken der Werte; jede Taste führt zurück ins Zimmer |
+| L | Status-Ansicht: die Balken der Werte, mit Marken bei 20 (starker Mangel) und 50 (leichter Mangel); jede Taste führt zurück ins Zimmer |
 | M | öffnet das Aktionsmenü, Auswahl steht auf „Spielen“ |
 | R | Licht an/aus umschalten; einschalten geht jederzeit, ausschalten von 18 bis 8 Uhr ([[konzept_spiel_tag#Das Licht]]) |
 
@@ -64,6 +64,12 @@ HP 60, Abholen aus der Betreuung vor Ablauf der Mindestdauer), lehnt das Tier
 ab. Unter HP 50 geht Spielen nur als ruhiges Spiel
 ([[konzept_spiel_werte#Spaß]]).
 
+**Medizin abgelehnt:** Bei starkem Mangel (Satt, Spaß oder Hygiene unter 20)
+nimmt das Tier die Pille nicht und zeigt das fehlende Bedürfnis (Hunger,
+Langeweile oder Schmutz); die Pille wird nicht verbraucht. Das Kind kümmert
+sich zuerst darum und bietet die Pille danach noch einmal an
+([[konzept_spiel_werte#Wie HP zurückkommt]]).
+
 ## Futter-Menü
 
 Ein Ring mit drei Einträgen: **Fisch** (Kätzchen und Eule; der
@@ -80,6 +86,10 @@ dann M**. Jede falsche Taste setzt den Code auf Anfang. So holt man das Tier
 nicht aus Versehen ab, z. B. wenn das Gerät in der Schultasche liegt. Vor
 Ablauf der Mindestdauer von einer Stunde nimmt das Gerät den Code nicht an
 ([[konzept_spiel_tag#Betreuung]]).
+
+Die Abgabe selbst fragt nach („Wirklich abgeben?“), damit ein versehentliches
+M das Tier nicht in die Betreuung schickt; antwortet das Kind „Ja“, geht die
+Abgabe immer.
 
 ## Display aus
 
@@ -116,8 +126,8 @@ Loslassen passiert).
 - **Licht tagsüber:** Wie zeigt das Spiel, dass sich das Licht vor 18 Uhr
   nicht ausschalten lässt (z. B. das Tier schüttelt den Kopf)?
 - **Ablehnungen:** Wie zeigt das Tier dem Kind, warum eine Aktion nicht geht?
-- **Betreuung aus Versehen:** Braucht die Abgabe eine Rückfrage, damit ein
-  versehentliches M nicht die Betreuung des Tages verbraucht?
+  Für die Medizin steht es fest ([[#Aktionsmenü]]); die übrigen Aktionen sind
+  offen.
 - **Einstellungen:** Wo stellt der Spieler den Schwierigkeitsgrad ein, und wie
   sieht ein Screen zum Stellen der Uhr aus? Bis dahin zeigt das Gerät bei
   ungültiger Uhr „Uhr stellen“, gestellt wird über den PC ([[decisions]]).
