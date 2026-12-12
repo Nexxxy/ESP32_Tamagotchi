@@ -15,33 +15,35 @@ simulation:
 # === Schwierigkeit ===
 # Drei Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle drei mit
 # denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat
-# eigene Faktoren je Strafart; die Standardwerte sind die Konzeptwerte, in
-# Prozent für Abbau/HP-Verlust/Krankheit: Normal 100/100/100, Schwer
-# 110/165/200, Ultra 115/200/200. Die Faktoren wirken getrennt: Abbau =
-# Abbauraten Satt, Fitness, Spaß, Hygiene und Schmutz je Häufchen;
-# HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der
-# Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen und die
-# HP-Erholung bleiben gleich (Konzept).
+# eigene Faktoren je Strafart; die Standardwerte stammen aus dem Balancing,
+# in Prozent für Abbau/HP-Verlust/Krankheit: Normal 60/70/100, Schwer
+# 90/70/100, Ultra 115/70/100 (Konzept: Normal 100/100/100, Schwer
+# 110/165/200, Ultra 115/200/200). Die Schwierigkeit läuft über den Abbau;
+# HP-Verlust und Krankheit sind auf allen Stufen gleich (Krankheit 100 %).
+# Die Faktoren wirken getrennt: Abbau = Abbauraten Satt, Fitness, Spaß,
+# Hygiene und Schmutz je Häufchen; HP-Verlust = HP-Verluste aus Mängeln;
+# Krankheit = Chance der Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung
+# der Aktionen und die HP-Erholung bleiben gleich (Konzept).
 schwierigkeit:
   stufe: 0  # Stufe (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle)
 
   # --- Stufe Normal: eigene Faktoren je Strafart in Prozent ---
   normal:
-    abbau: 100       # Abbau [%], 50–200 in 5er-Schritten
-    hp_verlust: 100  # HP-Verlust [%], 50–300 in 5er-Schritten
-    krankheit: 100   # Krankheit [%], 50–300 in 5er-Schritten
+    abbau: 60       # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 70  # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
 
   # --- Stufe Schwer: eigene Faktoren je Strafart in Prozent ---
   schwer:
-    abbau: 110       # Abbau [%], 50–200 in 5er-Schritten
-    hp_verlust: 165  # HP-Verlust [%], 50–300 in 5er-Schritten
-    krankheit: 200   # Krankheit [%], 50–300 in 5er-Schritten
+    abbau: 90       # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 70  # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
 
   # --- Stufe Ultra: eigene Faktoren je Strafart in Prozent ---
   ultra:
-    abbau: 115       # Abbau [%], 50–200 in 5er-Schritten
-    hp_verlust: 200  # HP-Verlust [%], 50–300 in 5er-Schritten
-    krankheit: 200   # Krankheit [%], 50–300 in 5er-Schritten
+    abbau: 115      # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 70  # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
 
 # === Tagesabschnitte ===
 # Tagesablauf des Kindes; gilt für alle Profile und die Auswertung. Die
@@ -105,17 +107,23 @@ hygiene:
 
 # === Tier – HP ===
 # HP-Verlust je Mangel und Stunde (× HP-Verlust-Faktor der
-# Schwierigkeitsstufe), Erholung, Krankheit und Medizin. Im Nachtschlaf
+# Schwierigkeitsstufe), Erholung, Krankheit und Medizin. Satt, Spaß und
+# Hygiene kosten unter ihrer Schwelle („Verhungern unter“, „Langeweile
+# unter“, „Dreckig unter“: starke Zone) den vollen Verlust, darüber bis
+# „Mittlere Zone unter“ den Anteil „Faktor mittlere Zone“. Im Nachtschlaf
 # (Schonzeit) und in der Betreuung sinkt HP nie.
 hp:
-  verhungern_unter: 10     # Verhungern unter [Satt], 0–50 in 5er-Schritten
+  verhungern_unter: 20     # Verhungern unter [Satt], 0–50 in 5er-Schritten
   verlust_hunger: 7        # HP-Verlust Verhungern [HP/h], 0–30
   muede_unter: 10          # Müdigkeit unter [Fit.], 0–50 in 5er-Schritten
   verlust_muede: 4         # HP-Verlust Müdigkeit [HP/h], 0–30
-  langeweile_unter: 10     # Langeweile unter [Spaß], 0–50 in 5er-Schritten
+  langeweile_unter: 20     # Langeweile unter [Spaß], 0–50 in 5er-Schritten
   verlust_langeweile: 4    # HP-Verlust Langeweile [HP/h], 0–30
   verlust_haeufchen: 4     # HP-Verlust Häufchen [HP/h], 0–30
   verlust_dreckig: 4       # HP-Verlust Schmutz [HP/h], 0–30
+  mittel_unter: 50         # Mittlere Zone unter [Pkt.], 0–80 in 5er-Schritten
+  mittel_faktor: 25        # Faktor mittlere Zone [%], 0–100 in 5er-Schritten
+  mittel_erholung: 1       # Erholung bei mittlerer Zone (0 = blockiert, 1 = läuft weiter)
   erholung: 2              # HP-Erholung ohne Mangel [HP/h], 0–20
   krank_unter: 50          # Krank unter [HP], 10–90 in 5er-Schritten
   gesund_ab: 60            # Gesund ab [HP], 10–100 in 5er-Schritten
@@ -124,6 +132,7 @@ hp:
   fitness_sterben: 200     # Fitness-Abbau im Sterben [%], 100–400 in 10er-Schritten
   medizin_dauer: 60        # Heil-Buff Dauer [min], 15–240 in 15er-Schritten
   medizin_hp: 30           # Heil-Buff [HP/h], 5–100 in 5er-Schritten
+  medizin_modus: 1         # Heil-Buff bei Mängeln (0 = immer, 1 = nur Stillstand)
   krankheit_intervall: 15  # Zufallskrankheit: Wurf alle [min], 5–60 in 5er-Schritten
   krankheit_chance: 6      # Zufallskrankheit: Chance [/10 000], 0–50
   krankheit_verlust: 60    # Zufallskrankheit: HP-Verlust [%], 10–90 in 5er-Schritten
@@ -131,37 +140,43 @@ hp:
 # === Tier – Aktionen ===
 # Wirkung und Voraussetzungen der Aktionen.
 aktionen:
-  fuettern_unter: 80      # Füttern möglich unter [Satt], 10–100 in 5er-Schritten
-  fisch_satt: 40          # Fisch/Knochen: Satt [Pkt.], 5–100 in 5er-Schritten
-  kuchen_satt: 10         # Kuchen: Satt [Pkt.], 0–50 in 5er-Schritten
-  kuchen_spass: 20        # Kuchen: Spaß [Pkt.], 0–50 in 5er-Schritten
-  kuchen_hp: 10           # Kuchen: HP-Kosten [HP], 0–50 in 5er-Schritten
-  kuchen_ab_hp: 60        # Kuchen nur ab [HP], 0–100 in 5er-Schritten
-  spielen_fitness: 20     # Spielen: Fitness-Kosten [Pkt.], 0–50 in 5er-Schritten
-  spielen_spass: 30       # Spielen: Spaß [Pkt.], 0–100 in 5er-Schritten
-  spielen_bonus: 20       # Spielen: Bonus bis [Pkt.], 0–50 in 5er-Schritten
-  spielen_ab_hp: 80       # Spielen erst ab HP [HP], 0–100 in 5er-Schritten
-  spielen_ab_fitness: 40  # Spielen erst ab Fitness [Fit.], 0–100 in 5er-Schritten
-  spielen_ab_satt: 30     # Spielen erst ab Satt [Satt], 0–100 in 5er-Schritten
+  fuettern_unter: 80         # Füttern möglich unter [Satt], 10–100 in 5er-Schritten
+  fisch_satt: 40             # Fisch/Knochen: Satt [Pkt.], 5–100 in 5er-Schritten
+  kuchen_satt: 10            # Kuchen: Satt [Pkt.], 0–50 in 5er-Schritten
+  kuchen_spass: 20           # Kuchen: Spaß [Pkt.], 0–50 in 5er-Schritten
+  kuchen_hp: 10              # Kuchen: HP-Kosten [HP], 0–50 in 5er-Schritten
+  kuchen_ab_hp: 60           # Kuchen nur ab [HP], 0–100 in 5er-Schritten
+  spielen_fitness: 20        # Spielen: Fitness-Kosten [Pkt.], 0–50 in 5er-Schritten
+  spielen_spass: 30          # Spielen: Spaß [Pkt.], 0–100 in 5er-Schritten
+  spielen_bonus: 20          # Spielen: Bonus bis [Pkt.], 0–50 in 5er-Schritten
+  spielen_ab_hp: 50          # Spielen erst ab HP [HP], 0–100 in 5er-Schritten
+  spielen_ab_fitness: 40     # Spielen erst ab Fitness [Fit.], 0–100 in 5er-Schritten
+  spielen_ab_satt: 30        # Spielen erst ab Satt [Satt], 0–100 in 5er-Schritten
+  spielen_krank_spass: 50    # Ruhiges Spiel: Spaß [%], 0–100 in 5er-Schritten
+  spielen_krank_fitness: 50  # Ruhiges Spiel: Fitness [%], 0–100 in 5er-Schritten
 
 # === Tier – Schlaf ===
 # Nachtschlaf (Schonzeit), Licht und Nickerchen. Die Zeiten hier sind die
 # des Tieres, getrennt von den Tagesabschnitten des Kindes.
 schlaf:
-  schonzeit_ab: "18:00"   # Nacht/Schonzeit ab (HH:MM, Schritt 15 min)
-  schonzeit_bis: "07:00"  # Nacht/Schonzeit bis (HH:MM, Schritt 15 min)
-  schonzeit_abbau: 25     # Abbau in der Schonzeit [%], 0–100 in 5er-Schritten
-  fitness_nacht: 10       # Fitness im Nachtschlaf [Pkt./h], 0–50
-  licht_aus_ab: "18:00"   # Licht aus möglich ab (HH:MM, Schritt 15 min)
-  taghell_ab: "08:00"     # Taghell ab (HH:MM, Schritt 15 min)
-  einschlafen: 4          # Einschlafen nach Licht aus [min], 1–30
-  aufwachen_fitness: 90   # Aufwachen über Fitness [Fit.], 50–100 in 5er-Schritten
-  aufwachen_licht: 1      # Aufwachen: Licht an länger als [min], 0–15
-  nickerchen_unter: 40    # Nickerchen unter Fitness [Fit.], 0–100 in 5er-Schritten
-  nickerchen_ruhe: 5      # Nickerchen nach Ruhe von [min], 1–60
-  fitness_nickerchen: 20  # Fitness im Nickerchen [Pkt./h], 0–60
-  nickerchen_bis: 70      # Nickerchen endet ab Fitness [Fit.], 10–100 in 5er-Schritten
-  wecken_kosten: 5        # Wecken kostet Fitness [Pkt.], 0–30
+  schonzeit_ab: "18:00"     # Nacht/Schonzeit ab (HH:MM, Schritt 15 min)
+  schonzeit_bis: "07:00"    # Nacht/Schonzeit bis (HH:MM, Schritt 15 min)
+  schonzeit_abbau: 25       # Abbau in der Schonzeit [%], 0–100 in 5er-Schritten
+  schonzeit_spass_modus: 1  # Spaß-Abbau in der Schonzeit (0 = wie Abbau, 1 = eigener Wert)
+  schonzeit_spass: 50       # Spaß-Abbau in der Schonzeit: Wert [%], 0–200 in 5er-Schritten
+  haeufchen_nacht_max: 1    # Häufchen nachts höchstens [Stk.], 0–3
+  schonzeit_haeufchen: 1    # Häufchen in der Schonzeit (0 = wie am Tag, 1 = ruhen)
+  fitness_nacht: 10         # Fitness im Nachtschlaf [Pkt./h], 0–50
+  licht_aus_ab: "18:00"     # Licht aus möglich ab (HH:MM, Schritt 15 min)
+  taghell_ab: "08:00"       # Taghell ab (HH:MM, Schritt 15 min)
+  einschlafen: 4            # Einschlafen nach Licht aus [min], 1–30
+  aufwachen_fitness: 90     # Aufwachen über Fitness [Fit.], 50–100 in 5er-Schritten
+  aufwachen_licht: 3        # Aufwachen: Licht an länger als [min], 0–15
+  nickerchen_unter: 40      # Nickerchen unter Fitness [Fit.], 0–100 in 5er-Schritten
+  nickerchen_ruhe: 5        # Nickerchen nach Ruhe von [min], 1–60
+  fitness_nickerchen: 20    # Fitness im Nickerchen [Pkt./h], 0–60
+  nickerchen_bis: 70        # Nickerchen endet ab Fitness [Fit.], 10–100 in 5er-Schritten
+  wecken_kosten: 5          # Wecken kostet Fitness [Pkt.], 0–30
 
   # --- Tier – Unruhige Nacht ---
   # Das Tier ist nachts wach, meist weil das Licht noch brennt (Licht aus
@@ -179,14 +194,22 @@ schlaf:
     hp_boden: 40    # HP-Boden [HP], 0–100 in 5er-Schritten
 
 # === Tier – Betreuung ===
-# Betreuung (z. B. während der Schule): einmal am Tag, Häufchen werden
-# weggeräumt, Hygiene bleibt unverändert, HP sinkt nicht, kein
-# Krankheitswurf.
+# Betreuung (z. B. während der Schule): einmal am Tag, Hygiene bleibt
+# unverändert, HP sinkt nicht, kein Krankheitswurf, es entstehen keine neuen
+# Häufchen. Abholen geht erst nach der Mindestdauer. Was mit Satt, Fitness,
+# Spaß und liegenden Häufchen passiert, legt „Betreuung: Modus“ fest: sinkt
+# langsam (Standard) = nichts wird angehoben oder weggeräumt, die Werte
+# sinken gebremst; Untergrenzen (alte Regel) = Häufchen werden bei der
+# Abgabe weggeräumt, Satt, Fitness und Spaß auf die Untergrenzen angehoben
+# und sinken in der Betreuung bis dorthin.
 betreuung:
   max_dauer: 8     # Höchstdauer [h], 1–12 in 0,5er-Schritten
+  min_dauer: 60    # Mindestdauer [min], 0–240 in 15er-Schritten
   satt_min: 40     # Untergrenze Satt [Satt], 0–80 in 5er-Schritten
-  fitness_min: 40  # Untergrenze Fitness [Fit.], 0–80 in 5er-Schritten
-  spass_min: 10    # Untergrenze Spaß [Spaß], 0–80 in 5er-Schritten
+  fitness_min: 50  # Untergrenze Fitness [Fit.], 0–80 in 5er-Schritten
+  spass_min: 20    # Untergrenze Spaß [Spaß], 0–80 in 5er-Schritten
+  modus: 1         # Betreuung: Modus (0 = Untergrenzen, 1 = sinkt langsam)
+  abbau: 50        # Abbau in der Betreuung [%], 0–100 in 5er-Schritten
 
 # === Tier – Allein gelassen ===
 # Hat das Kind seit „Allein ab“ nicht mehr draufgeschaut (jeder Blick, auch
@@ -195,12 +218,13 @@ betreuung:
 # Betreuung, im Nachtschlaf in der Schonzeit und in der unruhigen Nacht.
 # Dann kosten Mängel weniger HP und HP hat einen Boden, höchstens „Schutz je
 # Tag“ Minuten pro Kalendertag. Der Schutz endet mit dem nächsten Blick.
-# Alte Regel: HP-Verlust 100 %, Boden 0.
+# Standardmäßig aus („Schutz je Tag höchstens“ = 0, Balancing); alte Regel:
+# HP-Verlust 100 %, Boden 0.
 allein:
-  ab: 120           # Allein ab [min], 30–480 in 15er-Schritten
-  hp_verlust: 50    # HP-Verlust aus Mängeln [%], 0–200 in 5er-Schritten
-  hp_boden: 30      # HP-Boden [HP], 0–100 in 5er-Schritten
-  max_pro_tag: 360  # Schutz je Tag höchstens [min], 0–720 in 30er-Schritten
+  ab: 120         # Allein ab [min], 30–480 in 15er-Schritten
+  hp_verlust: 50  # HP-Verlust aus Mängeln [%], 0–200 in 5er-Schritten
+  hp_boden: 30    # HP-Boden [HP], 0–100 in 5er-Schritten
+  max_pro_tag: 0  # Schutz je Tag höchstens [min], 0–720 in 30er-Schritten
 
 # === Tier – Startwerte ===
 # Werte direkt nach dem Schlüpfen.
@@ -335,6 +359,8 @@ profile:
       betreuung: 0          # Betreuung vor der Schule [%], 0–100 in 5er-Schritten
       kuchen: 10            # Kuchen statt Spielen [%], 0–100 in 5er-Schritten
       schlaf_respekt: 90    # Lässt Tier tagsüber schlafen [%], 0–100 in 5er-Schritten
+      licht_morgen: 100     # Licht an am Morgen [%], 0–100 in 5er-Schritten
+      nacht_licht: 100      # Nächtlicher Kontroll-Blick [%], 0–100 in 5er-Schritten
 
   # --- Profil Normal: tagsüber Zeit, außer in der Schulzeit; 14–16 Uhr sporadischer ---
   normal:
@@ -374,6 +400,8 @@ profile:
       betreuung: 90          # Betreuung vor der Schule [%], 0–100 in 5er-Schritten
       kuchen: 20             # Kuchen statt Spielen [%], 0–100 in 5er-Schritten
       schlaf_respekt: 70     # Lässt Tier tagsüber schlafen [%], 0–100 in 5er-Schritten
+      licht_morgen: 90       # Licht an am Morgen [%], 0–100 in 5er-Schritten
+      nacht_licht: 100       # Nächtlicher Kontroll-Blick [%], 0–100 in 5er-Schritten
 
   # --- Profil Faul: schaut viel zu selten, vergisst einiges ---
   faul:
@@ -413,3 +441,5 @@ profile:
       betreuung: 50          # Betreuung vor der Schule [%], 0–100 in 5er-Schritten
       kuchen: 40             # Kuchen statt Spielen [%], 0–100 in 5er-Schritten
       schlaf_respekt: 40     # Lässt Tier tagsüber schlafen [%], 0–100 in 5er-Schritten
+      licht_morgen: 50       # Licht an am Morgen [%], 0–100 in 5er-Schritten
+      nacht_licht: 100       # Nächtlicher Kontroll-Blick [%], 0–100 in 5er-Schritten

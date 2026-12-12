@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/core/console/console.h"
@@ -236,7 +237,46 @@ void testActions() {
     const std::string next = S.reply("time run 1");
     console::parseNumber(field(next, "spass").c_str(), sp);
     check(sp <= 100, "nach time run 1 begrenzt (" + field(next, "spass") + ")");
-    check(S.ok("act abgabe") && S.err("act abgabe", "schon in Betreuung") && S.ok("act abholen"), "Betreuung abgeben und abholen");
+    check(S.ok("act abgabe") && S.err("act abgabe", "schon in Betreuung"), "Betreuung abgeben");
+    // Abholen erst nach der Mindestdauer (Standard 60 min); "kann" meldet es mit H
+    check(S.err("act abholen", "Mindestdauer") && !contains(field(S.reply("get"), "kann"), "H"), "abholen vor der Mindestdauer");
+    S.ok("time run 59");
+    check(S.err("act abholen", "Mindestdauer"), "abholen nach 59 min");
+    S.ok("time run 1");
+    check(contains(field(S.reply("get"), "kann"), "H") && S.ok("act abholen"), "abholen nach 60 min");
+    check(S.ok("set betreuung.min_dauer 0") && S.ok("act abgabe") && S.ok("act abholen"), "Mindestdauer 0: sofort abholbar");
+    // Licht an: nur wenn aus (E in "kann"); licht_aus wie licht
+    check(S.err("act licht_an", "schon an") && !contains(field(S.reply("get"), "kann"), "E"), "licht_an bei brennendem Licht");
+    // Licht an in der Nacht: weckt ein fittes Tier nach mehr als "Aufwachen: Licht an" (Standard 3 min)
+    Session N;
+    N.ok("start seed=1 uhr=19:00");
+    N.reply("time run until 60");  // 20:00, geschluepft
+    check(N.ok("act licht_aus") && contains(field(N.reply("get"), "kann"), "E"), "licht_aus, dann E in kann");
+    const std::string slept = N.reply("time run 10");
+    check(fieldInt(slept, "modus") == game::kNightSleep && field(slept, "licht") == "0", "Nachtschlaf: " + slept);
+    N.ok("set fit 95");
+    const std::string on = N.reply("act licht_an");
+    check(startsWith(on, "> ok act=licht_an") && field(on, "licht") == "1" && fieldInt(on, "modus") == game::kNightSleep,
+          "licht_an weckt nicht sofort: " + on);
+    check(fieldInt(N.reply("time run 1"), "modus") == game::kNightSleep, "1 min Licht: schlaeft");
+    check(fieldInt(N.reply("time run 2"), "modus") == game::kNightSleep, "3 min Licht: schlaeft");
+    check(fieldInt(N.reply("time run 1"), "modus") == game::kAwake, "4 min Licht: wach");
+    // ruhiges Spiel: unter der HP-Grenze (Standard 50) S und R in "kann" (nur mit aktionen.spielen_krank_spass > 0,
+    // Standard 50 %)
+    N.ok("set hp 40");
+    N.ok("set fit 100");
+    N.ok("set satt 100");
+    const std::string k0 = field(N.reply("get"), "kann");
+    check(contains(k0, "S") && contains(k0, "R") && N.ok("act spielen 1"), "HP 40, Standard: ruhiges Spiel, S und R (" + k0 + ")");
+    N.ok("set aktionen.spielen_krank_spass 0");
+    N.ok("set fit 100");
+    const std::string k1 = field(N.reply("get"), "kann");
+    check(!contains(k1, "S") && !contains(k1, "R") && N.err("act spielen", "nicht moeglich"),
+          "HP 40, ruhiges Spiel aus: kein Spielen (" + k1 + ")");
+    N.ok("set hp 90");
+    const std::string k2 = field(N.reply("get"), "kann");
+    check(contains(k2, "S") && !contains(k2, "R"), "HP 90: normales Spiel, kein R (" + k2 + ")");
+    check(S.ok("get mangel_stark"), "get mangel_stark");
     check(S.ok("act blick") && S.ok("act wecken"), "blick, wecken");
     check(S.ok("fmt exakt") && startsWith(field(S.reply("get"), "hp"), "0x"), "fmt exakt: Hex-Gleitkomma");
 }
@@ -364,6 +404,22 @@ void testKidViaProtocol() {
         check(same, std::string("Standardwerte, ") + schema::kProfileKeys[pk] + ": " + info);
         note(std::string(schema::kProfileKeys[pk]) + ": " + info);
     }
+    // Werte vor dem Balancing (alte Regeln: Betreuung Untergrenzen, Allein-Schutz, keine Zonen ...)
+    {
+        SimConfig old;
+        setPreBalancing(old);
+        for (int pk = 0; pk < schema::kProfileCount; pk++) {
+            std::string oi;
+            bool os = false;
+            try {
+                os = sameAsDirect(old, pk, 6, oi);
+            } catch (const sim::ProtoError& e) {
+                oi = std::string("Protokollfehler: ") + e.what();
+            }
+            check(os, std::string("Werte vor dem Balancing, ") + schema::kProfileKeys[pk] + ": " + oi);
+            note(std::string("vor dem Balancing, ") + schema::kProfileKeys[pk] + ": " + oi);
+        }
+    }
     // andere Stufe, Startuhrzeit, Wochentag und Betreuung beim aktiven Kind
     SimConfig c;
     sim::setNum(c, "schwierigkeit.stufe", 2);
@@ -380,6 +436,87 @@ void testKidViaProtocol() {
         info = std::string("Protokollfehler: ") + e.what();
     }
     check(same, "Ultra, 06:45, Freitag, aktiv mit Betreuung: " + info);
+    // Regler aus Runde G an (mittlere Zone, Heil-Buff, Haeufchen nachts, Spass-Abbau, Licht an am
+    // Morgen, Mindestdauer mit Schulende 8:00): Kind fragt E/H in "kann" und die starke Zone ab
+    SimConfig g;
+    for (const auto& e : std::vector<std::pair<const char*, double>>{{"hp.mittel_unter", 50},
+                                                                      {"hp.medizin_modus", 1},
+                                                                      {"schlaf.haeufchen_nacht_max", 1},
+                                                                      {"schlaf.schonzeit_haeufchen", 1},
+                                                                      {"schlaf.schonzeit_spass_modus", 1},
+                                                                      {"schlaf.schonzeit_spass", 100},
+                                                                      {"betreuung.min_dauer", 120},
+                                                                      {"tagesabschnitte.mittag_ab", 480},
+                                                                      {"profile.aktiv.verhalten.licht_morgen", 60},
+                                                                      {"profile.normal.verhalten.licht_morgen", 80},
+                                                                      {"profile.faul.verhalten.licht_morgen", 100},
+                                                                      {"profile.aktiv.verhalten.betreuung", 50}}) {
+        sim::setNum(g, e.first, e.second);
+    }
+    for (int pk = 0; pk < schema::kProfileCount; pk++) {
+        std::string gi;
+        bool gs = false;
+        try {
+            gs = sameAsDirect(g, pk, 6, gi);
+        } catch (const sim::ProtoError& e) {
+            gi = std::string("Protokollfehler: ") + e.what();
+        }
+        check(gs, std::string("Regler aus Runde G, ") + schema::kProfileKeys[pk] + ": " + gi);
+        note(std::string("Runde G, ") + schema::kProfileKeys[pk] + ": " + gi);
+    }
+    // Ruhiges Spiel und Erholung bei mittlerer Zone an (mit der Sackgasse aus der Analyse: Spielen
+    // ab 60 HP, Heil-Buff nur Stillstand, mittlere Zone): Kind spielt ueber S in "kann" auch ruhig
+    SimConfig q;
+    for (const auto& e : std::vector<std::pair<const char*, double>>{{"aktionen.spielen_ab_hp", 60},
+                                                                      {"aktionen.spielen_krank_spass", 50},
+                                                                      {"aktionen.spielen_krank_fitness", 50},
+                                                                      {"hp.mittel_unter", 50},
+                                                                      {"hp.mittel_erholung", 1},
+                                                                      {"hp.medizin_modus", 1}}) {
+        sim::setNum(q, e.first, e.second);
+    }
+    for (int pk = 0; pk < schema::kProfileCount; pk++) {
+        std::string qi;
+        bool qs = false;
+        try {
+            qs = sameAsDirect(q, pk, 6, qi);
+        } catch (const sim::ProtoError& e) {
+            qi = std::string("Protokollfehler: ") + e.what();
+        }
+        check(qs, std::string("ruhiges Spiel + Erholung bei mittlerer Zone, ") + schema::kProfileKeys[pk] + ": " + qi);
+        note(std::string("ruhiges Spiel + Erholung, ") + schema::kProfileKeys[pk] + ": " + qi);
+    }
+    // Betreuung "sinkt langsam" und Kontroll-Blick an (Blicke auch nachts, Zufallskrankheit haeufig
+    // fuer Medizin in der Nacht, Betreuung bei allen Profilen): das Licht-aus am Ende des
+    // Kontroll-Blicks ist ein eigener Halt der Vorhersage
+    for (double wl : {1.0, 0.0}) {
+        SimConfig n;
+        for (const auto& e : std::vector<std::pair<const char*, double>>{{"betreuung.modus", 1},
+                                                                          {"betreuung.abbau", 40},
+                                                                          {"schlaf.aufwachen_licht", wl},
+                                                                          {"hp.krankheit_chance", 40},
+                                                                          {"profile.aktiv.verhalten.nacht_licht", 100},
+                                                                          {"profile.normal.verhalten.nacht_licht", 60},
+                                                                          {"profile.faul.verhalten.nacht_licht", 30},
+                                                                          {"profile.normal.blick.nacht", 90},
+                                                                          {"profile.faul.blick.nacht", 120},
+                                                                          {"profile.aktiv.verhalten.betreuung", 50},
+                                                                          {"profile.faul.verhalten.vergessen", 50}}) {
+            sim::setNum(n, e.first, e.second);
+        }
+        for (int pk = 0; pk < schema::kProfileCount; pk++) {
+            std::string ni;
+            bool ns = false;
+            try {
+                ns = sameAsDirect(n, pk, 6, ni);
+            } catch (const sim::ProtoError& e) {
+                ni = std::string("Protokollfehler: ") + e.what();
+            }
+            const std::string what = "Betreuung sinkt langsam + Kontroll-Blick (aufwachen_licht " + std::to_string(static_cast<int>(wl)) + "), ";
+            check(ns, what + schema::kProfileKeys[pk] + ": " + ni);
+            note(what + schema::kProfileKeys[pk] + ": " + ni);
+        }
+    }
 }
 
 void testReplay() {

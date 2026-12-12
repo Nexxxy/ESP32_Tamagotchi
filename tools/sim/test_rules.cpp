@@ -129,8 +129,8 @@ void testLevelFactors() {
                 {"playSpass", K.playSpass, K0.playSpass}, {"playCost", K.playCost, K0.playCost},    {"sauberHyg", K.sauberHyg, K0.sauberHyg},
                 {"badenHyg", K.badenHyg, K0.badenHyg},    {"heal", K.heal, K0.heal},                {"medHp", K.medHp, K0.medHp}};
     for (const auto& x : same) check(x.a == x.b, x.name);
-    // Standard (Normal 100 %)
-    check(K0.rSatt == 1 / SimConfig{}.bal.abbau.satt, "Normal 100 %");
+    // Standard (Normal 60 %)
+    check(K0.rSatt == 0.6 / SimConfig{}.bal.abbau.satt, "Normal 60 %");
     check(K.level == 1 && K0.level == 0, "gerechnete Stufe");
 }
 
@@ -188,9 +188,9 @@ void testJobAll() {
     const Value* lv = cmp.isObj() ? cmp.get("levels") : nullptr;
     check(lv && lv->items().size() == 3, "Vergleich: drei Stufen");
     if (!lv || lv->items().size() != 3) return;
-    const char* const factors[] = {"{\"abbau\":100,\"hp_verlust\":100,\"krankheit\":100}",
-                                   "{\"abbau\":110,\"hp_verlust\":165,\"krankheit\":200}",
-                                   "{\"abbau\":115,\"hp_verlust\":200,\"krankheit\":200}"};
+    const char* const factors[] = {"{\"abbau\":60,\"hp_verlust\":70,\"krankheit\":100}",
+                                   "{\"abbau\":90,\"hp_verlust\":70,\"krankheit\":100}",
+                                   "{\"abbau\":115,\"hp_verlust\":70,\"krankheit\":100}"};
     for (int i = 0; i < 3; i++) {
         const Value& l = lv->items()[static_cast<size_t>(i)];
         check(l.get("stufe")->asNum() == i, "Vergleich: Stufe " + std::to_string(i));
@@ -251,7 +251,14 @@ void testRestlessFloor() {
 }
 
 void testAlone() {
-    const SimConfig c = stressCfg({{"allein.hp_boden", 30}, {"allein.hp_verlust", 200}});
+    // Allein-Schutz ist standardmaessig aus (Schutz je Tag 0): hier mit dem alten Tagesbudget 360 min.
+    // Ohne Kontroll-Blick (alter Wert 0): dessen Licht aus am Ende ist eine Aktion ohne Blick, die
+    // Pruefung unten nimmt jede Aktion als Blick.
+    const SimConfig c = stressCfg({{"allein.hp_boden", 30},
+                                   {"allein.hp_verlust", 200},
+                                   {"allein.max_pro_tag", 360},
+                                   {"profile.normal.verhalten.nacht_licht", 0},
+                                   {"profile.faul.verhalten.nacht_licht", 0}});
     const int ab = static_cast<int>(c.bal.allein.ab), max = static_cast<int>(c.bal.allein.max_pro_tag);
     const std::unique_ptr<Compiled> C(new Compiled(c));
     int n = 0, hit = 0;
@@ -546,7 +553,10 @@ void checkPoopClock(const SimConfig& c, const sim::Trace& tr, const std::string&
 }
 
 void testPoopClock() {
-    const SimConfig c;
+    // checkPoopClock kennt die Grenze nachts (schlaf.haeufchen_nacht_max, eigener Test in
+    // test_regler.cpp) nicht: hier aus (alter Wert 0)
+    SimConfig c;
+    sim::setNum(c, "schlaf.haeufchen_nacht_max", 0);
     const double want[] = {60, 180, 240, 300, 360};
     for (int s = 0; s < 5; s++) {
         check(sim::getNum(c, std::string("alter.") + kStages[s] + ".haeufchen_alle") == want[s], std::string("Standard-Abstand ") + kStages[s]);
@@ -566,6 +576,7 @@ void testPoopClock() {
 void testPoopDelay() {
     for (double dl : {0.0, 120.0}) {
         SimConfig c;
+        sim::setNum(c, "schlaf.haeufchen_nacht_max", 0);  // wie testPoopClock
         sim::setNum(c, "hygiene.haeufchen_nach_mahlzeit", dl);
         const std::unique_ptr<Compiled> C(new Compiled(c));
         PoopCnt n;
@@ -729,12 +740,16 @@ void testPoopDrain() {
                 }
             });
         }
+        // Schmutz je Haeufchen x Abbau-Faktor der Stufe (Normal)
+        const double fA = c.bal.schwierigkeit.normal.abbau / 100;
         for (int k : {0, 1, 3}) {
             check(minutes[k] >= 30, what + ": zu wenige Minuten mit " + std::to_string(k) + " Haeufchen");
-            check(std::fabs(perHour[k] - k * ab) < 1e-6, what + ": " + std::to_string(k) + " Haeufchen kosten " + num(perHour[k]) + " Pkt./h statt " + num(k * ab));
+            check(std::fabs(perHour[k] - k * ab * fA) < 1e-6,
+                  what + ": " + std::to_string(k) + " Haeufchen kosten " + num(perHour[k]) + " Pkt./h statt " + num(k * ab * fA));
         }
         check(damped >= 100, what + ": keine gedaempften Minuten (Schonzeit, unruhige Nacht)");
-        note(what + ": je Stunde bei 0/1/3 Haeufchen " + js::toFixed(perHour[0], 2) + "/" + js::toFixed(perHour[1], 2) + "/" +
+        note(what + " (Abbau-Faktor " + num(fA * 100) + " %): je Stunde bei 0/1/3 Haeufchen " + js::toFixed(perHour[0], 2) + "/" +
+             js::toFixed(perHour[1], 2) + "/" +
              js::toFixed(perHour[3], 2) +
              " (" + std::to_string(minutes[0]) + "/" + std::to_string(minutes[1]) + "/" + std::to_string(minutes[3]) + " min), gedaempft " +
              std::to_string(damped) + " min");
@@ -933,6 +948,10 @@ void testAggStages() {
             if (st > 0) check(m == A.aliveStage[st], what + ": Zustands-Minuten Stufe " + std::to_string(st));
             else check(m == A.modeStage[0][game::kEgg] && m > 0, what + ": Ei-Minuten");
             for (int k = 0; k < 5; k++) check(A.defMinStage[st][k] <= A.aliveStage[st], what + ": Mangel-Minuten");
+            // starke Zone: Teil der Mangel-Minuten (mit mittlerer Zone, Standard, meist weniger; ohne gleich,
+            // siehe test_regler.cpp); Muedigkeit, Haeufchen ohne Zonen
+            for (int k : {0, 2, 4}) check(A.defStrongMinStage[st][k] <= A.defMinStage[st][k], what + ": starke Zone <= Mangel-Minuten");
+            for (int k : {1, 3}) check(A.defStrongMinStage[st][k] == 0, what + ": starke Zone bei Muedigkeit/Haeufchen");
             illness += A.illnessStage[st];
         }
         check(illness == A.illness, what + ": Zufallskrankheit je Stufe");
@@ -945,9 +964,9 @@ void testAggStages() {
         check(nights > 0 && naps > 0, what + ": keine Schlafphasen");
         // JSON: neue Felder je Stufe als 6 Listen
         const Value v = sim::aggToValue(A);
-        const char* const keys2[] = {"actStage", "eventsKindStage", "defMinStage", "poopStage", "modeStage"};
-        const size_t cols[] = {sim::kActCountN, 5, 5, sim::kPoopOutcomeN, 5};
-        for (int k = 0; k < 5; k++) {
+        const char* const keys2[] = {"actStage", "eventsKindStage", "defMinStage", "poopStage", "modeStage", "defStrongMinStage"};
+        const size_t cols[] = {sim::kActCountN, 5, 5, sim::kPoopOutcomeN, 5, 5};
+        for (int k = 0; k < 6; k++) {
             const Value* x = v.get(keys2[k]);
             check(x && x->items().size() == 6 && x->items()[1].items().size() == cols[k], what + ": JSON " + keys2[k]);
         }

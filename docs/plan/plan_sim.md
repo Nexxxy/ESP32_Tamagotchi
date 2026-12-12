@@ -70,9 +70,9 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   machen“ gibt +0 Hygiene (Regler bleibt) — Wegmachen stoppt nur den Abfluss,
   sauber wird das Tier durchs Baden. Display und Regel zeigen dasselbe,
   Liegenlassen schadet laufend, die Firmware braucht nur 3 Plätze. Umsetzung
-  in S8; Konzept und Entscheidungs-Log folgen am Ende der Balancing-Runde.
-- **Richtung nach dem Review (Runde G, Nutzervorgabe):** Die Werte stehen erst
-  nach der Balancing-Runde fest (S9, dann Vorschläge von `dr-analyst`).
+  in S8, Konzept in [[konzept_spiel_werte#Hygiene]].
+- **Richtung nach dem Review (Runde G, Nutzervorgabe):** Die Werte stammen aus
+  der Balancing-Runde (Regler in S9, Standardwerte in S10).
   - **Spiel-Sperre:** `spielen_ab_hp` = 50 (Krank-Grenze, passt zu „krank,
     mag nicht spielen“); Langeweile-Falle unter HP 80 entfällt.
   - **Abgestufte Strafe:** Satt, Spaß und Hygiene kosten 0–20 viel HP, 20–50
@@ -96,23 +96,53 @@ Begründungen im [[decisions|Entscheidungs-Log]].
     dürfen entstehen, schaden aber nicht); außerhalb bleibt der Schmutz bei
     10 Pkt./h.
   - **Licht:** Das Kind schaltet es jederzeit ein, auch nachts. Licht länger
-    als 3 min weckt das Tier (`schlaf.aufwachen_licht` = 3; das Konzept nennt
-    noch 1 min), damit auch ein Kontroll-Blick mit Medizin (3 min Licht) nicht
-    weckt. Davor schläft das Tier sichtbar weiter, damit das Kind beruhigt
+    als 3 min weckt das Tier (`schlaf.aufwachen_licht` = 3), damit auch ein
+    Kontroll-Blick mit Medizin (3 min Licht) nicht weckt. Davor schläft das Tier sichtbar weiter, damit das Kind beruhigt
     ist. „Licht an“ wird eine Kern-Aktion und im Kind-Modell ein
     Morgenritual; Taghell bleibt 8:00. Ausschalten geht von 18:00 bis 8:00
     (Taghell), nicht nur bis 7:00. Ein nächtlicher Kontroll-Blick (Licht
     kurz an, schauen, wieder aus) weckt das Tier nicht und ändert keine Werte;
     das Kind-Modell bildet ihn nach. Die Lampen-Prüfung wird ein Übergang
-    (vorher < 8:00, jetzt ≥ 8:00), nicht „Uhrzeit == 8:00“.
+    (vorher < 8:00, jetzt ≥ 8:00), nicht „Uhrzeit == 8:00“ (im Kern noch
+    nicht umgesetzt; wird mit dem Nachrechnen der Aus-Zeit in der
+    Firmware-Spiellogik nötig).
   - **Betreuung:** dauert mindestens 1 h, für Schule und Geburtstag ohne
     Missbrauch als Reset. Die Abgabe hebt keine Werte an und räumt nichts
     ab; in der Betreuung sinken die Werte langsam bis zu einem unteren
     Minimum (die Fitness darf mitsinken). Abgeben und sofort Abholen bringt
-    so nichts. Die Minima liegen über den Nickerchen- und Langeweile-Grenzen
-    (Satt 40, Fitness 50, Spaß 20; als Regler im Balancing nachstellbar), das
-    Tier kommt wach zurück. „Einmal am Tag“ prüft der Kern, nicht nur das
-    Kind-Modell.
+    so nichts. Die Minima für Satt und Fitness liegen über den Nickerchen-
+    und Hunger-Grenzen (Satt 40, Fitness 50; als Regler im Balancing
+    nachstellbar), das Tier kommt wach zurück. Spaß hat keine Untergrenze und
+    sinkt in der Betreuung bis 0: Die Betreuung kostet spürbar, und nach dem
+    Abholen ist erst Spielen dran. Die Abgabe geht immer (das Tier weigert
+    sich nie, damit das Kind jederzeit zur Schule kann); „einmal am Tag“ gilt
+    nur im Kind-Modell, nicht im Kern, und Aktionen bleiben in der Betreuung
+    möglich. Die Abgabe fragt nach („Wirklich abgeben?“, Bedien-Aufgabe in
+    [[plan_system]]). Nach höchstens 10 h ist das Tier von selbst zurück und
+    zählt wieder normal; ein Ganztag von 7:30 bis 16:00 passt hinein (Regler
+    für die Höchstdauer im Kern und im Sim).
+  - **Müde und gelangweilt:** Solange das Tier müde ist (Fitness unter der
+    Nickerchen-Grenze) oder ein Nickerchen macht, kostet Langeweile keine HP,
+    in keiner Zone. So gibt es keine Sackgasse aus krank, müde und
+    gelangweilt: Das Kind lässt das Tier schlafen, danach kann es wieder
+    spielen. Hunger und Schmutz kosten weiter HP.
+  - **Spaß in der Jugend:** Erst mit den Regeln zu Betreuung und Müdigkeit
+    neu messen. Stört der Langeweile-Mangel der Jugend danach noch, wird der
+    Spieltrieb der Jugend von 200 % gesenkt (Richtwert 150 %, Zahl aus der
+    Messung), nicht die Fitness-Kosten des Spielens.
+  - **Rückmeldung bei Medizin:** Bei starkem Mangel (Satt, Spaß oder
+    Hygiene unter 20) lehnt das Tier die Pille ab und zeigt das fehlende
+    Bedürfnis; die Pille wird nicht verbraucht. Der Kern sperrt die Medizin
+    dann und nennt den Grund (welcher Wert fehlt). Die Balken bekommen Marken
+    bei 20 und 50 (Display-Aufgabe in [[plan_system]]).
+  - **Nickerchen am Abend:** Der Schutz der unruhigen Nacht (Böden,
+    gebremster Abbau) gilt ab 18:00 auch, wenn das Tier bei Licht an ein
+    Nickerchen macht, nicht nur, solange es wach ist.
+  - **Aktionen im Nachtschlaf:** Jede Aktion weckt das Tier, auch Medizin;
+    nur das Licht anmachen weckt es nicht (Kontroll-Blick, weckt erst nach
+    mehr als 3 min Licht). Ein nachts gewecktes Tier schläft von selbst wieder
+    ein: 15 min nach Licht aus, mit Licht an nach 1 h (beide Zeiten als
+    Regler). Solange es wach ist, gilt der Schutz der unruhigen Nacht.
   - **Sauber machen:** bleibt „Häufchen weg, +0 Hygiene“. Ein liegendes
     Häufchen zeigt Gestank-Wölkchen und Fliegen, sobald der HP-Verlust nach
     60 min beginnt; beides verschwindet beim Wegmachen (Display-Aufgabe in
@@ -120,8 +150,12 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   - **Schwierigkeit:** Erst die Regeln oben umsetzen (S9), dann stellt eine
     Balancing-Runde Schwer und Ultra über HP-Verlust-Faktor und Abbau-Faktor
     auf die Ziele 5/25/46 % Tod (Profil „normal“; „faul“ hat kein eigenes
-    Ziel und darf immer sterben). Der Krankheits-Faktor
-    wird gestrichen (wirkt nicht, Krankheit ist sofort mit Medizin heilbar).
+    Ziel und darf immer sterben). Zusätzliches Ziel auf Normal: Vergisst das
+    Kind einmal die Abgabe, überlebt das Tier den Schultag (7:30 bis 16:00
+    ohne Betreuung, aus dem üblichen Morgenstand, jede Lebensstufe); der Sim
+    prüft das mit einem eigenen Szenario. Der Krankheits-Faktor wirkt nicht (Krankheit
+    ist sofort mit Medizin heilbar) und steht auf allen Stufen auf 100 %; der
+    Regler bleibt im Schema.
   - **Balancing-Paket:**
     - **Werte:**
       - Leichte Strafe von 20 bis 50 (`hp.mittel_unter` 50), ein Viertel der
@@ -129,16 +163,18 @@ Begründungen im [[decisions|Entscheidungs-Log]].
       - Erholung trotz leichter Strafe (`mittel_erholung` 1).
       - Ruhiges Spiel unter HP 50 mit 50 % Spaß und 50 % Fitness-Kosten.
       - Nacht-Spaß 50 % der Tagesrate.
-      - Betreuung „sinkt langsam“ mit 50 % Abbau, Minima 40/50/20.
+      - Betreuung „sinkt langsam“ mit 50 % Abbau, Minima 40/50 für Satt und
+        Fitness, Spaß ohne Untergrenze (Spaß-Minimum 0, Wert nach J1 neu
+        einmessen).
     - **Schwierigkeit:** HP-Verlust-Faktor auf allen Stufen 70 %, nur der
-      Abbau-Faktor steigt: 60 / 90 / 120 % (Normal / Schwer / Ultra).
-    - **Ergebnis der Balancing-Runde:** 5,0 / 23,7 / 47,7 % Tod für
-      „normal“, Pflege 32 / 42 / 51 min am Tag.
+      Abbau-Faktor steigt: 60 / 90 / 115 % (Normal / Schwer / Ultra; Ultra
+      115 statt 120 nach der Bestätigung, [[decisions]]).
+    - **Ergebnis der Balancing-Runde:** bestätigt mit mehr Leben und anderen
+      Seeds 5 / 27 / 44 % Tod für „normal“, Pflege 32 / 42 / 50 min am Tag.
     - **Folge:** Auf Normal sinken die Werte 40 % langsamer als die
       Konzeptwerte, z. B. Satt −1 je 8,3 statt 5 min.
-    - **Vor dem Festschreiben:** Das Paket wird mit mehr Leben und anderen
-      Seeds bestätigt und dann als Standard eingetragen; die Hashes werden
-      neu eingefroren.
+    - **Festgeschrieben:** als Standard eingetragen, die Hashes neu
+      eingefroren (S10).
   - **Fortschritt und Todesursache:** Ein Engel-Zähler (Sterne im
     Nachtfenster, wenige Bytes) überlebt das Leben des Tiers; das ist eine
     bewusste Ausnahme zu Säule 5 (Konzept zieht `doc-sync` nach). Jeder
@@ -238,7 +274,8 @@ Läufe gegen das Gerät startet der Nutzer.
 | S6 | Analyse-Skripte auf die Ausgabe von `pflege_sim.exe` umstellen | S3 | erledigt | `helper/analysis/` ruft `pflege_sim.exe` auf und lädt keinen JS-Kern mehr; das Aggregat der exe reproduziert die frühere JS-Analyse exakt (Vergleich `vergleich.js --mode agg`); Umsetzung: `helper/analysis/helper.md` ([[howto_pflege_sim#Analyse-Skripte benutzen]]) |
 | S7 | Konsolen-Protokoll und Test-Kind gegen das PC-Programm | S3, F2 | erledigt | `testkind` bitgleich zum direkten Lauf für alle drei Profile (Kennzahlen und Aggregate); 100 Normal-Leben über das Protokoll in unter 2 s; Replay-Datei ergibt Zeichen für Zeichen dieselben Antworten; der Konsolen-Kern baut für den ESP32 (`bz build //...`); Umsetzung: [[arch_sim_konsole]], [[spec_sim#Konsolen-Protokoll]], [[spec_sim#testkind]] |
 | S8 | Häufchen-Grenze und Hygiene-Abbau je Häufchen | S5 | erledigt | Tests für Obergrenze, Schmutz je Häufchen, Sauber machen, Migration alter Dateien und Aggregat je Altersstufe grün; Hashes neu eingefroren; `kMaxPoops` fest auf Gerät und PC, Exit-Code 3 entfällt; Umsetzung: [[arch_sim#Spiellogik im Kern]], [[spec_pflege_sim#Häufchen und Hygiene]], [[spec_sim#JSON-Ausgabe]] |
-| S9 | Regeln aus Runde G als Regler (Zonen-Strafe, Medizin, Nacht, Licht an, Betreuung) | S8 | offen | — |
+| S9 | Regeln aus Runde G als Regler (Zonen-Strafe, Medizin, Nacht, Licht an, Betreuung; Nachträge ruhiges Spiel, Erholung bei mittlerer Zone, Betreuung „sinkt langsam“, Kontroll-Blick) | S8 | erledigt | Fachtest je Regel in [`test_regler.cpp`](../../tools/sim/test_regler.cpp), die eingefrorenen Hashes laufen mit den Werten vor dem Balancing (`setPreBalancing`); das Konsolen-Protokoll kennt `licht_an`, `kann`-Buchstaben `E`, `H`, `R`, `mangel_stark` und die Zustandsbits 21–25; Umsetzung: [[arch_sim#Spiellogik im Kern]], [[spec_pflege_sim#Mittlere Zone, Erholung und Heil-Buff]], [[spec_sim#Konsolen-Protokoll]] |
+| S10 | Paket A als Standard, Licht aus bis Taghell | S9 | erledigt | Hashes der Standardwerte in `test.cpp` neu eingefroren; [`params.json`](../../tools/sim/schema/params.json) und [`sim-config.yml`](../../tools/html-helper/sim-config.yml) tragen die Werte von Paket A; Umsetzung: [[spec_pflege_sim#Licht]], [[spec_pflege_sim#Betreuung]], [[konzept_spiel_werte#Balancing-Werte]], Entscheidungen in [[decisions]] |
 
 S0 bis S5 laufen vor der Firmware-Spiellogik; [[plan_system]] F16 geht in S0
 und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
@@ -328,17 +365,24 @@ und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
 ### S9 Regeln aus Runde G als Regler
 
 - **Ziel:** Die Richtung aus „Bereits entschieden“ wird als Schema-Parameter in
-  `src/core/game` und im Kind-Modell umgesetzt. Die Standardwerte bilden
-  zunächst die alte Regel nach, `dr-analyst` rechnet die Varianten:
-  - Zonen-Strafe für Satt, Spaß und Hygiene
+  `src/core/game` und im Kind-Modell umgesetzt; `dr-analyst` rechnet die
+  Varianten:
+  - Zonen-Strafe für Satt, Spaß und Hygiene, Erholung bei mittlerer Zone
   - Medizin-Modus
   - Nacht-Häufchen-Grenze
   - Toleranz-Uhr und Schmutz in der Schonzeit
   - Spaß-Abbau in der Schonzeit
-  - Aktion „Licht an“ im Kern, Morgen-Licht im Kind-Modell
-  - Mindestdauer der Betreuung
-- **Abnahme:** Mit Standardwerten sind die Hashes unverändert. Jede neue Regel
-  hat einen Fachtest. Das Konsolen-Protokoll kennt „Licht an“.
+  - Aktion „Licht an“ im Kern, Morgen-Licht und Kontroll-Blick im Kind-Modell
+  - Mindestdauer der Betreuung, Modus „sinkt langsam“
+  - ruhiges Spiel unter der HP-Grenze
+- **Abnahme:** Mit den Werten vor dem Balancing sind die Hashes unverändert.
+  Jede neue Regel hat einen Fachtest. Das Konsolen-Protokoll kennt „Licht an“.
+
+### S10 Paket A als Standard
+
+Die Werte von Paket A („Balancing-Paket“ oben) werden Standard in Schema und
+`sim-config.yml`, „Licht aus“ gilt bis Taghell; alte Kennzahlen halten Tests
+mit `setPreBalancing`. Abnahme: Hashes der Standardwerte neu eingefroren.
 
 ## Tests und Risiken
 
@@ -359,7 +403,7 @@ und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
 
 ## Doku-Impact
 
-Erledigt (S0 bis S8):
+Erledigt (S0 bis S10):
 
 - **arch:** [[arch_build_umgebung]] (MSYS2-GCC, `HOST_CC_*`, PATH),
   [[arch_build_host]] (Toolchain, Plattform-Übergang, Schema-Generator),
@@ -367,18 +411,20 @@ Erledigt (S0 bis S8):
   HTML-Seite), [[arch_sim_konsole]] (Konsolen-Kern, Kind-Vorlage, Test-Kind).
 - **spec:** [[spec_sim]] (Aufruf und JSON von `pflege_sim.exe` mit Aggregat je
   Altersstufe, Schema-Format, Server, Konsolen-Protokoll, `testkind`),
-  [[spec_pflege_sim]] (Quelle des Schemas, Häufchen und Hygiene, Migration).
+  [[spec_pflege_sim]] (Quelle des Schemas, Häufchen und Hygiene, Zonen-Strafe
+  und Heil-Buff, ruhiges Spiel, Schonzeit, Licht, Betreuung, Migration).
+- **konzept:** [[konzept_spiel]], [[konzept_spiel_werte]], [[konzept_spiel_tag]],
+  [[konzept_spiel_bedienung]], [[konzept_spiel_minispiele]] (Runde G, Balancing).
 - **howto:** [[howto_pflege_sim]] (Simulator starten, Analyse-Skripte,
   Test-Kind, Tests), [[howto_setup]] (MSYS2); `CLAUDE.md` (Tech-Stack: zweite
   Toolchain, Test-Kommando unverändert).
 - **decisions:** Simulator in C++, MSYS2-GCC, kein WebAssembly; Umsetzung S0,
-  S1 bis S4 und S5 bis S7.
+  S1 bis S4, S5 bis S7 und S9/S10; Fragerunden G, H und I.
 - **plan:** das Konsolen-Protokoll steht in [[plan_system_debug]], was für die
   Firmware noch fehlt, in [[plan_system]] F2 und F15.
 
-Offen, am Ende der Balancing-Runde: die Regeln aus S8 (Häufchen-Grenze, Schmutz
-je Häufchen, Sauber machen) kommen ins Spielkonzept ([[konzept_spiel]]) und ins
-Entscheidungs-Log; danach lässt sich dieser Plan archivieren. Die
+Archivierbar, sobald Engel-Zähler, Aus-Zeit-Boden und getrennte Zufallsströme
+(„Bereits entschieden“) in den Plänen der Firmware-Spiellogik stehen; die
 Firmware-Spiellogik beschreibt später eine eigene arch-Note.
 
 ## Offene Entscheidungen

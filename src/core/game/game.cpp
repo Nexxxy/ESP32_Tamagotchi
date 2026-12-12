@@ -54,6 +54,8 @@ void compile(const Balance& b, Rules& K) {
     K.rSpass = fAbbau / b.abbau.spass;
     K.rHyg = fAbbau / b.abbau.hygiene;
     K.brake = b.schlaf.schonzeit_abbau / 100;
+    // Spass im Schonzeit-Schlaf: 0 = wie Abbau in der Schonzeit (derselbe Wert), 1 = eigener Wert
+    K.brakeSpass = b.schlaf.schonzeit_spass_modus == 1 ? b.schlaf.schonzeit_spass / 100 : K.brake;
     K.gNight = b.schlaf.fitness_nacht / 60;
     K.gNap = b.schlaf.fitness_nickerchen / 60;
     K.fSchwach = b.hp.fitness_schwach / 100;
@@ -71,6 +73,10 @@ void compile(const Balance& b, Rules& K) {
     K.loss[kCauseBored] = b.hp.verlust_langeweile * fHp / 60;
     K.loss[kCausePoop] = b.hp.verlust_haeufchen * fHp / 60;
     K.loss[kCauseDirt] = b.hp.verlust_dreckig * fHp / 60;
+    K.midU = b.hp.mittel_unter;
+    K.midF = b.hp.mittel_faktor / 100;
+    K.medMode = b.hp.medizin_modus == 1 ? 1 : 0;
+    K.midHeal = b.hp.mittel_erholung == 1 ? 1 : 0;
     K.lnSatt = b.schlaf.unruhig.satt / 100;
     K.lnSpass = b.schlaf.unruhig.spass / 100;
     K.lnHyg = b.schlaf.unruhig.hygiene / 100;
@@ -93,6 +99,9 @@ void compile(const Balance& b, Rules& K) {
     K.poopDrain = b.hygiene.haeufchen_abbau / 60 * fAbbau;
     const double pm = js::round(b.hygiene.haeufchen_max);
     K.poopMax = pm < 1 ? 1 : (pm > kMaxPoops ? kMaxPoops : static_cast<int>(pm));
+    const double pn = js::round(b.schlaf.haeufchen_nacht_max);
+    K.poopNightMax = pn < 0 ? 0 : (pn > kMaxPoops ? kMaxPoops : static_cast<int>(pn));
+    K.poopRest = b.schlaf.schonzeit_haeufchen == 1;
     K.poopTol = b.hygiene.haeufchen_toleranz;
     K.sauberHyg = b.hygiene.sauber;
     K.badenHyg = b.hygiene.baden;
@@ -109,6 +118,8 @@ void compile(const Balance& b, Rules& K) {
     K.playHp = b.aktionen.spielen_ab_hp;
     K.playFit = b.aktionen.spielen_ab_fitness;
     K.playSatt = b.aktionen.spielen_ab_satt;
+    K.quietSpass = b.aktionen.spielen_krank_spass / 100;
+    K.quietFit = b.aktionen.spielen_krank_fitness / 100;
     K.schonAb = sAb;
     K.schonBis = sBis;
     K.lichtAusAb = lAb;
@@ -121,9 +132,13 @@ void compile(const Balance& b, Rules& K) {
     K.napBis = b.schlaf.nickerchen_bis;
     K.weckFit = b.schlaf.wecken_kosten;
     K.betrMax = static_cast<int32_t>(js::round(b.betreuung.max_dauer * 60));
+    K.betrMin = static_cast<int32_t>(js::round(b.betreuung.min_dauer));
     K.bSatt = b.betreuung.satt_min;
     K.bFit = b.betreuung.fitness_min;
     K.bSpass = b.betreuung.spass_min;
+    K.betrMode = b.betreuung.modus == 1 ? 1 : 0;
+    K.betrAbbau = b.betreuung.abbau / 100;
+    K.poopAgeOwn = K.poopRest || K.betrMode == 1;
     K.stHp = b.start.hp;
     K.stSatt = b.start.satt;
     K.stFit = b.start.fitness;
@@ -143,7 +158,9 @@ void compile(const Balance& b, Rules& K) {
     for (int32_t m = 0; m < kMinPerDay; m++) {
         const bool schon = inWindow(m, sAb, sBis);
         K.schon.set(m, schon);
-        K.lightOk.set(m, inWindow(m, lAb, sBis));
+        // Licht aus: ab "Licht aus moeglich ab" bis "Taghell ab" (nicht nur bis Schonzeit-Ende);
+        // einschlafen kann das Tier trotzdem nur in der Schonzeit (Schritt 6)
+        K.lightOk.set(m, inWindow(m, lAb, K.taghell));
         K.unruhig.set(m, schon && inWindow(m, uAb, sBis));
     }
 }
@@ -203,7 +220,10 @@ void Pet::ate() {
 }
 
 void Pet::removePoop(int q) {
-    for (int k = q + 1; k < poopCount_; k++) poops_[k - 1] = poops_[k];
+    for (int k = q + 1; k < poopCount_; k++) {
+        poops_[k - 1] = poops_[k];
+        poopAge_[k - 1] = poopAge_[k];
+    }
     poopCount_--;
 }
 
@@ -234,9 +254,15 @@ bool Pet::feed() {
 }
 
 bool Pet::play(double skill) {
+    const bool quiet = playIsQuiet();  // HP aendert sich beim Spielen nicht
     const bool woke = wake();
-    fit -= r_->playCost;
-    spass += r_->playSpass + r_->playBonus * skill;
+    if (quiet) {
+        fit -= r_->playCost * r_->quietFit;
+        spass += (r_->playSpass + r_->playBonus * skill) * r_->quietSpass;
+    } else {
+        fit -= r_->playCost;
+        spass += r_->playSpass + r_->playBonus * skill;
+    }
     return woke;
 }
 
@@ -266,7 +292,23 @@ void Pet::lightOff() {
     lightOnMin_ = 0;
 }
 
+// Die Lampe war aus, lightOnMin_ steht darum schon auf 0 (Schritt 6 bzw. lightOff); ab der
+// naechsten Minute zaehlt sie wie beim Tageslicht hoch.
+void Pet::lightOn() {
+    lampOn_ = true;
+    lightOnMin_ = 0;
+}
+
 void Pet::daycareStart() {
+    if (r_->betrMode == 1) {
+        // sinkt langsam: nichts anheben, Haeufchen bleiben; Boden = min(Wert jetzt, Untergrenze)
+        mode_ = kDaycare;
+        betrStart_ = minute_;
+        betrFloor_[0] = satt < r_->bSatt ? satt : r_->bSatt;
+        betrFloor_[1] = fit < r_->bFit ? fit : r_->bFit;
+        betrFloor_[2] = spass < r_->bSpass ? spass : r_->bSpass;
+        return;
+    }
     poopCount_ = 0;
     mode_ = kDaycare;
     betrStart_ = minute_;
@@ -335,11 +377,21 @@ const MinuteInfo& Pet::tick() {
 
     // 2. Abbau. Hygiene sinkt zusaetzlich je liegendem Haeufchen (dD), gedaempft wie der
     // Hygiene-Abbau (Schonzeit-Schlaf, unruhige Nacht); in der Betreuung sinkt Hygiene nicht
-    // (dort liegen auch keine Haeufchen). Ohne Haeufchen ist dD 0 und aendert nichts.
+    // (Modus 0: dort liegen keine Haeufchen; Modus 1: liegende kosten keinen Schmutz). Ohne
+    // Haeufchen ist dD 0 und aendert nichts.
     const double fitF = hp < K.sterbenU ? K.fSterben : (hp < K.krankU ? K.fSchwach : 1);
     const double dS = K.rSatt * K.hungerF[stage_], dP = K.rSpass * K.spielF[stage_], dH = K.rHyg * K.hygF[stage_];
     const double dD = K.poopDrain * poopCount_;
-    if (mode_ == kDaycare) {
+    if (mode_ == kDaycare && K.betrMode == 1) {
+        // sinkt langsam: Anteil der Tagesrate bis zu den Boeden der Abgabe
+        const double f = K.betrAbbau;
+        satt -= dS * f;
+        if (satt < betrFloor_[0]) satt = betrFloor_[0];
+        spass -= dP * f;
+        if (spass < betrFloor_[2]) spass = betrFloor_[2];
+        fit -= K.rFit * fitF * f;
+        if (fit < betrFloor_[1]) fit = betrFloor_[1];
+    } else if (mode_ == kDaycare) {
         satt -= dS;
         if (satt < K.bSatt) satt = K.bSatt;
         spass -= dP;
@@ -348,9 +400,9 @@ const MinuteInfo& Pet::tick() {
         if (fit < K.bFit) fit = K.bFit;
     } else if (prot) {
         satt -= dS * K.brake;
-        spass -= dP * K.brake;
+        spass -= dP * K.brakeSpass;
         hyg -= dH * K.brake;
-        hyg -= dD * K.brake;
+        if (!K.poopRest) hyg -= dD * K.brake;
         fit += K.gNight;
     } else if (ln_) {
         satt -= dS * K.lnSatt;
@@ -372,13 +424,19 @@ const MinuteInfo& Pet::tick() {
     // 3. Haeufchen: Uhr abgelaufen bzw. wartendes Haeufchen faellig. Mit mindestens einer
     // richtigen Mahlzeit seit dem letzten Haeufchen kommt es jetzt; ohne wartet es auf die
     // naechste Mahlzeit (ate() stellt die Faelligkeit). In der Betreuung verfaellt es. Liegen
-    // schon poopMax Haeufchen, bleibt es weg. Nach Haeufchen, Weglassen bzw. Verfall startet
-    // die Uhr neu.
+    // schon poopMax Haeufchen (im Schonzeit-Schlaf: poopNightMax, falls gesetzt), bleibt es
+    // weg. Nach Haeufchen, Weglassen bzw. Verfall startet die Uhr neu.
+    // Liegezeit fuer die Toleranz (nur poopAgeOwn): zaehlt Minuten ausserhalb des Schonzeit-
+    // Schlafs (poopRest) bzw. der Betreuung (Modus 1); sonst zaehlt die Zeit seit dem Erscheinen.
+    if (K.poopAgeOwn && !(K.poopRest && prot) && !(K.betrMode == 1 && mode_ == kDaycare)) {
+        for (int q = 0; q < poopCount_; q++) poopAge_[q]++;
+    }
     if (!poopWait_ && i >= poopDue_) {
         if (mode_ == kDaycare) {
             in.poopExpired = true;
         } else if (poopFed_) {
-            if (poopCount_ < K.poopMax) {
+            if (poopCount_ < K.poopMax && !(prot && K.poopNightMax > 0 && poopCount_ >= K.poopNightMax)) {
+                poopAge_[poopCount_] = 0;
                 poops_[poopCount_++] = i;
                 in.poopAppeared = true;
             } else {
@@ -394,13 +452,30 @@ const MinuteInfo& Pet::tick() {
         }
     }
 
-    // 4. HP
-    defAct_[kCauseHunger] = satt < K.hungerU;
+    // 4. HP. Satt, Spass und Hygiene: starke Zone unter der Schwelle (voller Verlust),
+    // mittlere Zone darueber bis midU (Anteil midF); die Werte sind begrenzt (>= 0), mit midU 0
+    // gibt es darum keine mittlere Zone. Ohne blockierenden Mangel (block) gibt es Erholung.
+    defStrong_[kCauseHunger] = satt < K.hungerU;
+    defStrong_[kCauseBored] = spass < K.lwU;
+    defStrong_[kCauseDirt] = hyg < K.dreckU;
+    defMid_[kCauseHunger] = !defStrong_[kCauseHunger] && satt < K.midU;
+    defMid_[kCauseBored] = !defStrong_[kCauseBored] && spass < K.midU;
+    defMid_[kCauseDirt] = !defStrong_[kCauseDirt] && hyg < K.midU;
+    defAct_[kCauseHunger] = defStrong_[kCauseHunger] || defMid_[kCauseHunger];
     defAct_[kCauseTired] = fit < K.muedeU;
-    defAct_[kCauseBored] = spass < K.lwU;
-    defAct_[kCausePoop] = poopCount_ > 0 && i - poops_[0] >= K.poopTol;
-    defAct_[kCauseDirt] = hyg < K.dreckU;
+    defAct_[kCauseBored] = defStrong_[kCauseBored] || defMid_[kCauseBored];
+    const int32_t poopAge = poopCount_ > 0 ? (K.poopAgeOwn ? poopAge_[0] : i - poops_[0]) : 0;
+    defAct_[kCausePoop] = poopCount_ > 0 && poopAge >= K.poopTol;
+    defAct_[kCauseDirt] = defStrong_[kCauseDirt] || defMid_[kCauseDirt];
     const bool anyDef = defAct_[0] || defAct_[1] || defAct_[2] || defAct_[3] || defAct_[4];
+    // Mangel, der die Erholung blockiert (und fuer Heil-Buff-Modus 1 zaehlt): jeder; mit
+    // midHeal 1 nur starke Zone, Muedigkeit und Haeufchen (Maengel nur der mittleren Zone
+    // kosten ihren Verlust, die Erholung laeuft weiter).
+    const bool block = K.midHeal == 1 ? (defStrong_[kCauseHunger] || defAct_[kCauseTired] || defStrong_[kCauseBored] ||
+                                         defAct_[kCausePoop] || defStrong_[kCauseDirt])
+                                      : anyDef;
+    double soft = 0;  // HP-Verlust dieser Minute aus nicht starken Maengeln (Heil-Buff-Modus 1)
+    const double hpStep4 = hp;
     // allein gelassen: lange kein Blick, nicht in Betreuung / Schonzeit-Schlaf / unruhiger
     // Nacht, Tagesbudget
     al_ = mode_ != kDaycare && !prot && !ln_ && i - lastLook_ >= K.alAb && alUsed_ < K.alMax;
@@ -420,20 +495,35 @@ const MinuteInfo& Pet::tick() {
             const double hp0 = hp;
             for (int c = 0; c < kCauseCount; c++) {
                 if (defAct_[c]) {
-                    const double l = K.loss[c] * lf;
+                    const double l = (defMid_[c] ? K.loss[c] * K.midF : K.loss[c]) * lf;
                     hp -= l;
                     causeLoss_[c] += l;
+                    if (!defStrong_[c]) soft += l;
                 }
             }
             // HP-Boden: Maengel druecken HP nicht unter min(HP vorher, Boden)
             if (floor > 0 && hp < floor) hp = hp0 < floor ? hp0 : floor;
+            if (soft > hp0 - hp) soft = hp0 - hp;  // am Boden: nur der tatsaechliche Verlust
         }
-    } else {
-        hp += K.heal;
-        // Mangel-Phase vorbei: Ursachen-Zaehler fuer die naechste Phase leeren
-        for (int c = 0; c < kCauseCount; c++) causeLoss_[c] = 0;
     }
-    if (buffUntil_ > i) hp += K.medHp;
+    if (!block) {
+        hp += K.heal;  // mit midHeal 1 ggf. nach den Verlusten der mittleren Zone
+        // Mangel-Phase vorbei: Ursachen-Zaehler fuer die naechste Phase leeren (nicht, solange
+        // ein Mangel der mittleren Zone besteht)
+        if (!anyDef) {
+            for (int c = 0; c < kCauseCount; c++) causeLoss_[c] = 0;
+        }
+    }
+    // Heil-Buff; Modus 1 bei blockierenden Maengeln: gleicht hoechstens die nicht starken
+    // Verluste dieser Minute aus, HP steigt dabei nie (auch nicht um eine Rundungsstelle)
+    if (buffUntil_ > i) {
+        if (K.medMode == 1 && block) {
+            hp += soft < K.medHp ? soft : K.medHp;
+            if (hp > hpStep4) hp = hpStep4;
+        } else {
+            hp += K.medHp;
+        }
+    }
     if (hp > 100) hp = 100;
     if (hp <= 0) {
         hp = 0;

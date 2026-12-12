@@ -146,6 +146,7 @@ public:
     bool restlessNight() const { return bit(console::kBitRestless); }
     bool alone() const { return bit(console::kBitAlone); }
     bool deficit(int c) const { return bit(console::kBitDeficit + static_cast<uint32_t>(c)); }
+    bool deficitStrong(int c) const { return bit(console::kBitStrong + static_cast<uint32_t>(c)); }
     int poopCount() const { return poops_; }
     int32_t total() const { return total_; }
     int32_t stageEnd(int s) const { return ends_[s]; }
@@ -159,6 +160,8 @@ public:
     bool canPlay() const { return can('S'); }
     bool canCake() const { return can('K'); }
     bool canLightOff() const { return can('L'); }
+    bool canLightOn() const { return can('E'); }
+    bool canDaycareEnd() const { return can('H'); }
 
     void noteLook();
     void giveMedicine() { act("medizin"); }
@@ -169,6 +172,7 @@ public:
     bool cake() { return act("kuchen"); }
     void clampAll();
     void lightOff() { act("licht"); }
+    void lightOn() { act("licht_an"); }
     void daycareStart() { act("abgabe"); }
     void daycareEnd() { act("abholen"); }
 

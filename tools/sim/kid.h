@@ -86,6 +86,7 @@ public:
     bool restlessNight() const { return pet_.restlessNight(); }
     bool alone() const { return pet_.alone(); }
     bool deficit(int c) const { return pet_.deficit(c); }
+    bool deficitStrong(int c) const { return pet_.deficitStrong(c); }
     int poopCount() const { return pet_.poopCount(); }
     int32_t total() const { return pet_.total(); }
     int32_t stageEnd(int s) const { return pet_.stageEnd(s); }
@@ -99,6 +100,8 @@ public:
     bool canPlay() const { return pet_.canPlay(); }
     bool canCake() const { return pet_.canCake(); }
     bool canLightOff() const { return pet_.canLightOff(); }
+    bool canLightOn() const { return pet_.canLightOn(); }
+    bool canDaycareEnd() const { return pet_.canDaycareEnd(); }
 
     void noteLook() { pet_.noteLook(); }
     void giveMedicine() { pet_.giveMedicine(); }
@@ -109,6 +112,7 @@ public:
     bool cake() { return pet_.cake(); }
     void clampAll() { pet_.clampAll(); }
     void lightOff() { pet_.lightOff(); }
+    void lightOn() { pet_.lightOn(); }
     void daycareStart() { pet_.daycareStart(); }
     void daycareEnd() { pet_.daycareEnd(); }
 
@@ -145,6 +149,7 @@ private:
     double skill();
     void needStep(int k, bool cond);
     void look(int kind);
+    void nightLightOff();
 
     P& p_;
     const KidRules& K_;
@@ -158,6 +163,8 @@ private:
     bool schonWin_ = false, dayAw_ = false;
     double cost_ = 0, busyUntil_ = 0, care_ = 0;
     int32_t betrDay_ = -1;
+    int32_t lightDay_ = -1;  // Tag, an dem das Morgen-Ritual (Licht an) schon entschieden ist
+    int32_t nightOff_ = -1;  // Kontroll-Blick: Minute, in der das Kind das Licht wieder ausschaltet
     bool needOpen_[5] = {};
     int32_t needStart_[5] = {};
     int needSi_[5] = {};
@@ -237,11 +244,13 @@ void KidLife<P>::needStep(int k, bool cond) {
 }
 
 // Ein Blick des Kindes. kind: 0 normal, 1 Abgabe in Betreuung, 2 Abend-Ritual (Licht aus).
+// Reihenfolge der Wuerfel: Morgen-Ritual, Kontroll-Blick, Schlaf-Respekt, Medizin, Pflege, Licht aus.
 template <class P>
 void KidLife<P>::look(int kind) {
     P& p = p_;
     cost_ = 0;
-    if (p.mode() == game::kDaycare && (kind != 0 || sec_ == 1 || sec_ == 2)) return;  // Kind in der Schule
+    // Kind in der Schule bzw. Mindestdauer der Betreuung noch nicht um: kein Blick
+    if (p.mode() == game::kDaycare && (kind != 0 || sec_ == 1 || sec_ == 2 || !p.canDaycareEnd())) return;
     if (mPend_) {  // erster Blick nach unruhiger Nacht: Zustand vor allen Aktionen
         mPend_ = false;
         A_.morning[0].push_back(p.hp());
@@ -262,6 +271,23 @@ void KidLife<P>::look(int kind) {
     p.noteLook();
     A_.looks[si_]++;
     A_.looksStage[stage_]++;
+    // Morgen-Ritual: erster Blick des Tages ausserhalb der Nacht; nur bei ausgeschaltetem Licht
+    // gewuerfelt (ohne Wahrscheinlichkeit keine Zufallszahl).
+    if (K_.lichtMorgen > 0 && sec_ != 0 && lightDay_ != day_) {
+        lightDay_ = day_;
+        if (p.canLightOn() && rnd_.next() < K_.lichtMorgen) {
+            p.lightOn();
+            spend(5, K_.cLicht);
+        }
+    }
+    // Kontroll-Blick: nachts (Nachtschlaf in der Schonzeit, Licht aus) kurz Licht an; aus geht es
+    // am Ende des Blicks (nightLightOff). Ohne Wahrscheinlichkeit keine Zufallszahl.
+    bool nightCheck = false;
+    if (K_.nachtLicht > 0 && schonWin_ && p.mode() == game::kNightSleep && p.canLightOn() && rnd_.next() < K_.nachtLicht) {
+        p.lightOn();
+        spend(5, K_.cLicht);
+        nightCheck = true;
+    }
     const uint8_t mode = p.mode();
     const bool asleep = mode == game::kNightSleep || mode == game::kNap;
     bool care = true;
@@ -304,12 +330,15 @@ void KidLife<P>::look(int kind) {
         }
         p.clampAll();
     }
-    if (p.canLightOff() && (kind == 2 || (K_.pastBed.has(mod_) && rnd_.next() >= K_.lichtVerg))) {
+    if (!nightCheck && p.canLightOff() && (kind == 2 || (K_.pastBed.has(mod_) && rnd_.next() >= K_.lichtVerg))) {
         p.lightOff();
         spend(5, K_.cLicht);
     }
     if (kind == 1) {
-        for (int q = p.poopCount() - 1; q >= 0; q--) poopGone(q);
+        // Modus 0: die Abgabe raeumt alle Haeufchen weg; Modus 1: sie bleiben liegen
+        if (!K_.betrKeep) {
+            for (int q = p.poopCount() - 1; q >= 0; q--) poopGone(q);
+        }
         p.daycareStart();
         betrDay_ = day_;
         spend(6, K_.cBetr);
@@ -317,6 +346,26 @@ void KidLife<P>::look(int kind) {
     if (cost_ == 0) spend(7, K_.cDrauf);
     const double c = std::ceil(cost_);
     busyUntil_ = i_ + (1 > c ? 1 : c);
+    if (nightCheck) nightOff_ = static_cast<int32_t>(busyUntil_);  // Licht brennt, bis das Kind frei ist
+    A_.kidSec[si_] += cost_;
+    A_.kidStage[stage_] += cost_;
+    care_ += cost_;
+}
+
+// Ende des Kontroll-Blicks (Minute nightOff_, vor allen anderen Schritten des Kindes): Licht
+// wieder aus, als eigene Licht-Aktion mit Zeitaufwand. Ausschalten geht bis "Taghell ab", also
+// auch kurz nach dem Ende der Schonzeit. Ist es schon aus bzw. nicht mehr ausschaltbar
+// (inzwischen taghell), bleibt es, wie es ist.
+template <class P>
+void KidLife<P>::nightLightOff() {
+    nightOff_ = -1;
+    if (!p_.canLightOff()) return;
+    cost_ = 0;
+    p_.lightOff();
+    spend(5, K_.cLicht);
+    const double c = std::ceil(cost_);
+    const double until = i_ + (1 > c ? 1 : c);
+    if (until > busyUntil_) busyUntil_ = until;
     A_.kidSec[si_] += cost_;
     A_.kidStage[stage_] += cost_;
     care_ += cost_;
@@ -324,7 +373,8 @@ void KidLife<P>::look(int kind) {
 
 // Vorhersage des naechsten Halts (nur Lockstep ueber das Protokoll): spiegelt den Kopf von
 // Schritt 8 in run() ohne Seiteneffekte. Halt an jeder Minute, an der das Kind den Zustand
-// des Tieres braucht (Abgabe vor der Schule, Abend-Ritual), am ersten Treffer des
+// des Tieres braucht (Abgabe vor der Schule, Abend-Ritual, Licht aus am Ende eines
+// Kontroll-Blicks), am ersten Treffer des
 // Blick-Wuerfels und dort, wo das Kind nach einer Wuerfel-Minute nicht mehr wuerfelt (so
 // sind die Wuerfel-Minuten bis zum Halt genau [drawFrom, until)). Ei-Minuten haben keinen
 // Schritt 8. Haelt das Ziel frueher (die Spiellogik hat gewuerfelt), plant das Kind neu.
@@ -341,7 +391,7 @@ StopPlan KidLife<P>::plan(int32_t from, rng::Mulberry32 r) const {
         const int32_t d = (abs - mod) / game::kMinPerDay;
         const int dow = static_cast<int>(std::fmod(K_.startDow + d, 7));
         const int we = dow >= 5 ? 1 : 0;
-        if ((we == 0 && mod == K_.schuleAb && K_.betrP > 0) || mod == K_.bedtime) {
+        if ((we == 0 && mod == K_.schuleAb && K_.betrP > 0) || mod == K_.bedtime || j == nightOff_) {
             sp.until = j;
             return sp;
         }
@@ -435,6 +485,7 @@ RunResult KidLife<P>::run() {
         // 4. Maengel, allein gelassen, Tod
         for (int c = 0; c < game::kCauseCount; c++) {
             if (p.deficit(c)) A_.defMinStage[stage_][c]++;
+            if (p.deficitStrong(c)) A_.defStrongMinStage[stage_][c]++;
         }
         if (p.alone()) A_.aloneMin++;
         if (in.died) {
@@ -464,7 +515,8 @@ RunResult KidLife<P>::run() {
         needStep(4, p.canMedicine());
         if (needOpen_[0] || needOpen_[1] || needOpen_[2] || needOpen_[3] || needOpen_[4]) A_.openMin[si_]++;
 
-        // 8. Kind
+        // 8. Kind (zuerst: Ende eines Kontroll-Blicks, Licht wieder aus)
+        if (nightOff_ == i_) nightLightOff();
         const uint8_t mode = p.mode();
         if (we_ == 0 && mod_ == K_.schuleAb && betrDay_ != day_ && mode != game::kDaycare && K_.betrP > 0 &&
             rnd_.next() < K_.betrP) {

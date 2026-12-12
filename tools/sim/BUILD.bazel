@@ -101,7 +101,8 @@ host_cc_binary(
 )
 
 # Tests: RNG, JS-Mathematik, Zahlformat, Schema, Konfiguration (test_config.cpp), Regeln,
-# Laeufe, Statistik und Beispiel-Laeufe (test_rules.cpp), eingefrorene Kennzahlen-Hashes,
+# Laeufe, Statistik und Beispiel-Laeufe (test_rules.cpp), Regler aus Runde G (test_regler.cpp),
+# eingefrorene Kennzahlen-Hashes,
 # Konsolen-Protokoll, Test-Kind ueber das Protokoll und Replay (test_console.cpp).
 host_cc_binary(
     name = "test",
@@ -109,6 +110,7 @@ host_cc_binary(
         "test.cpp",
         "test_config.cpp",
         "test_console.cpp",
+        "test_regler.cpp",
         "test_rules.cpp",
         "test_util.h",
     ],

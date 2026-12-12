@@ -230,6 +230,41 @@ test('Rueckwaertskompatibel: alte sim-config ohne neue Schluessel laedt mit Stan
   eq(S.normalize(Y.parse(text).data).missing.slice().sort(), NEW_PATHS.slice().sort(), 'fehlende Pfade');
 });
 
+test('Rueckwaertskompatibel: alte sim-config ohne die Regler aus Runde G laedt mit Standardwerten (wie der C++-Test)', () => {
+  const ROUND_G = ['hp.mittel_unter', 'hp.mittel_faktor', 'hp.medizin_modus', 'schlaf.schonzeit_spass_modus', 'schlaf.schonzeit_spass',
+    'schlaf.haeufchen_nacht_max', 'schlaf.schonzeit_haeufchen', 'betreuung.min_dauer',
+    'hp.mittel_erholung', 'aktionen.spielen_krank_spass', 'aktionen.spielen_krank_fitness',
+    'betreuung.modus', 'betreuung.abbau'].concat(
+    ['aktiv', 'normal', 'faul'].map(k => 'profile.' + k + '.verhalten.licht_morgen'),
+    ['aktiv', 'normal', 'faul'].map(k => 'profile.' + k + '.verhalten.nacht_licht'));
+  const data = Y.parse(S.configToYaml(S.defaults())).data;
+  ROUND_G.forEach(p => {
+    const parts = p.split('.');
+    let o = data;
+    parts.slice(0, -1).forEach(k => { o = o[k]; });
+    ok(Object.prototype.hasOwnProperty.call(o, parts[parts.length - 1]), p + ' fehlt in der Standard-YAML');
+    delete o[parts[parts.length - 1]];
+  });
+  const text = Y.serialize(data, {});
+  const r = S.configFromYaml(text);
+  eq(r.errors, [], 'Fehler beim Laden');
+  eq(r.warnings.length, 1, 'mehr als die Fehlend-Warnung: ' + r.warnings.join(' | '));
+  ok(/19 Schlüssel fehlten/.test(r.warnings[0]), 'Fehlend-Warnung: ' + r.warnings[0]);
+  eq(r.config, S.defaults());
+  eq(S.normalize(Y.parse(text).data).missing.slice().sort(), ROUND_G.slice().sort(), 'fehlende Pfade');
+  // Standardwerte aus dem Balancing (Paket A): die Regler aus Runde G sind an
+  eq([S.defaults().betreuung.modus, S.defaults().betreuung.abbau, S.defaults().profile.aktiv.verhalten.nacht_licht,
+    S.defaults().profile.normal.verhalten.nacht_licht, S.defaults().profile.faul.verhalten.nacht_licht], [1, 50, 100, 100, 100],
+    'Standardwerte: Betreuung sinkt langsam (Abbau 50 %), Kontroll-Blick 100 %');
+  const d = S.defaults();
+  eq([d.hp.mittel_unter, d.hp.medizin_modus, d.schlaf.haeufchen_nacht_max, d.schlaf.schonzeit_haeufchen, d.betreuung.min_dauer],
+    [50, 1, 1, 1, 60], 'Standardwerte der Regler');
+  eq([d.hp.mittel_erholung, d.aktionen.spielen_krank_spass, d.aktionen.spielen_krank_fitness], [1, 50, 50],
+    'Standardwerte: Erholung laeuft weiter, ruhiges Spiel 50 %/50 %');
+  eq([d.profile.aktiv.verhalten.licht_morgen, d.profile.normal.verhalten.licht_morgen, d.profile.faul.verhalten.licht_morgen],
+    [100, 90, 50], 'Standardwerte: Licht an am Morgen');
+});
+
 test('Rueckwaertskompatibel: altes Haeufchen-Modell (haeufchen_nach, %-Faktor je Stufe) laedt, alte Schluessel ignoriert', () => {
   // alte Datei nachbauen: Standard-YAML mit den Schluesseln des Haeufchens je Mahlzeit statt der Haeufchen-Uhr
   const data = Y.parse(S.configToYaml(S.defaults())).data;
@@ -278,9 +313,9 @@ function levelDef(k) {
 test('Schwierigkeit: Standardfaktoren je Stufe und Reglerbereiche', () => {
   eq(S.defaults().schwierigkeit, {
     stufe: 0,
-    normal: { abbau: 100, hp_verlust: 100, krankheit: 100 },
-    schwer: { abbau: 110, hp_verlust: 165, krankheit: 200 },
-    ultra: { abbau: 115, hp_verlust: 200, krankheit: 200 }
+    normal: { abbau: 60, hp_verlust: 70, krankheit: 100 },
+    schwer: { abbau: 90, hp_verlust: 70, krankheit: 100 },
+    ultra: { abbau: 115, hp_verlust: 70, krankheit: 100 }
   });
   S.LEVEL_KEYS.forEach(k => {
     const e = f => S.SCHEMA.find(x => x.path === 'schwierigkeit.' + k + '.' + f);
@@ -322,8 +357,8 @@ test('Migration: alte simulation.schwierigkeit -> Stufe (100/110/125/117) mit Hi
   // in der Datei gesetzte Faktoren der Zielstufe bleiben; der Hinweis nennt die tatsaechlich geltenden
   const part = S.configFromYaml('simulation:\n  schwierigkeit: 110\nschwierigkeit:\n  schwer:\n    hp_verlust: 120\n');
   eq(part.config.schwierigkeit.stufe, 1, 'teilweise gesetzt: Stufe');
-  eq(part.config.schwierigkeit.schwer, { abbau: 110, hp_verlust: 120, krankheit: 200 }, 'teilweise gesetzt: Faktoren');
-  ok(part.warnings.some(w => w.indexOf('mit den Faktoren Abbau 110 %, HP-Verlust 120 %, Krankheit 200 %') > 0),
+  eq(part.config.schwierigkeit.schwer, { abbau: 90, hp_verlust: 120, krankheit: 100 }, 'teilweise gesetzt: Faktoren');
+  ok(part.warnings.some(w => w.indexOf('mit den Faktoren Abbau 90 %, HP-Verlust 120 %, Krankheit 100 %') > 0),
     'teilweise gesetzt: Hinweis ' + part.warnings.join(' | '));
   // neue Stufe hat Vorrang; alter Schluessel nur als Hinweis
   const both = S.configFromYaml('simulation:\n  schwierigkeit: 125\nschwierigkeit:\n  stufe: schwer\n');

@@ -3,12 +3,17 @@
 // Quelle der eingefrorenen Werte war der fruehere JS-Simulator (pflege_sim.html, sim-core,
 // und dessen Node-Tests), den die C++-Fassung bitgleich nachrechnete; seit der Haeufchen-Grenze
 // und dem Schmutz je Haeufchen (S8) sind Hashes und Fingerabdruecke aus der C++-Fassung
-// neu eingefroren. Bereiche:
+// neu eingefroren. Die neutralen Fingerabdruecke rechnen mit den Werten vor dem Balancing
+// (setPreBalancing); die Hashes der Standardwerte sind seit Paket A (Balancing) und der Regel
+// "Licht aus bis Taghell" neu eingefroren. Bereiche:
 //   test.cpp         Zufallsgenerator (mulberry32, seedFor), JS-Mathematik (Math.round,
 //                    Math.log, Math.cos), Zahlformat (String(x), toFixed), Parameter-Schema,
 //                    eingefrorene Fingerabdruecke und Hashes aller Kennzahlen
 //   test_config.cpp  Laden und Normalisieren (YAML, Uhrzeiten, alte Schluessel, Migration)
 //   test_rules.cpp   Regeln, Laeufe, Statistik und Beispiel-Laeufe
+//   test_regler.cpp  Regeln aus Runde G als Regler (S9): mittlere Zone, Heil-Buff, Haeufchen
+//                    nachts, Spass in der Schonzeit, Licht an, Mindestdauer der Betreuung,
+//                    Licht aus bis Taghell
 //   test_console.cpp Konsolen-Protokoll (Zahlen, Befehle, time run), Test-Kind ueber das
 //                    Protokoll (gleich dem direkten Lauf), Replay
 // Exit-Code 0 = alles gruen, 1 = mindestens ein Fehler.
@@ -17,8 +22,8 @@
 //   neutrale Werte Normal 100/100/100  abd0b2f4   (= alte simulation.schwierigkeit 100)
 //   neutrale Werte Schwer 110/110/110  d1c1d548
 //   neutrale Werte Ultra 125/125/125   89eefcfc
-//   Standardwerte (Stufe Normal)       4bf48401
-//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: 67bd2370 / c71aa2a4 / 8254bad3
+//   Standardwerte (Stufe Normal)       92e3c1f1
+//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: db85e4e7 / 5b5cddb2 / 9d447b3e
 
 #include <chrono>
 #include <cmath>
@@ -27,6 +32,7 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <utility>
 
 #include "src/core/rng/jsmath.h"
 #include "src/core/rng/rng.h"
@@ -68,6 +74,45 @@ void runCase(const std::string& name, const std::function<void()>& fn) {
 }
 
 void note(const std::string& text) { std::printf("     %s\n", text.c_str()); }
+
+void setPreBalancing(SimConfig& c) {
+    const std::pair<const char*, double> old[] = {{"hp.verhungern_unter", 10},
+                                                  {"hp.langeweile_unter", 10},
+                                                  {"hygiene.dreckig_unter", 20},
+                                                  {"hp.mittel_unter", 0},
+                                                  {"hp.mittel_faktor", 25},
+                                                  {"hp.mittel_erholung", 0},
+                                                  {"hp.medizin_modus", 0},
+                                                  {"aktionen.spielen_ab_hp", 80},
+                                                  {"aktionen.spielen_krank_spass", 0},
+                                                  {"aktionen.spielen_krank_fitness", 100},
+                                                  {"allein.max_pro_tag", 360},
+                                                  {"schlaf.haeufchen_nacht_max", 0},
+                                                  {"schlaf.schonzeit_haeufchen", 0},
+                                                  {"schlaf.schonzeit_spass_modus", 0},
+                                                  {"schlaf.schonzeit_spass", 25},
+                                                  {"schlaf.aufwachen_licht", 1},
+                                                  {"betreuung.modus", 0},
+                                                  {"betreuung.abbau", 50},
+                                                  {"betreuung.satt_min", 40},
+                                                  {"betreuung.fitness_min", 40},
+                                                  {"betreuung.spass_min", 10},
+                                                  {"schwierigkeit.normal.abbau", 100},
+                                                  {"schwierigkeit.normal.hp_verlust", 100},
+                                                  {"schwierigkeit.normal.krankheit", 100},
+                                                  {"schwierigkeit.schwer.abbau", 110},
+                                                  {"schwierigkeit.schwer.hp_verlust", 165},
+                                                  {"schwierigkeit.schwer.krankheit", 200},
+                                                  {"schwierigkeit.ultra.abbau", 115},
+                                                  {"schwierigkeit.ultra.hp_verlust", 200},
+                                                  {"schwierigkeit.ultra.krankheit", 200}};
+    for (const auto& e : old) sim::setNum(c, e.first, e.second);
+    for (int pk = 0; pk < schema::kProfileCount; pk++) {
+        const std::string p = std::string("profile.") + schema::kProfileKeys[pk] + ".verhalten.";
+        sim::setNum(c, p + "licht_morgen", 0);
+        sim::setNum(c, p + "nacht_licht", 0);
+    }
+}
 
 void totals(long& passed, long& failed, int& cases, int& failedCases) {
     passed = g_passed;
@@ -227,13 +272,15 @@ void testSchema() {
 }
 
 // neutralCfg() der frueheren JS-Tests: unruhige Nacht und allein wie die alte Regel,
-// Stufenfaktoren (Portion, Hygiene) 100, Baby-Hunger 150, HP-Verluste 5/3/3/3/3, Normal 100/100/100.
+// Stufenfaktoren (Portion, Hygiene) 100, Baby-Hunger 150, HP-Verluste 5/3/3/3/3, Normal 100/100/100;
+// die Regler aus Runde G und die uebrigen Werte von Paket A wie vor dem Balancing (setPreBalancing).
 void setAll(SimConfig& c, const char* const* paths, int n, double v) {
     for (int i = 0; i < n; i++) sim::setNum(c, paths[i], v);
 }
 
 SimConfig neutralCfg() {
     SimConfig c;
+    setPreBalancing(c);
     sim::setNum(c, "schwierigkeit.stufe", 0);
     const char* const lv[] = {"schwierigkeit.normal.abbau", "schwierigkeit.normal.hp_verlust", "schwierigkeit.normal.krankheit"};
     setAll(c, lv, 3, 100);
@@ -319,7 +366,7 @@ void testDefaultHashes() {
     {
         const sim::JobResult r = run(SimConfig{});
         const std::string h = sim::summaryHash(r.levels[0]);
-        check(h == "4bf48401", "Standardwerte: Hash " + h + ", soll 4bf48401");
+        check(h == "92e3c1f1", "Standardwerte: Hash " + h + ", soll 92e3c1f1");
     }
     {
         SimConfig c;
@@ -327,7 +374,7 @@ void testDefaultHashes() {
         sim::setNum(c, "simulation.laeufe", 20);
         sim::setNum(c, "simulation.seed", 7);
         const sim::JobResult r = run(c);
-        const char* const want[] = {"67bd2370", "c71aa2a4", "8254bad3"};
+        const char* const want[] = {"db85e4e7", "5b5cddb2", "9d447b3e"};
         check(r.all && r.levels.size() == 3, "Alle: drei Stufen");
         for (size_t l = 0; l < r.levels.size() && l < 3; l++) {
             const std::string h = sim::summaryHash(r.levels[l]);
@@ -350,8 +397,9 @@ int main() {
     configCases();
     runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash abd0b2f4", testNeutralNormal);
     runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (d1c1d548) und Ultra 125/125/125 (89eefcfc)", testNeutralLevels);
-    runCase("Standardwerte: Hash 4bf48401; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
+    runCase("Standardwerte: Hash 92e3c1f1; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
     ruleCases();
+    reglerCases();
     consoleCases();
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;

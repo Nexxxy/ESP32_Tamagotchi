@@ -86,7 +86,8 @@ Gleicher Seed und gleiche Konfiguration ergeben exakt dieselben Ergebnisse.
    unruhige Nacht, allein gelassen, HP-Verluste, Schwierigkeitsstufen, die
    Stufenfaktoren Portion, Häufchen und Hygiene, Baby-Hunger und -Spieltrieb),
    „[Vorschlag, im Konzept offen]“ für einen Vorschlag, den das Konzept noch
-   nicht festlegt.
+   nicht festlegt, „[Balancing]“ für einen Wert, der aus der Balancing-Runde
+   stammt (die Konzeptzahl steht dann im Hilfetext).
 4. Im Reiter **Kinder** lässt sich der Anzeigename jedes Profils ändern.
 5. **Standardwerte** (Toolbar) setzt alle Regler und Profilnamen zurück, nach
    Bestätigung.
@@ -106,9 +107,9 @@ HP-Stufen).
 3. Je Stufe stehen in der Gruppe **Schwierigkeit** drei Faktoren: **Abbau**
    (Abbauraten und Schmutz je Häufchen), **HP-Verlust** (aus
    Mängeln) und **Krankheit** (Chance der Zufallskrankheit), jeweils in
-   Prozent. Standard: Normal 100/100/100, Schwer 110/165/200, Ultra
-   115/200/200. Kuchen-HP, Wecken, Aktionswirkungen und Erholung bleiben von
-   den Stufen unberührt.
+   Prozent. Standard: Normal 60/70/100, Schwer 90/70/100, Ultra 115/70/100
+   (die Stufen unterscheiden sich über den Abbau). Kuchen-HP, Wecken,
+   Aktionswirkungen und Erholung bleiben von den Stufen unberührt.
 4. Bei **Alle** zeigt die erste Karte den **Vergleich der
    Schwierigkeitsstufen** (Profil mal Stufe: Tod, Engel, Lebensdauer, Zeit je
    Tag, Baby-Takt). Darunter wählt der Schalter **Diagramme zeigen**, welche
@@ -206,7 +207,9 @@ Die Skripte unter `helper/analysis/` rufen `pflege_sim.exe` auf und werten
 dessen JSON aus (Pflegefrequenz je Profil und Lebensstufe, Rekonstruktion der
 Pflege-Ereignisse aus dem Beispiel-Lauf, Vergleich zweier Ergebnisse). Vorher
 `.\bz.ps1 build //tools/sim:pflege_sim`. Aufruf, Optionen und Ausgabeformate:
-[helper/analysis/helper.md](../../helper/analysis/helper.md).
+[helper/analysis/helper.md](../../helper/analysis/helper.md). Für eine
+Balancing-Runde (Varianten, Raster über Abbau und HP-Verlust, Bestätigung mit
+mehr Leben, Nur-Medizin-Szenario) gibt es dort die Skripte `balancing_*.js`.
 
 ### Test-Kind benutzen
 
@@ -235,6 +238,10 @@ Das Test-Kind spielt Leben über das Konsolen-Protokoll gegen
    eingefrorene Kennzahlen-Hashes, Konsolen-Protokoll, Test-Kind, Replay);
    Exit-Code 0 heißt alles in Ordnung. Ändern sich Regeln oder Standardwerte
    absichtlich, werden die eingefrorenen Hashes in `test.cpp` neu eingefroren.
+   Ein Test, der eine einzelne Regel oder eingefrorene Kennzahlen prüft, setzt
+   seinen Ausgangswert ausdrücklich mit `setPreBalancing` (`test_util.h`) statt
+   sich auf die Standardwerte zu verlassen; Fachtests der Regler stehen in
+   `test_regler.cpp`.
 2. `.\bz.ps1 build //tools/sim/schema:sim_schema_json`, danach
    `node tools/html-helper/pflege_sim.test.js` führt die Node-Tests der Seite
    aus (nur das, was in JS geblieben ist: YAML, `normalize`, `useSchema`,

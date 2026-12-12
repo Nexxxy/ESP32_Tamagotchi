@@ -28,9 +28,10 @@ machen und Baden kurze Minispiele.
   Bonus von bis zu +20 je nach Punkten oder Distanz, zusammen also höchstens
   +50. Fitness kostet jede Runde 20, unabhängig vom Ergebnis.
 - **Nur Spaß:** Minispiele wirken nicht auf Satt.
-- **Wann gespielt werden kann:** HP ab 80, Fitness ab 40, Satt ab 30
-  ([[konzept_spiel#Aktionen]]). Aus voller Fitness reicht das für höchstens
-  vier Runden am Stück.
+- **Wann gespielt werden kann:** HP ab 50, Fitness ab 40, Satt ab 30
+  ([[konzept_spiel#Aktionen]]). Unter HP 50 ist nur ein ruhiges Spiel möglich:
+  halber Spaß, halbe Fitness-Kosten ([[konzept_spiel_werte#Spaß]]). Aus voller
+  Fitness reicht das für höchstens vier Runden am Stück.
 
 **[offen]** Wie rechnen sich Punkte bzw. Distanz je Spiel in den Bonus um?
 

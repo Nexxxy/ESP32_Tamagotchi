@@ -4,8 +4,16 @@
 // runCompiled), bitgleich: gleiche Reihenfolge der Rechnungen und Zufallsziehungen, double
 // wie im JS, Rundung ueber js::round. Danach geaendert (nur hier): Haeufchen-Grenze
 // (hygiene.haeufchen_max) und Schmutz je liegendem Haeufchen statt Einmalkosten
-// (hygiene.haeufchen_abbau). Plattformneutral (Firmware und PC): kein Heap, keine
-// Exceptions, keine Ein-/Ausgabe.
+// (hygiene.haeufchen_abbau). Regeln aus Runde G als Regler (Standardwerte aus dem Balancing,
+// die alten Regeln sind ueber die Regler einstellbar): mittlere Zone von Satt, Spass, Hygiene
+// (hp.mittel_unter/mittel_faktor),
+// Heil-Buff bei Maengeln (hp.medizin_modus), Haeufchen nachts (schlaf.haeufchen_nacht_max,
+// schlaf.schonzeit_haeufchen), Spass-Abbau in der Schonzeit (schlaf.schonzeit_spass*),
+// Licht an (lightOn) und Mindestdauer der Betreuung (betreuung.min_dauer; Standard 60 min),
+// ruhiges Spiel unter der HP-Grenze (aktionen.spielen_krank_*), Erholung trotz mittlerer
+// Zone (hp.mittel_erholung) und Betreuung "sinkt langsam" (betreuung.modus, betreuung.abbau).
+// Licht aus geht von schlaf.licht_aus_ab bis schlaf.taghell_ab (Rules::lightOk).
+// Plattformneutral (Firmware und PC): kein Heap, keine Exceptions, keine Ein-/Ausgabe.
 //
 // Ablauf einer Spielminute (wie im JS):
 //   tick()     Schritte 1-6: Kontext (Uhr, Stufe, Licht, Betreuung, unruhige Nacht), Abbau
@@ -80,9 +88,14 @@ struct Rules {
     MinuteSet schon, lightOk, unruhig;
     double rSatt = 0, rFit = 0, rSpass = 0, rHyg = 0;
     double brake = 0, gNight = 0, gNap = 0, fSchwach = 0, fSterben = 0;
+    double brakeSpass = 0;  // Spass-Abbau im Schonzeit-Schlaf (Standard = brake)
     double krankU = 0, gesundAb = 0, sterbenU = 0;
-    double hungerU = 0, muedeU = 0, lwU = 0, dreckU = 0;
+    double hungerU = 0, muedeU = 0, lwU = 0, dreckU = 0;  // Schwellen (Satt, Spass, Hygiene: starke Zone)
     double loss[kCauseCount] = {};  // HP-Verlust je Minute, Reihenfolge wie Cause
+    double midU = 0;   // mittlere Zone von Satt, Spass, Hygiene: unter midU (0 = aus)
+    double midF = 0;   // Anteil des Verlusts in der mittleren Zone (0-1)
+    int medMode = 0;   // Heil-Buff bei Maengeln: 0 immer, 1 hoechstens Stillstand
+    int midHeal = 0;   // Erholung bei mittlerer Zone: 0 blockiert, 1 laeuft weiter (minus Verlust)
     double lnSatt = 0, lnSpass = 0, lnHyg = 0, lnFit = 0, lnHp = 0, lnBoden = 0;
     double alAb = 0, alHp = 0, alBoden = 0, alMax = 0;
     double heal = 0, medHp = 0, medDur = 0;
@@ -90,15 +103,25 @@ struct Rules {
     double poopSpread = 0, poopAfterMeal = 0, poopTol = 0;
     double poopDrain = 0;  // Hygiene-Verlust je liegendem Haeufchen und Minute (x Abbau-Faktor)
     int poopMax = 0;       // hoechstens so viele Haeufchen liegen (1..kMaxPoops)
+    int poopNightMax = 0;  // im Schonzeit-Schlaf erscheint ein Haeufchen nur unter dieser Zahl (0 = aus)
+    bool poopRest = false; // Schonzeit-Schlaf: kein Schmutz je Haeufchen, Liegezeit ruht
     double sauberHyg = 0, badenHyg = 0, badenUnter = 0;
     double feedUnter = 0, fishSatt = 0;
     double kuchenSatt = 0, kuchenSpass = 0, kuchenHp = 0, kuchenAbHp = 0;
     double playCost = 0, playSpass = 0, playBonus = 0, playHp = 0, playFit = 0, playSatt = 0;
+    double quietSpass = 0;  // ruhiges Spiel unter playHp: Anteil des Spasses (0 = aus)
+    double quietFit = 0;    // ruhiges Spiel: Anteil der Fitness-Kosten
     double schonAb = 0, schonBis = 0, lichtAusAb = 0;
     double taghell = 0, einschlafen = 0, wakeFit = 0, wakeLight = 0;
     double napU = 0, napRuhe = 0, napBis = 0, weckFit = 0;
     int32_t betrMax = 0;
+    int32_t betrMin = 0;  // Abholen fruehestens nach so vielen Minuten
     double bSatt = 0, bFit = 0, bSpass = 0;
+    int betrMode = 0;      // Betreuung: 0 Untergrenzen (anheben, Haeufchen weg), 1 sinkt langsam
+    double betrAbbau = 0;  // Modus 1: Anteil der Tagesrate von Satt, Spass, Fitness (0-1)
+    // Liegezeit der Haeufchen eigen gezaehlt (poopAge_): Schonzeit-Schlaf (poopRest) bzw.
+    // Betreuung (Modus 1) halten sie an
+    bool poopAgeOwn = false;
     double stHp = 0, stSatt = 0, stFit = 0, stSpass = 0, stHyg = 0;
 };
 
@@ -165,8 +188,13 @@ public:
     // Fisch/Knochen: Satt nach Portion der Stufe (auf 100 begrenzt), zaehlt fuer die Haeufchen-Uhr.
     bool feed();
 
-    bool canPlay() const { return hp >= r_->playHp && fit >= r_->playFit && satt >= r_->playSatt; }
-    // Eine Minispiel-Runde mit Geschick 0-1. Begrenzt nicht (wie im JS): clampAll() danach.
+    // Spielen: Fitness und Satt reichen, HP ab "Spielen erst ab HP" bzw. darunter als ruhiges
+    // Spiel (aktionen.spielen_krank_spass > 0).
+    bool canPlay() const { return (hp >= r_->playHp || r_->quietSpass > 0) && fit >= r_->playFit && satt >= r_->playSatt; }
+    // Eine Runde jetzt waere ein ruhiges Spiel (HP unter der Grenze, Regel an).
+    bool playIsQuiet() const { return r_->quietSpass > 0 && hp < r_->playHp; }
+    // Eine Minispiel-Runde mit Geschick 0-1 (ruhig: Anteile von Spass und Fitness-Kosten).
+    // Begrenzt nicht (wie im JS): clampAll() danach.
     bool play(double skill);
 
     bool canCake() const { return hp >= r_->kuchenAbHp && satt < r_->feedUnter; }
@@ -176,11 +204,21 @@ public:
     // Werte auf 0-100 begrenzen (HP nur nach oben).
     void clampAll();
 
+    // Licht aus: Lampe an und Uhrzeit in [licht_aus_ab, taghell_ab).
     bool canLightOff() const { return lampOn_ && r_->lightOk.has(info_.mod); }
     void lightOff();
+    // Licht an: jederzeit, wenn es aus ist. Weckt nicht sofort; ein schlafendes Tier wacht wie
+    // beim Tageslicht auf (Fitness ueber "Aufwachen ueber Fitness", Licht laenger als
+    // "Aufwachen: Licht an"), auch in der Schonzeit. Zaehlt wie Licht aus nicht als Pflege.
+    bool canLightOn() const { return !lampOn_; }
+    void lightOn();
 
-    void daycareStart();  // Abgabe: Haeufchen weg, Untergrenzen, Zustand Betreuung
-    void daycareEnd();    // Abholung
+    // Abgabe, Zustand Betreuung. Modus 0: Haeufchen weg, auf die Untergrenzen anheben;
+    // Modus 1 (betreuung.modus): nichts anheben, nichts wegraeumen, Boeden merken.
+    void daycareStart();
+    // Abholung erst nach der Mindestdauer (betreuung.min_dauer).
+    bool canDaycareEnd() const { return mode_ == kDaycare && minute_ - betrStart_ >= r_->betrMin; }
+    void daycareEnd();    // Abholung (ohne Pruefung; vorher canDaycareEnd)
 
     // --- Zustand -----------------------------------------------------------------------
     double hp = 0, satt = 0, fit = 0, spass = 0, hyg = 0;
@@ -194,8 +232,12 @@ public:
     bool restlessNight() const { return ln_; }  // unruhige Nacht (diese Minute)
     bool alone() const { return al_; }          // allein gelassen (diese Minute)
     // Mangel c (Cause) in dieser Minute aktiv (Bedingung aus Schritt 4 erfuellt; auch in
-    // Betreuung und Schonzeit-Schlaf, wo er kein HP kostet).
+    // Betreuung und Schonzeit-Schlaf, wo er kein HP kostet). Bei Satt, Spass und Hygiene
+    // starke oder mittlere Zone.
     bool deficit(int c) const { return defAct_[c]; }
+    // Mangel c in der starken Zone (nur Verhungern, Langeweile, Schmutz: Wert unter der
+    // Schwelle); Muedigkeit und Haeufchen haben keine Zonen und sind hier nie gesetzt.
+    bool deficitStrong(int c) const { return defStrong_[c]; }
 
     int32_t total() const { return total_; }            // Lebensende als Engel (Minuten)
     int32_t stageEnd(int s) const { return ends_[s]; }   // Ende der Stufe s (0 = Ei)
@@ -222,14 +264,18 @@ private:
     int32_t lightOnMin_ = 1000000000;
     int32_t lastAct_ = 0;
     int32_t poops_[kMaxPoops] = {};
+    int32_t poopAge_[kMaxPoops] = {};  // Liegezeit ohne angehaltene Minuten (nur mit Rules::poopAgeOwn)
     int poopCount_ = 0;
     double poopDue_ = -1;
     bool poopFed_ = false, poopWait_ = false;
     bool sick_ = false;
     double buffUntil_ = -1;
     int32_t betrStart_ = -1;
+    double betrFloor_[3] = {};  // Betreuung Modus 1: Boeden von Satt, Fitness, Spass (seit der Abgabe)
     double causeLoss_[kCauseCount] = {};
     bool defAct_[kCauseCount] = {};
+    bool defStrong_[kCauseCount] = {};  // starke Zone (Verhungern, Langeweile, Schmutz)
+    bool defMid_[kCauseCount] = {};     // mittlere Zone (Verhungern, Langeweile, Schmutz)
     bool dead_ = false;
     int32_t endMin_ = 0;
     int8_t cause_ = kCauseNone;

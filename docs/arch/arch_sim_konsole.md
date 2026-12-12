@@ -48,9 +48,15 @@ noch stdio.
   (Befehle, die die Konsole nicht kennt). Ohne `button` antworten die
   Tasten-Befehle mit „im SIL nicht verfügbar“, nicht still.
 - **Zustandswort:** je Minute fasst die Konsole Zustand, Licht, unruhige Nacht,
-  Allein-Schutz, Mängel, liegende Häufchen und die unterschrittenen Schwellen
-  in ein Wort (`StateBits`); ein Ereignis meldet jede Änderung. Damit kennt ein
-  Leser jede Minute zwischen zwei Halten, ohne zu fragen.
+  Allein-Schutz, Mängel (je Ursache, dazu der Mangel der starken Zone in eigenen
+  Bits), liegende Häufchen und die unterschrittenen Schwellen in ein Wort
+  (`StateBits`); ein Ereignis meldet jede Änderung. Damit kennt ein Leser jede
+  Minute zwischen zwei Halten, ohne zu fragen.
+- **Aktionen und `kann`:** Neben den Menü-Aktionen kennt `act` `licht_an` (jederzeit
+  bei ausgeschaltetem Licht) und `licht_aus`; `abholen` prüft die Mindestdauer
+  der Betreuung und antwortet davor mit einem Fehler. Die Buchstaben von `kann`
+  bilden `Pet::can…()` ab; `E` (Licht an), `H` (Abholen möglich) und `R` (Spielen
+  wäre ruhig) kommen zu den übrigen hinzu.
 - **Späte Begrenzung:** Aktionen begrenzen Werte erst vor der nächsten Minute,
   wie der Simulator; Spaß kann kurz über 100 liegen.
 - **`time run` mit Bedingungen:** `until` hält bei Spielminute, `rng`, Häufchen,
@@ -78,6 +84,23 @@ das Tier mit der Schnittstelle von `game::Pet`:
 - **`ProtoPet`** (`proto.h/.cpp`) spricht das Konsolen-Protokoll.
 
 Dieselbe Kind-Logik läuft so in beiden Fällen, nur die Tier-Anbindung wechselt.
+
+Zwei Rituale des Kind-Modells betreffen das Licht:
+
+- **Morgen-Licht:** Beim ersten Blick des Tages (nicht nachts) schaltet das Kind
+  das Licht an, wenn es aus ist, mit der Wahrscheinlichkeit `licht_morgen`
+  (einmal je Tag gewürfelt). Das weckt ein fittes Tier wie das Tageslicht.
+- **Kontroll-Blick:** Nachts (Nachtschlaf in der Schonzeit, Licht aus) macht das
+  Kind mit der Wahrscheinlichkeit `nacht_licht` Licht an, schaut und schaltet
+  das Licht am Ende des Blicks wieder aus (eine zweite Licht-Aktion mit
+  Zeitaufwand; die Prognose des Lockstep hält an dieser Minute). Das Licht brennt
+  so lang, wie der Blick dauert, und weckt das Tier nur, wenn es länger als
+  `aufwachen_licht` brennt. Das Morgen-Licht hat Vorrang.
+
+Würfel fallen nur bei einer Wahrscheinlichkeit über 0, damit eine ausgeschaltete
+Regel den Zufallsstrom nicht verschiebt. Vor dem Ablauf der Mindestdauer der
+Betreuung blickt das Kind nicht auf das abgegebene Tier. Parameter:
+[[spec_pflege_sim#Aufbau]].
 
 ## Test-Kind über das Protokoll
 

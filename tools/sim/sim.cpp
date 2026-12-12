@@ -132,6 +132,9 @@ void compileKid(const SimConfig& cfg, const game::Rules& R, int pk, KidRules& K)
     K.betrP = pp.verhalten.betreuung / 100;
     K.kuchenP = pp.verhalten.kuchen / 100;
     K.respekt = pp.verhalten.schlaf_respekt / 100;
+    K.lichtMorgen = pp.verhalten.licht_morgen / 100;
+    K.nachtLicht = pp.verhalten.nacht_licht / 100;
+    K.betrKeep = R.betrMode == 1;
     for (int m = 0; m < game::kMinPerDay; m++) K.sec[m] = static_cast<uint8_t>(sectionOf(m, tb));
     // Abend-Ritual: bei "Nacht ab", fruehestens wenn Licht aus moeglich ist
     K.bedtime = R.lightOk.has(static_cast<int32_t>(tb[5])) ? tb[5] : R.lichtAusAb;
@@ -298,6 +301,7 @@ Value aggToValue(const Agg& A) {
     o.set("actStage", stageArray(A.actStage));
     o.set("eventsKindStage", stageArray(A.eventsKindStage));
     o.set("defMinStage", stageArray(A.defMinStage));
+    o.set("defStrongMinStage", stageArray(A.defStrongMinStage));
     o.set("poopStage", stageArray(A.poopStage));
     o.set("illnessStage", numArray(A.illnessStage, 6));
     o.set("wokeStage", numArray(A.wokeStage, 6));

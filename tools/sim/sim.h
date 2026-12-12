@@ -28,6 +28,9 @@ struct KidRules {
     double pLook[12] = {};               // Blick-Wahrscheinlichkeit je Minute: [Wochenende * 6 + Abschnitt]
     double pFeed = 0, pPlay = 0, pBaden = 0, pZiel = 0, rounds = 0, skillMean = 0, skillSd = 0;
     double verg = 0, medVerg = 0, lichtVerg = 0, betrP = 0, kuchenP = 0, respekt = 0;
+    double lichtMorgen = 0;  // Morgen-Ritual: Licht an beim ersten Blick des Tages (0-1)
+    double nachtLicht = 0;   // Kontroll-Blick: nachts Licht an, schauen, Licht aus (0-1 je Blick)
+    bool betrKeep = false;   // Betreuung Modus 1: Abgabe raeumt keine Haeufchen weg
     double nSatt = 0, nSpass = 0, nHyg = 0;
     double cFeed = 0, cSauber = 0, cBaden = 0, cMed = 0, cPlay = 0, cLicht = 0, cBetr = 0, cDrauf = 0;
     double schuleAb = 0, morgenAb = 0, schonAb = 0;
@@ -62,7 +65,11 @@ constexpr int kPoopOutcomeN = 4;
 //   defMinStage[s][5]           Minuten mit aktivem Mangel je Ursache (Reihenfolge wie
 //                               deathCause: Verhungern, Muedigkeit, Langeweile, Haeufchen,
 //                               Schmutz); gezaehlt, solange die Bedingung gilt, auch in Betreuung
-//                               und Schonzeit-Schlaf ohne HP-Verlust
+//                               und Schonzeit-Schlaf ohne HP-Verlust; bei Satt, Spass, Hygiene
+//                               starke und mittlere Zone (hp.mittel_unter)
+//   defStrongMinStage[s][5]     davon Minuten in der starken Zone (Wert unter Verhungern/
+//                               Langeweile/Dreckig unter); Spalten wie defMinStage, Muedigkeit
+//                               und Haeufchen haben keine Zonen (Spalten 1 und 3 immer 0)
 //   poopStage[s][PoopOutcome]   Ausgang der Haeufchen-Uhr (Spalten siehe PoopOutcome)
 //   illnessStage[s]             Zufallskrankheiten
 //   wokeStage[s]                schlafendes Tier durch eine Aktion geweckt
@@ -84,7 +91,7 @@ struct Agg {
     double morningNoLook = 0;
     double dayMinStage[6] = {}, dayActStage[6] = {}, dayEvStage[6] = {};
     // je Altersstufe (siehe oben)
-    double actStage[6][kActCountN] = {}, eventsKindStage[6][5] = {}, defMinStage[6][5] = {};
+    double actStage[6][kActCountN] = {}, eventsKindStage[6][5] = {}, defMinStage[6][5] = {}, defStrongMinStage[6][5] = {};
     double poopStage[6][kPoopOutcomeN] = {}, illnessStage[6] = {}, wokeStage[6] = {};
     double modeStage[6][5] = {}, napStartStage[6] = {}, nightStartStage[6] = {};
 };

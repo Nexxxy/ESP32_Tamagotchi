@@ -65,10 +65,10 @@ Reihenfolge:
 | `zeitaufwand` | Minuten je Aktion: Füttern, Sauber machen, Baden, Medizin, Spielen (je Runde), Licht, Betreuung (je Weg), Draufschauen |
 | `abbau` | Abbau am Tag in Minuten je Punkt: `satt`, `fitness`, `spass`, `hygiene` |
 | `hygiene` | Häufchen (Abstand und Streuung, Verzögerung nach der Mahlzeit, Obergrenze `haeufchen_max`, Schmutz je Häufchen `haeufchen_abbau`, Toleranz), Wirkung von Sauber machen und Baden, Schwellen (s. u.) |
-| `hp` | Schwellen für Mängel und Krankheit, HP-Verlust je Mangel und Stunde, Erholung, Heil-Buff, Zufallskrankheit |
-| `aktionen` | Voraussetzungen und Wirkung von Füttern (Fisch/Knochen, Kuchen) und Spielen |
-| `schlaf` | Schonzeit, Licht, Einschlafen und Aufwachen, Nickerchen; verschachtelt die Gruppe `unruhig` (unruhige Nacht, s. u.) |
-| `betreuung` | Höchstdauer und Untergrenzen für Satt, Fitness und Spaß |
+| `hp` | Schwellen für Mängel und Krankheit, HP-Verlust je Mangel und Stunde, mittlere Zone, Erholung, Heil-Buff und sein Modus, Zufallskrankheit (s. u.) |
+| `aktionen` | Voraussetzungen und Wirkung von Füttern (Fisch/Knochen, Kuchen) und Spielen, ruhiges Spiel unter der HP-Grenze (s. u.) |
+| `schlaf` | Schonzeit mit Spaß-Abbau und Häufchen, Licht, Einschlafen und Aufwachen, Nickerchen; verschachtelt die Gruppe `unruhig` (unruhige Nacht, s. u.) |
+| `betreuung` | Mindest- und Höchstdauer, Modus, Abbau, Untergrenzen für Satt, Fitness und Spaß (s. u.) |
 | `allein` | Allein-Schutz: `ab`, `hp_verlust`, `hp_boden`, `max_pro_tag` (s. u.) |
 | `start` | Startwerte nach dem Schlüpfen: HP, Satt, Fitness, Spaß, Hygiene |
 | `alter` | `ei_min`, `ei_max`, dazu je Stufe `baby`, `kind`, `jugend`, `erwachsen`, `alt` die Schlüssel `dauer`, `hunger`, `spieltrieb`, `krankheit`, `portion`, `haeufchen`, `hygiene` |
@@ -82,7 +82,15 @@ Ein Profil enthält:
 | `name` | Anzeigename, Text bis 24 Zeichen |
 | `blick` | mittlerer Abstand zwischen zwei Blicken in Minuten je Tagesabschnitt (`nacht`, `morgen`, `schule`, `vormittag_we`, `mittag`, `nachmittag`, `abend`; 0 = nie) |
 | `reaktion` | Schwellen, bei denen das Kind handelt (Füttern, Spielen, Baden), Spielziel, höchste Rundenzahl je Blick, Geschick und Streuung |
-| `verhalten` | Wahrscheinlichkeiten in Prozent: Vergessen (allgemein, Medizin, Licht aus), Betreuung nutzen, Kuchen statt Spielen, Nickerchen respektieren |
+| `verhalten` | Wahrscheinlichkeiten in Prozent: Vergessen (allgemein, Medizin, Licht aus), Betreuung nutzen, Kuchen statt Spielen, Nickerchen respektieren, Licht am Morgen (`licht_morgen`), nächtlicher Kontroll-Blick (`nacht_licht`) |
+
+`licht_morgen` ist die Wahrscheinlichkeit, beim ersten Blick des Tages (nicht
+nachts) das Licht anzuschalten, wenn es aus ist; sie wird einmal je Tag
+gewürfelt, 0 heißt nie. `nacht_licht` ist die Wahrscheinlichkeit je Blick, bei
+ausgeschaltetem Licht und Nachtschlaf in der Schonzeit kurz Licht zu machen,
+nachzusehen (nachts nur Medizin) und das Licht am Ende des Blicks wieder
+auszuschalten; 0 heißt nie. Beide Würfel fallen nur bei einer Wahrscheinlichkeit
+über 0. Der Ablauf im Kind-Modell: [[arch_sim_konsole#Kind-Modell als Vorlage (kid.h)]].
 
 Die Schlüsselnamen sind die YAML-Pfade des Schemas (`gruppe.schluessel`, bei
 Altersstufen und Profilen tiefer verschachtelt).
@@ -126,6 +134,64 @@ Erscheinen eines Häufchens) gilt nicht mehr und ist kein unbekannter Schlüssel
 Beim Laden wird er ignoriert, mit einer Warnung, die auf `haeufchen_abbau`
 verweist; sein Wert wird nicht umgerechnet. Beim Speichern entfällt er.
 
+### Mittlere Zone, Erholung und Heil-Buff
+
+Satt, Spaß und Hygiene kosten HP in zwei Zonen. Die Schwelle der starken Zone
+sind `hp.verhungern_unter` (Satt), `hp.langeweile_unter` (Spaß) und
+`hygiene.dreckig_unter` (Hygiene); darunter gilt der volle Verlust. Müdigkeit
+(`hp.muede_unter`) und liegende Häufchen haben keine Zonen.
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `mittel_unter` | Grenze der mittleren Zone: Liegt ein Wert unter dieser Grenze, aber nicht unter der Schwelle seiner starken Zone, ist das ein Mangel der mittleren Zone. Er blockiert die HP-Erholung wie jeder Mangel (außer mit `mittel_erholung` = 1) und zählt zur selben Todesursache; unruhige Nacht, Allein-Schutz und Schonzeit wirken wie auf die starke Zone. Liegt die Grenze nicht über der Schwelle eines Werts, hat dieser keine mittlere Zone; 0 schaltet die Zone ab |
+| `mittel_faktor` | Verlust eines Mangels der mittleren Zone in Prozent des vollen Verlusts, mal HP-Verlust-Faktor der Stufe |
+| `mittel_erholung` | 0 = blockiert; 1 = läuft weiter: Mängel nur der mittleren Zone gelten für die Erholung nicht als Mangel, die Erholung wirkt neben ihren Verlusten (netto). Die Todesursache zählt weiter, solange irgendein Mangel besteht |
+| `medizin_modus` | 0 = immer: Der Heil-Buff gibt seine HP zusätzlich, auch bei Mängeln. 1 = nur Stillstand: Besteht in einer Minute ein Mangel, gleicht er höchstens die Verluste der nicht starken Mängel dieser Minute aus (mittlere Zone, Müdigkeit, Häufchen), HP steigt dabei nie; Verluste der starken Zone gleicht er nie aus. Ohne Mangel wirkt er voll. Mit `mittel_erholung` = 1 zählen Mängel nur der mittleren Zone auch hier nicht als Mangel |
+
+### Spielen unter der HP-Grenze
+
+`spielen_ab_hp` ist die HP-Grenze für volles Spielen. Darunter ist Spielen
+nur als ruhiges Spiel möglich, wenn `spielen_krank_spass` über 0 liegt (0 = aus,
+dann gibt es unter der Grenze kein Spielen); Fitness und Satt müssen wie sonst
+reichen (`spielen_ab_fitness`, `spielen_ab_satt`). Eine Runde ruhiges Spiel gibt
+`spielen_krank_spass` Prozent des normalen Spaßes (`spielen_spass` plus
+Geschick mal `spielen_bonus`) und kostet `spielen_krank_fitness` Prozent der
+normalen Fitness-Kosten.
+
+### Schonzeit-Schlaf und Häufchen
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `schonzeit_abbau` | Anteil der Tagesrate, mit dem Satt und Hygiene im Schlaf der Schonzeit sinken |
+| `schonzeit_spass_modus`, `schonzeit_spass` | Spaß im Schlaf der Schonzeit: 0 = wie `schonzeit_abbau`; 1 = der eigene Wert `schonzeit_spass` (Prozent der Tagesrate, mal Spieltrieb der Stufe) |
+| `haeufchen_nacht_max` | Im Schlaf der Schonzeit erscheint ein fälliges Häufchen nur, wenn weniger als so viele liegen; sonst bleibt es weg, und die Häufchen-Uhr startet neu wie an der Grenze `hygiene.haeufchen_max`. 0 = aus |
+| `schonzeit_haeufchen` | 0 = wie am Tag: liegende Häufchen kosten gedämpft Hygiene, und ihre Liegezeit bis zum HP-Verlust (`hygiene.haeufchen_toleranz`) läuft weiter. 1 = ruhen: sie kosten im Schlaf der Schonzeit keine Hygiene, und diese Minuten zählen nicht zur Liegezeit |
+
+### Licht
+
+- **Licht an** ist jederzeit möglich, solange die Lampe aus ist; es ist eine
+  Aktion der Spiellogik (`Pet::lightOn`) und zählt wie Licht aus nicht als
+  Pflege. Es weckt nicht sofort: Ein schlafendes Tier wacht erst auf, wenn
+  seine Fitness über `aufwachen_fitness` liegt und das Licht länger als
+  `aufwachen_licht` Minuten brennt, auch in der Schonzeit.
+- **Licht aus** geht von `licht_aus_ab` bis `taghell_ab` (das Fenster darf über
+  Mitternacht gehen). Einschlafen kann das Tier nur in der Schonzeit; Licht aus
+  nach deren Ende lässt es nicht einschlafen.
+
+### Betreuung
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `min_dauer` | Minuten, vor denen sich das Tier nicht abholen lässt; 0 = jederzeit |
+| `max_dauer` | Stunden bis zum Ende von selbst |
+| `modus` | 0 = Untergrenzen: Die Abgabe räumt alle liegenden Häufchen weg und hebt Satt, Fitness und Spaß auf die Untergrenzen an; in der Betreuung sinken sie mit der vollen Tagesrate bis dorthin. 1 = sinkt langsam: Die Abgabe hebt nichts an und räumt nichts weg; Satt, Spaß und Fitness sinken mit `abbau` Prozent der Tagesrate (mal Stufen-, Schwierigkeits- und Fitness-Faktor), aber nie unter min(Wert bei der Abgabe, Untergrenze); liegende Häufchen kosten keine Hygiene, und ihre Liegezeit ruht bis zum Abholen |
+| `abbau` | Prozent der Tagesrate im Modus 1 |
+| `satt_min`, `fitness_min`, `spass_min` | Untergrenzen |
+
+In beiden Modi bleibt die Hygiene unverändert, HP sinkt nicht, es entstehen
+keine neuen Häufchen (eine fällige Häufchen-Uhr verfällt), und es gibt keinen
+Krankheitswurf. Das Tier altert weiter.
+
 ### Unruhige Nacht (`schlaf.unruhig`)
 
 Regeln für ein nachts wach gebliebenes Tier (Licht nicht ausgeschaltet) von
@@ -151,7 +217,7 @@ Schutz endet mit dem nächsten Blick.
 | `ab` | Minuten ohne Blick, bis das Tier als allein gelassen gilt |
 | `hp_verlust` | HP-Verlust aus Mängeln in Prozent des normalen Verlusts |
 | `hp_boden` | HP fällt im Schutz nicht unter diesen Wert, bzw. nicht unter den Stand bei Beginn, wenn er schon darunter lag |
-| `max_pro_tag` | höchste Schutzminuten je Kalendertag |
+| `max_pro_tag` | höchste Schutzminuten je Kalendertag; 0 schaltet den Schutz ab |
 
 ### Stufen-Faktoren
 

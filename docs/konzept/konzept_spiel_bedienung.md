@@ -37,7 +37,7 @@ Zimmers, keine eigenen Screens.
 |---|---|
 | L | Status-Ansicht: die Balken der Werte; jede Taste führt zurück ins Zimmer |
 | M | öffnet das Aktionsmenü, Auswahl steht auf „Spielen“ |
-| R | Licht an/aus umschalten; ausschalten geht erst ab 18 Uhr ([[konzept_spiel_tag#Das Licht]]) |
+| R | Licht an/aus umschalten; einschalten geht jederzeit, ausschalten von 18 bis 8 Uhr ([[konzept_spiel_tag#Das Licht]]) |
 
 ## Aktionsmenü
 
@@ -59,8 +59,10 @@ flowchart LR
 | Betreuung | gibt das Tier in die Betreuung ([[#Betreuung und Sperrcode]]) |
 | Zurück | zurück ins Zimmer |
 
-Geht eine Aktion gerade nicht (z. B. Spielen bei HP unter 80, Kuchen unter
-HP 60), lehnt das Tier ab.
+Geht eine Aktion gerade nicht (z. B. Spielen bei Satt unter 30, Kuchen unter
+HP 60, Abholen aus der Betreuung vor Ablauf der Mindestdauer), lehnt das Tier
+ab. Unter HP 50 geht Spielen nur als ruhiges Spiel
+([[konzept_spiel_werte#Spaß]]).
 
 ## Futter-Menü
 
@@ -75,7 +77,8 @@ Aktionsmenü, die Auswahl steht dann auf „Füttern“. Was die Sorten bewirken
 
 Ist die Betreuung aktiv, holt nur ein Sperrcode das Tier zurück: **L, dann R,
 dann M**. Jede falsche Taste setzt den Code auf Anfang. So holt man das Tier
-nicht aus Versehen ab, z. B. wenn das Gerät in der Schultasche liegt
+nicht aus Versehen ab, z. B. wenn das Gerät in der Schultasche liegt. Vor
+Ablauf der Mindestdauer von einer Stunde nimmt das Gerät den Code nicht an
 ([[konzept_spiel_tag#Betreuung]]).
 
 ## Display aus
@@ -84,8 +87,7 @@ Nach 2 Minuten ohne Tastendruck geht das Display aus, damit das Gerät
 Strom spart. Das Tier lebt in dieser Zeit ganz normal weiter. Jede Taste
 schaltet das Display wieder ein und zeigt das Zimmer (in der Betreuung das
 leere Zimmer); dieser erste Druck löst sonst nichts aus, ein offenes Menü
-ist danach geschlossen. Das Aufwecken zählt als Blick aufs Tier
-([[konzept_spiel_tag#Allein gelassen]]).
+ist danach geschlossen.
 
 Das gilt in jedem Screen, auch in einem Minispiel: Es wird dann abgebrochen
 und zählt nicht (kein Spaß, keine Fitness-Kosten).

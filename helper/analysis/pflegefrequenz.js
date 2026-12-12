@@ -45,6 +45,7 @@ const J = main.json;
 if (J.errors.length) throw new Error('Fehler der exe: ' + J.errors.join(' | '));
 J.warnings.forEach(w => console.error('Hinweis der exe: ' + w));
 const cfg = J.config;
+T.setConfig(cfg);   // Schwellen in den Zeilenbezeichnungen aus der Konfiguration der exe
 const N = cfg.simulation.laeufe, SEED = cfg.simulation.seed;
 const LEVEL = cfg.schwierigkeit.stufe;
 const LEVEL_LABELS = ['Normal', 'Schwer', 'Ultra'];
@@ -84,7 +85,7 @@ if (args.source !== 'agg') {
 const Z = cfg.zeitaufwand;
 const ACT = [  // Index in kidAct, Bezeichnung, Zeitaufwand je Aktion, enthaltene Zeilen
   ['Füttern gesamt (Fisch + Kuchen)', Z.fuettern], ['Spielen (je Runde)', Z.spielen], ['Baden', Z.baden], ['Sauber machen (je Häufchen)', Z.sauber],
-  ['Medizin', Z.medizin], ['Licht aus', Z.licht], ['Betreuung (abgeben + abholen)', Z.betreuung], ['Nur draufschauen', Z.draufschauen]
+  ['Medizin', Z.medizin], ['Licht', Z.licht], ['Betreuung (abgeben + abholen)', Z.betreuung], ['Nur draufschauen', Z.draufschauen]
 ];
 const NEED = ['Hunger', 'Langeweile', 'Hygiene', 'Häufchen-Phase', 'Krank'];
 const aggStage = {}, aggTotal = {};

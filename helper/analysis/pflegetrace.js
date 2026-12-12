@@ -29,7 +29,7 @@ const ROWS = [
   ['baden', 'Aktion', 'Baden', 'acts Code 2 „Baden“', 'E'],
   ['sauber', 'Aktion', 'Sauber machen (je Häufchen)', 'acts Code 3 „Sauber machen“; eine Aktion je weggeräumtem Häufchen', 'E'],
   ['medizin', 'Aktion', 'Medizin', 'acts Code 4 „Medizin“', 'E'],
-  ['licht', 'Aktion', 'Licht aus', 'acts Code 5 „Licht“; Licht an gibt es als Kind-Aktion nicht (Lampe geht ab „Taghell ab“ automatisch an)', 'E'],
+  ['licht', 'Aktion', 'Licht', 'acts Code 5 „Licht“ (Licht an oder aus: Morgen-Ritual, Kontroll-Blick in der Nacht mit anschließendem Licht aus, Abend-Ritual; Code 5 unterscheidet nicht)', 'E'],
   ['betr_abgabe', 'Aktion', 'Betreuung: abgeben', 'acts Code 6, state der Minute = Betreuung (3)', 'E'],
   ['betr_abholen', 'Aktion', 'Betreuung: abholen', 'acts Code 6, state der Minute ≠ Betreuung', 'E'],
   ['drauf', 'Aktion', 'Nur draufschauen (Blick ohne Aktion)', 'acts Code 7 „Draufschauen“ (nur wenn der Blick sonst nichts kostet)', 'E'],
@@ -41,23 +41,38 @@ const ROWS = [
   ['n_haeufchen', 'Anlass', 'Häufchen erscheint', 'poops: Beginn je Häufchen', 'E'],
   ['n_haeufchen_aus', 'Anlass', 'Häufchen-Uhr abgelaufen, aber kein Häufchen (keine Mahlzeit)', 'NICHT im Trace (Zustand poopFed der Spiellogik)', 'X'],
   ['n_haeufchen_betr', 'Anlass', 'Häufchen-Uhr abgelaufen in Betreuung (kein Häufchen)', 'NICHT im Trace (poopDue in Betreuung)', 'X'],
-  ['n_hunger', 'Anlass', 'Bedarf Hunger (Satt unter 50 beginnt)', 'satt am Minutenende < auswertung.bedarf_satt, steigende Flanke', 'N'],
-  ['n_langeweile', 'Anlass', 'Bedarf Langeweile (Spaß unter 60 beginnt)', 'spass am Minutenende < auswertung.bedarf_spass, steigende Flanke', 'N'],
-  ['n_hygiene', 'Anlass', 'Bedarf Hygiene/dreckig (Hygiene unter 80 beginnt)', 'hyg am Minutenende < auswertung.bedarf_hygiene, steigende Flanke', 'N'],
+  ['n_hunger', 'Anlass', 'Bedarf Hunger (Satt unter {bedarf_satt} beginnt)', 'satt am Minutenende < auswertung.bedarf_satt, steigende Flanke', 'N'],
+  ['n_langeweile', 'Anlass', 'Bedarf Langeweile (Spaß unter {bedarf_spass} beginnt)', 'spass am Minutenende < auswertung.bedarf_spass, steigende Flanke', 'N'],
+  ['n_hygiene', 'Anlass', 'Bedarf Hygiene/dreckig (Hygiene unter {bedarf_hygiene} beginnt)', 'hyg am Minutenende < auswertung.bedarf_hygiene, steigende Flanke', 'N'],
   ['n_haeufchen_phase', 'Anlass', 'Bedarf Häufchen (erstes Häufchen einer Phase liegt)', 'poops: mind. ein Häufchen liegt (Beginn bis Entfernung einschl.), steigende Flanke', 'E'],
   ['n_krank', 'Anlass', 'Bedarf Krank (krank ohne Heil-Buff beginnt)', 'state krank und (kein Buff oder Medizin in dieser Minute), steigende Flanke', 'E'],
   ['sum_bedarf', 'Summe', 'Summe Bedarfs-Ereignisse (Hunger+Langeweile+Hygiene+Häufchen-Phase+Krank)', '= eventsPerDay des Simulators (hier mit Näherung bei Hunger/Langeweile/Hygiene)', 'N'],
   ['n_zufallskrank', 'Anlass', 'Zufallskrankheit (HP-Schlag)', 'acts Code 9 „Zufallskrankheit“', 'E'],
-  ['m_verhungern', 'Mangel', 'Mangel Verhungern (Satt unter 10 beginnt)', 'satt < hp.verhungern_unter (Minutenende), steigende Flanke', 'N'],
-  ['m_muede', 'Mangel', 'Mangel Müdigkeit (Fitness unter 10 beginnt)', 'fit < hp.muede_unter (Minutenende), steigende Flanke', 'N'],
-  ['m_langeweile', 'Mangel', 'Mangel Langeweile (Spaß unter 10 beginnt)', 'spass < hp.langeweile_unter (Minutenende), steigende Flanke', 'N'],
-  ['m_haeufchen', 'Mangel', 'Mangel Häufchen (liegt ≥ 60 min)', 'ältestes liegendes Häufchen ≥ hygiene.haeufchen_toleranz min alt, steigende Flanke', 'E'],
-  ['m_dreckig', 'Mangel', 'Mangel Schmutz (Hygiene unter 20 beginnt)', 'hyg < hygiene.dreckig_unter (Minutenende), steigende Flanke', 'N'],
-  ['s_nickerchen', 'Schlaf', 'Nickerchen beginnt (Tier müde, Fitness unter 40)', 'Betriebsart (state der Vorminute) wechselt auf Nickerchen', 'E'],
+  ['m_verhungern', 'Mangel', 'Mangel Verhungern (Satt unter {verhungern_unter} beginnt)', 'satt < hp.verhungern_unter (Minutenende), steigende Flanke', 'N'],
+  ['m_muede', 'Mangel', 'Mangel Müdigkeit (Fitness unter {muede_unter} beginnt)', 'fit < hp.muede_unter (Minutenende), steigende Flanke', 'N'],
+  ['m_langeweile', 'Mangel', 'Mangel Langeweile (Spaß unter {langeweile_unter} beginnt)', 'spass < hp.langeweile_unter (Minutenende), steigende Flanke', 'N'],
+  ['m_haeufchen', 'Mangel', 'Mangel Häufchen (liegt ≥ {haeufchen_toleranz} min)', 'ältestes liegendes Häufchen ≥ hygiene.haeufchen_toleranz min alt, steigende Flanke', 'E'],
+  ['m_dreckig', 'Mangel', 'Mangel Schmutz (Hygiene unter {dreckig_unter} beginnt)', 'hyg < hygiene.dreckig_unter (Minutenende), steigende Flanke', 'N'],
+  ['s_nickerchen', 'Schlaf', 'Nickerchen beginnt (Tier müde, Fitness unter {nickerchen_unter})', 'Betriebsart (state der Vorminute) wechselt auf Nickerchen', 'E'],
   ['s_nachtschlaf', 'Schlaf', 'Nachtschlaf beginnt (Licht aus + Schonzeit)', 'Betriebsart (state der Vorminute) wechselt auf Nachtschlaf', 'E']
 ];
 const KEYS = ROWS.map(r => r[0]);
-const LABEL = {}; ROWS.forEach(r => { LABEL[r[0]] = r[2]; });
+// Bezeichnungen enthalten Platzhalter {schluessel} fuer Schwellen aus der Konfiguration; setConfig(cfg) setzt die Werte der exe ein
+// (ROWS[i][2] und LABEL werden an Ort und Stelle aktualisiert). Vor dem Aufruf steht "Schwelle" statt der Zahl.
+const TEMPLATE = {}; ROWS.forEach(r => { TEMPLATE[r[0]] = r[2]; });
+const LABEL = {};
+function setConfig(cfg) {
+  const v = {
+    bedarf_satt: cfg.auswertung.bedarf_satt, bedarf_spass: cfg.auswertung.bedarf_spass, bedarf_hygiene: cfg.auswertung.bedarf_hygiene,
+    verhungern_unter: cfg.hp.verhungern_unter, muede_unter: cfg.hp.muede_unter, langeweile_unter: cfg.hp.langeweile_unter,
+    dreckig_unter: cfg.hygiene.dreckig_unter, haeufchen_toleranz: cfg.hygiene.haeufchen_toleranz, nickerchen_unter: cfg.schlaf.nickerchen_unter
+  };
+  ROWS.forEach(r => {
+    r[2] = TEMPLATE[r[0]].replace(/\{(\w+)\}/g, (m, k) => (cfg && v[k] !== undefined ? v[k] : 'Schwelle'));
+    LABEL[r[0]] = r[2];
+  });
+}
+ROWS.forEach(r => { r[2] = TEMPLATE[r[0]].replace(/\{(\w+)\}/g, 'Schwelle'); LABEL[r[0]] = r[2]; });
 const SOURCE = {}; ROWS.forEach(r => { SOURCE[r[0]] = r[4]; });
 const SUMS = {
   sum_alle: ['fuettern', 'kuchen', 'spielen', 'baden', 'sauber', 'medizin', 'licht', 'betr_abgabe', 'betr_abholen'],
@@ -207,4 +222,4 @@ function analyseLife(t, cfg, acc) {
   return { died, aliveMinutes: tickInfo.length };
 }
 
-module.exports = { STAGES, STAGE_LABELS, ROWS, KEYS, LABEL, SOURCE, SUMS, newAcc, analyseLife };
+module.exports = { STAGES, STAGE_LABELS, ROWS, KEYS, LABEL, SOURCE, SUMS, newAcc, analyseLife, setConfig };

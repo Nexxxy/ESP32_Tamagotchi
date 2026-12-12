@@ -70,14 +70,16 @@ if (args.mode === 'exact') {
   const need = (pk, n) => num((Tt.find(x => x.profil === pk && x.kennzahl === n) || {}).anzahl_gesamt);
   const pks = Array.from(new Set(S.map(r => r.profil)));
   pks.forEach(pk => {
-    const tg = n => { const r = Tt.find(x => x.profil === pk && x.kennzahl === n); return r || {}; };
+    // Code 5 heisst "Licht" (Licht an und aus); aeltere Ergebnisordner tragen noch die Bezeichnung "Licht aus"
+    const ALIAS = { Licht: 'Licht aus' };
+    const tg = n => { const r = Tt.find(x => x.profil === pk && (x.kennzahl === n || (ALIAS[n] && x.kennzahl === ALIAS[n]))); return r || {}; };
     const pairs = [
       ['Minuten Füttern gesamt', sumRef(pk, 'fuettern_ges', 'minuten'), num(tg('Füttern gesamt (Fisch + Kuchen)').minuten_gesamt)],
       ['Minuten Spielen', sumRef(pk, 'spielen', 'minuten'), num(tg('Spielen (je Runde)').minuten_gesamt)],
       ['Minuten Baden', sumRef(pk, 'baden', 'minuten'), num(tg('Baden').minuten_gesamt)],
       ['Minuten Sauber', sumRef(pk, 'sauber', 'minuten'), num(tg('Sauber machen (je Häufchen)').minuten_gesamt)],
       ['Minuten Medizin', sumRef(pk, 'medizin', 'minuten'), num(tg('Medizin').minuten_gesamt)],
-      ['Minuten Licht', sumRef(pk, 'licht', 'minuten'), num(tg('Licht aus').minuten_gesamt)],
+      ['Minuten Licht', sumRef(pk, 'licht', 'minuten'), num(tg('Licht').minuten_gesamt)],
       ['Minuten Betreuung (abgeben+abholen)', sumRef(pk, 'betr_abgabe', 'minuten') + sumRef(pk, 'betr_abholen', 'minuten'), num(tg('Betreuung (abgeben + abholen)').minuten_gesamt)],
       ['Minuten Draufschauen', sumRef(pk, 'drauf', 'minuten'), num(tg('Nur draufschauen').minuten_gesamt)],
       ['Anzahl Füttern+Kuchen (abgeleitet)', sumRef(pk, 'fuettern_ges', 'anzahl'), num(tg('Füttern gesamt (Fisch + Kuchen)').anzahl_gesamt)],
@@ -85,7 +87,7 @@ if (args.mode === 'exact') {
       ['Anzahl Baden (abgeleitet)', sumRef(pk, 'baden', 'anzahl'), num(tg('Baden').anzahl_gesamt)],
       ['Anzahl Sauber (abgeleitet)', sumRef(pk, 'sauber', 'anzahl'), num(tg('Sauber machen (je Häufchen)').anzahl_gesamt)],
       ['Anzahl Medizin (abgeleitet)', sumRef(pk, 'medizin', 'anzahl'), num(tg('Medizin').anzahl_gesamt)],
-      ['Anzahl Licht (abgeleitet)', sumRef(pk, 'licht', 'anzahl'), num(tg('Licht aus').anzahl_gesamt)],
+      ['Anzahl Licht (abgeleitet)', sumRef(pk, 'licht', 'anzahl'), num(tg('Licht').anzahl_gesamt)],
       ['Anzahl Betreuung (abgeleitet)', sumRef(pk, 'betr_abgabe', 'anzahl') + sumRef(pk, 'betr_abholen', 'anzahl'), num(tg('Betreuung (abgeben + abholen)').anzahl_gesamt)],
       ['Anzahl Draufschauen (abgeleitet)', sumRef(pk, 'drauf', 'anzahl'), num(tg('Nur draufschauen').anzahl_gesamt)],
       ['Bedarf Hunger', sumRef(pk, 'n_hunger', 'anzahl'), need(pk, 'Bedarf Hunger')],

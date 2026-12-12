@@ -109,9 +109,10 @@ Je Stufe und Profil:
 
   | Feld | Form | Inhalt (Spalten) |
   |---|---|---|
-  | `actStage` | 6×10 | Anzahl Aktionen: Füttern, Spielen (je Runde), Baden, Sauber machen (je Häufchen), Medizin, Licht aus, Abgabe in die Betreuung, Blick ohne Aktion, Kuchen, Abholung |
+  | `actStage` | 6×10 | Anzahl Aktionen: Füttern, Spielen (je Runde), Baden, Sauber machen (je Häufchen), Medizin, Licht schalten (an und aus), Abgabe in die Betreuung, Blick ohne Aktion, Kuchen, Abholung |
   | `eventsKindStage` | 6×5 | Bedarfs-Ereignisse je Art: Hunger, Langeweile, Hygiene, Häufchen, Krank |
-  | `defMinStage` | 6×5 | Minuten mit aktivem Mangel je Ursache: Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz (auch in Betreuung und Schonzeit-Schlaf, wo der Mangel keine HP kostet) |
+  | `defMinStage` | 6×5 | Minuten mit aktivem Mangel je Ursache: Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz (auch in Betreuung und Schonzeit-Schlaf, wo der Mangel keine HP kostet); bei Satt, Spaß und Hygiene starke und mittlere Zone |
+  | `defStrongMinStage` | 6×5 | davon Minuten in der starken Zone; dieselben Spalten, Müdigkeit und Häufchen haben keine Zonen (Spalten 1 und 3 immer 0) |
   | `poopStage` | 6×4 | Ausgang der Häufchen-Uhr: erschienen, wartet auf die nächste Mahlzeit, verfallen (in der Betreuung), übersprungen (Obergrenze erreicht) |
   | `illnessStage` | 6 | Zufallskrankheiten |
   | `wokeStage` | 6 | schlafendes Tier durch eine Aktion geweckt |
@@ -284,11 +285,20 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
 - **Befehle:** `help`, `info`, `fmt`, `start`/`reset` (neues Leben), `state`,
   `get`/`set` (Werte des Tieres, `rng`, `seed`, Balancing-Parameter nach
   YAML-Pfad wie `hp.erholung`, mit den Grenzen des Schemas), `act <aktion>`
-  (Aktion ohne Menü), `time` (`time run <dauer> [until …] [draw <ab>]`,
+  (Aktion ohne Menü, darunter `licht_an` jederzeit bei ausgeschaltetem Licht;
+  `abholen` erst nach `betreuung.min_dauer`), `time` (`time run <dauer> [until …] [draw <ab>]`,
   `time warp <dauer>`), `evt on|off` und `evt unter <wert> <schwelle>`. Die
   Tasten `B_L`, `B_M`, `B_R`, `B_LR` und `btn` kennt die Konsole, im SIL
   antwortet sie „im SIL nicht verfügbar“ (kein Menü-Modell); ein Gastgeber mit
   `Host::button` führt sie aus. Unbekannte Befehle gehen an `Host::command`.
+- **Statusfelder:** `kann` nennt die möglichen Aktionen als Buchstaben (`M`
+  Medizin, `B` Baden, `F` Füttern, `S` Spielen, `K` Kuchen, `L` Licht aus, `E`
+  Licht an, `H` Abholen aus der Betreuung, `R` Spielen wäre ein ruhiges Spiel,
+  nur zusammen mit `S`). `mangel` und `mangel_stark` sind Bitmasken je
+  Ursache (hex); `mangel_stark` trägt nur die starke Zone. Das Zustandswort
+  hat dazu die Bits 21 bis 25 (Mangel der starken Zone, Reihenfolge wie die
+  Mangel-Bits 10 bis 14). `act abholen` vor Ablauf der Mindestdauer antwortet
+  mit `> err act: abholen: …`.
 - **`time run`:** rechnet so schnell wie möglich, meldet Ereignisse und hält
   bei der Dauer oder schon an einer Bedingung davor (`until`: Spielminute —
   Halt nach dieser Minute —, `rng`, `haeufchen`, `krank`, `schlaf`, `stufe`,

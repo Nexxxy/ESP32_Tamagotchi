@@ -165,6 +165,57 @@ void testOldWithoutNewKeys() {
     check(smallRunCount(r.cfg) == 10, "Simulation mit alter Konfiguration");
 }
 
+// Regler aus Runde G (S9, dazu ruhiges Spiel, Erholung bei mittlerer Zone, Betreuung "sinkt
+// langsam" und Kontroll-Blick): fehlen sie in
+// einer alten Datei, gelten die Standardwerte (= alte Regeln).
+const char* const kRoundG[] = {"hp.mittel_unter",           "hp.mittel_faktor",           "hp.medizin_modus",
+                               "schlaf.schonzeit_spass_modus", "schlaf.schonzeit_spass",  "schlaf.haeufchen_nacht_max",
+                               "schlaf.schonzeit_haeufchen", "betreuung.min_dauer",       "profile.aktiv.verhalten.licht_morgen",
+                               "profile.normal.verhalten.licht_morgen", "profile.faul.verhalten.licht_morgen",
+                               "hp.mittel_erholung",         "aktionen.spielen_krank_spass", "aktionen.spielen_krank_fitness",
+                               "betreuung.modus",            "betreuung.abbau",            "profile.aktiv.verhalten.nacht_licht",
+                               "profile.normal.verhalten.nacht_licht", "profile.faul.verhalten.nacht_licht"};
+
+void testOldWithoutRoundG() {
+    std::set<std::string> drop;
+    for (const char* k : kRoundG) {
+        check(sim::findParam(k) != nullptr, std::string(k) + ": nicht im Schema");
+        drop.insert(k);
+    }
+    const sim::LoadResult r = sim::configFromValue(without(defaultData(), drop));
+    check(r.errors.empty(), "Fehler beim Laden");
+    check(r.warnings.size() == 1 && contains(r.warnings[0], "19 Schlüssel fehlten"), "Fehlend-Warnung: " + join(r.warnings));
+    check(cfgJson(r.cfg) == cfgJson(SimConfig{}), "Konfiguration (neue Schluessel mit Standardwerten)");
+    // Standardwerte: Paket A aus dem Balancing (alle neuen Regeln an), Mindestdauer der Betreuung 60 min
+    const SimConfig d;
+    check(d.bal.hp.mittel_unter == 50 && d.bal.hp.mittel_faktor == 25 && d.bal.hp.medizin_modus == 1 &&
+              d.bal.schlaf.schonzeit_spass_modus == 1 && d.bal.schlaf.schonzeit_spass == 50 && d.bal.schlaf.haeufchen_nacht_max == 1 &&
+              d.bal.schlaf.schonzeit_haeufchen == 1 && d.bal.betreuung.min_dauer == 60,
+          "Standardwerte der Regler");
+    check(d.bal.hp.verhungern_unter == 20 && d.bal.hp.langeweile_unter == 20 && d.bal.hygiene.dreckig_unter == 20 &&
+              d.bal.schlaf.aufwachen_licht == 3 && d.bal.allein.max_pro_tag == 0,
+          "Standardwerte: Schwellen 20/20/20, Aufwachen nach 3 min Licht, Allein-Schutz aus");
+    check(d.bal.hp.mittel_erholung == 1 && d.bal.aktionen.spielen_ab_hp == 50 && d.bal.aktionen.spielen_krank_spass == 50 &&
+              d.bal.aktionen.spielen_krank_fitness == 50,
+          "Standardwerte: Erholung laeuft weiter, Spielen ab 50 HP, ruhiges Spiel 50 %/50 %");
+    check(d.sim.profile.aktiv.verhalten.licht_morgen == 100 && d.sim.profile.normal.verhalten.licht_morgen == 90 &&
+              d.sim.profile.faul.verhalten.licht_morgen == 50,
+          "Licht an am Morgen: Standard 100/90/50");
+    check(d.bal.betreuung.modus == 1 && d.bal.betreuung.abbau == 50 && d.bal.betreuung.satt_min == 40 &&
+              d.bal.betreuung.fitness_min == 50 && d.bal.betreuung.spass_min == 20 &&
+              d.sim.profile.aktiv.verhalten.nacht_licht == 100 && d.sim.profile.normal.verhalten.nacht_licht == 100 &&
+              d.sim.profile.faul.verhalten.nacht_licht == 100,
+          "Standardwerte: Betreuung sinkt langsam (Abbau 50 %, Untergrenzen 40/50/20), Kontroll-Blick 100 %");
+    // Auswahl als Wort
+    const sim::LoadResult w = sim::configFromYaml(
+        "hp:\n  medizin_modus: \"nur Stillstand\"\n  mittel_erholung: \"läuft weiter\"\nschlaf:\n  schonzeit_haeufchen: ruhen\n"
+        "betreuung:\n  modus: \"sinkt langsam\"\n");
+    check(w.cfg.bal.hp.medizin_modus == 1 && w.cfg.bal.schlaf.schonzeit_haeufchen == 1 && w.cfg.bal.hp.mittel_erholung == 1 &&
+              w.cfg.bal.betreuung.modus == 1,
+          "Auswahl als Wort: " + join(w.warnings));
+    check(smallRunCount(r.cfg) == 10, "Simulation mit alter Konfiguration");
+}
+
 void testOldPoopModel() {
     // alte Datei: Haeufchen je Mahlzeit (haeufchen_nach, %-Faktor je Stufe) statt Haeufchen-Uhr
     std::set<std::string> drop = {"hygiene.haeufchen_streuung", "hygiene.haeufchen_nach_mahlzeit"};
@@ -212,9 +263,10 @@ void testLevelDefaults() {
     const SimConfig d;
     const auto& s = d.bal.schwierigkeit;
     check(s.stufe == 0, "Standard-Stufe Normal");
-    check(s.normal.abbau == 100 && s.normal.hp_verlust == 100 && s.normal.krankheit == 100, "Normal 100/100/100");
-    check(s.schwer.abbau == 110 && s.schwer.hp_verlust == 165 && s.schwer.krankheit == 200, "Schwer 110/165/200");
-    check(s.ultra.abbau == 115 && s.ultra.hp_verlust == 200 && s.ultra.krankheit == 200, "Ultra 115/200/200");
+    // Balancing (Paket A): Schwierigkeit ueber den Abbau, HP-Verlust 70 %, Krankheit 100 % auf allen Stufen
+    check(s.normal.abbau == 60 && s.normal.hp_verlust == 70 && s.normal.krankheit == 100, "Normal 60/70/100");
+    check(s.schwer.abbau == 90 && s.schwer.hp_verlust == 70 && s.schwer.krankheit == 100, "Schwer 90/70/100");
+    check(s.ultra.abbau == 115 && s.ultra.hp_verlust == 70 && s.ultra.krankheit == 100, "Ultra 115/70/100");
     for (int l = 0; l < schema::kLevelCount; l++) {
         const std::string k = std::string("schwierigkeit.") + schema::kLevelKeys[l] + ".";
         const struct {
@@ -269,8 +321,8 @@ void testMigration() {
     const sim::LoadResult part = sim::configFromYaml("simulation:\n  schwierigkeit: 110\nschwierigkeit:\n  schwer:\n    hp_verlust: 120\n");
     check(part.cfg.bal.schwierigkeit.stufe == 1, "teilweise gesetzt: Stufe");
     const auto& sw = part.cfg.bal.schwierigkeit.schwer;
-    check(sw.abbau == 110 && sw.hp_verlust == 120 && sw.krankheit == 200, "teilweise gesetzt: Faktoren");
-    check(anyContains(part.warnings, "mit den Faktoren Abbau 110 %, HP-Verlust 120 %, Krankheit 200 %"),
+    check(sw.abbau == 90 && sw.hp_verlust == 120 && sw.krankheit == 100, "teilweise gesetzt: Faktoren");
+    check(anyContains(part.warnings, "mit den Faktoren Abbau 90 %, HP-Verlust 120 %, Krankheit 100 %"),
           "teilweise gesetzt: Hinweis " + join(part.warnings));
     // neue Stufe hat Vorrang; alter Schluessel nur als Hinweis
     const sim::LoadResult both = sim::configFromYaml("simulation:\n  schwierigkeit: 125\nschwierigkeit:\n  stufe: schwer\n");
@@ -418,6 +470,7 @@ void configCases() {
     runCase("normalize: klemmen, runden, Uhrzeit, Ordnung, unbekannte Schluessel", testNormalize);
     runCase("normalize: \"Unruhig ab\" wird ins Schonzeit-Fenster geklemmt", testWindow);
     runCase("Rueckwaertskompatibel: alte sim-config ohne neue Schluessel laedt mit Standardwerten", testOldWithoutNewKeys);
+    runCase("Rueckwaertskompatibel: alte sim-config ohne die Regler aus Runde G laedt mit Standardwerten", testOldWithoutRoundG);
     runCase("Rueckwaertskompatibel: altes Haeufchen-Modell laedt, alte Schluessel ignoriert", testOldPoopModel);
     runCase("Migration: alte hygiene.haeufchen_kosten (Einmalkosten) ignoriert mit Hinweis, neue Schluessel Standard",
             testMigratePoopCost);

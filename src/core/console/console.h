@@ -97,6 +97,7 @@ enum StateBits : uint32_t {
     kBitPoop = 15,       // Haeufchen liegen
     kBitMedicine = 16,   // Medizin moeglich (krank, keine Wirkung)
     kBitWatch = 17,      // Bits 17-20: Schwelle 0-3 unterschritten (evt unter)
+    kBitStrong = 21,     // Bits 21-25: Mangel in der starken Zone je Ursache (nur 0, 2, 4)
 };
 constexpr int kWatchMax = 4;
 

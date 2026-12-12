@@ -15,13 +15,15 @@ gelten dieselben Werte und Regeln.
 | Wert | 100 heißt | 0 heißt | ohne Pflege |
 |---|---|---|---|
 | [[#HP]] | gesund | tot | sinkt bei jedem Mangel ([[#Was HP kostet]]) |
-| [[#Satt]] | satt | am Verhungern | −1 je 5 min |
-| [[#Fitness]] | ausgeruht | erschöpft | −1 je 5 min |
+| [[#Satt]] | satt | am Verhungern | Grundrate −1 je 5 min |
+| [[#Fitness]] | ausgeruht | erschöpft | Grundrate −1 je 5 min |
 | [[#Spaß]] | ausgelastet | sterbenslangweilig | sinkt, Rate **[offen]** |
 | [[#Hygiene]] | sauber | schmutzig | sinkt durch Häufchen und ohne Baden, Raten **[offen]** |
 
 Alle Werte sind ganze Zahlen von 0 bis 100 und bleiben in diesem Bereich.
-Dazu kommt ein Zustand, der sich aus HP ergibt: [[#Krankheit]].
+Dazu kommt ein Zustand, der sich aus HP ergibt: [[#Krankheit]]. Die
+Grundraten gelten für den Abbau-Faktor 100 %; die Schwierigkeitsstufe skaliert
+sie (Normal 60 %, [[konzept_spiel#Anspruch und Schwierigkeit]]).
 
 **Stufengrenzen:** Ein Grenzwert gehört zur besseren Stufe, z. B. zählt
 HP 80 noch als „alles okay“, HP 79 als „noch okay“. Alle Tabellen hier sind
@@ -47,22 +49,36 @@ Die Lebenspunkte. Bei 0 stirbt das Tier.
 
 HP sinkt, solange ein Mangel anhält:
 
-- **Hunger:** zu wenig gegessen, am stärksten beim Verhungern (Satt unter 10).
+- **Hunger:** zu wenig gegessen (Satt unter 50), am stärksten beim
+  Verhungern (Satt unter 20).
 - **Müdigkeit:** zu lange zu müde gewesen.
-- **Langeweile:** sterbenslangweilig (Spaß unter 10).
-- **Hygiene:** ein Häufchen bleibt zu lange liegen, oder das Tier wurde zu
-  lange nicht gebadet.
+- **Langeweile:** zu wenig Spaß (unter 50), am stärksten bei
+  sterbenslangweilig (Spaß unter 20).
+- **Hygiene:** ein Häufchen bleibt zu lange liegen, oder das Tier ist zu
+  schmutzig (Hygiene unter 50, am stärksten unter 20).
 - **Kuchen:** Jede Leckerei hat ihren Preis ([[#Futter]]).
 
-Die Verluste je Stunde: Verhungern 7 HP, Müdigkeit, Langeweile, ein zu lange
-liegendes Häufchen und Schmutz je 4 HP. Der Schwierigkeitsgrad vervielfacht sie
-je nach Stufe (Normal 100 %, Schwer 165 %, Ultra 200 %,
-[[konzept_spiel#Anspruch und Schwierigkeit]]).
+**Abgestufte Strafe:** Satt, Spaß und Hygiene kosten HP in zwei Zonen:
 
-Zwei Schutzregeln dämpfen die Verluste: In der unruhigen Nacht kosten Mängel
-nur 25 % und HP fällt nicht unter 40; wer das Tier zwei Stunden allein lässt,
-zahlt nur 50 % und HP fällt nicht unter 30 ([[konzept_spiel_tag#Unruhige Nacht]],
-[[konzept_spiel_tag#Allein gelassen]]).
+| Wert | Zone | HP-Verlust |
+|---|---|---|
+| unter 20 | stark | der volle Verlust |
+| 20–49 | mittel | ein Viertel davon |
+| ab 50 | — | nichts |
+
+So bleibt dem Kind Zeit zum Reagieren, aber ein leerer Wert ist schlimmer, als
+Medizin heilen kann. Müdigkeit und liegende Häufchen haben keine Zonen.
+
+Die vollen Verluste je Stunde: Verhungern 7 HP, Müdigkeit, Langeweile, ein zu
+lange liegendes Häufchen und Schmutz je 4 HP. Der HP-Verlust-Faktor der
+Schwierigkeitsstufe wirkt darauf; er liegt auf allen Stufen bei 70 %, die
+Stufen unterscheiden sich über den Abbau
+([[konzept_spiel#Anspruch und Schwierigkeit]]).
+
+Eine Schutzregel dämpft die Verluste: In der unruhigen Nacht kosten Mängel nur
+25 % und HP fällt nicht unter 40 ([[konzept_spiel_tag#Unruhige Nacht]]). Wer
+das Tier lange nicht ansieht, bekommt keinen Schutz: Nicht-Hinschauen darf nie
+helfen.
 
 Dazu kommt selten ein Zufall: Das Tier wird krank, obwohl es gut gepflegt ist
 ([[#Krankheit]]).
@@ -70,9 +86,20 @@ Dazu kommt selten ein Zufall: Das Tier wird krank, obwohl es gut gepflegt ist
 ### Wie HP zurückkommt
 
 - **Von selbst:** Besteht kein Mangel, erholt sich HP langsam, in jedem
-  Bereich.
+  Bereich. Ein Mangel nur der mittleren Zone (Satt, Spaß oder Hygiene von 20
+  bis 49) sperrt die Erholung nicht; sie läuft weiter, abzüglich des Verlusts
+  dieser Zone.
 - **Medizin:** Ist das Tier krank, gibt Medizin einen **Heil-Buff**: Eine
-  Stunde lang regeneriert das Tier deutlich schneller HP.
+  Stunde lang regeneriert das Tier deutlich schneller HP. Medizin ersetzt die
+  Pflege aber nicht, solange ein Mangel besteht:
+  - Ist Satt, Spaß oder Hygiene unter 20 (starker Mangel), gleicht der
+    Heil-Buff nichts aus; HP sinkt weiter.
+  - Leichtere Mängel (die mittlere Zone, Müdigkeit, liegende Häufchen) gleicht
+    er höchstens bis zum Stillstand aus: HP steigt nicht.
+  - Ohne Mangel wirkt der Heil-Buff voll.
+
+  Wer nur Medizin gibt, verliert das Tier also nach ein bis zwei Tagen. Erst
+  Füttern, Baden, Spielen und Sauber machen, dann hilft Medizin.
 
 **[offen]**
 
@@ -92,15 +119,11 @@ Wie satt das Tier ist. Der Wert sinkt mit einer festen Hungerrate
 |---|---|---|
 | 100–80 | satt | frisst nichts |
 | 79–50 | leichter Hunger | bester Zeitpunkt zum Füttern |
-| 49–30 | guter Hunger | alles noch okay |
-| 29–10 | starker Hunger | will nicht spielen (Essen vor Spielen) |
-| 9–0 | am Verhungern | verliert HP |
+| 49–30 | guter Hunger | kostet wenig HP (mittlere Zone) |
+| 29–20 | starker Hunger | will nicht spielen (Essen vor Spielen); kostet wenig HP |
+| 19–0 | am Verhungern | verliert viel HP (starke Zone, [[#Was HP kostet]]) |
 
-**[offen]**
-
-- Wie viel Satt bringen die Futtersorten ([[#Futter]])?
-- Ab welchem Satt-Wert kostet Hunger HP, und wie viel schon vor dem
-  Verhungern ([[#Was HP kostet]])?
+**[offen]** Wie viel Satt bringen die Futtersorten ([[#Futter]])?
 
 ### Futter
 
@@ -149,16 +172,25 @@ ausgelastet, 0 heißt, es ist sterbenslangweilig.
 | Spaß | Zustand | Verhalten |
 |---|---|---|
 | 100–60 | ausgelastet | — |
-| 59–10 | gelangweilt | will spielen |
-| 9–0 | sterbenslangweilig | verliert HP |
+| 59–50 | gelangweilt | will spielen |
+| 49–20 | sehr gelangweilt | will spielen; kostet wenig HP (mittlere Zone) |
+| 19–0 | sterbenslangweilig | verliert viel HP (starke Zone, [[#Was HP kostet]]) |
 
 Einmal spielen (ein Minispiel) bringt +30, dazu einen Bonus von bis zu +20 je
 nach Ergebnis, also höchstens +50 ([[konzept_spiel_minispiele#Regeln für alle Minispiele]]).
 Kuchen bringt schnell etwas Spaß ([[#Futter]]).
 
-**[offen]** Wie schnell sinkt der Wert? Zur Wechselwirkung von
-Langeweile und der Spielbedingung „HP ab 80“: Simulationsbefund
-[[research_spiel_erstwerte#^9-31]].
+**Ruhiges Spiel:** Unter HP 50 (krank) ist das Tier zum Spielen zu schwach,
+darf aber ein ruhiges Spiel machen, solange Fitness und Satt reichen: Die Runde
+bringt nur die Hälfte des Spaßes und kostet nur die Hälfte der Fitness. So
+kommt Spaß auch bei niedriger HP wieder hoch, und die Langeweile wird keine
+Falle (Hintergrund: [[research_spiel_erstwerte#^9-31]]).
+
+Im Nachtschlaf sinkt Spaß mit der Hälfte der Tagesrate, sodass das Tier am
+Morgen gelangweilt ist ([[konzept_spiel_tag#Schonzeit]]).
+
+**[offen]** Wie schnell sinkt der Wert am Tag? (Startwert der Simulation:
+−1 je 6 min als Grundrate.)
 
 ## Hygiene
 
@@ -168,9 +200,17 @@ und es muss ab und zu gebadet werden (Aktion Baden, [[konzept_spiel#Aktionen]]).
 Bleibt ein Häufchen zu lange liegen oder wird das Tier zu lange nicht gebadet,
 kostet das HP ([[#Was HP kostet]]).
 
-**[offen]** Stufen der Skala; wann ein Häufchen kommt (mit der Zeit, nach dem
-Fressen?); wie oft das Tier gebadet werden will; wie viel Hygiene ein Häufchen
-kostet.
+**Häufchen:** Ein Häufchen kommt nach dem Fressen. Höchstens drei liegen
+gleichzeitig; ist ein viertes fällig, erscheint es nicht. Jedes liegende
+Häufchen senkt die Hygiene laufend um 10 Punkte je Stunde, es kostet beim
+Erscheinen nichts. Sauber machen beendet nur diesen Abfluss und gibt keine
+Hygiene zurück; sauber wird das Tier durch Baden. Das Display macht das
+Liegenlassen sichtbar: Nach rund einer Stunde, wenn das Häufchen zu schaden
+beginnt, zeigt es Gestank-Wölkchen und Fliegen, die beim Wegmachen
+verschwinden. Nachts ruhen Schmutz und Liegezeit der Häufchen, und höchstens
+eines entsteht in der Nacht ([[konzept_spiel_tag#Schonzeit]]).
+
+**[offen]** Stufen der Skala; wie oft das Tier gebadet werden will.
 
 ## Krankheit
 
@@ -203,32 +243,37 @@ nachjustieren lässt.
 
 | Größe | Startwert |
 |---|---|
-| Hungerrate | −1 Satt je 5 min |
-| Fitness-Abbau | −1 Fitness je 5 min |
-| Spaß-Abbau, Hygiene-Abbau | **[offen]** |
-| HP-Verlust je Mangel | Verhungern 7 HP/h; Müdigkeit, Langeweile, Häufchen zu lange, dreckig je 4 HP/h |
+| Hungerrate (Grundrate) | −1 Satt je 5 min; Normal 60 % davon, also −1 je 8,3 min |
+| Fitness-Abbau (Grundrate) | −1 Fitness je 5 min |
+| Spaß-Abbau, Hygiene-Abbau | **[offen]**; Startwerte der Simulation: Spaß −1 je 6 min, Hygiene −1 je 10 min (Grundraten) |
+| Schmutz je liegendem Häufchen | 10 Hygiene-Punkte je Stunde (mit dem Abbau-Faktor der Stufe); höchstens 3 Häufchen; Sauber machen +0 Hygiene, Baden +50 |
+| HP-Verlust je Mangel (voll) | Verhungern 7 HP/h; Müdigkeit, Langeweile, Häufchen zu lange, dreckig je 4 HP/h; mal HP-Verlust-Faktor der Stufe (70 %) |
+| Abgestufte Strafe | Satt, Spaß, Hygiene unter 20: voller Verlust; 20–49: 25 % davon; ab 50: keiner; Erholung läuft in der mittleren Zone weiter |
+| Medizin bei Mängeln | starker Mangel: kein Ausgleich; leichter Mangel: höchstens Stillstand; ohne Mangel: voll |
 | Unruhige Nacht (Licht an) | 21:00–6:59; Abbau Satt 60 %, Spaß 75 %, Hygiene 75 %, Fitness 25 % der Tagesrate; HP-Verlust 25 %; HP-Boden 40 (bzw. Stand bei Beginn); s. [[konzept_spiel_tag#Unruhige Nacht]] |
-| Allein gelassen | nach 2 h ohne Interaktion, höchstens 6 h je Tag; HP-Verlust 50 %; HP-Boden 30 (bzw. Stand bei Beginn); s. [[konzept_spiel_tag#Allein gelassen]] |
+| Allein gelassen | kein Schutz: Nicht-Hinschauen schont das Tier nie |
 | HP-Erholung ohne Mangel | **[offen]** |
 | Spielen: Fitness | −20 |
 | Spielen: Spaß | +30 Grundwert, Bonus bis +20 je nach Ergebnis (höchstens +50) |
-| Spielen möglich | HP ab 80, Fitness ab 40, Satt ab 30 |
+| Spielen möglich | HP ab 50, Fitness ab 40, Satt ab 30 |
+| Ruhiges Spiel (HP unter 50) | 50 % des Spaßes, 50 % der Fitness-Kosten; sonst dieselben Bedingungen |
 | Fisch/Knochen: Satt | **[offen]** |
 | Kuchen: Satt / Spaß / HP | **[offen]** / **[offen]** / −10 (Vorschlag); nur ab HP 60 |
 | Krank | unter HP 50; gesund ab **[offen]** (Vorschlag 60) |
 | Zufallskrankheit | Wurf alle 15 min, sehr kleine Chance je Altersstufe **[offen]**; Wirkung −60 % der aktuellen HP |
 | Heil-Buff (Medizin) | 1 h, HP-Regeneration **[offen]** |
-| Schwierigkeitsstufen: Faktoren Abbau / HP-Verlust / Krankheitschance | Normal 100 / 100 / 100 % (Standard), Schwer 110 / 165 / 200 %, Ultra 115 / 200 / 200 %; Kuchen-HP, Wecken, Aktionswirkungen und HP-Erholung bleiben gleich; s. [[konzept_spiel#Anspruch und Schwierigkeit]] |
+| Schwierigkeitsstufen: Faktoren Abbau / HP-Verlust / Krankheitschance | Normal 60 / 70 / 100 % (Standard), Schwer 90 / 70 / 100 %, Ultra 115 / 70 / 100 %; Kuchen-HP, Wecken, Aktionswirkungen und HP-Erholung bleiben gleich; s. [[konzept_spiel#Anspruch und Schwierigkeit]] |
 | Stufen-Faktoren (Hunger, Spieltrieb, Krankheit, Portion, Häufchen, Hygiene) | Baby: Hunger 180 %, Spieltrieb 50 %, Portion 50 %, Häufchen 50 %, Hygiene 200 %; übrige Stufen Portion, Häufchen, Hygiene 100 %; die weiteren Faktoren **[offen]**, s. [[konzept_spiel_leben#Stufen]] |
 | Ei bis zum Schlüpfen | 15–30 min, zufällig |
 | Dauer der Altersstufen | s. [[konzept_spiel_leben#Stufen]] |
 | Minispiel: Höchstdauer | 40 s |
 | Tag (Sonne) / Nacht (Mond) | 7:00–17:59 / 18:00–6:59 |
-| Licht ausschalten möglich | ab 18:00 |
+| Licht einschalten möglich | jederzeit |
+| Licht ausschalten möglich | von 18:00 bis Taghell (8:00) |
 | Taghell, Lampe geht aus | spätestens 8:00 |
-| Einschlafen nach Licht aus | 3–5 min |
-| Aufwachen | Fitness über 90 und Licht (oder Tageslicht) länger als 1 min |
-| Schonzeit im Nachtschlaf | 18:00–6:59; Werte stark gebremst **[offen]**, HP sinkt nie |
+| Einschlafen nach Licht aus | 3–5 min, nur in der Schonzeit |
+| Aufwachen | Fitness über 90 und Licht (oder Tageslicht) länger als 3 min |
+| Schonzeit im Nachtschlaf | 18:00–6:59; Satt und Hygiene mit 25 % der Tagesrate (Vorschlag), Spaß mit 50 %, Schmutz und Toleranz-Uhr der Häufchen ruhen, höchstens 1 Häufchen über Nacht; HP sinkt nie |
 | Nickerchen | beginnt bei Fitness unter 40, wenn man das Tier lässt |
-| Betreuung | einmal am Tag, höchstens 8 h; Untergrenzen Satt 40, Fitness 40, Spaß **[offen]** (Vorschlag 10) |
+| Betreuung | einmal am Tag, mindestens 1 h, höchstens 8 h; Werte sinken mit 50 % der Tagesrate, aber nicht unter min(Wert bei der Abgabe, Satt 40 / Fitness 50 / Spaß 20) |
 | Reset | nur im Zimmer: L + R 6 s halten, Piepton, dann M 6 s halten (Details **[offen]**) |

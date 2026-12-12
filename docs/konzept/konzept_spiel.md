@@ -116,24 +116,25 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 | Aktion | Wirkung | Geht nur, wenn |
 |---|---|---|
 | Füttern | Fisch (Kätzchen und Eule; die Eule mit eigenem Bild), Knochen (Hund): viel Satt. Kuchen: wenig Satt, schnell Spaß, kostet HP ([[konzept_spiel_werte#Futter]]) | Satt unter 80; Kuchen nur ab HP 60 |
-| Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness −20, Spaß +30 plus Bonus bis +20 je nach Ergebnis | HP mindestens 80, Fitness mindestens 40, Satt mindestens 30 |
-| Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg (Wirkung auf Hygiene **[offen]**) | ein Häufchen liegt da |
+| Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness −20, Spaß +30 plus Bonus bis +20 je nach Ergebnis; unter HP 50 nur als ruhiges Spiel (halber Spaß, halbe Fitness-Kosten) | Fitness mindestens 40, Satt mindestens 30; HP mindestens 50 (darunter ruhiges Spiel) |
+| Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg; die Hygiene bleibt gleich (+0), es stoppt nur den Abfluss des liegenden Häufchens; Gestank und Fliegen verschwinden | ein Häufchen liegt da |
 | Baden | ein kurzes Minispiel; Hygiene steigt (Menge **[offen]**) | **[offen]** |
-| Medizin | Pille anbieten; gibt einen Heil-Buff, der eine Stunde lang HP regeneriert (Rate **[offen]**) | das Tier ist krank (HP unter 50) |
-| Betreuung | gibt das Tier ab, z. B. für die Schule; später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | einmal am Tag, höchstens 8 h |
-| Licht aus / an | bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | Licht aus ab 18 Uhr |
+| Medizin | Pille anbieten; gibt einen Heil-Buff, der eine Stunde lang HP regeneriert (Rate **[offen]**); bei Mängeln hält er HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter 50) |
+| Betreuung | gibt das Tier ab, z. B. für die Schule; später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | einmal am Tag; abholen nach mindestens 1 h, spätestens nach 8 h |
+| Licht an / aus | bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | Licht an jederzeit; Licht aus von 18 bis 8 Uhr |
 | Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer, mehrstufige Tastenfolge |
 
 ## Zeit und Rhythmus
 
-Die Werte sinken in Echtzeit mit festen Raten, z. B. Satt −1 je 5 min
+Die Werte sinken in Echtzeit mit festen Raten, z. B. Satt −1 je 5 min als
+Grundrate, auf Normal mit 60 % davon, also −1 je 8,3 min
 ([[konzept_spiel_werte#Balancing-Werte]]). Ein volles Tier ist so nach gut
-8 Stunden am Verhungern.
+11 Stunden am Verhungern (Satt unter 20).
 
 Tag und Nacht folgen der echten Uhr: Ein Fenster zeigt von 7 bis 18 Uhr die
 Sonne, sonst den Mond. Ab 18 Uhr kann der Spieler das Licht ausschalten, dann
-schläft das Tier nach wenigen Minuten ein. Ausschalten ist immer eine
-Handlung des Spielers. Der **Nachtschlaf** von 18 bis 7 Uhr ist die
+schläft das Tier nach wenigen Minuten ein; einschalten kann er es jederzeit.
+Ausschalten ist immer eine Handlung des Spielers. Der **Nachtschlaf** von 18 bis 7 Uhr ist die
 Schonzeit: Die Werte sinken stark gebremst, HP sinkt nie. Ab 7 Uhr laufen die
 Werte normal, auch wenn das Tier noch schläft; spätestens um 8 Uhr ist es
 taghell, und das Tageslicht weckt ein ausgeschlafenes Tier. Ausschlafen hat
@@ -147,10 +148,8 @@ kosten etwas Fitness. Details: [[konzept_spiel_tag]].
 
 Für die Schule gibt der Spieler das Tier in die **Betreuung**: Dort wird es
 versorgt und stirbt nicht, vermisst den Spieler aber und verliert Spaß
-([[konzept_spiel_tag#Betreuung]]). Sieht der Spieler zwei Stunden lang nicht
-nach dem Tier, gilt es als **allein gelassen**: Mängel kosten dann weniger HP,
-und HP hat einen Boden, begrenzt auf sechs Stunden am Tag
-([[konzept_spiel_tag#Allein gelassen]]).
+([[konzept_spiel_tag#Betreuung]]). Sieht der Spieler lange nicht nach dem
+Tier, gibt es dafür keinen Schutz ([[konzept_spiel_tag#Allein gelassen]]).
 
 Bei **ausgeschaltetem Gerät** stirbt das Tier nicht, altert nicht und wird
 nicht müder; HP bleibt unverändert. Hunger, Häufchen und Langeweile wachsen
@@ -180,9 +179,9 @@ sofort ([[konzept_spiel_werte#Krankheit]]).
 
 Das Tier ist fordernd: Es will alle ein bis zwei Stunden etwas, wer es einen
 halben Tag allein lässt, riskiert seinen Tod. Schutz gibt es nur im
-Nachtschlaf, in der unruhigen Nacht, in der Betreuung, beim Alleinsein (mit
-Boden und Tageslimit) und bei ausgeschaltetem Gerät, und jeder dieser Schutz
-ist begrenzt. Den Engel zu erreichen ist eine echte Leistung.
+Nachtschlaf, in der unruhigen Nacht, in der Betreuung und bei ausgeschaltetem
+Gerät, und jeder dieser Schutz ist begrenzt; für bloßes Nicht-Hinschauen gibt
+es keinen. Den Engel zu erreichen ist eine echte Leistung.
 
 Wie viel Aufmerksamkeit das Tier braucht, hängt von der Altersstufe ab
 ([[konzept_spiel_leben#Stufen]]). Am meisten fordert das Baby: Ein
@@ -195,23 +194,31 @@ reagieren. Das Tier ruft nicht; der Spieler sieht selbst nach
 ([[#Präsentation]]).
 
 **Schwierigkeitsgrad:** Drei Stufen verschärfen das Spiel, ohne die Regeln zu
-ändern. Jede Stufe hat für jede Art von Strafe einen eigenen Faktor:
+ändern. Jede Stufe hat für jede Art von Strafe einen eigenen Faktor; die
+Stufen unterscheiden sich aber nur über den Abbau:
 
 | Stufe | Abbau | HP-Verlust | Krankheitschance |
 |---|---|---|---|
-| Normal (Standard) | 100 % | 100 % | 100 % |
-| Schwer | 110 % | 165 % | 200 % |
-| Ultra | 115 % | 200 % | 200 % |
+| Normal (Standard) | 60 % | 70 % | 100 % |
+| Schwer | 90 % | 70 % | 100 % |
+| Ultra | 115 % | 70 % | 100 % |
 
-Als Strafe zählen: der **Abbau** (Satt, Fitness, Spaß, Hygiene und die
-Hygiene-Kosten eines Häufchens), die **HP-Verluste aus Mängeln** und die
-**Chance der Zufallskrankheit**. Nicht berührt werden der HP-Preis des Kuchens,
-das Wecken, die Wirkung der Aktionen (Füttern, Medizin, Schlaf) und die
-HP-Erholung. Der HP-Verlust ist der Hebel; der Abbau steigt nur leicht, damit
-der Takt beim Baby kaum schneller wird. Die Stufen trennen deutlich: In der
-Simulation stirbt das Tier eines normal aufmerksamen Kindes in Normal selten
-(etwa jedes zwanzigste), in Schwer etwa jedes vierte und in Ultra etwa jedes
-zweite Mal ([[research_spiel_balancing#^9-38]], [[decisions]]).
+Als Strafe zählen: der **Abbau** (Satt, Fitness, Spaß, Hygiene und der Schmutz
+je liegendem Häufchen), die **HP-Verluste aus Mängeln** und die **Chance der
+Zufallskrankheit**. Nicht berührt werden der HP-Preis des Kuchens, das Wecken,
+die Wirkung der Aktionen (Füttern, Medizin, Schlaf) und die HP-Erholung. Der
+Abbau ist der Hebel, HP-Verlust und Krankheitschance sind auf allen Stufen
+gleich: Eine eigene Krankheitschance je Stufe wirkte nicht, weil Krankheit mit
+Medizin sofort heilbar ist. Die Werte der Grundraten sind die Konzeptwerte;
+Normal läuft mit 60 % davon, also gut zwei Fünftel langsamer.
+
+Die Stufen trennen deutlich: In der Simulation stirbt das Tier eines normal
+aufmerksamen Kindes auf Normal selten (etwa 5 %, jedes zwanzigste Mal), auf
+Schwer etwa jedes vierte (27 %) und auf Ultra etwas weniger als jedes zweite
+Mal (44 %). Ein aktives Kind verliert so gut wie nie ein Tier, ein faules immer
+(gewollt: Vernachlässigung tötet). Das normale Kind braucht dafür etwa 32
+(Normal), 42 (Schwer) und 50 Minuten (Ultra) Pflege am Tag
+([[decisions]]).
 
 **[offen]**
 

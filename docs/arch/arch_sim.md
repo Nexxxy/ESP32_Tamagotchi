@@ -65,10 +65,13 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
   Nacht; Abbau; Häufchen-Uhr; Allein-Schutz und HP mit dem Tod;
   Zufallskrankheit; Schlaf). Danach folgen in derselben Minute die Aktionen des
   Spielers (`feed`, `play`, `cake`, `bath`, `clean`, `giveMedicine`, `lightOff`,
-  `wake`, `daycareStart`/`daycareEnd`, `noteLook`), jeweils mit einer
-  `can…()`-Prüfung. Der Simulator ruft sie aus dem Kind-Modell auf, die Konsole
-  aus Befehlen ([[arch_sim_konsole]]). `deficit(c)` sagt, ob der Mangel `c`
-  gerade gilt (auch dort, wo er keine HP kostet).
+  `lightOn`, `wake`, `daycareStart`/`daycareEnd`, `noteLook`), jeweils mit einer
+  `can…()`-Prüfung (`canLightOn`, `canDaycareEnd` nach der Mindestdauer,
+  `playIsQuiet` für das ruhige Spiel). Der Simulator ruft sie aus dem
+  Kind-Modell auf, die Konsole aus Befehlen ([[arch_sim_konsole]]).
+  `deficit(c)` sagt, ob der Mangel `c` gerade gilt (auch dort, wo er keine HP
+  kostet), `deficitStrong(c)` ob er in der starken Zone liegt (Satt, Spaß und
+  Hygiene unter ihrer Schwelle; Müdigkeit und Häufchen haben keine Zonen).
 - **`MinuteInfo`** liefert, was Auswertung und Kind pro Minute brauchen (Uhrzeit,
   Tag, Zustand, Häufchen-Ereignisse einschließlich Ausgang der Häufchen-Uhr
   (`poopAppeared`, `poopWaits`, `poopExpired`, `poopSkipped`), Krankheit, Tod,
@@ -77,6 +80,18 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
   Gerät und PC dieselbe Größe; sie ist zugleich die Obergrenze des Parameters
   `hygiene.haeufchen_max`. Die Regel selbst steht in
   [[spec_pflege_sim#Aufbau]] bzw. im Parameter-Schema.
+- **Regeln hinter Reglern:** Mittlere Zone und Heil-Buff-Modus (`midU`, `midF`,
+  `midHeal`, `medMode`), Häufchen und Spaß im Schlaf der Schonzeit
+  (`poopNightMax`, `poopRest`, `brakeSpass`), ruhiges Spiel (`quietSpass`,
+  `quietFit`), Mindestdauer und Modus der Betreuung (`betrMin`, `betrMode`,
+  `betrAbbau`) sind Parameter ([[spec_pflege_sim]]); `compile()` macht daraus
+  Felder in `Rules`. Jede dieser Regeln lässt sich über ihren Regler
+  abschalten; die Standardwerte stammen aus dem Balancing. Das Fenster für
+  Licht aus (`Rules::lightOk`) reicht von `licht_aus_ab` bis `taghell_ab`.
+  Hält die Regel Minuten an (`poopRest`, Betreuung Modus 1), zählt das `Pet`
+  die Liegezeit der Häufchen selbst (`poopAge_`); in der Betreuung Modus 1
+  merkt es sich bei der Abgabe die Böden von Satt, Fitness und Spaß
+  (`betrFloor_`).
 - Auswertung und Kind-Modell liegen nicht in `game`, sondern in `tools/sim`.
 
 ### Gleiche Zahlen
@@ -113,12 +128,12 @@ Die Bibliothek `//tools/sim:simlib` (nur Windows x86_64) und ihre Programme:
 | `yaml.h/.cpp` | Mini-YAML-Leser mit denselben Meldungen wie der JS-Parser ([[spec_pflege_sim#YAML-Teilmenge]]) |
 | `config.h/.cpp` | Laden und Normalisieren: Standardwerte, Klemmen, Runden, Ordnungsketten, Zeitfenster, Hinweise; arbeitet über die erzeugte Parameter-Tabelle `kParams` |
 | `sim.h/.cpp` | Bedarfs-Ereignisse, Aggregat, `summarize`, Beispiel-Läufe (Trace), der direkte Lauf `runLife`, `runJob` über Stufen, Profile und Leben, Vergleich, Hash |
-| `kid.h` | Kind-Modell (Blicke, Reaktionen, Betreuung, Abend-Ritual) als Vorlage `KidLife<P>` ([[arch_sim_konsole#Kind-Modell als Vorlage (kid.h)|Kind-Modell]]) |
+| `kid.h` | Kind-Modell (Blicke, Reaktionen, Betreuung, Abend-Ritual, Morgen-Licht, Kontroll-Blick) als Vorlage `KidLife<P>` ([[arch_sim_konsole#Kind-Modell als Vorlage (kid.h)|Kind-Modell]]) |
 | `cli.h/.cpp` | gemeinsame Kommandozeilen-Teile von `pflege_sim` und `testkind`: Konfiguration laden, Profil-Auswahl, Text-Zusammenfassung |
 | `sim_console.h/.cpp`, `proto.h/.cpp`, `transport_win.cpp` | Konsole auf dem PC und Test-Kind über das Protokoll ([[arch_sim_konsole]]) |
 | `main.cpp` | Kommandozeile `pflege_sim` ([[spec_sim#Kommandozeile]]), auch `--console` |
 | `testkind.cpp` | Kommandozeile `testkind` ([[spec_sim#testkind]]) |
-| `test.cpp`, `test_config.cpp`, `test_rules.cpp`, `test_console.cpp`, `test_util.h` | Tests `test.exe`, gestartet mit `bz run //tools/sim:test` |
+| `test.cpp`, `test_config.cpp`, `test_rules.cpp`, `test_regler.cpp`, `test_console.cpp`, `test_util.h` | Tests `test.exe`, gestartet mit `bz run //tools/sim:test` |
 
 `sim_params_gen.h` entsteht in `//tools/sim` aus dem Schema (Regel
 `sim_schema_gen`); `value`, `yaml` und `config` kennen nur diesen Header, nie den
@@ -135,18 +150,25 @@ Rohtext des Schemas. Die Bibliothek `simlib` hält alles bis auf Transport und
 - **Aggregat je Altersstufe:** neben den Gesamtzählern führt das Aggregat je
   Altersstufe Aktionen, Bedarfe je Art, Mangel-Minuten je Ursache, den Ausgang
   der Häufchen-Uhr, Krankheiten, Wecken, Minuten je Zustand sowie begonnene
-  Nickerchen und Nachtschlaf-Phasen. Die Analyse-Skripte unter
+  Nickerchen und Nachtschlaf-Phasen. Die Mangel-Minuten gibt es gesamt
+  (`defMinStage`, starke und mittlere Zone) und für die starke Zone allein
+  (`defStrongMinStage`). Die Analyse-Skripte unter
   `helper/analysis/` lesen es mit `--agg` ([[spec_sim#JSON-Ausgabe]]); die
   Bedeutung jedes Feldes steht in [`tools/sim/sim.h`](../../tools/sim/sim.h).
 - **Tests:** `test.exe` hat je Thema eine Datei: `test.cpp` (Zufall,
   JS-Mathematik, Zahlformat, Schema, eingefrorene Kennzahlen-Hashes und
   Fingerabdrücke aller Stufen), `test_config.cpp` (YAML, Laden und
   Normalisieren, Migration alter Dateien), `test_rules.cpp` (Regeln, Läufe,
-  Statistik, Beispiel-Läufe, Aggregat je Altersstufe) und `test_console.cpp`
-  ([[arch_sim_konsole#Tests]]). Exit-Code 0 heißt alles in Ordnung. Die Hashes
-  sind gegen die Ergebnisse des Programms eingefroren; ändert sich eine Regel,
-  werden sie bewusst neu eingefroren. Es gibt keinen zweiten Rechenkern, gegen
-  den verglichen würde.
+  Statistik, Beispiel-Läufe, Aggregat je Altersstufe), `test_regler.cpp` (je
+  Regler hinter einer Regel ein Fachtest direkt an `game::Pet` bzw. im
+  Kind-Modell) und `test_console.cpp` ([[arch_sim_konsole#Tests]]). Exit-Code 0
+  heißt alles in Ordnung. Die Hashes sind gegen die Ergebnisse des Programms
+  eingefroren; ändert sich eine Regel, werden sie bewusst neu eingefroren. Es
+  gibt keinen zweiten Rechenkern, gegen den verglichen würde. Die Testhilfe
+  `setPreBalancing` (`test_util.h`) setzt eine Konfiguration auf die Werte ohne
+  die Regeln und Standardwerte des Balancings; Tests, die eine einzelne Regel
+  prüfen oder alte Kennzahlen halten, nennen so ausdrücklich ihren Ausgangswert
+  und hängen nicht an den Standardwerten.
 - **Build:** die Programme sind `host_cc_binary`-Ziele ([[arch_build_host#PC-Programme im selben Build]]);
   `bz build //...` baut sie mit der Firmware in einem Lauf.
 

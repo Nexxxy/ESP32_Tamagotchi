@@ -119,7 +119,8 @@ const char* const kHelp[] = {
     "get [name]                   Statuszeile bzw. ein Wert (auch Balancing-Parameter)",
     "set <name> <wert>            hp|satt|fit|spass|hyg (0-100), rng, seed, Balancing-Parameter",
     "act <aktion> [arg]           blick, fuettern, kuchen, spielen [geschick 0-1], baden,",
-    "                             sauber [index], medizin, licht, abgabe, abholen, wecken",
+    "                             sauber [index], medizin, licht (= licht_aus), licht_an,",
+    "                             abgabe, abholen (nach der Mindestdauer), wecken",
     "time                         Spielminute, Tag, Uhrzeit",
     "time run <dauer> [until ...] [draw <ab>]   Lockstep: rechnen bis Dauer bzw. Bedingung",
     "time run until <minute|rng|haeufchen|krank|schlaf|stufe|zustand>... [draw <ab>]",
@@ -604,6 +605,7 @@ uint32_t Console::stateWord() const {
     if (pet_.alone()) w |= 1u << kBitAlone;
     for (int c = 0; c < game::kCauseCount; c++) {
         if (pet_.deficit(c)) w |= 1u << (kBitDeficit + c);
+        if (pet_.deficitStrong(c)) w |= 1u << (kBitStrong + c);
     }
     if (pet_.poopCount() > 0) w |= 1u << kBitPoop;
     if (pet_.canMedicine()) w |= 1u << kBitMedicine;
@@ -701,15 +703,19 @@ void Console::status(Writer& w) {
 }
 
 // Moegliche Aktionen als Buchstaben: M Medizin, B Baden, F Fuettern, S Spielen, K Kuchen,
-// L Licht aus; "-" = keine bzw. keine Spielminute (Ei, tot, vor der ersten Minute).
+// L Licht aus, E Licht an (ein), H Abholen aus der Betreuung, R Spielen waere ruhiges Spiel
+// (nur zusammen mit S); "-" = keine bzw. keine Spielminute (Ei, tot, vor der ersten Minute).
 void Console::canLetters(Writer& w) {
     const game::Pet& p = pet_;
     int n = 0;
     if (p.minute() >= 0 && !p.dead() && p.mode() != game::kEgg) {
-        const bool can[] = {p.canMedicine(), p.canBath(), p.canFeed(), p.canPlay(), p.canCake(), p.canLightOff()};
-        for (int k = 0; k < 6; k++) {
+        const bool play = p.canPlay();
+        const bool can[] = {p.canMedicine(), p.canBath(),     p.canFeed(),    play,
+                            p.canCake(),     p.canLightOff(), p.canLightOn(), p.canDaycareEnd(),
+                            play && p.playIsQuiet()};
+        for (int k = 0; k < 9; k++) {
             if (can[k]) {
-                w.ch("MBFSKL"[k]);
+                w.ch("MBFSKLEHR"[k]);
                 n++;
             }
         }
@@ -742,7 +748,7 @@ double* Console::petValue(int v) {
 namespace {
 const char* const kStateNames[] = {"min",    "tag",     "uhr",   "stufe",  "modus",       "hp",      "satt",
                                    "fit",    "spass",   "hyg",   "haeufchen", "licht",    "krank",   "medizin_bis",
-                                   "unruhig", "allein", "mangel", "kann",   "zustand",     "rng",     "tot",
+                                   "unruhig", "allein", "mangel", "mangel_stark", "kann", "zustand", "rng", "tot",
                                    "ende",   "ursache", "gesamt", "enden", "seed",        "schwierigkeit", "start"};
 }
 
@@ -796,6 +802,10 @@ bool Console::value(const char* name, Writer& w) {
     } else if (eq(name, "mangel")) {
         uint32_t m = 0;
         for (int c = 0; c < game::kCauseCount; c++) m |= p.deficit(c) ? 1u << c : 0u;
+        w.hex(m);
+    } else if (eq(name, "mangel_stark")) {
+        uint32_t m = 0;
+        for (int c = 0; c < game::kCauseCount; c++) m |= p.deficitStrong(c) ? 1u << c : 0u;
         w.hex(m);
     } else if (eq(name, "kann")) {
         canLetters(w);
@@ -921,16 +931,17 @@ void Console::cmdAct(int argc, char** argv) {
         replyErr("act", "act <aktion> (help)");
         return;
     }
-    enum Act { kLook, kFeed, kCake, kPlay, kBath, kClean, kMed, kLight, kDayIn, kDayOut, kWake };
+    enum Act { kLook, kFeed, kCake, kPlay, kBath, kClean, kMed, kLight, kLightOn, kDayIn, kDayOut, kWake };
     struct ActName {
         const char* name;
         Act act;
         bool arg;  // ein optionales Argument
     };
-    static const ActName kActs[] = {{"blick", kLook, false},   {"fuettern", kFeed, false}, {"kuchen", kCake, false},
-                                    {"spielen", kPlay, true},  {"baden", kBath, false},    {"sauber", kClean, true},
-                                    {"medizin", kMed, false},  {"licht", kLight, false},   {"abgabe", kDayIn, false},
-                                    {"betreuung", kDayIn, false}, {"abholen", kDayOut, false}, {"wecken", kWake, false}};
+    static const ActName kActs[] = {{"blick", kLook, false},      {"fuettern", kFeed, false},     {"kuchen", kCake, false},
+                                    {"spielen", kPlay, true},     {"baden", kBath, false},        {"sauber", kClean, true},
+                                    {"medizin", kMed, false},     {"licht", kLight, false},       {"licht_aus", kLight, false},
+                                    {"licht_an", kLightOn, false}, {"abgabe", kDayIn, false},     {"betreuung", kDayIn, false},
+                                    {"abholen", kDayOut, false},  {"wecken", kWake, false}};
     const char* a = argv[1];
     const ActName* an = nullptr;
     for (const ActName& x : kActs) {
@@ -981,11 +992,15 @@ void Console::cmdAct(int argc, char** argv) {
         case kLight:
             if (!p.canLightOff()) deny = "nicht moeglich (aus bzw. Uhrzeit)";
             break;
+        case kLightOn:
+            if (!p.canLightOn()) deny = "nicht moeglich (schon an)";
+            break;
         case kDayIn:
             if (p.mode() == game::kDaycare) deny = "schon in Betreuung";
             break;
         case kDayOut:
             if (p.mode() != game::kDaycare) deny = "nicht in Betreuung";
+            else if (!p.canDaycareEnd()) deny = "noch nicht moeglich (Mindestdauer)";
             break;
         default:
             break;
@@ -1019,6 +1034,9 @@ void Console::cmdAct(int argc, char** argv) {
             break;
         case kLight:
             p.lightOff();
+            break;
+        case kLightOn:
+            p.lightOn();
             break;
         case kDayIn:
             p.daycareStart();

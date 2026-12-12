@@ -37,9 +37,18 @@ std::string cfgJson(const SimConfig& c);
 // Text-Parameter lesen (z. B. profile.aktiv.name).
 std::string getText(const SimConfig& c, const std::string& path);
 
+// Standardwerte vor dem Balancing (Paket A) setzen: Schwellen Verhungern/Langeweile 10, keine
+// mittlere Zone, Erholung blockiert, Heil-Buff immer, Spielen ab 80 HP ohne ruhiges Spiel,
+// Allein-Schutz 360 min/Tag, Haeufchen nachts wie am Tag, Spass in der Schonzeit wie Abbau,
+// Aufwachen nach 1 min Licht, Betreuung Untergrenzen 40/40/10, kein Morgen-Ritual, kein
+// Kontroll-Blick, Schwierigkeit 100/100/100, 110/165/200, 115/200/200. Das Licht-Fenster
+// (Licht aus bis Taghell) ist kein Regler und bleibt neu.
+void setPreBalancing(SimConfig& c);
+
 // Testfaelle je Bereich
 void configCases();  // test_config.cpp: Laden, Normalisieren, YAML-Leser
 void ruleCases();    // test_rules.cpp: Regeln, Laeufe, Statistik, Beispiel-Laeufe
+void reglerCases();  // test_regler.cpp: Regeln aus Runde G als Regler (S9)
 void consoleCases(); // test_console.cpp: Konsolen-Protokoll, Test-Kind ueber das Protokoll, Replay
 
 }  // namespace test
