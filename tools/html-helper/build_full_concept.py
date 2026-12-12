@@ -34,6 +34,7 @@ NOTES = [
     "konzept_spiel_minispiele",
     "konzept_spiel_tag",
     "konzept_spiel_bedienung",
+    "konzept_spiel_grafik",
 ]
 OVERVIEW_TITLE = "Überblick: virtuelles Haustier"
 # Vor dieser Ueberschrift (Note, Text) kommt das Tasten-Schaubild.

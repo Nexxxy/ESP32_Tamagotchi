@@ -41,9 +41,18 @@
          aendert keine Datei; sonst laedt es Fehlendes in der gelockten Version nach
          (Netz noetig). Ohne -Update mit --lockfile_mode=error: passt MODULE.bazel.lock
          nicht zu MODULE.bazel, bricht der Schritt mit Hinweis auf -Update ab.
+     11. uv und Analyse-Projekt (tools/ps/uv-env.ps1): portables uv laut tools/uv-pins.yaml
+         nach tools/uv/ laden (ZIP, SHA-256 gepinnt, Gegenprobe "uv --version"), das
+         gepinnte Python (python_version, exakt mit Patch) projektlokal nach
+         tools/uv/python installieren (kein System-Python, keine Registry-Eintraege) und
+         "uv sync" fuer helper/analysis ausfuehren (venv helper/analysis/.venv, nur
+         Standardbibliothek). Ohne -Update mit --locked: passt helper/analysis/uv.lock
+         nicht zu pyproject.toml, bricht der Schritt mit Hinweis auf -Update ab.
+         Gegenprobe: Python-Version im Projekt-venv. Netz nur beim ersten Lauf.
 
     Startet in Schritt 10 den Bazel-Server (ueber bz). Fuehrt nie "pio upgrade",
-    "pio pkg update" oder "pio system prune" aus; installiert nichts in MSYS2.
+    "pio pkg update" oder "pio system prune" aus; installiert nichts in MSYS2 und
+    nichts global (uv, Python und Cache liegen in tools/uv/).
 
 .PARAMETER Msys2Root
     MSYS2-Ordner (z. B. C:\msys64) oder direkt dessen Umgebung (z. B. C:\msys64\ucrt64)
@@ -55,7 +64,8 @@
     libs/pIO-IDF/VERSION.yaml und SHA256SUMS neu erzeugen (nach einer Pin-Aenderung).
     Ausserdem darf "bz vendor" MODULE.bazel.lock aktualisieren und vendor/ neu
     vendoren (nach einer Aenderung an MODULE.bazel). MODULE.bazel.lock einchecken;
-    vendor/ ist git-ignoriert und wird nicht eingecheckt.
+    vendor/ ist git-ignoriert und wird nicht eingecheckt. Ausserdem darf "uv sync"
+    helper/analysis/uv.lock aktualisieren (nach einer Aenderung an pyproject.toml).
 
 .EXAMPLE
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
@@ -81,6 +91,7 @@ $RepoRoot = $PSScriptRoot
 . (Join-Path $RepoRoot 'tools\ps\esp-port.ps1')
 . (Join-Path $RepoRoot 'tools\ps\bazel-vendor.ps1')
 . (Join-Path $RepoRoot 'tools\ps\host-gcc.ps1')
+. (Join-Path $RepoRoot 'tools\ps\uv-env.ps1')
 
 # ---------------------------------------------------------------------------
 # Hilfsfunktionen
@@ -240,6 +251,131 @@ function Install-Bazel {
     }
     Write-Step "Bazel $($Pins.Version) installiert: $bazelExe"
     return [pscustomobject]@{ Path = $bazelExe; Downloaded = $true }
+}
+
+# Setzt die UV_*-Variablen (tools/ps/uv-env.ps1) im Prozess, damit uv nur in tools\uv
+# arbeitet (Python, Cache, Tools) und kein System-Python benutzt.
+function Set-UvProcessEnv {
+    $vars = Get-UvEnvVars -RepoRoot $RepoRoot
+    foreach ($name in $vars.Keys) {
+        Set-Item -LiteralPath ('env:' + $name) -Value ([string]$vars[$name])
+    }
+}
+
+# Ruft uv auf (Ausgabe direkt auf die Konsole). Wirft bei Exit-Code ungleich 0.
+function Invoke-UvStep {
+    param([string]$Uv, [string[]]$Arguments, [string]$What)
+    $oldEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Uv @Arguments 2>&1 | ForEach-Object { Write-Host "[uv] $_" }
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $oldEap
+    }
+    if ($code -ne 0) {
+        throw "$What fehlgeschlagen (Exit $code): uv $($Arguments -join ' ')"
+    }
+}
+
+# Portables uv nach tools\uv laden (ZIP, SHA-256 gepinnt) oder ein vorhandenes pruefen.
+function Install-Uv {
+    param($Pins)
+    $uvDir = Join-Path $RepoRoot 'tools\uv'
+    $uvExe = Join-Path $uvDir 'uv.exe'
+
+    if (Test-Path -LiteralPath $uvExe -PathType Leaf) {
+        $problem = Test-UvVersion -Path $uvExe -Version $Pins.Version
+        if ($null -eq $problem) {
+            Write-Step "uv $($Pins.Version) vorhanden und geprueft (--version): $uvExe"
+            return [pscustomobject]@{ Path = $uvExe; Downloaded = $false }
+        }
+        Write-Step "Vorhandene uv.exe verworfen: $problem"
+        Remove-Item -LiteralPath $uvExe -Force
+    }
+
+    if (-not (Test-Path -LiteralPath $uvDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $uvDir | Out-Null
+    }
+    $tmpZip = Join-Path $uvDir 'uv-download.tmp.zip'
+    $tmpDir = Join-Path $uvDir 'uv-extract.tmp'
+    foreach ($p in @($tmpZip, $tmpDir)) {
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+    }
+
+    Write-Step "Lade uv $($Pins.Version): $($Pins.Url)"
+    $oldProgress = $ProgressPreference
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            Invoke-WebRequest -Uri $Pins.Url -OutFile $tmpZip -UseBasicParsing
+        }
+        catch {
+            throw "Download von $($Pins.Url) fehlgeschlagen: $($_.Exception.Message)"
+        }
+
+        $actual = Get-Sha256 -Path $tmpZip
+        if ($actual -ne $Pins.Sha256) {
+            throw ("SHA-256 der geladenen uv-ZIP weicht ab: ist {0}, Pin {1}. Nichts installiert." -f $actual, $Pins.Sha256)
+        }
+        Write-Step "SHA-256 der uv-ZIP stimmt mit dem Pin ueberein"
+
+        Expand-Archive -LiteralPath $tmpZip -DestinationPath $tmpDir -Force
+        foreach ($name in @('uv.exe', 'uvx.exe', 'uvw.exe')) {
+            $src = Join-Path $tmpDir $name
+            if (Test-Path -LiteralPath $src -PathType Leaf) {
+                Copy-Item -LiteralPath $src -Destination (Join-Path $uvDir $name) -Force
+            }
+        }
+        if (-not (Test-Path -LiteralPath $uvExe -PathType Leaf)) {
+            throw "uv.exe fehlt in der geladenen ZIP ($($Pins.Url))"
+        }
+        $problem = Test-UvVersion -Path $uvExe -Version $Pins.Version
+        if ($null -ne $problem) {
+            Remove-Item -LiteralPath $uvExe -Force
+            throw "Geladene uv.exe ungueltig: $problem. Nichts installiert."
+        }
+    }
+    finally {
+        $ProgressPreference = $oldProgress
+        foreach ($p in @($tmpZip, $tmpDir)) {
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+        }
+    }
+    Write-Step "uv $($Pins.Version) installiert: $uvExe"
+    return [pscustomobject]@{ Path = $uvExe; Downloaded = $true }
+}
+
+# Gepinntes Python projektlokal installieren (tools\uv\python) und das Analyse-Projekt
+# (helper\analysis) synchronisieren (venv helper\analysis\.venv). Ohne -Update mit --locked:
+# passt uv.lock nicht zu pyproject.toml, bricht der Schritt mit Hinweis auf -Update ab.
+function Sync-UvProject {
+    param($Pins, [string]$UvExe, [switch]$Update)
+    Set-UvProcessEnv
+    $projectDir = Join-Path $RepoRoot 'helper\analysis'
+    Assert-Path -Path (Join-Path $projectDir 'pyproject.toml') -What 'helper\analysis\pyproject.toml'
+
+    $pyFile = Join-Path $projectDir '.python-version'
+    Assert-Path -Path $pyFile -What 'helper\analysis\.python-version'
+    $pyRaw = [System.IO.File]::ReadAllText($pyFile).Trim()
+    if ($pyRaw -cne $Pins.PythonVersion) {
+        throw ("helper\analysis\.python-version ({0}) und python_version in {1} ({2}) stimmen nicht ueberein" -f $pyRaw, $Pins.PinPath, $Pins.PythonVersion)
+    }
+
+    Write-Step "Python $($Pins.PythonVersion) projektlokal installieren (uv python install, nach tools\uv\python)"
+    Invoke-UvStep -Uv $UvExe -What 'Python-Installation' -Arguments @('python', 'install', $Pins.PythonVersion, '--no-bin', '--no-registry')
+
+    $syncArgs = @('sync', '--project', $projectDir, '--python', $Pins.PythonVersion)
+    if ((-not $Update) -and (Test-Path -LiteralPath (Join-Path $projectDir 'uv.lock') -PathType Leaf)) { $syncArgs += '--locked' }
+    Write-Step "Analyse-Projekt synchronisieren: uv $($syncArgs -join ' ')"
+    Invoke-UvStep -Uv $UvExe -What 'uv sync' -Arguments $syncArgs
+
+    # Gegenprobe: Python-Version im Projekt-venv.
+    $r = Invoke-Tool -FilePath $UvExe -Arguments @('run', '--project', $projectDir, '--no-sync', 'python', '--version')
+    Assert-ToolOutput -What 'uv run python --version (Analyse-Projekt)' -Result $r -Patterns @('^Python ' + [regex]::Escape($Pins.PythonVersion) + '\s*$')
+    Write-Step "Analyse-Projekt-Python $($Pins.PythonVersion) bestaetigt"
 }
 
 function Get-PioEnvironment {
@@ -464,13 +600,24 @@ function Invoke-Setup {
     $vendorWatch.Stop()
     Write-Step ("Vendor-Schritt fertig in {0}" -f (Format-IdfSeconds $vendorWatch))
 
+    # 11: uv, gepinntes Python und Analyse-Projekt (helper\analysis)
+    $uvWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $uvPins = Read-UvPins -RepoRoot $RepoRoot
+    Write-Step "uv-Pin: $($uvPins.Version), SHA-256 $($uvPins.Sha256), Python $($uvPins.PythonVersion)"
+    $uv = Install-Uv -Pins $uvPins
+    Sync-UvProject -Pins $uvPins -UvExe $uv.Path -Update:$Update
+    $uvWatch.Stop()
+    Write-Step ("uv-Schritt fertig in {0}" -f (Format-IdfSeconds $uvWatch))
+
     # Zusammenfassung
     $installed = @(@($platform, $toolchain, $framework, $esptoolpy) | Where-Object { $_.Installed }).Count
     $bazelState = 'geprueft'
     if ($bazel.Downloaded) { $bazelState = 'neu geladen' }
+    $uvState = 'geprueft'
+    if ($uv.Downloaded) { $uvState = 'neu geladen' }
     $portState = 'nicht gesetzt'
     if ($null -ne $espPort) { $portState = $espPort }
-    Write-Step "Fertig. Bazel $($bazelPins.Version) ($bazelState), gcc $($pioPins['gcc_version']), esptool $($pioPins['esptool_version']), Python $($pioPins['python_version']), PC-Compiler GCC $($hostGcc.Version) ($($hostGcc.Dir)); nachinstallierte pio-Pakete: $installed; SDK $($sdk.State) ($($sdk.Files) Dateien); ESP_PORT $portState; vendor/ $($vendor.State) ($($vendor.Files) Dateien)."
+    Write-Step "Fertig. Bazel $($bazelPins.Version) ($bazelState), gcc $($pioPins['gcc_version']), esptool $($pioPins['esptool_version']), Python $($pioPins['python_version']), uv $($uvPins.Version) ($uvState) mit Analyse-Python $($uvPins.PythonVersion), PC-Compiler GCC $($hostGcc.Version) ($($hostGcc.Dir)); nachinstallierte pio-Pakete: $installed; SDK $($sdk.State) ($($sdk.Files) Dateien); ESP_PORT $portState; vendor/ $($vendor.State) ($($vendor.Files) Dateien)."
 }
 
 try {

@@ -9,6 +9,8 @@ status: aktiv
 Teil von [[konzept_spiel]]. Kurze Geschicklichkeitsspiele, die der Spieler mit
 dem Tier spielt. Jedes dauert höchstens 40 Sekunden, und das Ergebnis
 bestimmt, wie viel Spaß es dem Tier bringt ([[konzept_spiel_werte#Spaß]]).
+Die Werte der Wirkung stehen als Parameter in `params.json`
+([[konzept_spiel#Wo die Zahlen stehen]]).
 
 ## Zusammenfassung
 
@@ -24,14 +26,18 @@ machen und Baden kurze Minispiele.
   Minispiel.
 - **Höchstdauer 40 s:** Danach ist die Runde vorbei, auch wenn der Spieler
   noch nicht verloren hat.
-- **Wirkung:** Jede Runde bringt +30 Spaß als Grundwert, dazu einen
-  Bonus von bis zu +20 je nach Punkten oder Distanz, zusammen also höchstens
-  +50. Fitness kostet jede Runde 20, unabhängig vom Ergebnis.
+- **Wirkung:** Jede Runde bringt Spaß als Grundwert (`aktionen.spielen_spass`),
+  dazu einen Bonus bis `aktionen.spielen_bonus` je nach Punkten oder Distanz.
+  Fitness kostet jede Runde `aktionen.spielen_fitness`, unabhängig vom
+  Ergebnis.
 - **Nur Spaß:** Minispiele wirken nicht auf Satt.
-- **Wann gespielt werden kann:** HP ab 50, Fitness ab 40, Satt ab 30
-  ([[konzept_spiel#Aktionen]]). Unter HP 50 ist nur ein ruhiges Spiel möglich:
-  halber Spaß, halbe Fitness-Kosten ([[konzept_spiel_werte#Spaß]]). Aus voller
-  Fitness reicht das für höchstens vier Runden am Stück.
+- **Wann gespielt werden kann:** HP ab `aktionen.spielen_ab_hp`, Fitness ab
+  `aktionen.spielen_ab_fitness`, Satt ab `aktionen.spielen_ab_satt`
+  ([[konzept_spiel#Aktionen]]). Unter der HP-Grenze ist nur ein ruhiges Spiel
+  möglich: ein Teil des Spaßes und der Fitness-Kosten
+  (`aktionen.spielen_krank_spass`, `aktionen.spielen_krank_fitness`;
+  [[konzept_spiel_werte#Spaß]]). Aus voller Fitness reicht das nur für wenige
+  Runden am Stück.
 
 **[offen]** Wie rechnen sich Punkte bzw. Distanz je Spiel in den Bonus um?
 
@@ -68,6 +74,14 @@ Häufchen weg bzw. das Tier sauber.
 
 **[offen]** Wie die beiden ablaufen, wie lange sie dauern und ob das Ergebnis
 zählt (z. B. mehr Hygiene bei gutem Ergebnis).
+
+## Platzhalter bis zur Umsetzung
+
+Solange die Minispiele nicht gebaut sind, gibt es für Spielen, Sauber machen,
+Baden und Medizin keinen Ablauf: Die Aktion wirkt sofort und gelingt (Spielen
+zählt als voll gelungen), kurz erscheint „coming soon“, dann geht es zurück ins
+Zimmer ([[konzept_spiel_bedienung#Platzhalter „coming soon“]], technisch
+[[plan_core]] CO15). Die echten Minispiele ersetzen diesen Platzhalter.
 
 ## Offene Fragen
 

@@ -56,7 +56,8 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 | `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte |
 | `tools/bazel/` | portables `bazel.exe`, git-ignoriert |
 | `tools/ref-pio/` | PlatformIO-Referenzpaket (Messlatte für Flags und Images) |
-| `tools/*.yaml` | Pins (`pio-pins.yaml`, `bazel-pins.yaml`, `host-pins.yaml`) |
+| `tools/uv/` | portables uv samt projektlokalem Python und Cache für die Analyse-Skripte unter `helper/analysis/`, git-ignoriert |
+| `tools/*.yaml` | Pins (`pio-pins.yaml`, `bazel-pins.yaml`, `host-pins.yaml`, `uv-pins.yaml`) |
 | `vendor/` | Bazel-Abhängigkeiten aus `bazel vendor`, git-ignoriert; eingecheckt nur `VENDOR.bazel` |
 | `_build/` | Output-Root von Bazel, git-ignoriert (`bazel-*`-Links an der Wurzel ebenso) |
 | Wurzel | `setup.ps1`, `start_env.ps1`, `bz.ps1`, `.bazelrc`, `.bazelversion`, `.bazelignore`, `MODULE.bazel`, `MODULE.bazel.lock`, `BUILD.bazel`, `.vscode/settings.json`; erzeugt: `.env.local.ps1` |
@@ -64,8 +65,8 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 ## Die Teile
 
 - [[arch_build_umgebung]] — Einrichtung (`setup.ps1`), Suche des PC-Compilers,
-  Umgebung (`.env.local.ps1`, `start_env.ps1`, `bz.ps1`), Pins und Lockfiles,
-  `vendor/`, Bazel-Konfiguration.
+  Umgebung (`.env.local.ps1`, `start_env.ps1`, `bz.ps1`), uv und Python für die
+  Analyse-Skripte, Pins und Lockfiles, `vendor/`, Bazel-Konfiguration.
 - [[arch_build_toolchain]] — Plattformen, Repo-Regeln `@xtensa_gcc` und
   `@esp_tools`, `cc_toolchain`, Flags in Referenz-Reihenfolge, `__FILE__`-Abbildung.
 - [[arch_build_host]] — PC-Toolchain: MSYS2-GCC als zweite C++-Toolchain

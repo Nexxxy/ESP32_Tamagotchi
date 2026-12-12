@@ -33,7 +33,9 @@ den lokalen Server aus `pflege_sim.ps1`.
 - Ohne Server (Doppelklick auf die HTML-Datei, `file://`, Server nicht
   erreichbar) hat die Seite kein Parameter-Schema: Sie zeigt nur einen Hinweis
   mit dem Grund, ohne Regler; Öffnen, Speichern und Simulieren sind gesperrt.
-- Optional für die Node-Tests der Seite: Node.js.
+- Optional für die Node-Tests der Seite: Node.js. Die Analyse-Skripte brauchen
+  Node nicht, sie laufen mit dem projektlokalen uv und Python (Schritt 11 von
+  `setup.ps1`).
 
 ## Ablauf
 
@@ -206,13 +208,17 @@ das vollständige Ergebnis; mit `--agg` kommt das Aggregat je Altersstufe dazu
 Die Skripte unter `helper/analysis/` rufen `pflege_sim.exe` auf und werten
 dessen JSON aus (Pflegefrequenz je Profil und Lebensstufe, Rekonstruktion der
 Pflege-Ereignisse aus dem Beispiel-Lauf, Vergleich zweier Ergebnisse). Vorher
-`.\bz.ps1 build //tools/sim:pflege_sim`. Aufruf, Optionen und Ausgabeformate:
+`.\bz.ps1 build //tools/sim:pflege_sim`. Die Skripte sind Python (nur
+Standardbibliothek) und laufen über das projektlokale uv aus der aktivierten
+Umgebung (`. .\start_env.ps1`, uv richtet `setup.ps1` ein):
+`uv run --project helper/analysis helper/analysis/<skript>.py <Optionen>`.
+Aufruf, Optionen und Ausgabeformate:
 [helper/analysis/helper.md](../../helper/analysis/helper.md). Für eine
 Balancing-Runde (Varianten, Raster über Abbau und HP-Verlust, Bestätigung mit
-mehr Leben, Nur-Medizin-Szenario) gibt es dort die Skripte `balancing_*.js`.
+mehr Leben, Nur-Medizin-Szenario) gibt es dort die Skripte `balancing_*.py`.
 Das Schultag-Ziel (Tier übersteht 7:30 bis 16:00 ohne jede Aktion, gemessen an
 echten, nicht kranken Morgenständen aus Sim-Leben je Lebensstufe) prüft
-`schultag_echt.js` mit `echt.js`; Ergebnisse stehen in
+`schultag_echt.py` mit `echt.py`; Ergebnisse stehen in
 [[research_spiel_balancing#^9-39]].
 
 ### Test-Kind benutzen

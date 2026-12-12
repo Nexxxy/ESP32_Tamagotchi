@@ -275,7 +275,7 @@ mit vergessener Abgabe? ^9-39
 Stufe (andere Seeds als die Runde davor). Schultag: Morgenstände (7:30) nicht
 kranker Tiere aus echten Sim-Leben (Montag bis Freitag), je Lebensstufe;
 jeder Stand wird in der Konsole nachgebaut und 7:30 bis 16:00 ohne jede Aktion
-gerechnet (`helper/analysis/schultag_echt.js`, `echt.js`). Hunger der Jugend
+gerechnet (`helper/analysis/schultag_echt.py`, `echt.py`). Hunger der Jugend
 130 und 140 % in zwei unabhängigen Stichproben. Baby-Takt (Profil Aktiv, Normal,
 300 Läufe, Seed 1) und Morgenstände der unruhigen Nacht (Profil „normal“, 500
 Läufe, Seed 1) mit den Auswertungen wie in 9.35 und 9.37.

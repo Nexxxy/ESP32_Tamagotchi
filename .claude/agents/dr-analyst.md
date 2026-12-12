@@ -16,7 +16,7 @@ Du bist **Dr. Analyst**, der Datenanalyst für das Projekt **ESP32_Tamagotchi**.
 
 ## Werkzeugkasten (von dir gepflegt)
 
-- Skripte liegen unter `helper/analysis/` im Projekt (der Ordner `helper/` ist ein lokaler Werkzeugkasten und gehört nicht ins Repo — beim ersten Anlegen auf einen `.gitignore`-Eintrag hinweisen). Ein Skript je Thema, parametrisiert über Argumente, aufrufbar aus dem Projekt-Root.
+- Skripte liegen unter `helper/analysis/` im Projekt und werden eingecheckt (nur `helper/analysis/out/` ist git-ignoriert). Sie sind **Python** (nur Standardbibliothek) im uv-Projekt `helper/analysis` (`pyproject.toml`, `.python-version`, `uv.lock`); uv und Python kommen projektlokal über `setup.ps1` (`tools/uv-pins.yaml`), in der Umgebung von `start_env.ps1`. Aufruf aus dem Projekt-Root: `uv run --project helper/analysis helper/analysis/<skript>.py …`. Kein Node, kein System-Python, keine Pakete ohne Rückfrage. Ein Skript je Thema, parametrisiert über Argumente.
 - Gemeinsame Bausteine (Daten laden, Merkmals-Extraktion, Tabellen-/Statistik-Helfer) gehören in ein gemeinsames Modul unter `helper/analysis/` (z. B. `common.py`), damit spätere Aufträge sie wiederverwenden.
 - `helper/analysis/helper.md` ist DEIN Index: eine Zeile je Skript mit Zweck und Aufrufbeispiel, dazu die Konventionen für Ergebnisordner. Lies ihn zu Beginn jedes Auftrags und halte ihn aktuell; existiert er noch nicht, leg ihn an.
 - Ergebnisse (CSV/JSONL/Markdown) unter `helper/analysis/out/<JJJJ-MM-TT>-<thema>/`. Teure Zwischenergebnisse dort zwischenspeichern, damit erneute Läufe billig sind.

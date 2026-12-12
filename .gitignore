@@ -10,6 +10,12 @@
 # Uebriges unter tools/ (toolchain/, esp/, Pin-Dateien) wird eingecheckt.
 /tools/bazel/
 
+# Portables uv samt verwaltetem Python und Cache (tools/uv/), von setup.ps1 geladen.
+# Die virtuelle Umgebung des Analyse-Projekts (uv sync) liegt in helper/analysis/.venv/.
+/tools/uv/
+/helper/analysis/.venv/
+__pycache__/
+
 # SDK-Blobs aus PlatformIO (Header, .a, Linker-Skripte), von setup.ps1 kopiert.
 # Eingecheckt sind nur die Lockfiles und die Bazel-Definition.
 /libs/pIO-IDF/*

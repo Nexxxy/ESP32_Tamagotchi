@@ -20,8 +20,9 @@ Quelle der Wahrheit.
   nach, die fehlen.
 - MSYS2 mit dem UCRT64-GCC ist installiert (mindestens GCC 13); `setup.ps1`
   installiert nichts in MSYS2, s. [[#MSYS2 einrichten (PC-Compiler)]].
-- Netz beim ersten Lauf eines frischen Klons: Bazel selbst und die Bazel-Abhängigkeiten
-  für `vendor/` kommen aus dem Netz. Danach baut das Repo ohne Netz.
+- Netz beim ersten Lauf eines frischen Klons: Bazel selbst, die Bazel-Abhängigkeiten
+  für `vendor/` sowie uv und sein Python kommen aus dem Netz. Danach baut das Repo
+  ohne Netz.
 - Für die Port-Erkennung: das Board hängt per USB am Rechner (optional).
 
 ## Ablauf
@@ -31,7 +32,8 @@ Quelle der Wahrheit.
 1. `setup.ps1` ausführen. Es liest die Versionen aus den Lockfiles, prüft die
    Hashes, installiert Fehlendes per `pio pkg install`, sucht den PC-Compiler
    (Schritt 6), erkennt den COM-Port (Schritt 7), kopiert das SDK (Schritt 9) und
-   holt die Bazel-Abhängigkeiten nach `vendor/` (Schritt 10).
+   holt die Bazel-Abhängigkeiten nach `vendor/` (Schritt 10) und richtet uv mit
+   projektlokalem Python für die Analyse-Skripte ein (Schritt 11).
 2. Den Lauf bei Bedarf wiederholen: `setup.ps1` ist idempotent.
 3. `vendor/` ist nicht in git. Ein frischer Klon holt es mit diesem Lauf (Netz nötig,
    ca. 80 MB); ist `vendor/` aktuell, braucht Schritt 10 kein Netz.
@@ -76,6 +78,19 @@ bricht `setup.ps1` in Schritt 6 ab, bevor es `.env.local.ps1` schreibt.
 2. `setup.ps1 -Update` ausführen; es hasht das SDK neu.
 3. Die geänderten Lockfiles einchecken. Blob-Inhalt landet nie im Git.
 
+### uv und Analyse-Python aktualisieren
+
+1. In `tools/uv-pins.yaml` `uv_version` und `uv_sha256` (SHA-256 der
+   Windows-ZIP desselben Releases) bzw. `python_version` (exakt mit Patch)
+   ändern; bei einer neuen Python-Version dieselbe Version in
+   `helper/analysis/.python-version` und `requires-python` in
+   `helper/analysis/pyproject.toml` nachziehen.
+2. `setup.ps1 -Update` ausführen (Netz nötig); es lädt uv bzw. Python neu und
+   aktualisiert `helper/analysis/uv.lock`.
+3. `helper/analysis/uv.lock` einchecken. `tools/uv/` ist git-ignoriert.
+4. Meldet `start_env.ps1` einen gelben Hinweis „uv fehlt“, fehlt
+   `tools\uv\uv.exe`: `setup.ps1` ausführen und die Umgebung neu laden.
+
 ### Arduino-Core aktualisieren
 
 1. `tools/ps/vendor-arduino.ps1 -Update` ausführen (von Hand; `setup.ps1` ruft
@@ -106,7 +121,8 @@ bricht `setup.ps1` in Schritt 6 ab, bevor es `.env.local.ps1` schreibt.
   Abweichung laut ab („Umgebung NICHT aktiviert", die Shell bleibt am Leben).
   Zusätzlich prüft es `gcc --version`, `python --version` und `bazel --version`
   (gegen `.bazelversion`) sowie den PC-Compiler (Maschine und Mindestversion aus
-  `tools/host-pins.yaml`).
+  `tools/host-pins.yaml`). Ist `tools\uv\uv.exe` vorhanden, prüft es auch
+  `uv --version` gegen `tools/uv-pins.yaml`.
 - `esptool version` prüft nur `setup.ps1`; der Python-Start ist für
   `start_env.ps1` zu langsam.
 - Der Build prüft die Werkzeuge ebenso, wenn Bazel die Repo-Regeln auswertet

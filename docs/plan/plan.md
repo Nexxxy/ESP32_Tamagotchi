@@ -32,9 +32,14 @@ Format-Regeln für Plan-Files:
 - [[plan_system]]: Firmware-Architektur (Grafik-Engine, Uhr und Spielzeit,
   Persistenz, Debug-Konsole und Log), geplant, wartet auf das Go.
 - [[plan_sim]]: Spiellogik und Pflege-Simulator in C++ (eine Quelle für
-  Gerät und Simulator), MSYS2-GCC als PC-Toolchain (S0 bis S12 erledigt, offen
-  nur S13, die Umstellung der Analyse-Skripte auf Python mit uv); kommt vor der
-  Firmware-Spiellogik. Regeln und Balancing-Details: [[plan_sim_balancing]].
+  Gerät und Simulator), MSYS2-GCC als PC-Toolchain (alle Tasks S0 bis S13
+  erledigt, auch die Umstellung der Analyse-Skripte auf Python mit uv; die
+  Restpunkte stehen in [[plan_core]], der Plan ist archivierbar). Regeln und
+  Balancing-Details: [[plan_sim_balancing]].
+- [[plan_core]]: Spielkern auf dem Gerät (`GameSession`, Spielzeit und
+  Wanduhr, Nachrechnen der Aus-Zeit, Spielstand) und alle Aufgaben der
+  Anzeige und Bedienung aus dem Konzept; Teil 1 läuft auf dem PC und ist ohne
+  Hardware umsetzbar, offene Fragen in Runde M.
 
 Der Bazel-Build für den ESP32 ([[plan_build]]) ist abgeschlossen und liegt im
 [[archiv]]; Folge-Themen und Auffälligkeiten sammelt [[todo]].

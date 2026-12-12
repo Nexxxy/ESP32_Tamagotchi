@@ -1,0 +1,10 @@
+[project]
+name = "pflege-analysis"
+version = "0.0.0"
+description = "Analyse-Skripte fuer den Pflege-Simulator (pflege_sim.exe), nur Python-Standardbibliothek"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+# Kein installierbares Paket: die Skripte werden direkt ausgefuehrt (uv run ... <skript>.py).
+package = false

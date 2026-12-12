@@ -1,0 +1,12 @@
+# uv-Pins: portables uv (Python-Paketmanager) fuer die Analyse-Skripte unter helper/analysis/,
+# geladen von setup.ps1 nach tools/uv/uv.exe.
+# Flaches YAML: nur key: "value" und #-Kommentare. Gelesen von tools/ps/flat-yaml.ps1.
+# uv_sha256 ist der SHA-256 der Windows-x86_64-ZIP (aus der .sha256-Datei desselben Releases).
+# In uv_url_template wird {version} durch uv_version ersetzt.
+# python_version: von uv verwaltetes CPython (exakt mit Patch), setup.ps1 installiert es
+# projektlokal nach tools/uv/python/ (kein System-Python). Muss zu
+# helper/analysis/.python-version und requires-python in helper/analysis/pyproject.toml passen.
+uv_version: "0.13.15"
+uv_sha256: "acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c"
+uv_url_template: "https://github.com/astral-sh/uv/releases/download/{version}/uv-x86_64-pc-windows-msvc.zip"
+python_version: "3.13.18"

@@ -26,6 +26,10 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
   der GCC aus MSYS2 (UCRT64, sonst MINGW64; Maschine `x86_64-w64-mingw32`,
   Mindestversion GCC 13 aus `tools/host-pins.yaml`). MSYS2 ist Voraussetzung für
   jeden Build; seine Version ist nicht gepinnt.
+- **Analyse-Skripte:** `helper/analysis/` ist ein uv-Projekt mit Python (nur
+  Standardbibliothek). uv und das Python (CPython) liegen gepinnt und
+  projektlokal unter `tools/uv/`; es gibt kein System-Python und keine
+  globale Installation. Node wird dafür nicht gebraucht.
 - **Ergebnis:** ein gültiges Image, das per USB geflasht wird und seriell etwas
   ausgibt.
 - **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
@@ -63,7 +67,9 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `tools/pio-pins.yaml` | PlatformIO-Pakete (`platform`, `toolchain`, `framework`, `esptoolpy`) und Gegenproben (`gcc_version`, `gcc_build`, `esptool_version`, `python_version`, `pio_core_version`) |
 | `tools/bazel-pins.yaml` | `bazel_version`, `bazel_sha256`, `bazel_url_template` |
 | `tools/host-pins.yaml` | PC-Compiler: `gcc_min_major` (Mindest-Hauptversion) und `gcc_machine`; keine Version, nur eine Untergrenze |
+| `tools/uv-pins.yaml` | `uv_version`, `uv_sha256` (Windows-ZIP), `uv_url_template`, `python_version` (exakt mit Patch; muss `helper/analysis/.python-version` entsprechen) |
 | `.bazelversion` | Bazel-Version; muss `bazel_version` entsprechen |
+| `helper/analysis/uv.lock` | aufgelöstes Analyse-Projekt (zu `pyproject.toml` passend) |
 | `libs/pIO-IDF/VERSION.yaml` | Herkunft der SDK-Kopie |
 | `libs/pIO-IDF/SHA256SUMS` | Hashes der kopierten SDK-Dateien (`sha256sum`-Format) |
 | `libs/arduino_esp32/SHA256SUMS` | Hashes der Core-Kopie |
@@ -92,6 +98,8 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `vendor/` | ignoriert; eingecheckt nur `vendor/VENDOR.bazel` (`-text`) | `setup.ps1` Schritt 10, braucht einmal Netz |
 | `MODULE.bazel.lock` | eingecheckt | git |
 | `tools/bazel/` | ignoriert | `setup.ps1` (lädt und prüft per SHA-256) |
+| `tools/uv/`, `helper/analysis/.venv/`, `__pycache__/` | ignoriert | `setup.ps1` Schritt 11 (lädt uv per SHA-256, installiert das Python, `uv sync`) |
+| `helper/analysis/pyproject.toml`, `.python-version`, `uv.lock` | eingecheckt | git |
 | `.env.local.ps1` | ignoriert (rechnerspezifisch) | `setup.ps1` |
 | `_build/`, `bazel-*` an der Wurzel | ignoriert | entstehen beim Bauen |
 | `.vscode/settings.json` | eingecheckt (`.gitignore` gibt `.vscode/` frei) | git |

@@ -16,6 +16,7 @@ $__espLibDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 . (Join-Path $__espLibDir 'pio-pkg.ps1')
 . (Join-Path $__espLibDir 'tool-check.ps1')
 . (Join-Path $__espLibDir 'host-gcc.ps1')
+. (Join-Path $__espLibDir 'uv-env.ps1')
 Remove-Variable -Name __espLibDir
 
 # Variablen, die .env.local.ps1 setzen muss (Pfad muss existieren).
@@ -76,6 +77,8 @@ function Get-EspManagedVarNames {
     $names = @{}
     foreach ($n in $EspEnvRequiredVars) { $names[$n] = $true }
     $names['ESP_ENV_ACTIVE'] = $true
+    # uv-Variablen (tools/ps/uv-env.ps1) setzt Enable-EspEnvironment selbst, nicht .env.local.ps1.
+    foreach ($n in (Get-UvEnvVars -RepoRoot (Split-Path -Parent $EnvFile)).Keys) { $names[$n] = $true }
     foreach ($line in [System.IO.File]::ReadAllLines($EnvFile)) {
         $m = [regex]::Match($line, '^\s*\$env:([A-Za-z0-9_]+)\s*=')
         if ($m.Success) { $names[$m.Groups[1].Value] = $true }
@@ -190,6 +193,27 @@ function Enable-EspEnvironment {
             $system32 = Join-Path $systemRoot 'System32'
         }
         $front = @($system32, $RepoRoot, $env:ESP_TOOLCHAIN_BIN)
+
+        # uv (Analyse-Skripte, tools\uv\uv.exe, von setup.ps1 geladen): Variablen setzen,
+        # damit uv nur in tools\uv arbeitet (Python, Cache), und tools\uv in den PATH
+        # (vor einem globalen uv). Fehlt uv noch (setup.ps1 nicht neu gelaufen), bleibt
+        # die Umgebung ohne uv funktionsfaehig; UvVersion ist dann $null.
+        $uvVersion = $null
+        $uvDir = Join-Path $RepoRoot 'tools\uv'
+        $uvExe = Join-Path $uvDir 'uv.exe'
+        if (Test-Path -LiteralPath $uvExe -PathType Leaf) {
+            $uvPins = Read-UvPins -RepoRoot $RepoRoot
+            $problem = Test-UvVersion -Path $uvExe -Version $uvPins.Version
+            if ($null -ne $problem) {
+                throw "uv passt nicht zu tools\uv-pins.yaml: $problem. setup.ps1 erneut ausfuehren."
+            }
+            $uvVars = Get-UvEnvVars -RepoRoot $RepoRoot
+            foreach ($n in $uvVars.Keys) {
+                Set-Item -LiteralPath ('env:' + $n) -Value ([string]$uvVars[$n])
+            }
+            $front += $uvDir
+            $uvVersion = $uvPins.Version
+        }
         $frontKeys = @{}
         foreach ($p in $front) { $frontKeys[(Get-EspPathKey $p)] = $true }
         $rest = @()
@@ -221,5 +245,6 @@ function Enable-EspEnvironment {
         BazelVersion   = $bazelVersion
         GccVersionLine = $gccLine
         HostGccVersion = $hostGcc.Version
+        UvVersion      = $uvVersion
     }
 }

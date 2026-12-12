@@ -40,7 +40,7 @@ bis S12 stehen in [[plan_sim_balancing]].
   mit eingefrorenen Kennzahlen und Hashes je Schwierigkeit). Werte:
   [sim-config.yml](../../tools/html-helper/sim-config.yml).
   `pflege_sim.ps1` startet einen lokalen Python-Server (`http.server`).
-- **Analyse:** `helper/analysis/pflegefrequenz.js` instrumentiert den
+- **Analyse:** `helper/analysis/pflegefrequenz.py` instrumentiert den
   JS-Kern im Speicher.
 - **Compiler:** Auf dem Entwicklerrechner liegt MSYS2 unter
   `G:\programmierung\msys2` mit GCC 16.2 (UCRT64); im PATH der
@@ -160,14 +160,14 @@ Läufe gegen das Gerät startet der Nutzer. Details zu S8 bis S12:
 | S3 | Kind-Modell, Läufe, Statistik, Trace, `pflege_sim.exe` | S2 | erledigt | `.\bz.ps1 build //...` grün; Vergleich mit dem JS-Kern ohne Abweichung (Kennzahlen, Aggregate und Beispiel-Läufe Minute für Minute; Vergleichsskript `parity.js`, mit S5 entfernt); 300 Leben in rund 140 ms gegen rund 1,4 s im JS; Umsetzung: [[arch_sim#Simulator-Programm]], [[spec_sim#Kommandozeile]] |
 | S4 | HTML über den lokalen Server anbinden | S3 | erledigt | `.\bz.ps1 build //...` grün; Server gegen den JS-Kern: dieselben Hashes und Traces; Seite headless geprüft (Ergebnisse, Fortschritt, Abbrechen, Hinweis ohne Server); Umsetzung: [[arch_sim#HTML-Seite und lokaler Server]], [[spec_sim#Lokaler Server]], [[howto_pflege_sim#Starten und rechnen]] |
 | S5 | Tests nach C++, JS-Kern entfernen | S4 | erledigt | `bz run //tools/sim:test` grün mit den eingefrorenen Hashes; Node-Tests der Seite grün (nur noch YAML, `normalize`, `useSchema`, `sectionOf`, `SimClient`); Seite headless geprüft; `parity.js` und der Regel-Code samt eingebautem Schema aus `pflege_sim.html` entfernt; Umsetzung: [[arch_sim#Simulator-Programm]], [[arch_sim#HTML-Seite und lokaler Server]], [[howto_pflege_sim#Tests ausführen]] |
-| S6 | Analyse-Skripte auf die Ausgabe von `pflege_sim.exe` umstellen | S3 | erledigt | `helper/analysis/` ruft `pflege_sim.exe` auf und lädt keinen JS-Kern mehr; das Aggregat der exe reproduziert die frühere JS-Analyse exakt (Vergleich `vergleich.js --mode agg`); Umsetzung: `helper/analysis/helper.md` ([[howto_pflege_sim#Analyse-Skripte benutzen]]) |
+| S6 | Analyse-Skripte auf die Ausgabe von `pflege_sim.exe` umstellen | S3 | erledigt | `helper/analysis/` ruft `pflege_sim.exe` auf und lädt keinen JS-Kern mehr; das Aggregat der exe reproduziert die frühere JS-Analyse exakt (Vergleich `vergleich.py --mode agg`); Umsetzung: `helper/analysis/helper.md` ([[howto_pflege_sim#Analyse-Skripte benutzen]]) |
 | S7 | Konsolen-Protokoll und Test-Kind gegen das PC-Programm | S3, F2 | erledigt | `testkind` bitgleich zum direkten Lauf für alle drei Profile (Kennzahlen und Aggregate); 100 Normal-Leben über das Protokoll in unter 2 s; Replay-Datei ergibt Zeichen für Zeichen dieselben Antworten; der Konsolen-Kern baut für den ESP32 (`bz build //...`); Umsetzung: [[arch_sim_konsole]], [[spec_sim#Konsolen-Protokoll]], [[spec_sim#testkind]] |
 | S8 | Häufchen-Grenze und Hygiene-Abbau je Häufchen | S5 | erledigt | Tests für Obergrenze, Schmutz je Häufchen, Sauber machen, Migration alter Dateien und Aggregat je Altersstufe grün; Hashes neu eingefroren; `kMaxPoops` fest auf Gerät und PC, Exit-Code 3 entfällt; Umsetzung: [[arch_sim#Spiellogik im Kern]], [[spec_pflege_sim#Häufchen und Hygiene]], [[spec_sim#JSON-Ausgabe]] |
 | S9 | Regeln aus Runde G als Regler (Zonen-Strafe, Medizin, Nacht, Licht an, Betreuung; Nachträge ruhiges Spiel, Erholung bei mittlerer Zone, Betreuung „sinkt langsam“, Kontroll-Blick) | S8 | erledigt | Fachtest je Regel in [`test_regler.cpp`](../../tools/sim/test_regler.cpp), die eingefrorenen Hashes laufen mit den Werten vor dem Balancing (`setPreBalancing`); das Konsolen-Protokoll kennt `licht_an`, `kann`-Buchstaben `E`, `H`, `R`, `mangel_stark` und die Zustandsbits 21–25; Umsetzung: [[arch_sim#Spiellogik im Kern]], [[spec_pflege_sim#Mittlere Zone, Erholung und Heil-Buff]], [[spec_sim#Konsolen-Protokoll]] |
 | S10 | Paket A als Standard, Licht aus bis Taghell | S9 | erledigt | Hashes der Standardwerte in `test.cpp` neu eingefroren; [`params.json`](../../tools/sim/schema/params.json) und [`sim-config.yml`](../../tools/html-helper/sim-config.yml) tragen die Werte von Paket A; Umsetzung: [[spec_pflege_sim#Licht]], [[spec_pflege_sim#Betreuung]], [[konzept_spiel_werte#Balancing-Werte]], Entscheidungen in [[decisions]] |
 | S11 | Runde J im Kern (Betreuung kostet Spaß, Langeweile ruht bei Müdigkeit, Medizin-Ablehnung, Nacht-Wecken und Wieder-Einschlafen, Nickerchen-Schutz, Heil-Buff-Fix) | S10 | erledigt | Fachtests in [`test_regler.cpp`](../../tools/sim/test_regler.cpp) und [`test_console.cpp`](../../tools/sim/test_console.cpp), Hashes neu eingefroren; die Konsole kennt `medizin_grund` und das Zustandsbit 26; Umsetzung: [[spec_pflege_sim#Langeweile bei Müdigkeit und Medizin-Ablehnung]], [[spec_pflege_sim#Medizin und Wieder-Einschlafen in der Nacht]], [[spec_pflege_sim#Betreuung]], [[arch_sim#Spiellogik im Kern]], [[arch_sim_konsole#Kind-Modell als Vorlage (kid.h)]], [[spec_sim#Konsolen-Protokoll]], Konzept: [[konzept_spiel_werte#Was HP kostet]], [[konzept_spiel_tag#Aktionen in der Nacht]], Entscheidungen in [[decisions]] |
 | S12 | Werte aus Runde K bestätigen, Hunger der Jugend für das Schultag-Ziel einmessen, als Standard eintragen | S11 | erledigt | Bestätigung mit neuen Leben je Stufe und mit dem Schultag-Szenario aus echten Morgenständen ([[research_spiel_balancing#^9-39]]); [`params.json`](../../tools/sim/schema/params.json) und [`sim-config.yml`](../../tools/html-helper/sim-config.yml) tragen die Werte, die Hashes sind neu eingefroren; Umsetzung: [[konzept_spiel#Anspruch und Schwierigkeit]], [[konzept_spiel_werte#Balancing-Werte]], [[konzept_spiel_leben#Stufen]], Entscheidung in [[decisions]] |
-| S13 | Analyse-Skripte `helper/analysis/` von Node auf Python mit uv umstellen (uv über `setup.ps1` und gepinnt bereitstellen, Skripte nach und nach) | S12 | offen | — |
+| S13 | Analyse-Skripte `helper/analysis/` von Node auf Python mit uv umstellen (uv über `setup.ps1` und gepinnt bereitstellen, Skripte nach und nach) | S12 | erledigt | 2026-12-12: uv und Python gepinnt und projektlokal über `setup.ps1` Schritt 11 (`tools/uv-pins.yaml`, `tools/uv/`), alle 29 Skripte als Python (nur Standardbibliothek) in einem uv-Projekt, Ergebnisse byte-gleich zur Node-Fassung geprüft; Node bleibt nur für die Seiten-Tests; Umsetzung: [[arch_build_umgebung#uv und Python für die Analyse-Skripte]], [[howto_pflege_sim#Analyse-Skripte benutzen]], [[howto_setup#uv und Analyse-Python aktualisieren]], Entscheidung in [[decisions]] |
 
 S0 bis S5 laufen vor der Firmware-Spiellogik; [[plan_system]] F16 geht in S0
 und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
@@ -261,9 +261,10 @@ und S7 auf, F15 (Test-Kind gegen das Gerät) baut auf S7 auf.
 
 ## Doku-Impact
 
-Erledigt (S0 bis S12):
+Erledigt (S0 bis S13):
 
-- **arch:** [[arch_build_umgebung]] (MSYS2-GCC, `HOST_CC_*`, PATH),
+- **arch:** [[arch_build_umgebung]] (MSYS2-GCC, `HOST_CC_*`, PATH, uv und
+  Python für die Analyse-Skripte),
   [[arch_build_host]] (Toolchain, Plattform-Übergang, Schema-Generator),
   [[arch_sim]] (Spiellogik in `src/core`, Simulator, Tests, Aggregat, Server,
   HTML-Seite), [[arch_sim_konsole]] (Konsolen-Kern, Kind-Vorlage, Test-Kind).
@@ -276,8 +277,8 @@ Erledigt (S0 bis S12):
   [[konzept_spiel_leben]], [[konzept_spiel_bedienung]],
   [[konzept_spiel_minispiele]] (Runden G bis K, Balancing).
 - **howto:** [[howto_pflege_sim]] (Simulator starten, Analyse-Skripte,
-  Test-Kind, Tests), [[howto_setup]] (MSYS2); `CLAUDE.md` (Tech-Stack: zweite
-  Toolchain, Test-Kommando unverändert).
+  Test-Kind, Tests), [[howto_setup]] (MSYS2, uv); `CLAUDE.md` (Tech-Stack:
+  zweite Toolchain, uv mit projektlokalem Python, Test-Kommando unverändert).
 - **research:** [[research_spiel_balancing#^9-39]] (Balancing nach den Runden J
   und K).
 - **decisions:** Simulator in C++, MSYS2-GCC, kein WebAssembly; Umsetzung S0,
@@ -286,10 +287,10 @@ Erledigt (S0 bis S12):
 - **plan:** das Konsolen-Protokoll steht in [[plan_system_debug]], was für die
   Firmware noch fehlt, in [[plan_system]] F2 und F15.
 
-Archivierbar, sobald S13 erledigt ist und Engel-Zähler, Aus-Zeit-Boden und
-getrennte Zufallsströme („Bereits entschieden“) in den Plänen der
-Firmware-Spiellogik stehen; die Firmware-Spiellogik beschreibt später eine
-eigene arch-Note.
+Alle Tasks (S0 bis S13) sind erledigt. Engel-Zähler, Aus-Zeit-Boden und
+getrennte Zufallsströme („Bereits entschieden“) stehen jetzt in [[plan_core]];
+damit ist dieser Plan archivierbar (die Archivierung steht aus). Die
+Firmware-Spiellogik beschreibt später eine eigene arch-Note.
 
 ## Offene Entscheidungen
 

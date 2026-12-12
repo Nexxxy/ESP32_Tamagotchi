@@ -17,9 +17,8 @@ simulation:
 # denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat
 # eigene Faktoren je Strafart; die Standardwerte stammen aus dem Balancing,
 # in Prozent für Abbau/HP-Verlust/Krankheit: Normal 80/70/100, Schwer
-# 120/85/100, Ultra 165/85/100 (Konzept: Normal 100/100/100, Schwer
-# 110/165/200, Ultra 115/200/200). Die Schwierigkeit läuft vor allem über
-# den Abbau; die Krankheit ist auf allen Stufen gleich (100 %). Die Faktoren
+# 120/85/100, Ultra 165/85/100. Die Schwierigkeit läuft vor allem über den
+# Abbau; die Krankheit ist auf allen Stufen gleich (100 %). Die Faktoren
 # wirken getrennt: Abbau = Abbauraten Satt, Fitness, Spaß, Hygiene und
 # Schmutz je Häufchen; HP-Verlust = HP-Verluste aus Mängeln; Krankheit =
 # Chance der Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen
@@ -201,14 +200,17 @@ schlaf:
     hp_boden: 40    # HP-Boden [HP], 0–100 in 5er-Schritten
 
 # === Tier – Betreuung ===
-# Betreuung (z. B. während der Schule): einmal am Tag, Hygiene bleibt
-# unverändert, HP sinkt nicht, kein Krankheitswurf, es entstehen keine neuen
-# Häufchen. Abholen geht erst nach der Mindestdauer. Was mit Satt, Fitness,
-# Spaß und liegenden Häufchen passiert, legt „Betreuung: Modus“ fest: sinkt
-# langsam (Standard) = nichts wird angehoben oder weggeräumt, die Werte
-# sinken gebremst; Untergrenzen (alte Regel) = Häufchen werden bei der
-# Abgabe weggeräumt, Satt, Fitness und Spaß auf die Untergrenzen angehoben
-# und sinken in der Betreuung bis dorthin.
+# Betreuung (z. B. während der Schule): Die Abgabe geht jederzeit, das Tier
+# weigert sich nie (die Rückfrage „Wirklich abgeben?“ ist Bedienung der
+# Firmware, nicht Teil des Kerns). Hygiene bleibt unverändert, HP sinkt
+# nicht, kein Krankheitswurf, es entstehen keine neuen Häufchen. Abholen
+# geht erst nach der Mindestdauer. Was mit Satt, Fitness, Spaß und liegenden
+# Häufchen passiert, legt „Betreuung: Modus“ fest: sinkt langsam (Standard)
+# = nichts wird angehoben oder weggeräumt, die Werte sinken gebremst (Satt
+# und Fitness nicht unter ihre Untergrenzen, Spaß ohne Untergrenze bis 0:
+# Das Tier vermisst das Kind); Untergrenzen (alte Regel) = Häufchen werden
+# bei der Abgabe weggeräumt, Satt, Fitness und Spaß auf die Untergrenzen
+# angehoben und sinken in der Betreuung bis dorthin.
 betreuung:
   max_dauer: 10    # Höchstdauer [h], 1–12 in 0,5er-Schritten
   min_dauer: 60    # Mindestdauer [min], 0–240 in 15er-Schritten
@@ -225,8 +227,10 @@ betreuung:
 # Betreuung, im Nachtschlaf in der Schonzeit und in der unruhigen Nacht.
 # Dann kosten Mängel weniger HP und HP hat einen Boden, höchstens „Schutz je
 # Tag“ Minuten pro Kalendertag. Der Schutz endet mit dem nächsten Blick.
-# Standardmäßig aus („Schutz je Tag höchstens“ = 0, Balancing); alte Regel:
-# HP-Verlust 100 %, Boden 0.
+# Standardmäßig aus („Schutz je Tag höchstens“ = 0): Das Konzept kennt
+# keinen Allein-Schutz, Nicht-Hinschauen darf nie helfen; die Regler dienen
+# dem Vergleich mit der alten Regel. Volle Regeln ohne Schutz: HP-Verlust
+# 100 %, Boden 0.
 allein:
   ab: 120         # Allein ab [min], 30–480 in 15er-Schritten
   hp_verlust: 50  # HP-Verlust aus Mängeln [%], 0–200 in 5er-Schritten
@@ -247,12 +251,14 @@ start:
 # Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance
 # der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen
 # alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe
-# Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Konzeptwerte:
-# beim Baby Hunger 180 % und Spieltrieb 50 %; Portion und Hygiene beim Baby
-# 50/200 %, sonst 100 %; Häufchen alle 60/180/240/300/360 min (Baby, Kind,
-# Jugend, Erwachsen, Alt). Die übrigen Faktoren sind Vorschlag (im Konzept
-# offen): erhöht ×1,5, hoch ×2, niedrig ×0,5. Nach „Alt“ fliegt das Tier als
-# Engel davon.
+# Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. Das Konzept
+# legt fest: „normal“ = 100 %; beim Baby Hunger 180 %, Spieltrieb 50 %,
+# Portion 50 % und Hygiene 200 %; bei der Jugend Hunger 130 % und Spieltrieb
+# 150 %; Portion und Hygiene sonst 100 %. Für „erhöht“, „hoch“ und „niedrig“
+# nennt das Konzept nur die Richtung, die Zahlen sind Vorschlag (im Konzept
+# offen): erhöht ×1,5, hoch ×2, niedrig ×0,5. Häufchen alle:
+# 60/180/240/300/360 min (Baby, Kind, Jugend, Erwachsen, Alt). Nach „Alt“
+# fliegt das Tier als Engel davon.
 alter:
   ei_min: 15  # Schlüpfen frühestens nach [min], 5–120 in 5er-Schritten
   ei_max: 30  # Schlüpfen spätestens nach [min], 5–120 in 5er-Schritten

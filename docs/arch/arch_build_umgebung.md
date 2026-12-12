@@ -37,13 +37,15 @@ aus und installiert nichts in MSYS2. Schritte:
 | 8 | `.env.local.ps1` schreiben, nur wenn sich der Inhalt ändert |
 | 9 | SDK-Kopie `libs/pIO-IDF` (`tools/ps/idf-sdk.ps1`, `Sync-IdfSdk`): Teilmenge von `<Framework>/tools/sdk/esp32` gegen `VERSION.yaml` und `SHA256SUMS` prüfen und Fehlendes aus der (zuvor geprüften) Quelle ergänzen; mit `-Update` Teilmenge abgleichen und die Lockfiles neu schreiben |
 | 10 | Bazel-Abhängigkeiten vendoren (`tools/ps/bazel-vendor.ps1`, `Sync-BazelVendor`), s. Abschnitt `vendor/` unten |
+| 11 | uv und Analyse-Projekt (`tools/ps/uv-env.ps1`), s. [[#uv und Python für die Analyse-Skripte]] |
 
 Hilfsfunktionen liegen in `tools/ps/`: `flat-yaml.ps1` (Mini-Parser für das
 flache YAML der Pins), `pio-pkg.ps1` (Paketsuche), `tool-check.ps1`
 (Versionsprüfungen, gemeinsam mit `start_env.ps1`), `esp-env.ps1`
 (Aktivieren und Wiederherstellen), `idf-sdk.ps1`, `esp-port.ps1`,
 `host-gcc.ps1` (Suche und Prüfung des PC-Compilers, auch von `esp-env.ps1`
-genutzt), `bazel-vendor.ps1`. Unabhängig von `setup.ps1` laufen `vendor-arduino.ps1`
+genutzt), `bazel-vendor.ps1`, `uv-env.ps1` (uv-Pins, Umgebungsvariablen,
+Versionsprüfung; auch von `esp-env.ps1` genutzt). Unabhängig von `setup.ps1` laufen `vendor-arduino.ps1`
 (Arduino-Core kopieren und prüfen) und `verify-image.ps1`
 ([[arch_build_firmware]]).
 
@@ -66,6 +68,9 @@ geladen) setzt die rechnerabhängigen Pfade als Umgebungsvariablen:
 | `HOST_CC_BIN` | `HOST_CC_DIR\bin` mit `g++.exe`, `gcc.exe`, `ar.exe` und den DLLs des Compilers |
 | `ESP_PORT` | optional: serieller Port des Boards |
 
+Die `UV_*`-Variablen stehen nicht in dieser Datei; die Aktivierung setzt sie
+selbst (s. [[#uv und Python für die Analyse-Skripte]]).
+
 Alle Pflichtvariablen (alle außer `ESP_PORT`) müssen auf existierende Pfade
 zeigen, sonst bricht die Aktivierung ab; ohne PC-Compiler gibt es also keine
 aktivierte Umgebung und keinen Build. `ESP_ENV_ACTIVE` markiert eine
@@ -79,7 +84,7 @@ prüft den PC-Compiler (`HOST_CC_BIN` liegt in `HOST_CC_DIR`; `g++.exe`,
 `tools/host-pins.yaml`; kein Testprogramm) und stellt den PATH um. Schlägt
 etwas fehl, bleiben PATH und Variablen im Zustand der aufrufenden Sitzung und
 die Umgebung wird nicht aktiviert. Die Startzeile von `start_env.ps1` nennt die
-Version des PC-Compilers.
+Version des PC-Compilers und, wenn uv eingerichtet ist, die von uv.
 
 **`start_env.ps1`** (nur per Dot-Source: `. .\start_env.ps1`) aktiviert die
 Umgebung in der Sitzung, setzt den Prompt-Prefix `(esp32) ` und stellt
@@ -102,7 +107,8 @@ per `-File` liest es die Rohargumente der Prozess-Kommandozeile.
 (Befehl `bz`) und `ESP_TOOLCHAIN_BIN` voran. System32 steht vorn, damit `cmd` zu
 `cmd.exe` und nicht zu der extensionlosen Bash-Datei `cmd` aus MSYS2 auflöst; die
 Folge ist, dass Namen, die es in System32 und MSYS2 gibt (z. B. `find`, `sort`,
-`tar`), in der Sitzung auf die Windows-Programme zeigen. `HOST_CC_BIN` hängt die
+`tar`), in der Sitzung auf die Windows-Programme zeigen. `tools\uv` kommt ebenfalls nach vorn (vor ein
+etwa vorhandenes globales uv), sofern `tools\uv\uv.exe` existiert. `HOST_CC_BIN` hängt die
 Aktivierung **hinten** an (steht der Ordner schon im PATH, bleibt er dort): `g++`
 und `gcc` des PC-Compilers sind aufrufbar, verdecken aber weder Windows-Programme
 noch die Xtensa-Toolchain. `deactivate-esp` stellt den PATH vollständig wieder
@@ -142,6 +148,47 @@ Anleitung, MSYS2 zu installieren (`pacman -S mingw-w64-ucrt-x86_64-gcc` in der
 Shell „MSYS2 UCRT64"), `-Msys2Root` bzw. `MSYS2_ROOT` zu setzen oder einen zu
 alten Compiler mit `pacman -Syu` zu aktualisieren.
 
+## uv und Python für die Analyse-Skripte
+
+`helper/analysis/` ist ein uv-Projekt (`pyproject.toml`, `.python-version`,
+`uv.lock` eingecheckt; Skripte nur mit der Standardbibliothek). Das Werkzeug
+kommt wie Bazel portabel und gepinnt ins Repo, nichts wird global installiert;
+Python ist das von uv verwaltete CPython, nie ein System-Python. Alles liegt
+unter `tools/uv/` (git-ignoriert): `uv.exe`, das Python (`python/`), der Cache
+(`cache/`) und uv-Tools (`tools/`); die virtuelle Umgebung liegt in
+`helper/analysis/.venv/` (ebenfalls ignoriert).
+
+**`setup.ps1` Schritt 11** (`Install-Uv`, `Sync-UvProject`):
+
+1. `tools/uv-pins.yaml` lesen (`uv_version`, `uv_sha256`, `uv_url_template`,
+   `python_version`); die Python-Version muss exakt mit Patch angegeben sein
+   und zu `helper/analysis/.python-version` passen.
+2. `uv.exe` aus der Windows-ZIP des Releases nach `tools/uv/` laden, SHA-256 der
+   ZIP gegen den Pin prüfen, `uv --version` gegen den Pin; eine vorhandene
+   `uv.exe` mit falscher Version wird verworfen und neu geladen.
+3. Python mit `uv python install <Version> --no-bin --no-registry`
+   projektlokal installieren (keine Verknüpfung im Benutzerprofil, kein
+   Registry-Eintrag).
+4. `uv sync` für `helper/analysis`; ohne `-Update` mit `--locked`, passt
+   `uv.lock` nicht zu `pyproject.toml`, bricht der Schritt mit Hinweis auf
+   `-Update` ab.
+5. Gegenprobe: Python-Version im Projekt-venv.
+
+Netz braucht nur der erste Lauf.
+
+**Umgebungsvariablen** (`Get-UvEnvVars`, gesetzt von `Enable-EspEnvironment`,
+nicht von `.env.local.ps1`; `setup.ps1` setzt sie für seinen eigenen Lauf
+gleich): `UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR` und `UV_TOOL_DIR` zeigen unter
+`tools/uv/`; `UV_PYTHON_PREFERENCE=only-managed` schließt System-Python aus,
+`UV_PYTHON_INSTALL_BIN=0` und `UV_PYTHON_INSTALL_REGISTRY=0` verhindern
+Einträge außerhalb des Repos, `UV_NO_CONFIG=1` ignoriert eine `uv.toml` des
+Benutzers. Die Aktivierung prüft `uv --version` gegen den Pin (Abweichung
+verhindert die Aktivierung) und stellt `tools\uv` in den PATH. Fehlt
+`tools\uv\uv.exe`, bleibt die Umgebung ohne uv nutzbar; `start_env.ps1` meldet
+das mit einem gelben Hinweis, und `setup.ps1` stellt uv her.
+
+Aufruf der Skripte: [[howto_pflege_sim#Analyse-Skripte benutzen]].
+
 ## Pins und Lockfiles
 
 Pin-Dateien sind flaches YAML (`key: "value"`, `#`-Kommentare, keine
@@ -153,6 +200,8 @@ eigenem Parser.
 | `tools/pio-pins.yaml` | PlatformIO-Pakete (`platform`, `toolchain`, `framework`, `esptoolpy` als `<owner>/<name>@<version>`) und Gegenproben (`gcc_version`, `gcc_build`, `esptool_version`, `python_version`, `pio_core_version`) |
 | `tools/bazel-pins.yaml` | `bazel_version`, `bazel_sha256`, `bazel_url_template` |
 | `tools/host-pins.yaml` | PC-Compiler: `gcc_min_major` (Mindest-Hauptversion von GCC) und `gcc_machine` (`x86_64-w64-mingw32`); die MSYS2-Version selbst ist nicht gepinnt |
+| `tools/uv-pins.yaml` | `uv_version`, `uv_sha256` (der Windows-ZIP), `uv_url_template`, `python_version` (exakt mit Patch) |
+| `helper/analysis/uv.lock` | aufgelöster Stand des Analyse-Projekts (Python-Version, Pakete) |
 | `.bazelversion` | Bazel-Version, muss zu `bazel_version` passen |
 | `libs/pIO-IDF/VERSION.yaml` | Herkunft der SDK-Kopie (Framework-Pin, Arduino-Core-Version, ESP-IDF-Version, Teilmenge) |
 | `libs/pIO-IDF/SHA256SUMS` | Hashes aller kopierten SDK-Dateien (`sha256sum`-Format) |

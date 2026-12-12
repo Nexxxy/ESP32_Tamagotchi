@@ -7,7 +7,10 @@ status: aktiv
 # Spielkonzept: Bedienung
 
 Teil von [[konzept_spiel]]. Wie der Spieler das Spiel mit drei Tasten bedient:
-welche Taste wo was tut und wie die Screens zusammenhängen. Das vollständige
+welche Taste wo was tut und wie die Screens zusammenhängen. Bedien-Details der
+Firmware (Haltezeiten, Display-Aus, Sperrcode) sind keine Parameter und stehen
+hier als Text; alle Spielwerte stehen als Parameter-Pfad in `params.json`
+([[konzept_spiel#Wo die Zahlen stehen]]). Das vollständige
 Tasten-Diagramm liegt als Arbeitsgrundlage unter
 [tools/html-helper/spielablauf_tasten_diagramm.md](../../tools/html-helper/spielablauf_tasten_diagramm.md).
 
@@ -26,6 +29,24 @@ ist bewusst schwer auszulösen.
   Eulen-Ei, am Ende geht es auf der anderen Seite weiter; M wählt das
   gezeigte Ei und führt ins Zimmer ([[konzept_spiel_leben#Ei-Auswahl]]). Die
   Ei-Auswahl hat kein „Zurück“.
+- Beim Eulen-Ei gibt es zusätzlich ein verstecktes Menü für den
+  Schwierigkeitsgrad ([[#Schwierigkeitsgrad]]).
+
+## Schwierigkeitsgrad
+
+Der Grad (Normal, Schwer, Ultra; [[konzept_spiel#Anspruch und Schwierigkeit]])
+wird in einem versteckten Menü gewählt, das es nur beim Eulen-Ei der
+Ei-Auswahl gibt:
+
+1. Beim Eulen-Ei L und R zusammen 5 s halten.
+2. Ein Ring mit Normal, Schwer und Ultra erscheint; L und R wandern durch die
+   Einträge.
+3. M übernimmt den gezeigten Grad und führt zurück zum Eulen-Ei; von dort geht
+   es wie sonst mit M ins Zimmer.
+
+Wer den Griff nicht macht, spielt auf Normal. Der Grad gilt für das ganze
+Leben; ein neuer Grad ist erst nach dem Reset und einer neuen Ei-Auswahl
+möglich. Das Menü ist versteckt: Es gibt keinen sichtbaren Eintrag dafür.
 
 ## Zimmer
 
@@ -35,9 +56,9 @@ Zimmers, keine eigenen Screens.
 
 | Taste | Wirkung |
 |---|---|
-| L | Status-Ansicht: die Balken der Werte, mit Marken bei 20 (starker Mangel) und 50 (leichter Mangel); jede Taste führt zurück ins Zimmer |
+| L | Status-Ansicht: die Balken der Werte, mit Marken an den Zonen-Grenzen: starker Mangel (`hp.verhungern_unter`, `hp.langeweile_unter`, `hygiene.dreckig_unter`) und leichter Mangel (`hp.mittel_unter`); jede Taste führt zurück ins Zimmer |
 | M | öffnet das Aktionsmenü, Auswahl steht auf „Spielen“ |
-| R | Licht an/aus umschalten; einschalten geht jederzeit, ausschalten von 18 bis 8 Uhr ([[konzept_spiel_tag#Das Licht]]) |
+| R | Licht an/aus umschalten; einschalten geht jederzeit, ausschalten von `schlaf.licht_aus_ab` bis `schlaf.taghell_ab` ([[konzept_spiel_tag#Das Licht]]) |
 
 ## Aktionsmenü
 
@@ -51,24 +72,50 @@ flowchart LR
 
 | Eintrag | M führt zu |
 |---|---|
-| Spielen | ein zufälliges Minispiel ([[konzept_spiel_minispiele]]) |
+| Spielen | ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); vorerst ein Platzhalter ([[#Platzhalter „coming soon“]]) |
 | Füttern | das Futter-Menü ([[#Futter-Menü]]) |
-| Sauber machen | das Saubermach-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]) |
-| Baden | das Bade-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]) |
-| Medizin | „Pille anbieten“ |
+| Sauber machen | das Saubermach-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]); vorerst ein Platzhalter |
+| Baden | das Bade-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]); vorerst ein Platzhalter |
+| Medizin | „Pille anbieten“; vorerst ein Platzhalter |
 | Betreuung | gibt das Tier in die Betreuung ([[#Betreuung und Sperrcode]]) |
 | Zurück | zurück ins Zimmer |
 
-Geht eine Aktion gerade nicht (z. B. Spielen bei Satt unter 30, Kuchen unter
-HP 60, Abholen aus der Betreuung vor Ablauf der Mindestdauer), lehnt das Tier
-ab. Unter HP 50 geht Spielen nur als ruhiges Spiel
-([[konzept_spiel_werte#Spaß]]).
+Geht eine Aktion gerade nicht (z. B. Spielen bei Satt unter
+`aktionen.spielen_ab_satt`, Kuchen unter HP `aktionen.kuchen_ab_hp`, Abholen
+aus der Betreuung vor Ablauf der Mindestdauer `betreuung.min_dauer`), lehnt das
+Tier ab ([[#Ablehnungen]]). Unter HP `aktionen.spielen_ab_hp` geht Spielen nur
+als ruhiges Spiel ([[konzept_spiel_werte#Spaß]]).
 
-**Medizin abgelehnt:** Bei starkem Mangel (Satt, Spaß oder Hygiene unter 20)
-nimmt das Tier die Pille nicht und zeigt das fehlende Bedürfnis (Hunger,
+**Medizin abgelehnt:** Bei starkem Mangel (Satt, Spaß oder Hygiene unter der
+Schwelle der starken Zone: `hp.verhungern_unter`, `hp.langeweile_unter`,
+`hygiene.dreckig_unter`) nimmt das Tier die Pille nicht und zeigt das fehlende Bedürfnis (Hunger,
 Langeweile oder Schmutz); die Pille wird nicht verbraucht. Das Kind kümmert
 sich zuerst darum und bietet die Pille danach noch einmal an
 ([[konzept_spiel_werte#Wie HP zurückkommt]]).
+
+### Ablehnungen
+
+Jede Ablehnung sieht gleich aus: Das Tier schüttelt den Kopf und zeigt ein
+kleines Symbol für den Grund. So lernt das Kind die Regeln am Spiel selbst und
+muss nicht raten, warum etwas nicht geht. Beispiele: ein voller Bauch für
+„satt“, Zzz für „zu müde“, die Sonne für „noch Tag“ beim Licht, eine Uhr mit
+der Restzeit beim Abholen vor der Mindestdauer. Bei der Medizin ist das Symbol
+das fehlende Bedürfnis (Hunger, Langeweile, Schmutz).
+
+### Ergebnis und Ausgang
+
+Nach jeder Aktion zeigt ein kurzes Ergebnis-Bild etwa 2 s lang, was geschah
+(das Tier frisst, lehnt ab, Punkte nach einem Spiel); danach geht es zurück ins
+Zimmer, nicht ins Menü. Das Zimmer zeigt sofort, was die Aktion bewirkt hat;
+M öffnet das Aktionsmenü bei Bedarf wieder.
+
+### Platzhalter „coming soon“
+
+Bis die Minispiele und Animationen feststehen, gibt es für Spielen, Baden,
+Sauber machen und Medizin weder ein Minispiel noch eine Animation: Die Aktion
+wirkt sofort und gelingt (Spielen zählt als voll gelungen), kurz erscheint
+„coming soon“, dann geht es zurück ins Zimmer. Lehnt das Tier ab, gilt die
+Ablehnung unverändert (Kopfschütteln und Symbol, kein „coming soon“).
 
 ## Futter-Menü
 
@@ -84,7 +131,7 @@ Aktionsmenü, die Auswahl steht dann auf „Füttern“. Was die Sorten bewirken
 Ist die Betreuung aktiv, holt nur ein Sperrcode das Tier zurück: **L, dann R,
 dann M**. Jede falsche Taste setzt den Code auf Anfang. So holt man das Tier
 nicht aus Versehen ab, z. B. wenn das Gerät in der Schultasche liegt. Vor
-Ablauf der Mindestdauer von einer Stunde nimmt das Gerät den Code nicht an
+Ablauf der Mindestdauer (`betreuung.min_dauer`) nimmt das Gerät den Code nicht an
 ([[konzept_spiel_tag#Betreuung]]).
 
 Die Abgabe selbst fragt nach („Wirklich abgeben?“), damit ein versehentliches
@@ -117,18 +164,11 @@ Loslassen passiert).
 
 ## Offene Fragen
 
-- **Ausgänge:** Wohin führen Minispiel, Saubermach- und Bade-Minispiel, „wird
-  dem Tier angeboten“ und „Pille anbieten“, wenn sie fertig sind? Vorschlag:
-  ein kurzes Ergebnis (frisst / lehnt ab, Punkte), dann ins Zimmer. Und
-  „Betreuung deaktiviert“: Abhol-Animation, dann ins Zimmer?
+- **Abholen aus der Betreuung:** Gibt es eine Abhol-Animation, bevor das Zimmer
+  erscheint?
 - **Tasten in den Zimmer-Varianten:** Welche Tasten gelten in Ei-Phase,
   Schlaf, Nickerchen und Betreuung (im Engel- und Tot-Bild nur der Reset)?
-- **Licht tagsüber:** Wie zeigt das Spiel, dass sich das Licht vor 18 Uhr
-  nicht ausschalten lässt (z. B. das Tier schüttelt den Kopf)?
-- **Ablehnungen:** Wie zeigt das Tier dem Kind, warum eine Aktion nicht geht?
-  Für die Medizin steht es fest ([[#Aktionsmenü]]); die übrigen Aktionen sind
-  offen.
-- **Einstellungen:** Wo stellt der Spieler den Schwierigkeitsgrad ein, und wie
-  sieht ein Screen zum Stellen der Uhr aus? Bis dahin zeigt das Gerät bei
-  ungültiger Uhr „Uhr stellen“, gestellt wird über den PC ([[decisions]]).
+- **Uhr stellen:** Wie sieht ein Screen zum Stellen der Uhr aus? Bis dahin
+  zeigt das Gerät bei ungültiger Uhr „Uhr stellen“, gestellt wird über den PC
+  ([[decisions]]).
 - **Minispiele:** die Belegung von L, M und R je Spiel.

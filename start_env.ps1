@@ -18,6 +18,10 @@
       Repo-Wurzel (Befehl bz), ESP_TOOLCHAIN_BIN
       (tools\bazel bewusst nicht: Bazel nur ueber bz, sonst Standard-Output-Root
       im Benutzerprofil)
+    - uv (tools\uv\uv.exe, von setup.ps1 geladen): prueft "uv --version" gegen
+      tools\uv-pins.yaml, setzt UV_PYTHON_INSTALL_DIR, UV_CACHE_DIR, UV_TOOL_DIR
+      (alle unter tools\uv), UV_PYTHON_PREFERENCE=only-managed u. a. und stellt
+      tools\uv in den PATH (Analyse-Skripte unter helper\analysis)
     - haengt HOST_CC_BIN (g++/gcc des PC-Compilers) HINTEN an den PATH, damit es
       keine Windows-Programme und nicht die Xtensa-Toolchain verdeckt
     - Prompt-Prefix "(esp32) ", Kurzinfo beim Laden
@@ -98,5 +102,11 @@
     }
 
     Write-Host ("[esp32] Umgebung aktiv: Bazel {0} | {1} | PC-Compiler GCC {2} | Plattform esp32" -f $result.BazelVersion, $result.GccVersionLine, $result.HostGccVersion)
+    if ($null -ne $result.UvVersion) {
+        Write-Host ("[esp32] uv {0} aktiv (projektlokales Python, Analyse-Skripte: uv run --project helper/analysis helper/analysis/<skript>.py)." -f $result.UvVersion)
+    }
+    else {
+        Write-Host '[esp32] uv fehlt (Analyse-Skripte): setup.ps1 ausfuehren, dann die Umgebung neu laden.' -ForegroundColor Yellow
+    }
     Write-Host '[esp32] Bauen mit "bz <befehl>" (Bazel nur ueber bz), beenden mit "deactivate-esp".'
 } $MyInvocation.InvocationName $PSScriptRoot

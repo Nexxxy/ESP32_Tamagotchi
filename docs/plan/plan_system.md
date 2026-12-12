@@ -120,7 +120,7 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   ([[plan_system_entwurf#Start und OTA]]).
 - **Firmware-Spiellogik in eigenem Plan:** Die Spiellogik am Gerät
   (`GameSession` mit Regeln, Zufall und Tier, Wanduhr von außen mit
-  EU-Sommerzeit, Aus-Modus, Speichern/Laden, „Licht an“, SIL-Tests) bekommt einen eigenen Plan `plan_core`, der vor F5, F12 und F15
+  EU-Sommerzeit, Aus-Modus, Speichern/Laden, „Licht an“, SIL-Tests) bekommt einen eigenen Plan [[plan_core]], der vor F5, F12 und F15
   steht. Dieser Plan führt sie nicht als Tasks.
 - **Drei Zeitbasen im Scheduler bleiben:** Echtzeit, Wanduhr und Spielzeit
   ([[plan_system_entwurf]]); die Spielzeit ist eine eigene Basis im
@@ -282,9 +282,10 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 - **Ziel:** Text-Raster-Format (A7), Konverter nach C-Header mit
   `const`-Arrays (landen im Flash), Bazel-Regel, die den Konverter mit dem
-  Python der Toolchain aufruft. Platzhalter: Font, zwei bzw. drei Eier, je
-  Tierart ein einfaches Tier mit zwei Phasen, Zimmer-Kacheln (Fenster mit
-  Sonne/Mond, Lampe), Menü-Icons.
+  Python der Toolchain aufruft. Platzhalter: der mit [P] markierte Satz aus
+  [[konzept_spiel_grafik]] (Font, drei Eier, je Tierart ein einfaches Tier
+  mit zwei Phasen, Zimmer mit Fenster und Lampe, Häufchen, Menü- und
+  Status-Icons, „Neu“, „coming soon“).
 - **Dateien:** `assets/`, `tools/assets/`, `src/gfx/`.
 - **Abnahme:** Build grün; die Flash-Größe der Assets steht in der Map-Datei
   bzw. im Log von F0.

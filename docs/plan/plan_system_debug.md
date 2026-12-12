@@ -151,7 +151,7 @@ Schnittstelle (HIL). Ein Werkzeug, zwei Ziele.
   Nachrechnen mitgetestet werden.
 - **Protokoll und Vergleich:** je Lauf eine CSV (Spielminute, Werte,
   Aktionen, Ereignisse); dieselbe Auswertung wie für den Simulator
-  (`helper/analysis/pflegefrequenz.js`) rechnet daraus Pflege pro Tag.
+  (`helper/analysis/pflegefrequenz.py`) rechnet daraus Pflege pro Tag.
 - **Replay:** Die Aktionsfolge eines Simulator-Laufs mit demselben
   Zufalls-Startwert am Gerät abgespielt muss Minute für Minute dieselben
   Werte ergeben; das prüft Uhr, Speichern und Nachrechnen der Firmware.

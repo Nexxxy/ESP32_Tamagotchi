@@ -70,6 +70,17 @@ veränderliche Bestandszahlen (Datensätze, Dateimengen, Suite-Größen) in
 `arch`/`spec` — die liefert das System selbst bzw. der Testlauf, nicht die
 Doku.
 
+### Die Zahlen-Regel (konzept)
+
+**Konzept-Notes nennen für Parameterwerte den Pfad aus
+`tools/sim/schema/params.json`, nie die Zahl** (z. B. `abbau.satt`,
+`alter.baby.haeufchen_alle`): Zahlen stehen nur in der Konfiguration, damit im
+Text kein Wert ihr widersprechen kann. Der Satz sagt qualitativ, was passiert,
+der Pfad verweist auf den Wert. Als Text bleiben Bedien-Details der Firmware
+ohne Parameter, Ziel-Größen des Balancings und Stückzahlen. **Messwerte**
+(Todesraten, Pflegeminuten, Quoten) gehören nach `research/` — das Konzept
+verlinkt den Befund. Einstieg: [[konzept_spiel#Wo die Zahlen stehen]].
+
 ## 2. Frontmatter — verbindlich für jede Note
 
 ```yaml

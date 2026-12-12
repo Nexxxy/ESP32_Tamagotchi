@@ -109,6 +109,15 @@ Standardwerte aus S10 und S12.
   (`schlaf.wieder_einschlafen_an`); bei Licht an ruht das Licht-Wecken bis
   Licht aus und an oder Taghell. Solange es wach ist, gilt der Schutz der
   unruhigen Nacht.
+- **Häufchen-Rhythmus:** Es gilt das Modell des Simulators, das Konzept wird
+  daran angepasst: feste Abstände je Stufe (`alter.<stufe>.haeufchen_alle`),
+  jeder Abstand zufällig verkürzt (`hygiene.haeufchen_streuung`); hat das
+  Tier seit dem letzten Häufchen nichts Richtiges gefressen, kommt es erst
+  nach der nächsten Mahlzeit (`hygiene.haeufchen_nach_mahlzeit`). Das
+  Balancing der Runden I bis K bleibt damit gültig.
+- **Konzept ohne eigene Zahlen:** Das Konzept nennt für alles, was ein
+  Parameter ist, den Parameter-Pfad aus `tools/sim/schema/params.json`
+  statt des Werts; die Zahl steht nur dort (Regel in [[doc-guide]]).
 - **Sauber machen:** bleibt „Häufchen weg, +0 Hygiene“. Ein liegendes
   Häufchen zeigt Gestank-Wölkchen und Fliegen, sobald der HP-Verlust nach
   60 min beginnt; beides verschwindet beim Wegmachen (Display-Aufgabe der
@@ -122,7 +131,7 @@ Standardwerte aus S10 und S12.
   kranken Morgenständen aus Sim-Leben: mindestens 75 % je Lebensstufe. Ein am
   Morgen krankes Tier gehört nicht dazu: Es braucht vor der Schule Medizin.
   Der Hunger der Jugend wurde dafür auf 130 % gesenkt. Der Sim prüft das mit
-  einem eigenen Szenario (`helper/analysis/schultag_echt.js`). Der
+  einem eigenen Szenario (`helper/analysis/schultag_echt.py`). Der
   Krankheits-Faktor wirkt nicht (Krankheit ist sofort mit Medizin heilbar) und
   steht auf allen Stufen auf 100 %; der Regler bleibt im Schema.
 - **Balancing-Paket:**
@@ -151,7 +160,7 @@ Standardwerte aus S10 und S12.
 - **Fortschritt und Todesursache:** Ein Engel-Zähler (Sterne im
   Nachtfenster, wenige Bytes) überlebt das Leben des Tiers; das ist eine
   bewusste Ausnahme zu Säule 5 ([[konzept_spiel_leben#Enden]]). Jeder
-  Stufenwechsel wird ein kleiner „Geburtstag“. Das Tot-Bild zeigt ein
+  Stufenwechsel wird eine „Entwicklung des Tiers“ (kurze Verwandlungs-Animation). Das Tot-Bild zeigt ein
   Ursachen-Symbol (Hunger, Schmutz, Langeweile, Krankheit); der Kern
   liefert dazu die Todesursache.
 - **Aus-Zeit:** Satt und Spaß sinken bei ausgeschaltetem Gerät höchstens
@@ -159,8 +168,8 @@ Standardwerte aus S10 und S12.
 - **Getrennter Zufall:** Das Tier (in der `GameSession`) und das Sim-Kind
   haben je einen eigenen Zufallsstrom. Der „spekulative Lockstep“ mit
   `draw`, `stop=rng` und `set rng` entfällt, Protokoll und Test-Kind werden
-  einfacher; die Hashes werden dabei einmal neu eingefroren (Aufgabe in
-  `plan_core`, vor dem HIL-Test F15).
+  einfacher; die Hashes werden dabei einmal neu eingefroren ([[plan_core]]
+  CO1, vor dem HIL-Test F15).
 - **Fachtests getrennt vom Build:** Sie laufen weiter nur mit
   `bz run //tools/sim:test`; das Test-Kommando `bz build //...` führt sie
   nicht aus (keine Stempel-Regel in Bazel).
