@@ -11,9 +11,14 @@ F8. Ziel ist eine Grafik-Engine, der die Anzeige nur sagt, **was** zu sehen
 ist, als geordnete Liste von Zeichenbefehlen. Sprites gibt es noch nicht; an
 ihrer Stelle zeichnet die Engine Platzhalter-Kästen mit dem Namen des Sprites.
 Die Entscheidungen dazu stehen im [[decisions|Entscheidungs-Log]] (Fragerunden O und P).
+Lösungsskizze und Annahmen: [[plan_system_gfx_entwurf]].
 
-**Status:** geplant, Umsetzung erst nach Go des Nutzers. Am erledigten Task
-steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
+**Status:** in Umsetzung auf dem Branch `feature/basic_renderer`. Erledigt sind
+GFX0, GFX3 und GFX5 (Grafik-Kern und PC-Vorschau); der Ist-Stand steht in
+[[arch_gfx]] und [[spec_gfx]], die Bedienung in [[howto_gfx_preview]]. Offen
+sind Gerüst, Scheduler, Teilbilder mit Takt, Display-HAL und die Demo am
+Gerät (GFX1, GFX2, GFX4, GFX6, GFX7). Am erledigten Task steht ein
+Abschluss-Beleg (Datum, Commit oder Verweis).
 
 ## Ziel
 
@@ -39,8 +44,10 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
    aufgerufen werden muss, und stellt sich dafür einen Timer der
    „MicroTimerLib 2“ ([[plan_system_entwurf#Scheduler]]), die dafür als
    Erstes entsteht. Ohne Animation und ohne neues Bild tickt sie gar nicht.
+   (GFX4; gebaut ist erst das Vollbild mit `renderFull`.)
 6. **Speicher wie geplant:** kein voller Bildpuffer, Streifen-Renderer mit
-   Teilbereichen ([[plan_system_entwurf#Grafik-Engine]]).
+   Teilbereichen ([[plan_system_entwurf#Grafik-Engine]]). Die Streifen sind
+   gebaut, die Teilbereiche folgen mit GFX4.
 
 ## Antworten auf die Fragen im Auftrag
 
@@ -61,10 +68,12 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
 - **Firmware:** [src/main.cpp:11](../../src/main.cpp#L11) ist ein
   Hello-World (`setup` mit `Serial.begin` und Boot-Marker, `loop` mit
   `delay(1000)` und einer Log-Zeile). Ein Ziel `:app` in
-  [src/BUILD.bazel:44](../../src/BUILD.bazel#L44), gnu++17.
-- **Kein Scheduler, kein Display-Code, keine Grafik:** `src/` enthält außer
-  `main.cpp` nur den plattformneutralen Kern `src/core` (Spiellogik, Zufall,
-  Balancing, Konsole).
+  [src/BUILD.bazel:44](../../src/BUILD.bazel#L44), gnu++17. Die Firmware
+  bindet die Grafik-Engine nicht ein.
+- **Kein Scheduler, kein Display-Code:** `src/` enthält außer `main.cpp` den
+  plattformneutralen Kern `src/core` (Spiellogik, Zufall, Balancing,
+  Konsole), die Grafik-Engine `src/gfx` und die Demo-Szenen `src/ui`
+  (GFX3, GFX5).
 - **Display-Treiber im SDK vorhanden:** `esp_lcd` (mit ST7789) und `driver`
   (SPI-Master mit DMA) werden schon gelinkt
   ([libs/pIO-IDF/BUILD.bazel:352](../../libs/pIO-IDF/BUILD.bazel#L352)); die
@@ -75,12 +84,13 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
   ST7789 240 × 280, Zeilen-Offset 20, BGR, Invertierung an, 40 MHz; MOSI 23,
   SCK 18, CS 15, DC 2, RST 4, Backlight 22 (an bei HIGH); runde Ecken mit
   rund 26 px Radius.
-- **Plattformneutraler Code für PC und Gerät:** `src/core/*` baut mit
-  `CORE_COPTS` ([src/core/core.bzl:8](../../src/core/core.bzl#L8)) für den
-  ESP32 und über `host_cc_binary`
+- **Plattformneutraler Code für PC und Gerät:** `src/core/*` und `src/gfx`
+  bauen mit `CORE_COPTS` ([src/core/core.bzl:8](../../src/core/core.bzl#L8))
+  für den ESP32 und über `host_cc_binary`
   ([tools/toolchain/host_binary.bzl:69](../../tools/toolchain/host_binary.bzl#L69))
-  als PC-Programm; Fachtests laufen mit `bz run //tools/sim:test`, nicht im
-  Build-Kommando ([[decisions]], G14).
+  als PC-Programm; Fachtests laufen mit `bz run //tools/sim:test` (Spielkern,
+  Simulator) und `bz run //tools/fw:test` (Grafik), nicht im Build-Kommando
+  ([[decisions]], G14).
 - **Schon entschieden:** Farben als 8-bit-Index in eine Palette mit 256
   Einträgen RGB565 (A5); kein Vektor-Renderer, Formen berechnet die Engine
   (A6); eigene Treiberschicht statt TFT_eSPI; Streifen statt Bildpuffer
@@ -96,186 +106,14 @@ Palettentausch für die Nacht, Linien und Kreise, Screenshot über die Konsole
 ersetzen die Platzhalter-Grafiken; das Format echter Grafiken wird mit ihnen
 geklärt.
 
-## Lösungsskizze
+## Lösungsskizze und Annahmen
 
-Die Entscheidungen hinter den Punkten mit offener Fragenummer stehen noch
-aus; die Skizze folgt dort der Empfehlung. Bezeichner und Kommentare im Code
-sind englisch ([[decisions]]). Eine Szene entsteht mit drei Aufrufen:
-`clear(background)` leert das Bild, `beginScene()` öffnet die Definition,
-`endScene()` schließt sie ab; dann zeichnet die Engine und spielt ab.
-
-**Module** (nach [[plan_system_entwurf#Schichten und Module]], nur was der
-Renderer braucht):
-
-```text
-src/main.cpp        setup: app::boot(); loop: sched::run(); power::idle(sched::nextWakeMs())
-src/app.*           Verdrahtung: Display, Grafik, Demo, Takte anmelden (noch ohne OTA-Fenster)
-src/core/sched/     MicroTimerLib 2, plattformneutral, Zeitquelle von außen
-src/gfx/            Grafik-Engine, plattformneutral: DTOs, Szene, Rasterer, Font, Palette
-src/ui/demo.*       Demo-Szenen, plattformneutral (laufen auch in der PC-Vorschau)
-src/hal/display.*   ST7789 über esp_lcd, implementiert die Ausgabe-Schnittstelle der Engine
-src/hal/power.*     wach warten bis zur nächsten Fälligkeit (vTaskDelay); Schlaf erst in F12
-tools/fw/           PC-Programme: Fachtests für sched und gfx, PC-Vorschau
-```
-
-**Zeichen-Schnittstelle:**
-
-```cpp
-namespace gfx {
-struct Vec2     { int16_t x, y; };
-enum class Color : uint8_t { Black = 0, White, DarkGray, LightGray, Red, DarkRed, Orange, Yellow,
-                             Green, DarkGreen, Blue, DarkBlue, LightBlue, Purple, Brown, Pink,
-                             None = 0xFF };   // 16..254 reserved for assets
-struct Box2d    { Vec2 pos, size; Color border, fill;           // pos = top left; fill None = border only
-                  static Box2d fromCorners(Vec2 topLeft, Vec2 botRight, Color border, Color fill); };
-struct Text2d   { Vec2 pos; uint8_t size; const char* text; Color color, bg; };
-struct Bar2d    { Box2d box; uint8_t percent; Color full, empty; uint8_t marks[2]; bool showValue; };
-struct Sprite2d { Vec2 pos; SpriteId sprite; };                 // size from the sprite table
-struct Anim2d   { Vec2 pos; SpriteId sprite; };                 // size, phases, fps from the sprite table
-
-class Engine {
-  void clear(Color background);   // empty screen
-  void beginScene();              // start defining a new scene
-  void sprite(const Sprite2d&);  void anim(const Anim2d&);
-  void box(const Box2d&);  void text(const Text2d&);  void bar(const Bar2d&);
-  void endScene();                // scene complete: full redraw, then the engine plays it
-  void tick(uint64_t nowUs);      // own timer: redraw animations whose phase changed, set next due time
-  uint64_t nextDueUs() const;     // next phase change, or "never" without animations
-};
-}
-```
-
-Beispiel (Zimmer, Katze schläft, ein Häufchen):
-
-```cpp
-engine.clear(Color::Black);
-engine.beginScene();
-engine.sprite({{0, 80},    SpriteId::ROOM_LAMP_ON});
-engine.anim  ({{100, 100}, SpriteId::CAT_BABY_SLEEPING});
-engine.anim  ({{0, 100},   SpriteId::ROOM_POO});
-engine.endScene();
-```
-
-- **Szene:** Der Game Core (über die Anzeige-Schicht) definiert eine Szene
-  einmal; die Engine speichert ihre Elemente als Liste in Reihenfolge. Am
-  Ende der Definition zeichnet sie die ganze Szene einmal neu (Vollbild,
-  rund 27 ms) und spielt danach nur noch die Animationen ab, endlos, bis
-  eine neue Szene kommt oder das Display ausgeht. Eine neue Szene wird nicht
-  mit der alten verglichen, sondern immer komplett gezeichnet; ändert sich
-  ein Wert (z. B. ein Balken), definiert die Anzeige die Szene neu.
-- **Farben:** `Color` ist ein Index in die Palette (256 Einträge RGB565,
-  A5). Die Plätze 0 bis 15 sind die benannte Grundpalette, 16 bis 254 bleiben
-  für die Grafiken frei, `None` (255) heißt „nicht zeichnen“. Die RGB-Werte
-  der Grundpalette legt GFX3 fest; das Testbild aus GFX6 zeigt sie alle.
-- **Balken:** füllt sich nach `percent`, trägt bis zu zwei Marken (z. B.
-  bei 20 und 50, [[plan_core]] CO9) und blendet mit `showValue` die Zahl
-  („73%“) selbst ein; im fertigen Spiel bleibt der Schalter aus, wenn das
-  Kind nur Balken sehen soll.
-- **Rendern in Streifen:** je zu zeichnendem Rechteck (ganzes Bild bzw.
-  Rechteck einer Animation) Streifen von bis zu 20
-  Zeilen: Hintergrund füllen, alle Befehle der Liste, die den Streifen
-  schneiden, in Reihenfolge und geclippt als Palettenindex zeichnen, über die
-  Palette in RGB565 (Byte-Reihenfolge fürs SPI getauscht) umsetzen und an
-  die Ausgabe-Schnittstelle (`PixelSink`: Fenster setzen, Pixel senden,
-  warten bis ein Puffer frei ist) geben. Am Gerät ist das `hal/display` mit
-  zwei DMA-Puffern, auf dem PC ein Bild im Speicher, das die PC-Vorschau als BMP-Datei
-  schreibt (SIL vor HIL).
-- **Sprite-Kennungen:** englisch und mit Altersstufe, nach dem Schema
-  `<ART>_<STUFE>_<ANIMATION>` (`CAT_BABY_IDLE`, `DOG_ADULT_SLEEPING`,
-  `OWL_SENIOR_SICK`); Arten `CAT`, `DOG`, `OWL`, Stufen `BABY`, `CHILD`,
-  `TEEN`, `ADULT`, `SENIOR`. Die Kennungen in [[konzept_spiel_grafik]] sind
-  genau diese Code-Namen, eine Namenswelt für Liste, Grafiken und Code.
-- **Animation:** Alle Animationen einer Szene beginnen mit dem Ende der
-  Definition bei der ersten Phase
-  (`phase = (now − start) * fps / 1000 mod Phasenzahl`, fps aus der
-  Sprite-Tabelle). Wechselt die Phase einer Animation, zeichnet die Engine
-  nur ihr Rechteck neu, mit allen Elementen der Szene, die es schneiden, in
-  ihrer Reihenfolge; so bleibt „wer später kommt, liegt oben“ auch beim
-  Teilbild richtig.
-- **Platzhalter:** Die Sprite-Tabelle (eine Quelle, X-Makro) nennt je
-  Kennung Name, Größe, Phasenzahl und fps. Gezeichnet wird ein Kasten mit Rahmen und dem
-  Namen in kleiner Schrift; bei Animationen zählt darin eine große Zahl die
-  Phase hoch (1, 2, 3, … bis zur Phasenzahl, dann wieder 1), bei 5 fps also
-  fünfmal je Sekunde. Der Rahmen dient nur dem Ansehen des Layouts; echte
-  Sprites (F9) haben keinen.
-- **Font:** Pixel-Font 5 × 7 (Zelle 6 × 8), `size` ist ein ganzzahliger
-  Vergrößerungsfaktor; ASCII plus ä, ö, ü, Ä, Ö, Ü, ß aus UTF-8. Quelle ist
-  die 5×7-Schrift der X11-„misc-fixed“-Fonts (gemeinfrei), einmal in eine
-  C-Tabelle umgesetzt, Herkunft in einer `VERSION.md` neben der Tabelle; ein
-  eigener Font im Spielstil kann sie später ersetzen, ohne die Engine zu
-  ändern.
-- **Takt:** Die Engine hält genau einen einmaligen Echtzeit-Timer im
-  Scheduler, der `Gfx::tick` ruft. `end()` stellt ihn auf „sofort“; nach
-  jedem Tick stellt die Engine ihn auf den nächsten Phasenwechsel aller
-  Animationen (`nextDueUs`) oder löscht ihn, wenn nichts animiert. Es gibt
-  keinen festen Bildtakt; bei 1 bis 5 fps je Animation tickt sie nur so oft
-  wie nötig. In `main` steht deshalb kein eigener Grafik-Aufruf: Der
-  Scheduler kennt die eine nächste Weckzeit für alles, auch für den
-  späteren Ruhezustand.
-- **Speicher:** eine Szene mit bis zu 128 Elementen und einem
-  Text-Speicher von 1 KB (Texte werden kopiert, damit die Anzeige ihre
-  Puffer nicht halten muss), Streifenpuffer 240 × 20 Index (4,8 KB) plus 2 × 240 × 20
-  RGB565 im DMA-fähigen RAM (19,2 KB), Palette 512 B. Zusammen rund 28 KB.
-
-**Scheduler:** `src/core/sched` nach dem Entwurf: fester Pool mit 32
-Plätzen, Handles aus Platz und Generation, Zeit in µs (64 bit) von außen,
-einmalig/zyklisch/Wechsel-Timer, Startversatz, Priorität, feste Taktung mit
-Zusammenfassen verpasster Läufe, Ändern und Löschen im eigenen Rückruf,
-Gruppen mit `cancelGroup`, `nextWakeMs()`, Diagnose (Name, Restzeit, Zähler,
-längste Laufzeit, Höchststand des Pools). Die Zeitbasis ist Teil der API;
-gebaut wird jetzt nur die Echtzeit, Spielzeit und Uhrzeit folgen mit F4.
-
-**Verworfen:**
-
-- **Objekt-Pool mit Handles (retained) wie im Entwurf:** Die Anzeige müsste
-  sich Handles merken und Objekte einzeln ändern; eine Szene je Zustand ist
-  für Screens einfacher (O1).
-- **Neue Szene mit der alten vergleichen und nur Geändertes zeichnen:**
-  spart bei seltenen Szenenwechseln wenig und macht die Engine komplizierter
-  (O1).
-- **Direkt aufs Display zeichnen:** flackert bei überlappenden Befehlen
-  ([[plan_system_entwurf#Verworfen]]).
-- **Bei jedem Phasenwechsel das ganze Bild senden:** rund 27 ms je Vollbild
-  ginge, aber Animationen im Zimmer würden dann ständig das ganze Bild
-  schicken.
-
-## Annahmen
-
-Folgenarme Details, die der Plan selbst festlegt; Widerspruch genügt.
-
-Vom Nutzer bestätigt: Rahmen 1 Pixel, `Color::None`, Clipping und die
-exklusive rechte untere Ecke in `fromCorners`.
-
-- Koordinaten in Pixeln ab links oben. Ein Kasten ist Position (links oben)
-  plus Größe; `Box2d::fromCorners` nimmt zwei Ecken, `botRight` ist dabei
-  **exklusiv** (`fromCorners({10,0},{50,10})` ist 40 × 10 Pixel). Alles wird an den
-  Bildrand geclippt; die Engine kennt den sicheren Bereich (Ecken) nur als
-  Konstante.
-- Rahmen sind 1 Pixel breit. `Color::None` heißt „nicht zeichnen“ (Rahmen,
-  Füllung oder Texthintergrund); das ist kein Durchscheinen, ein Pixel wird
-  gezeichnet oder nicht.
-- `fps` steht je Sprite in der Tabelle, eine ganze Zahl ab 1 (erwartet: 1
-  bis 5, wird im Projekt nachjustiert).
-- Text ohne Zeilenumbruch, zu lange Texte werden abgeschnitten; ein voller
-  Text-Speicher oder eine volle Liste kürzt das Bild und zählt einen Fehler.
-- Balken horizontal, Füllung von links, gerundet auf ganze Pixel, `percent`
-  auf 0 bis 100 begrenzt.
-- Wechseln mehrere Animationen im selben Tick die Phase, werden
-  überlappende Rechtecke zusammengefasst; mehr als 8 führen zu einem
-  Vollbild.
-- `sched` und `gfx` loggen nicht selbst (die Log-Hülle für plattformneutralen
-  Code kommt mit F1); sie liefern Zähler und Fehlercodes, `app` loggt über
-  NexLogMonitor (Speicherbericht, Bildzeiten, Fehler).
-- `app::boot` macht vorerst gleich die ganze Init; das Start-Fenster mit OTA
-  kommt mit F14.
-- Backlight nur an/aus über GPIO22; Dimmen über LEDC kommt mit F12.
-- Gruppen-Präfixe der übrigen Kennungen nach den Abschnitten der
-  Grafik-Liste: `EGG_<ART>_…`, `ANGEL_<ART>_…`, `ROOM_…`, `ICON_…`,
-  `MENU_<MENÜ>_…`, `SCREEN_…`. Größe, Phasen und fps der Platzhalter: Tiere
-  32 × 32, Symbole 16 × 16, Phasenzahl nach der Angabe [A n] der Liste
-  (untere Grenze), 2 fps, bis echte Grafiken andere Werte bringen.
-- Aus F0 kommt nur, was der Renderer braucht (die genannten Module und der
-  Speicherbericht), nicht das ganze Ordner-Gerüst.
+Stehen in [[plan_system_gfx_entwurf]]: Module, Zeichen-Schnittstelle mit
+Beispiel, die Punkte zu Szene, Farben, Balken, Streifen, Sprite-Kennungen,
+Animation, Platzhaltern, Font, Takt und Speicher, der Scheduler, die
+verworfenen Alternativen und die Annahmen des Plans. Der Entwurf kennzeichnet,
+was zu GFX4 gehört und noch nicht gebaut ist (`tick`, `nextDueUs`, Teilbilder,
+eigener Timer).
 
 ## Tasks
 
@@ -286,15 +124,24 @@ lesen die Logs über den debugMonitor.
 
 | ID | Task | Hängt ab von | Status | Beleg |
 |---|---|---|---|---|
+| GFX0 | Sprite-Kennungen der Grafik-Liste englisch mit Altersstufe (`doc-sync`) | — | erledigt | 2026-12-13, [[konzept_spiel_grafik]] |
 | GFX1 | Gerüst: `app`, `hal/power`, Speicherbericht, Pins | — | offen | |
 | GFX2 | Scheduler „MicroTimerLib 2“ (Echtzeit) mit Fachtests | GFX1 | offen | |
-| GFX3 | Grafik-Kern: DTOs, Szene, Rasterer, Font, Platzhalter | GFX1 | offen | |
+| GFX3 | Grafik-Kern: DTOs, Szene, Rasterer, Font, Platzhalter | GFX0 | erledigt | 2026-12-13, Branch `feature/basic_renderer` |
 | GFX4 | Szene abspielen: Animationsphasen, Teilbilder, eigener Takt | GFX2, GFX3 | offen | |
-| GFX5 | PC-Vorschau als Bilddatei | GFX3 | offen | |
+| GFX5 | PC-Vorschau als Bilddatei | GFX3 | erledigt | 2026-12-13, Branch `feature/basic_renderer`, Testbild der Szene `room` |
 | GFX6 | Display-HAL: ST7789 über esp_lcd, DMA, Testbild | GFX1, GFX3 | offen | |
 | GFX7 | Demo-Szenen am Gerät und in der Vorschau | GFX4, GFX5, GFX6 | offen | |
 
-GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso.
+GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso. GFX3 braucht
+GFX1 nicht: `src/gfx` ist plattformneutral und baut ohne Firmware-Gerüst.
+
+**Erster Lauf (Branch `feature/basic_renderer`):** GFX0, GFX3 und GFX5 bis zum
+ersten Testbild auf dem PC. Testszene ist das Zimmer aus dem Beispiel des
+Nutzers (Lampe bei (0,80), schlafende Katze bei (100,100), Häufchen bei
+(0,100), als Szene `room` in `src/ui/demo`); das Häufchen liegt über der
+Lampe und zeigt so die Reihenfolge. GFX1, GFX2, GFX4, GFX6 und GFX7 folgen
+danach.
 
 ### GFX1 Gerüst
 
@@ -311,13 +158,14 @@ GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso.
 
 ### GFX2 Scheduler
 
-- **Ziel:** `src/core/sched` wie in der Lösungsskizze; Zeitquelle als
+- **Ziel:** `src/core/sched` wie in der Lösungsskizze
+  ([[plan_system_gfx_entwurf]]); Zeitquelle als
   Funktionszeiger (Gerät: `esp_timer_get_time`, PC: eine Testuhr).
   `hal/power::idle(ms)` wartet per `vTaskDelay`, unter einem Tick gibt es nur
   `taskYIELD`. Ein Demo-Timer loggt jede Sekunde (ersetzt die Zeile des
   Hello-World).
 - **Dateien:** `src/core/sched/*`, `src/hal/power.*`, `src/app.*`,
-  `tools/fw/` (neues Paket mit `host_cc_binary` `:test`).
+  `tools/fw/` (Paket besteht; neue Fälle neben denen der Grafik im `:test`).
 - **Abnahme:** `bz run //tools/fw:test` grün mit Fällen für: Reihenfolge und
   Priorität bei gleicher Fälligkeit, feste Taktung ohne Drift, verpasste
   Läufe zusammengefasst, Löschen und Neustarten im eigenen Rückruf, veraltetes
@@ -337,7 +185,9 @@ GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso.
   Szene (Elementliste mit Text-Speicher); Rasterer für Sprite- und
   Animations-Platzhalter, Kasten, Text und Balken in einen Streifen mit
   Clipping; Font 5 × 7 aus X11 misc-fixed (mit `VERSION.md`); Ausgabe-Schnittstelle `PixelSink`. Das Ende der
-  Definition zeichnet die ganze Szene.
+  Definition zeichnet die ganze Szene. Die Zeit kommt von außen (Zeitquelle als
+  Funktionszeiger wie beim Scheduler); `renderFull(nowUs)` zeichnet die Szene
+  zu einem beliebigen Zeitpunkt (für Vorschau und Tests).
 - **Dateien:** `src/gfx/*` (z. B. `types.h`, `gfx.*`, `raster.*`,
   `font5x7.*`, `sprites.def`, `palette.*`), `src/gfx/BUILD.bazel`,
   `tools/fw/` (Tests).
@@ -367,7 +217,8 @@ GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso.
 
 - **Ziel:** `bz run //tools/fw:gfx_preview '--' <szene> <datei.bmp>` rendert
   eine Demo-Szene aus `src/ui/demo` über einen Speicher-Sink in eine
-  BMP-Datei (24 bit, Standardbibliothek), wahlweise mit vergrößerten Pixeln
+  Bilddatei, BMP (24 bit) oder PNG (unkomprimiert), nur mit der
+  Standardbibliothek; die Endung wählt das Format; wahlweise mit vergrößerten Pixeln
   und eingezeichneten runden Ecken; `--time <ms>` wählt den Zeitpunkt für
   Animationsphasen.
 - **Dateien:** `tools/fw/gfx_preview.cpp`, `tools/fw/BUILD.bazel`.
@@ -435,24 +286,20 @@ GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso.
 
 ## Doku-Impact
 
-Für das spätere Nachziehen durch `doc-sync`:
+Für das Nachziehen durch `doc-sync`:
 
-- **arch:** neue Note für die Firmware-Module (`arch_firmware` bzw. eine
-  eigene für Grafik und Scheduler, Topic `system`): Hauptschleife,
-  Scheduler, Grafik-Engine, Display-HAL; [[arch_hardware#Display]]: Satz
-  „bindet das Display noch nicht ein“ ersetzen; [[arch]]-Hub verlinkt.
-- **spec:** `spec_gfx`: Zeichen-Schnittstelle (DTOs, Befehle, Reihenfolge,
-  Koordinaten, `Color::None`, Grundpalette, Sprite-Kennungen, Grenzen der
-  Liste).
-- **howto:** PC-Vorschau und Fachtests (`bz run //tools/fw:…`), Demo am
-  Gerät ansehen.
-- **plan:** [[plan_system]]: F13 teilweise und F7 erledigt, F8 und F0 zum
-  Teil, Verweis auf diesen Plan; [[plan_system_entwurf#Grafik-Engine]] auf
-  Szenen umstellen (O1). [[konzept_spiel_grafik]]: alle Kennungen auf
-  die englischen Code-Namen mit Altersstufe (O4, vor GFX3).
+- **Nachgezogen (GFX0, GFX3, GFX5):** [[arch_gfx]], [[spec_gfx]],
+  [[howto_gfx_preview]], [[konzept_spiel_grafik]] (Code-Namen), `CLAUDE.md`
+  (`//tools/fw:test` neben `//tools/sim:test`), Zeiger in [[plan_system]] (F8,
+  F13, F7).
+- **arch:** mit GFX1, GFX2, GFX6 und GFX7 neue Note für die Firmware-Module
+  (`arch_firmware` bzw. Abschnitte in [[arch_gfx]], Topic `system`):
+  Hauptschleife, Scheduler, Display-HAL; [[arch_hardware#Display]]: Satz
+  „bindet das Display noch nicht ein“ ersetzen (erst mit GFX6).
+- **spec:** [[spec_gfx]] um `tick`/`nextDueUs` und die Zähler ergänzen (GFX4).
+- **howto:** Demo am Gerät ansehen (GFX7), in [[howto_gfx_preview]].
+- **plan:** [[plan_system_entwurf#Grafik-Engine]] auf Szenen umstellen (O1).
 - **decisions:** Antworten aus den Runden O und P sind eingetragen.
-- **CLAUDE.md:** `bz run //tools/fw:test` neben `//tools/sim:test` als
-  optionaler Testlauf.
 
 ## Offene Entscheidungen
 

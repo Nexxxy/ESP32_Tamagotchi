@@ -115,6 +115,8 @@ Hallo-Welt-Programm der Toolchain: `bz build //tools/sim:hello` ergibt
 kommen die Bibliothek `simlib` und die Programme `pflege_sim` und `test`
 ([[arch_sim]]); `bz run //tools/sim:test` startet die Tests,
 `bz run //tools/sim:pflege_sim '--' <Optionen>` den Simulator.
+`tools/fw/BUILD.bazel` baut mit `host_cc_binary` die Fachtests `//tools/fw:test`
+und die Vorschau `//tools/fw:gfx_preview` der Grafik-Engine ([[arch_gfx]]).
 
 Die Core-Bibliotheken unter `src/core` ([[arch_sim#Spiellogik im Kern|Spiellogik]])
 sind keine PC-Ziele: Sie bauen unter der Standard-Plattform für den ESP32 und

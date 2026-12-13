@@ -52,6 +52,7 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 | `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
 | `tools/toolchain/` | Repo-Regeln `@xtensa_gcc` und `@host_gcc`, `cc_toolchain`-Konfigurationen, Plattform-Übergang für PC-Programme (`host_binary.bzl`) |
 | `tools/sim/` | PC-Programme (Simulator, Tests), gebaut mit dem MSYS2-GCC |
+| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests und Vorschau der Grafik-Engine, [[arch_gfx]]) |
 | `tools/idf/` | Regeln `idf_headers` und `idf_link`, Provider `IdfLinkInfo` |
 | `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln (mit der debugMonitor-Anbindung), Repo-Regel `@esp_tools` |
 | `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte (u. a. `dbgmon.ps1`, der Aufruf der `dbgmon`-CLI) |

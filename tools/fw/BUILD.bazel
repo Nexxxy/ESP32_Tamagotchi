@@ -1,0 +1,53 @@
+# PC programs for the firmware-side platform-neutral code (src/gfx, src/ui): tests and the
+# image preview. Built with the PC compiler (@host_gcc) through host_cc_binary
+# (//tools/toolchain:host_binary.bzl): ".\bz.ps1 build //..." builds them under the default
+# esp32 configuration too (the inner cc_binary is host-only and skipped there).
+#
+#   bz build //tools/fw:test
+#   bz run //tools/fw:test                         tests (graphics engine; exit 0 = all green)
+#   bz run //tools/fw:gfx_preview '--' --help      usage and scene list
+#   bz run //tools/fw:gfx_preview '--' room C:/tmp/room.png --time 500 --scale 2 --corners
+#
+# tools/fw/bdf_to_c.py (not a Bazel target) generates src/gfx/font5x7.cpp from the X11 BDF
+# font; see src/gfx/VERSION.md.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+load("//tools/toolchain:host_binary.bzl", "HOST_ONLY", "host_cc_binary")
+
+# Memory PixelSink shared by tests and preview (collects the strips into a full-screen image).
+cc_library(
+    name = "memsink",
+    hdrs = ["mem_sink.h"],
+    target_compatible_with = HOST_ONLY,
+    deps = ["//src/gfx"],
+)
+
+# Tests: draw order, clipping, boxes, text, bars, placeholders, strips, animation phases,
+# scene limits, palette, sprite table, demo scene.
+host_cc_binary(
+    name = "test",
+    srcs = [
+        "test.cpp",
+        "test_gfx.cpp",
+        "test_util.h",
+    ],
+    copts = CORE_COPTS,
+    deps = [
+        ":memsink",
+        "//src/gfx",
+        "//src/ui:demo",
+    ],
+)
+
+# Preview: renders a demo scene into a BMP/PNG file.
+host_cc_binary(
+    name = "gfx_preview",
+    srcs = ["gfx_preview.cpp"],
+    copts = CORE_COPTS,
+    deps = [
+        ":memsink",
+        "//src/gfx",
+        "//src/ui:demo",
+    ],
+)

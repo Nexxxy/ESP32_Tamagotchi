@@ -11,7 +11,7 @@ stehende Bild (Sprite) und jede Animation, die das Konzept verlangt, mit der
 Stelle, an der es sie verlangt. Die Liste ist die Bestellung für die
 Grafiken; wie sie entstehen und gespeichert werden, ist offen
 ([[konzept_spiel#Präsentation]]) und wird mit den echten Grafiken geklärt.
-Bis dahin zeichnet die Grafik-Engine für jede Kennung einen beschrifteten
+Bis dahin zeichnet die Grafik-Engine für jeden Code-Namen einen beschrifteten
 Platzhalter-Kasten ([[plan_system_gfx]]).
 
 ## Zusammenfassung
@@ -32,8 +32,9 @@ sobald sie geplant sind.
   mit den echten Grafiken.
 - **[offen]** Gestaltung oder Bedarf noch nicht entschieden; **Vorschlag:**
   nicht im Konzept gefordert, aber naheliegend.
-- Die Kennung in `Code-Schrift` ist ein Arbeitsname, damit Liste, Grafiken
-  und Code dieselben Namen benutzen.
+- Der Name in `Code-Schrift` ist der Code-Name (`SpriteId::<NAME>` in der
+  Firmware), englisch; Liste, Grafiken und Code benutzen denselben Namen. Die
+  Schrift `font` ist eine Ressource und keine Sprite-ID.
 
 ## Überblick
 
@@ -52,163 +53,173 @@ Grafik
 
 ## Tiere
 
-Je **Art** (Kätzchen `katze`, Hund `hund`, Eule `eule`) und je **Stufe**
-(Baby `baby`, Kind `kind`, Jugendlicher `jugend`, Erwachsen `erwachsen`, Alt
-`alt`) ein eigener Satz; das sind 15 Sätze. Kennung:
-`tier/<art>/<stufe>/<animation>`.
+Je **Art** (Kätzchen `CAT`, Hund `DOG`, Eule `OWL`) und je **Stufe** (Baby
+`BABY`, Kind `CHILD`, Jugendlicher `TEEN`, Erwachsen `ADULT`, Alt `SENIOR`)
+ein eigener Satz; das sind 15 Sätze. Code-Name:
+`<ART>_<STUFE>_<ANIMATION>`, z. B. `CAT_BABY_IDLE`. Die Liste unten nennt nur
+den Animations-Teil.
 
 - **Grundhaltungen**
-  - `stehen` [A 2–4] [P] — wach, gesund, Ruhe-Animation im Zimmer
+  - `IDLE` [A 2–4] [P] — wach, gesund, Ruhe-Animation im Zimmer
     (Atmen, Blinzeln). Im Platzhalter-Satz nur ein Tier je Art mit zwei
     Phasen.
-  - `liegt` [A 2] — liegt bei niedriger HP nur herum
+  - `LYING` [A 2] — liegt bei niedriger HP nur herum
     ([[konzept_spiel#Präsentation]]).
-  - `krank` [A 2] — krankes Tier; ob es ein eigenes Symbol trägt, ist offen
+  - `SICK` [A 2] — krankes Tier; ob es ein eigenes Symbol trägt, ist offen
     ([[konzept_spiel_werte#Krankheit]]).
-  - `muede` [A 2] — Vorschlag: gähnt, wenn es ein Nickerchen bräuchte.
+  - `TIRED` [A 2] — Vorschlag: gähnt, wenn es ein Nickerchen bräuchte.
+  - `BORED` [A 2] — Vorschlag: gelangweilt, die Langeweile ist sichtbar.
+  - `HUNGRY` [A 2] — Vorschlag: hungrig.
 - **Schlaf**
-  - `schlaeft` [A 2] — Nachtschlaf und Nickerchen, mit Zzz
+  - `SLEEPING` [A 2] — Nachtschlaf und Nickerchen, mit Zzz
     ([[konzept_spiel_tag#Schlafen und Aufwachen]]). Im dunklen Zimmer
     dieselbe Animation in der Nacht-Palette (s. [[#Zimmer]]).
-  - `einschlafen` [A 2–3], `aufwachen` [A 2–3] — Übergänge; Vorschlag.
+  - `FALLING_ASLEEP` [A 2–3], `WAKING_UP` [A 2–3] — Übergänge; Vorschlag.
 - **Reaktionen auf Aktionen** (Ergebnis-Bild nach einer Aktion,
   [[konzept_spiel_bedienung#Aktionsmenü]])
-  - `frisst` [A 2–4] — mit dem Futter-Sprite davor (s. [[#Menüs]]).
-  - `kopfschuetteln` [A 2–3] [P] — lehnt ab; dazu ein Symbol für den Grund
+  - `EATING` [A 2–4] — mit dem Futter-Sprite davor (s. [[#Menüs]]).
+  - `HEAD_SHAKE` [A 2–3] [P] — lehnt ab; dazu ein Symbol für den Grund
     (s. [[#Symbole]]).
-  - `freut_sich` [A 2] — Vorschlag: nach Spielen und Kuchen.
-  - `nimmt_pille` [A 2], `wird_gebadet` [A 2–4], Sauber machen — erst mit den
+  - `HAPPY` [A 2] — Vorschlag: nach Spielen und Kuchen.
+  - `TAKING_PILL` [A 2], `BATHING` [A 2–4], Sauber machen — erst mit den
     Pflege-Minispielen; bis dahin „coming soon“ ohne Animation
     ([[konzept_spiel_minispiele]]).
 - **Entwicklung des Tiers** (Stufenwechsel, [[konzept_spiel_leben#Enden]])
-  - `entwicklung` [A ~3 s] — das Tier verwandelt sich sichtbar in die nächste
+  - `EVOLVING` [A ~3 s] — das Tier verwandelt sich sichtbar in die nächste
     Stufe: vier Übergänge je Art (Baby → Kind → Jugendlicher → Erwachsen →
     Alt). Vorschlag: ein gemeinsamer Verwandlungs-Effekt (Funkeln, Aufblitzen)
     über dem alten und dem neuen Sprite statt zwölf eigener Animationen.
 - **Tot** (schlechtes Ende, [[konzept_spiel_leben#Enden]])
-  - `tot` [S] — das Tier mit Kreuzchen-Augen, in jeder Stufe möglich.
+  - `DEAD` [S] — das Tier mit Kreuzchen-Augen, in jeder Stufe möglich.
     Vorschlag: die Liege-Haltung der Stufe mit aufgesetzten Kreuzchen-Augen,
     statt 15 eigener Bilder. Das Ursachen-Symbol kommt aus [[#Symbole]].
 
 ## Eier
 
 Je Art ein Ei: Kätzchen-, Hunde- und Eulen-Ei
-([[konzept_spiel_leben#Ei-Auswahl]]). Kennung: `ei/<art>/<bild>`.
+([[konzept_spiel_leben#Ei-Auswahl]]). Code-Name: `EGG_<ART>_<BILD>`, z. B.
+`EGG_CAT_SELECT`.
 
-- `auswahl` [S] [P] — das Ei in der Ei-Auswahl, groß in der Mitte.
-- `liegt` [A 2] — das Ei im Zimmer bis zum Schlüpfen; Vorschlag: wackelt ab
+- `SELECT` [S] [P] — das Ei in der Ei-Auswahl, groß in der Mitte.
+- `LYING` [A 2] — das Ei im Zimmer bis zum Schlüpfen; Vorschlag: wackelt ab
   und zu.
-- `schluepfen` [A 3–4] — Riss, Schale bricht, das Baby der Art erscheint.
+- `HATCHING` [A 3–4] — Riss, Schale bricht, das Baby der Art erscheint.
 
 ## Engel
 
-Das gute Ende ([[konzept_spiel_leben#Enden]]). Je Art. Kennung:
-`engel/<art>/<bild>`.
+Das gute Ende ([[konzept_spiel_leben#Enden]]). Je Art. Code-Name:
+`ANGEL_<ART>_<BILD>`, z. B. `ANGEL_OWL_FLYING`.
 
-- `flug` [A 3–4] — das Tier fliegt als Engel in den Himmel.
-- `schwebt` [A 2–4] — der Engel bleibt endlos; Schlussbild.
+- `FLYING` [A 3–4] — das Tier fliegt als Engel in den Himmel.
+- `FLOATING` [A 2–4] — der Engel bleibt endlos; Schlussbild.
 - Der Stern im Nachtfenster gehört zum Zimmer (s. [[#Zimmer]]).
 
 ## Zimmer
 
 Der Hauptbildschirm und seine Varianten
-([[konzept_spiel_bedienung#Zimmer]], [[konzept_spiel_tag]]). Kennung:
-`zimmer/<teil>`.
+([[konzept_spiel_bedienung#Zimmer]], [[konzept_spiel_tag]]). Code-Name:
+`ROOM_<TEIL>`.
 
 - **Hintergrund**
-  - `raum` [S] [P] — Wand, Boden, Platz für Tier und Häufchen.
+  - `ROOM_BACKGROUND` [S] [P] — Wand, Boden, Platz für Tier und Häufchen.
   - **Dunkelheit** — das Zimmer bei Licht aus in der Nacht. Vorschlag: eine
     Nacht-Palette für alle Bilder im Zimmer statt eigener dunkler Sprites.
 - **Fenster** [P]
-  - `fenster_sonne` [S] — tagsüber.
-  - `fenster_mond` [S] — nachts.
-  - `stern` [S] — je Engel ein Stern im Nachtfenster, der über alle Leben
+  - `ROOM_WINDOW_SUN` [S] — tagsüber.
+  - `ROOM_WINDOW_MOON` [S] — nachts.
+  - `ROOM_STAR` [S] — je Engel ein Stern im Nachtfenster, der über alle Leben
     bleibt ([[konzept_spiel_leben#Enden]]); braucht Plätze für viele Sterne.
 - **Lampe** [P]
-  - `lampe_an` [S], `lampe_aus` [S] ([[konzept_spiel_tag#Das Licht]]).
+  - `ROOM_LAMP_ON` [S], `ROOM_LAMP_OFF` [S] ([[konzept_spiel_tag#Das Licht]]).
 - **Tür**
-  - `tuer` [S] — normal.
-  - `tuer_zettel` [S] — in der Betreuung hängt ein Zettel an der Tür; das
+  - `ROOM_DOOR` [S] — normal.
+  - `ROOM_DOOR_NOTE` [S] — in der Betreuung hängt ein Zettel an der Tür; das
     Zimmer ist leer ([[konzept_spiel_tag#Betreuung]]).
 - **Häufchen** ([[konzept_spiel_werte#Hygiene]])
-  - `haeufchen` [S] [P] — bis zu drei gleichzeitig, an festen Plätzen.
-  - `gestank` [A 2–3] — Wölkchen über einem Häufchen, das schon schadet.
-  - `fliegen` [A 2–3] — kreisen dazu; beide verschwinden beim Wegmachen.
+  - `ROOM_POO_FRESH` [A 2] [P] — bis zu drei gleichzeitig, an festen
+    Plätzen; Vorschlag: dampft leicht.
+  - `ROOM_STINK` [A 2–3] — Wölkchen über einem Häufchen, das schon schadet.
+  - `ROOM_FLIES` [A 2–3] — kreisen dazu; beide verschwinden beim Wegmachen.
 
 ## Symbole
 
 Kleine Bilder (etwa halbe Sprite-Größe), die über oder neben dem Tier
-erscheinen. Kennung: `symbol/<name>`.
+erscheinen. Code-Name: `ICON_<NAME>`.
 
 - **Gründe einer Ablehnung** (Kopfschütteln mit Symbol,
   [[konzept_spiel_bedienung#Aktionsmenü]])
-  - `hunger` — fehlendes Bedürfnis bei der Medizin; Spielen zu hungrig.
-  - `langeweile` — fehlendes Bedürfnis bei der Medizin.
-  - `schmutz` — fehlendes Bedürfnis bei der Medizin.
-  - `satt` (voller Bauch) — Futter abgelehnt.
-  - `muede` (Zzz) — Spielen, weil zu müde.
-  - `schwach` — Kuchen, weil zu schwach; Spielen nur ruhig.
-  - `sauber` — Baden, weil schon sauber.
-  - `kein_haeufchen` — Sauber machen ohne Häufchen.
-  - `noch_tag` (Sonne) — Licht aus außerhalb der erlaubten Zeit.
-  - `uhr` mit Restzeit — Abholen vor der Mindestdauer
+  - `ICON_HUNGER` — fehlendes Bedürfnis bei der Medizin; Spielen zu hungrig.
+  - `ICON_BOREDOM` — fehlendes Bedürfnis bei der Medizin.
+  - `ICON_DIRT` — fehlendes Bedürfnis bei der Medizin.
+  - `ICON_FULL` (voller Bauch) — Futter abgelehnt.
+  - `ICON_TIRED` (Zzz) — Spielen, weil zu müde.
+  - `ICON_WEAK` — Kuchen, weil zu schwach; Spielen nur ruhig.
+  - `ICON_CLEAN` — Baden, weil schon sauber.
+  - `ICON_NO_POO` — Sauber machen ohne Häufchen.
+  - `ICON_STILL_DAY` (Sonne) — Licht aus außerhalb der erlaubten Zeit.
+  - `ICON_CLOCK` mit Restzeit — Abholen vor der Mindestdauer
     ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]); die Restzeit als
     Text (s. [[#Schrift]]).
-- **Todesursache** im Tot-Bild: `hunger`, `schmutz`, `langeweile`, `krankheit`
-  (die ersten drei sind dieselben Bilder wie oben).
+- **Todesursache** im Tot-Bild: `ICON_HUNGER`, `ICON_DIRT`, `ICON_BOREDOM`,
+  `ICON_DISEASE` (die ersten drei sind dieselben Bilder wie oben).
 - **Zustände**
-  - `krank` — **[offen]** ob es ein eigenes Krankheits-Symbol gibt
+  - `ICON_SICK` — **[offen]** ob es ein eigenes Krankheits-Symbol gibt
     ([[konzept_spiel_werte#Krankheit]]).
-  - `zzz` [A 2] — zum Schlafen; kann `muede` sein.
+  - `ICON_ZZZ` [A 2] — zum Schlafen; kann `ICON_TIRED` sein.
 
 ## Menüs
 
 Ring-Menüs ([[konzept_spiel_bedienung]]). Je Eintrag ein Icon; dazu ein
-Auswahlrahmen. Kennung: `menue/<menü>/<eintrag>`.
+Auswahlrahmen. Code-Name: `MENU_<MENÜ>_<EINTRAG>`; Zurück-Icon und
+Auswahlrahmen gehören allen Menüs gemeinsam und heißen ohne Menü-Teil.
 
 - **Aktionsmenü** [P]
-  - `spielen`, `fuettern`, `sauber_machen`, `baden`, `medizin` (Pille),
-    `betreuung`, `zurueck` [S]
-  - `auswahl` [S] — Rahmen bzw. Markierung des gewählten Eintrags.
+  - `MENU_ACTION_PLAY`, `MENU_ACTION_FEED`, `MENU_ACTION_CLEAN_UP`,
+    `MENU_ACTION_BATH`, `MENU_ACTION_MEDICINE` (Pille),
+    `MENU_ACTION_DAYCARE`, `MENU_BACK` [S]
+  - `MENU_CURSOR` [S] — Rahmen bzw. Markierung des gewählten Eintrags.
 - **Futter-Menü** ([[konzept_spiel_bedienung#Futter-Menü]])
-  - `fisch` [S] — Kätzchen.
-  - `fisch_eule` [S] — die Eule hat ein eigenes Fisch-Bild.
-  - `knochen` [S] — Hund.
-  - `kuchen` [S], `zurueck` [S] (dasselbe wie im Aktionsmenü).
+  - `MENU_FOOD_FISH` [S] — Kätzchen.
+  - `MENU_FOOD_FISH_OWL` [S] — die Eule hat ein eigenes Fisch-Bild.
+  - `MENU_FOOD_BONE` [S] — Hund.
+  - `MENU_FOOD_CAKE` [S], `MENU_BACK` [S] (dasselbe wie im Aktionsmenü).
   - Die Futter-Sprites erscheinen auch beim Fressen vor dem Tier.
 - **Status-Ansicht** ([[konzept_spiel_bedienung#Zimmer]])
-  - Icons `hp`, `satt`, `fitness`, `spass`, `hygiene` [S] [P].
+  - Icons `MENU_STATUS_HP`, `MENU_STATUS_SATIETY`, `MENU_STATUS_FITNESS`,
+    `MENU_STATUS_FUN`, `MENU_STATUS_HYGIENE` [S] [P].
   - Die Balken und ihre Marken an den Grenzen für starken und leichten
     Mangel ([[konzept_spiel_werte]]) sind gezeichnete Formen, keine Bilder.
   - In der Ei-Phase nur die verbleibende Brutzeit als Balken (Vorschlag in
     [[open-questions]] M3).
 - **Schwierigkeit** (verstecktes Menü am Eulen-Ei,
-  [[konzept_spiel_bedienung]]): `normal`, `schwer`, `ultra` [S] — Vorschlag:
-  ein, zwei, drei Flammen oder Sterne.
-- **Rückfrage** „Wirklich abgeben?“ mit `ja` und `nein` [S]
+  [[konzept_spiel_bedienung]]): `MENU_DIFFICULTY_NORMAL`,
+  `MENU_DIFFICULTY_HARD`, `MENU_DIFFICULTY_ULTRA` [S] — Vorschlag: ein, zwei,
+  drei Flammen oder Sterne.
+- **Rückfrage** „Wirklich abgeben?“ mit `MENU_CONFIRM_YES` und
+  `MENU_CONFIRM_NO` [S]
   ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]).
 - **Sperrcode** — Anzeige, wie weit der Code L, R, M schon eingegeben ist;
-  Vorschlag: drei Punkte, die sich füllen.
+  Vorschlag: drei Punkte, die sich füllen (`MENU_LOCK_DOT`).
 
 ## Screens
 
-Kennung: `screen/<name>`.
+Code-Name: `SCREEN_<NAME>`.
 
-- `neu` [S] [P] — Titelbild ohne Spielstand; M startet die Ei-Auswahl
+- `SCREEN_NEW` [S] [P] — Titelbild ohne Spielstand; M startet die Ei-Auswahl
   ([[konzept_spiel_bedienung#Start und Ei-Auswahl]]).
-- `uhr_stellen` [S] — die Uhr des Geräts ist ungültig.
-- `coming_soon` [S] [P] — kurz eingeblendet bei Spielen, Baden, Sauber
+- `SCREEN_SET_CLOCK` [S] — die Uhr des Geräts ist ungültig.
+- `SCREEN_COMING_SOON` [S] [P] — kurz eingeblendet bei Spielen, Baden, Sauber
   machen und Medizin, solange es dort nur den Platzhalter gibt.
-- `reset` — Anzeige während des Haltens beim Reset; **[offen]** wie sie
+- `SCREEN_RESET` — Anzeige während des Haltens beim Reset; **[offen]** wie sie
   aussieht ([[konzept_spiel_bedienung#Reset]]).
-- `start` — Ladebalken im Start-Fenster nach dem Einschalten (Technik,
+- `SCREEN_START` — Ladebalken im Start-Fenster nach dem Einschalten (Technik,
   [[plan_system]] F14); gezeichnete Form, kein Bild.
 - **Abholen aus der Betreuung** — **[offen]** ob es eine eigene Animation
   gibt ([[konzept_spiel_bedienung#Offene Fragen]]).
 
 ## Schrift
 
-- `font` [P] — ein Pixel-Font für alle Texte (Menü-Texte, „Wirklich
+- `font` [P] — Ressource, keine Sprite-ID; ein Pixel-Font für alle Texte (Menü-Texte, „Wirklich
   abgeben?“, „coming soon“, „Uhr stellen“, Restzeit, Punkte). Umfang:
   Buchstaben mit Umlauten, Ziffern, wenige Satzzeichen.
 

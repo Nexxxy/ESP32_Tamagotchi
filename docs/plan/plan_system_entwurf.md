@@ -111,18 +111,18 @@ die Engine.
   Bild um, ohne neu zu zeichnen (Nacht, Blinken, Krank-Tönung). Assets
   speichern 1, 2 oder 4 bit je Pixel plus eine kleine Abbildung auf die
   globale Palette, das spart Flash zusätzlich.
-- **Objekte (Drawables)** mit gemeinsamer Schnittstelle: Begrenzungsrechteck
-  und „zeichne dich in diesen Streifen“. Typen: Sprite (Bitmap aus dem Flash,
-  ganzzahlig skaliert, spiegelbar, mehrere Phasen), Rechteck, Linie, Kreis,
-  Balken, Text (Pixel-Font), und ein freier Typ mit Rückruf für berechnete
-  Grafik. Vektorgrafik passt später als weiterer Typ hinein, ohne die
-  Engine zu ändern.
-- **Szene:** fester Pool ohne `new`/`malloc` zur Laufzeit. Verschieben,
-  Phase wechseln oder Ausblenden markiert alte und neue Fläche als schmutzig;
-  überlappende Rechtecke werden zusammengefasst, zu viele führen zu einem
-  Vollbild-Refresh.
-- **Takt:** höchstens 30 Bilder/s (Minispiele), im Zimmer nur bei Änderung
-  (Animationsphase, Balken). Ein Vollbild braucht bei 40 MHz rund 27 ms.
+- **Szenen statt Objekt-Pool:** Die Anzeige definiert je Zustand eine Szene
+  (`clear`, `beginScene`, Elemente in Reihenfolge, `endScene`); die Engine
+  zeichnet sie komplett und spielt ihre Animationen selbst ab, bis eine neue
+  Szene kommt. Element-Typen: Sprite, Animation, Kasten, Text, Balken;
+  Linie, Kreis, skalierte Bitmaps und Vektoren kommen bei Bedarf als weitere
+  Typen dazu. Fester Speicher ohne `new`/`malloc` zur Laufzeit. Einzelheiten
+  in [[plan_system_gfx_entwurf]] und [[spec_gfx]] (Entscheidung O1 in
+  [[decisions]]).
+- **Takt:** Die Engine stellt ihren Scheduler-Timer selbst auf den nächsten
+  Phasenwechsel (Animationen mit 1 bis 5 fps), ohne festen Bildtakt; bei
+  einem Phasenwechsel wird nur das Rechteck der Animation neu gezeichnet. Ein
+  Vollbild braucht bei 40 MHz rund 27 ms.
 - **Sicherer Bereich:** Die Glasfläche hat gerundete Ecken (Radius rund
   26 px); die Engine kennt den sicheren Bereich als Konstante.
 - **Screenshot:** Dieselben Streifen gehen statt an das Display als Indizes

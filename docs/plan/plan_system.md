@@ -282,6 +282,8 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F7 Display-HAL
 
+- **Geplant in [[plan_system_gfx]]:** Task GFX6 setzt die Display-HAL mit
+  `PixelSink` um.
 - **Ziel:** ST7789 über `esp_lcd` (SPI 40 MHz, DMA): Init mit BGR,
   Invertierung, Offset 20, 240×280; Fenster setzen, Pixelstreifen senden
   (asynchron, mit Fertig-Meldung); Backlight an GPIO22, dimmbar über LEDC.
@@ -291,6 +293,10 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F8 Grafik-Engine
 
+- **Teilweise erledigt in [[plan_system_gfx]]:** Szenen-Engine mit
+  Streifen-Renderer, Palette, Font, Platzhaltern und PC-Vorschau stehen
+  (GFX3, GFX5; [[arch_gfx]], [[spec_gfx]]); Teilbilder und eigener Takt
+  folgen mit GFX4, der Screenshot über die Konsole bleibt hier.
 - **Ziel:** Palette, Objekt-Pool, Dirty-Rects, Streifen-Renderer mit
   Doppelpuffer, Objekt-Typen nach [[plan_system_entwurf#Grafik-Engine]], Pixel-Font,
   Screenshot über die Konsole (`screen`), PNG-Umsetzung im Host-Werkzeug.
@@ -348,6 +354,8 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F13 Scheduler
 
+- **Geplant in [[plan_system_gfx]]:** Task GFX2 baut den Scheduler (Echtzeit)
+  als Voraussetzung für den Takt der Grafik-Engine (GFX4).
 - **Ziel:** `src/core/sched` nach [[plan_system_entwurf#Scheduler]];
   `hal/power` wartet wach per `vTaskDelay` bis zur nächsten Fälligkeit
   (Schlaf in F12); `main.cpp` in der Form aus dem Entwurf, Verdrahtung in
