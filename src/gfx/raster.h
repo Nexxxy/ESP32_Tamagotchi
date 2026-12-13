@@ -1,6 +1,7 @@
 // Rasterizer: draws a scene into one strip of palette indices (clipped, in element order).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "src/gfx/scene.h"
@@ -14,6 +15,24 @@ struct Surface {
     uint8_t* px;
     int x, y, w, h;
 };
+
+// One line of a wrapped label: `len` bytes of the text starting at byte `start`.
+struct LabelLine {
+    uint16_t start;
+    uint16_t len;
+};
+
+// Wraps an identifier-like label (ASCII, e.g. "ROOM_POO_FRESH") onto lines of limited width,
+// as used by the sprite placeholders. A line holds at most charsPerLine characters, or
+// narrowChars from line index firstNarrowLine on (room for something drawn at the side).
+//   - Pieces end after a '_'. As many whole pieces as fit are packed onto one line.
+//   - The '_' at the end of a line is not drawn if only it does not fit ("ICON_" on a
+//     4-character line gives "ICON"); the following line starts after it.
+//   - A piece longer than a line is split hard at the line width.
+// At most maxLines lines are produced (the rest of the text is dropped), and none for a
+// capacity of 0 or less. Returns the number of lines written to `out`.
+size_t wrapLabel(const char* text, size_t len, int charsPerLine, int narrowChars,
+                 size_t firstNarrowLine, LabelLine* out, size_t maxLines);
 
 // Fills the strip with the background, then draws every element that intersects it, in
 // order. elapsedUs = time since the scene start (selects animation phases).

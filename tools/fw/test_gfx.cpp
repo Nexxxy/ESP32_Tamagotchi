@@ -10,6 +10,7 @@
 #include "src/gfx/font.h"
 #include "src/gfx/gfx.h"
 #include "src/gfx/palette.h"
+#include "src/gfx/raster.h"
 #include "src/ui/demo.h"
 #include "tools/fw/mem_sink.h"
 #include "tools/fw/test_util.h"
@@ -348,7 +349,8 @@ void umlaut() {
 
 void placeholder() {
     {
-        // Static sprite: white frame, dark gray fill, name wrapped after '_', no phase number.
+        // Static sprite: white frame, dark gray fill, name wrapped onto lines of 4 characters
+        // (32 px box), the '_' that does not fit is left out, no phase number.
         Rig r;
         r.engine.clear(Color::Black);
         r.engine.beginScene();
@@ -358,12 +360,15 @@ void placeholder() {
         check(r.at(20, 20) == Color::White && r.at(51, 51) == Color::White, "frame corners (white)");
         check(r.at(52, 20) == Color::Black && r.at(20, 52) == Color::Black, "nothing beyond 32 x 32");
         check(r.at(30, 45) == Color::DarkGray, "fill is dark gray");
-        expectGlyph(r, gfx::glyphRows('I'), 22, 22, 1, Color::White, Color::DarkGray, "line 1 'ICON_': I");
+        expectGlyph(r, gfx::glyphRows('I'), 22, 22, 1, Color::White, Color::DarkGray, "line 1 'ICON': I");
         expectGlyph(r, gfx::glyphRows('C'), 28, 22, 1, Color::White, Color::DarkGray, "line 1: C");
-        expectGlyph(r, gfx::glyphRows('_'), 46, 22, 1, Color::White, Color::DarkGray, "line 1 keeps the '_'");
-        expectGlyph(r, kRowsH, 22, 30, 1, Color::White, Color::DarkGray, "line 2 'HUNGER': H");
-        expectGlyph(r, gfx::glyphRows('E'), 46, 30, 1, Color::White, Color::DarkGray, "line 2: E");
-        check(r.at(52, 31) == Color::Black, "name clipped at the box: 'R' (x >= 52) not drawn");
+        expectGlyph(r, gfx::glyphRows('N'), 40, 22, 1, Color::White, Color::DarkGray, "line 1: N (4th character)");
+        expectRect(r, 46, 22, 5, 8, Color::DarkGray, "line 1: the '_' that does not fit is not drawn");
+        expectGlyph(r, kRowsH, 22, 30, 1, Color::White, Color::DarkGray, "line 2 'HUNG': H");
+        expectGlyph(r, gfx::glyphRows('G'), 40, 30, 1, Color::White, Color::DarkGray, "line 2: G (4th character)");
+        expectGlyph(r, gfx::glyphRows('E'), 22, 38, 1, Color::White, Color::DarkGray, "line 3 'ER': E");
+        expectGlyph(r, gfx::glyphRows('R'), 28, 38, 1, Color::White, Color::DarkGray, "line 3: R");
+        expectRect(r, 22, 46, 28, 4, Color::DarkGray, "no fourth line (box height allows 3)");
         // Static sprites show no phase number.
         expectRect(r, 12, 118, 18, 24, Color::DarkGray, "static sprite: no phase number area");
     }
@@ -375,10 +380,13 @@ void placeholder() {
         r.engine.endScene();
         check(r.at(100, 100) == Color::Yellow && r.at(195, 195) == Color::Yellow,
               "animation frame in phase 1 is yellow");
-        expectGlyph(r, gfx::glyphRows('C'), 102, 102, 1, Color::White, Color::DarkGray, "line 1 'CAT_': C");
-        expectGlyph(r, gfx::glyphRows('B'), 102, 110, 1, Color::White, Color::DarkGray, "line 2 'BABY_': B");
-        expectGlyph(r, gfx::glyphRows('S'), 102, 118, 1, Color::White, Color::DarkGray, "line 3 'SLEEPING': S");
-        expectGlyph(r, gfx::glyphRows('G'), 144, 118, 1, Color::White, Color::DarkGray, "line 3: last letter G");
+        // 15 characters per line: "CAT_BABY_" (9) and "SLEEPING" (8) do not fit together.
+        expectGlyph(r, gfx::glyphRows('C'), 102, 102, 1, Color::White, Color::DarkGray, "line 1 'CAT_BABY_': C");
+        expectGlyph(r, gfx::glyphRows('B'), 126, 102, 1, Color::White, Color::DarkGray, "line 1: B of BABY");
+        expectGlyph(r, gfx::glyphRows('_'), 150, 102, 1, Color::White, Color::DarkGray, "line 1 keeps the closing '_'");
+        expectGlyph(r, gfx::glyphRows('S'), 102, 110, 1, Color::White, Color::DarkGray, "line 2 'SLEEPING': S");
+        expectGlyph(r, gfx::glyphRows('G'), 144, 110, 1, Color::White, Color::DarkGray, "line 2: last letter G");
+        expectRect(r, 102, 118, 60, 8, Color::DarkGray, "no third line");
         // Phase number: size 3, bottom right, 2 px from the box edge: x = 100+96-2-18, y = 100+96-2-24.
         expectGlyph(r, kRowsOne, 176, 170, 3, Color::White, Color::DarkGray, "phase number 1 (size 3)");
 
@@ -399,6 +407,58 @@ void placeholder() {
         r.engine.renderFull(1500000);
         expectGlyph(r, kRowsOne, 76, 70, 3, Color::White, Color::DarkGray, "3-phase: wraps to 1 at 1.5 s");
     }
+    {
+        // Small animations (height < 64): phase number in size 1, bottom right; the name wraps
+        // at '_' and stays clear of the number.
+        Rig r;
+        r.engine.clear(Color::Black);
+        r.engine.beginScene();
+        r.engine.anim({{20, 20}, SpriteId::ROOM_POO_FRESH});   // 40 x 40
+        r.engine.anim({{100, 20}, SpriteId::ROOM_STINK});      // 40 x 24
+        r.engine.endScene();
+        // ROOM_POO_FRESH: lines "ROOM_", "POO_", "FRESH" at y = 22, 30, 38.
+        expectGlyph(r, gfx::glyphRows('R'), 22, 22, 1, Color::White, Color::DarkGray, "POO line 1 'ROOM_': R");
+        expectGlyph(r, gfx::glyphRows('_'), 46, 22, 1, Color::White, Color::DarkGray, "POO line 1 keeps '_'");
+        expectGlyph(r, gfx::glyphRows('P'), 22, 30, 1, Color::White, Color::DarkGray, "POO line 2 'POO_': P");
+        expectGlyph(r, gfx::glyphRows('F'), 22, 38, 1, Color::White, Color::DarkGray, "POO line 3 'FRESH': F");
+        expectGlyph(r, gfx::glyphRows('H'), 46, 38, 1, Color::White, Color::DarkGray, "POO line 3: H (name complete)");
+        // Number: right edge 2 px inside the frame: x = 20+40-2-6, y = 20+40-2-8.
+        expectGlyph(r, kRowsOne, 52, 50, 1, Color::White, Color::DarkGray, "POO phase number 1 (size 1)");
+        check(r.at(20, 20) == Color::Yellow && r.at(59, 59) == Color::Yellow, "POO frame yellow");
+        // ROOM_STINK: lines "ROOM_" and "STINK"; the second line ends before the number.
+        expectGlyph(r, gfx::glyphRows('R'), 102, 22, 1, Color::White, Color::DarkGray, "STINK line 1: R");
+        expectGlyph(r, gfx::glyphRows('S'), 102, 30, 1, Color::White, Color::DarkGray, "STINK line 2: S");
+        expectGlyph(r, gfx::glyphRows('K'), 126, 30, 1, Color::White, Color::DarkGray, "STINK line 2: K (name complete)");
+        expectGlyph(r, kRowsOne, 132, 34, 1, Color::White, Color::DarkGray, "STINK phase number 1");
+    }
+}
+
+// Splits the label into lines and joins them with '|' for comparison.
+std::string wrapped(const char* text, int chars, int narrow, size_t firstNarrow, size_t maxLines) {
+    gfx::LabelLine lines[16];
+    const size_t n = gfx::wrapLabel(text, std::strlen(text), chars, narrow, firstNarrow, lines,
+                                    maxLines < 16 ? maxLines : 16);
+    std::string out;
+    for (size_t i = 0; i < n; ++i) {
+        if (i) out += '|';
+        out.append(text + lines[i].start, lines[i].len);
+    }
+    return out;
+}
+
+void wrapLabelCases() {
+    check(wrapped("ROOM_POO_FRESH", 6, 6, 99, 8) == "ROOM_|POO_|FRESH", "pieces at '_' packed per line");
+    check(wrapped("CAT_BABY_SLEEPING", 15, 15, 99, 8) == "CAT_BABY_|SLEEPING", "whole pieces that fit share a line");
+    check(wrapped("A_B_C", 5, 5, 99, 8) == "A_B_C", "everything fits: one line");
+    check(wrapped("ICON_HUNGER", 4, 4, 99, 8) == "ICON|HUNG|ER", "'_' that does not fit is left out, long piece split hard");
+    check(wrapped("ICON_HUNGER", 5, 5, 99, 8) == "ICON_|HUNGE|R", "'_' that fits stays");
+    check(wrapped("ABCDEFGHIJ", 4, 4, 99, 8) == "ABCD|EFGH|IJ", "no '_': hard split at the width");
+    check(wrapped("ROOM_POO_FRESH", 6, 6, 99, 2) == "ROOM_|POO_", "at most maxLines lines");
+    check(wrapped("ROOM_POO_FRESH", 6, 3, 2, 8) == "ROOM_|POO_|FRE|SH", "narrow lines from index 2 on");
+    check(wrapped("ROOM_POO_FRESH", 6, 0, 2, 8) == "ROOM_|POO_", "no room on a narrow line: the rest is dropped");
+    check(wrapped("ROOM_POO_FRESH", 0, 0, 99, 8).empty(), "capacity 0: no lines");
+    check(wrapped("", 6, 6, 99, 8).empty(), "empty text: no lines");
+    check(wrapped("ROOM_POO_FRESH", 6, 6, 99, 0).empty(), "maxLines 0: no lines");
 }
 
 void stripBoundary() {
@@ -604,14 +664,93 @@ void spriteTable() {
     check(std::strcmp(gfx::spriteInfo(static_cast<SpriteId>(60000)).name, "?") == 0, "invalid id gives the '?' entry");
 }
 
-void demoRoom() {
-    check(ui::sceneCount() >= 1 && std::strcmp(ui::sceneName(0), "room") == 0, "scene list starts with 'room'");
+void demoList() {
+    const char* const kExpected[] = {"testpattern", "status", "room", "gallery"};
+    check(ui::sceneCount() == 4, "four demo scenes");
+    for (size_t i = 0; i < 4 && i < ui::sceneCount(); ++i)
+        check(std::strcmp(ui::sceneName(i), kExpected[i]) == 0, std::string("scene ") + std::to_string(i) + " is " + kExpected[i]);
     check(ui::sceneName(ui::sceneCount()) == nullptr, "name beyond the list is null");
+    check(ui::sceneStepMs("testpattern") == 0 && ui::sceneStepMs("room") == 0, "static scenes have no step");
+    check(ui::sceneStepMs("status") == 1000, "status steps every second");
+    check(ui::sceneStepMs("gallery") == 2000, "gallery steps every 2 s");
+    check(ui::sceneStepMs("nope") == 0 && ui::sceneStepMs(nullptr) == 0, "unknown scene: no step");
+
     Rig r;
     check(!ui::buildScene("nope", r.engine), "unknown scene name is rejected");
+    check(!ui::buildScene(nullptr, r.engine), "null scene name is rejected");
     check(r.engine.scene().count() == 0, "...and leaves the engine untouched");
+
+    // Every scene (and a few steps of the stepped ones): builds without errors, covers the
+    // screen exactly once and uses only the base colors.
+    for (size_t i = 0; i < ui::sceneCount(); ++i) {
+        for (uint32_t step : {0u, 1u, 7u, 1000u}) {
+            const std::string what = std::string(ui::sceneName(i)) + " step " + std::to_string(step);
+            r.sink.reset();
+            check(ui::buildScene(ui::sceneName(i), r.engine, step), what + " builds");
+            check(r.engine.sceneErrors() == 0, what + ": no scene errors");
+            check(r.sink.coveredExactlyOnce() && r.sink.errors() == 0, what + ": screen written once");
+            bool unknown = false;
+            for (int y = 0; y < gfx::kScreenH && !unknown; ++y)
+                for (int x = 0; x < gfx::kScreenW; ++x)
+                    if (r.at(x, y) == fw::kUnknownColor) {
+                        unknown = true;
+                        break;
+                    }
+            check(!unknown, what + ": only base colors");
+        }
+    }
+}
+
+void demoTestpattern() {
+    Rig r;
+    check(ui::buildScene("testpattern", r.engine), "testpattern builds");
+    // Swatch i: 50 x 50 at x = 14 + 54 * (i % 4), y = 42 + 54 * (i / 4); probe its bottom right inside.
+    for (int i = 0; i < 16; ++i) {
+        const int x = 14 + 54 * (i % 4), y = 42 + 54 * (i / 4);
+        check(r.at(x + 46, y + 46) == static_cast<Color>(i), "swatch " + std::to_string(i) + " has base color " + std::to_string(i));
+    }
+    check(r.at(120, 0) == Color::White && r.at(0, 140) == Color::White, "screen frame (white) at the edges");
+    check(r.at(120, 8) == Color::Yellow && r.at(8, 140) == Color::Yellow && r.at(231, 140) == Color::Yellow,
+          "safe-area frame (yellow) 8 px inside");
+    check(r.at(120, 1) == Color::Black, "background between the frames");
+    // Index text "5" of swatch 5 (DarkRed): size 2, white, 4 px right and 5 px below the corner.
+    expectGlyph(r, gfx::glyphRows('5'), 14 + 54 + 4, 42 + 54 + 5, 2, Color::White, Color::DarkRed, "swatch 5: index text");
+}
+
+void demoStatus() {
+    // Values: triangle wave, 0 at the start of the period, 100 at half of it.
+    check(ui::statusValue(0, 0) == 0 && ui::statusValue(0, 15) == 100 && ui::statusValue(0, 30) == 0, "Hunger: 0 .. 100 .. 0 in 30 steps");
+    check(ui::statusValue(1, 0) == 50, "Durst starts at 50");
+    check(ui::statusValue(2, 0) == 86 && ui::statusValue(3, 0) == 38 && ui::statusValue(4, 0) == 85, "start values of Energie, Laune, Hygiene");
+    check(ui::statusValue(ui::kStatusBars, 0) == 0, "index out of range gives 0");
+    bool inRange = true, moves = false;
+    for (size_t b = 0; b < ui::kStatusBars; ++b) {
+        for (uint32_t s = 0; s < 400; ++s) {
+            if (ui::statusValue(b, s) > 100) inRange = false;
+            const uint32_t d = ui::statusValue(b, s + 1) > ui::statusValue(b, s) ? ui::statusValue(b, s + 1) - ui::statusValue(b, s)
+                                                                                 : ui::statusValue(b, s) - ui::statusValue(b, s + 1);
+            if (d > 10) inRange = false;  // slow: at most 10 % per step
+            if (ui::statusValue(b, s) != ui::statusValue(b, 0)) moves = true;
+        }
+    }
+    check(inRange, "values stay within 0..100 and change by at most 10 per step");
+    check(moves, "values change over time");
+
+    Rig r;
+    check(ui::buildScene("status", r.engine, 0), "status builds");
+    check(r.at(66, 147) == Color::DarkGray, "step 0: Hunger bar (0 %) is empty");
+    check(r.at(66, 171) == Color::LightBlue, "step 0: Durst bar (50 %) is filled at the left");
+    check(r.at(216, 171) == Color::DarkGray, "step 0: Durst bar is empty at the right");
+    check(r.at(120, 34) == Color::Yellow, "idle pet frame (animation, phase 1) below the title");
+    check(ui::buildScene("status", r.engine, 15), "status builds at step 15");
+    check(r.at(66, 147) == Color::Orange, "step 15: Hunger bar (100 %) is full");
+}
+
+void demoRoom() {
+    Rig r;
     check(ui::buildScene("room", r.engine), "scene 'room' builds");
-    check(r.engine.scene().count() == 3, "room has 3 elements (lamp, cat, poo)");
+    check(r.engine.scene().count() == 4, "room has 4 elements (window, lamp, cat, poo)");
+    check(r.at(160, 24) == Color::White && r.at(223, 87) == Color::White, "window frame (static: white)");
     check(r.at(0, 80) == Color::White, "lamp frame at (0,80) (static: white)");
     check(r.at(0, 90) == Color::White, "lamp left frame above the poo");
     check(r.at(0, 100) == Color::Yellow, "poo (drawn later) covers the lamp at (0,100)");
@@ -621,6 +760,55 @@ void demoRoom() {
     check(r.sink.coveredExactlyOnce(), "full screen written once");
     r.engine.renderFull(500000);
     check(r.at(0, 100) == Color::Orange && r.at(100, 100) == Color::Orange, "0.5 s: both animations in phase 2");
+}
+
+void demoGallery() {
+    const uint32_t pages = ui::galleryPageCount();
+    check(pages > 1 && pages < 307, "gallery has several pages");
+
+    // All pages in order show every sprite id exactly once, in table order, without overlaps.
+    Rig r;
+    uint32_t next = 0;
+    bool order = true, overlap = false, errors = false, fits = true;
+    for (uint32_t page = 0; page < pages; ++page) {
+        ui::buildScene("gallery", r.engine, page);
+        const gfx::Scene& scene = r.engine.scene();
+        if (r.engine.sceneErrors() != 0) errors = true;
+        for (size_t i = 0; i < scene.count(); ++i) {
+            const gfx::Element& e = scene.element(i);
+            if (e.op != gfx::Op::Sprite && e.op != gfx::Op::Anim) continue;
+            if (static_cast<uint32_t>(e.sprite.sprite) != next++) order = false;
+            const gfx::SpriteInfo& a = gfx::spriteInfo(e.sprite.sprite);
+            if (e.sprite.pos.x < 0 || e.sprite.pos.y < 0 || e.sprite.pos.x + a.width > gfx::kScreenW ||
+                e.sprite.pos.y + a.height > gfx::kScreenH)
+                fits = false;
+            for (size_t j = 0; j < i; ++j) {
+                const gfx::Element& o = scene.element(j);
+                if (o.op != gfx::Op::Sprite && o.op != gfx::Op::Anim) continue;
+                const gfx::SpriteInfo& b = gfx::spriteInfo(o.sprite.sprite);
+                if (e.sprite.pos.x < o.sprite.pos.x + b.width && o.sprite.pos.x < e.sprite.pos.x + a.width &&
+                    e.sprite.pos.y < o.sprite.pos.y + b.height && o.sprite.pos.y < e.sprite.pos.y + a.height)
+                    overlap = true;
+            }
+        }
+    }
+    check(order && next == gfx::kSpriteCount, "pages list all sprite ids once, in order");
+    check(!overlap, "sprites on a page do not overlap");
+    check(fits, "sprites stay on the screen");
+    check(!errors, "no scene errors on any page");
+
+    // Page 0: the first sprites side by side, 2 px apart; animations get the yellow phase frame.
+    ui::buildScene("gallery", r.engine, 0);
+    check(r.at(0, 0) == Color::Yellow && r.at(95, 0) == Color::Yellow, "page 0: CAT_BABY_IDLE at (0,0), 96 wide");
+    check(r.at(96, 0) == Color::Black && r.at(98, 0) == Color::Yellow, "page 0: second sprite 2 px further right");
+    expectGlyph(r, gfx::glyphRows('C'), 2, 2, 1, Color::White, Color::DarkGray, "page 0: name of the first sprite");
+    // The step selects the page; it wraps around.
+    ui::buildScene("gallery", r.engine, pages);
+    check(r.engine.scene().element(0).sprite.sprite == SpriteId::CAT_BABY_IDLE, "step = page count wraps to page 0");
+    ui::buildScene("gallery", r.engine, 1);
+    check(r.engine.scene().element(0).sprite.sprite != SpriteId::CAT_BABY_IDLE, "step 1 shows another page");
+    // Footer label "page 2/<n>" at the bottom, drawn on top of everything.
+    expectGlyph(r, gfx::glyphRows('p'), 30, 271, 1, Color::LightGray, Color::Black, "footer starts with 'p' at (30,271)");
 }
 
 }  // namespace
@@ -633,12 +821,17 @@ void gfxCases() {
     runCase("gfx bars: 0/19/20/50/100 %, marks, rounding, value", bars);
     runCase("gfx umlauts and unknown characters", umlaut);
     runCase("gfx placeholders: name lines, frame, phase number", placeholder);
+    runCase("gfx label wrapping (wrapLabel)", wrapLabelCases);
     runCase("gfx strip boundary through box and text", stripBoundary);
     runCase("gfx animation phase over time", animationPhase);
     runCase("gfx scene limits (128 elements, 1 KB text)", sceneLimits);
     runCase("gfx palette and byte swap", palette);
     runCase("gfx sprite table", spriteTable);
+    runCase("demo scene list and all scenes build", demoList);
+    runCase("demo scene testpattern", demoTestpattern);
+    runCase("demo scene status", demoStatus);
     runCase("demo scene room", demoRoom);
+    runCase("demo scene gallery", demoGallery);
 }
 
 }  // namespace fwtest

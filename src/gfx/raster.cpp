@@ -107,9 +107,11 @@ size_t formatUnsigned(char* buf, unsigned v) {
     return n;
 }
 
-// Placeholder for a sprite: gray box with a 1 px frame, the name wrapped after each '_'
-// (font size 1, 2 px padding, top left) and, for animations, the 1-based phase number in
-// font size 3 at the bottom right. The frame is a debug aid; real sprites have none.
+// Placeholder for a sprite: gray box with a 1 px frame, the name wrapped onto several lines
+// (wrapLabel(); font size 1, 2 px padding, top left, as many lines as the height allows) and,
+// for animations, the 1-based phase number in the bottom right corner, 2 px inside the frame
+// (font size 3 for boxes at least 64 px high, else 1). Name lines beside the number are
+// shortened so the name never runs under it. The frame is a debug aid; real sprites have none.
 void drawPlaceholder(Canvas& cv, Vec2 pos, const SpriteInfo& info, bool animated,
                      uint64_t elapsedUs) {
     static const Color kPhaseBorder[4] = {Color::Yellow, Color::Orange, Color::LightBlue,
@@ -119,27 +121,40 @@ void drawPlaceholder(Canvas& cv, Vec2 pos, const SpriteInfo& info, bool animated
     const Color border = animated ? kPhaseBorder[phase % 4] : Color::White;
     drawBox(cv, x, y, w, h, border, Color::DarkGray);
 
-    cv.clipTo(x, y, w, h);  // content stays inside the box
-    const char* name = info.name;
-    const size_t nameLen = std::strlen(name);
-    size_t lineStart = 0;
-    int ty = y + 2;
-    for (size_t i = 0; i < nameLen; ++i) {
-        const bool last = (i + 1 == nameLen);
-        if (name[i] == '_' || last) {
-            const size_t len = i + 1 - lineStart;
-            drawText(cv, x + 2, ty, 1, name + lineStart, len, len, Color::White, Color::None);
-            ty += kCellH;
-            lineStart = i + 1;
-        }
-    }
+    // Phase number geometry (also decides which name lines have to stay short).
+    char num[4];
+    size_t numLen = 0;
+    int numSize = 1, numX = x + w, numY = y + h;
     if (animated) {
-        char num[4];
-        const size_t n = formatUnsigned(num, phase + 1);
-        const int size = 3;
-        drawText(cv, x + w - 2 - static_cast<int>(n) * kCellW * size,
-                 y + h - 2 - kCellH * size, size, num, n, n, Color::White, Color::None);
+        numLen = formatUnsigned(num, phase + 1);
+        numSize = h >= 64 ? 3 : 1;
+        numX = x + w - 2 - static_cast<int>(numLen) * kCellW * numSize;
+        numY = y + h - 2 - kCellH * numSize;
     }
+
+    // Name lines: text pixels run from x + 2 to x + w - 3 (one gap pixel to the frame); n
+    // characters take 6n - 1 pixels. Lines whose rows reach the number end before it.
+    const int maxLines = (h - 4) / kCellH;
+    const int normalChars = (w - 3) / kCellW;
+    const int narrowChars = animated ? (numX - x - 3 + 1) / kCellW : normalChars;
+    size_t firstNarrow = static_cast<size_t>(maxLines > 0 ? maxLines : 0);  // none
+    for (int k = 0; animated && k < maxLines; ++k)
+        if (y + 2 + k * kCellH + kCellH > numY) {
+            firstNarrow = static_cast<size_t>(k);
+            break;
+        }
+    LabelLine lines[16];
+    const size_t lineCount =
+        maxLines > 0 ? wrapLabel(info.name, std::strlen(info.name), normalChars, narrowChars,
+                                 firstNarrow, lines, maxLines < 16 ? maxLines : 16)
+                     : 0;
+
+    cv.clipTo(x, y, w, h);  // content stays inside the box
+    for (size_t k = 0; k < lineCount; ++k)
+        drawText(cv, x + 2, y + 2 + static_cast<int>(k) * kCellH, 1, info.name + lines[k].start,
+                 lines[k].len, lines[k].len, Color::White, Color::None);
+    if (animated)
+        drawText(cv, numX, numY, numSize, num, numLen, numLen, Color::White, Color::None);
     cv.resetClip();
 }
 
@@ -221,6 +236,45 @@ void bounds(const Element& e, int& x, int& y, int& w, int& h) {
 }
 
 }  // namespace
+
+size_t wrapLabel(const char* text, size_t len, int charsPerLine, int narrowChars,
+                 size_t firstNarrowLine, LabelLine* out, size_t maxLines) {
+    size_t lines = 0, pos = 0;
+    while (pos < len && lines < maxLines) {
+        const int cap = lines >= firstNarrowLine ? narrowChars : charsPerLine;
+        if (cap <= 0) break;
+        const size_t capacity = static_cast<size_t>(cap);
+
+        size_t consumed = 0;  // bytes taken from the text for this line
+        size_t visible = 0;   // ... of which drawn (a final '_' may be left out)
+        size_t end = pos;
+        while (end < len) {
+            size_t pieceEnd = end;  // piece = characters up to and including the next '_'
+            while (pieceEnd < len && text[pieceEnd] != '_') ++pieceEnd;
+            if (pieceEnd < len) ++pieceEnd;
+            const size_t total = pieceEnd - pos;
+            if (total <= capacity) {
+                consumed = visible = total;
+            } else if (text[pieceEnd - 1] == '_' && total - 1 <= capacity) {
+                consumed = total;  // only the '_' is too much: leave it out
+                visible = total - 1;
+                break;
+            } else {
+                break;
+            }
+            end = pieceEnd;
+        }
+        if (consumed == 0) consumed = visible = (len - pos < capacity ? len - pos : capacity);
+
+        if (visible > 0) {
+            out[lines].start = static_cast<uint16_t>(pos);
+            out[lines].len = static_cast<uint16_t>(visible);
+            ++lines;
+        }
+        pos += consumed;
+    }
+    return lines;
+}
 
 unsigned animPhase(const SpriteInfo& info, uint64_t elapsedUs) {
     if (info.phases <= 1) return 0;

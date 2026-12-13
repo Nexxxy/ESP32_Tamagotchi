@@ -1,12 +1,13 @@
 // PC preview of the graphics engine: renders a demo scene (src/ui/demo) through a memory
 // sink into an image file. Standard library only (BMP 24 bit, PNG uncompressed).
 //
-//   bz run //tools/fw:gfx_preview '--' <scene> <out.(bmp|png)> [--time <ms>] [--scale <n>] [--corners]
+//   bz run //tools/fw:gfx_preview '--' <scene> <out.(bmp|png)> [--time <ms>] [--step <n>] [--scale <n>] [--corners]
 //
 //   <scene>      name of a demo scene (an unknown name lists the available ones, exit 2)
 //   <out>        output file; the extension (.bmp or .png) selects the format. A relative path
 //                is resolved against BUILD_WORKING_DIRECTORY (set by "bazel run").
 //   --time <ms>  moment shown, in milliseconds after the scene start (animation phases)
+//   --step <n>   demo step of the scene (status values, gallery page), default 0
 //   --scale <n>  integer pixel enlargement (default 1)
 //   --corners    overlay the rounded display corners (radius 26 px) as a thin magenta line
 //
@@ -33,11 +34,12 @@ uint64_t zeroClock() { return 0; }
 
 void usage(FILE* out) {
     std::fprintf(out,
-                 "usage: gfx_preview <scene> <out.bmp|out.png> [--time <ms>] [--scale <n>] [--corners]\n"
+                 "usage: gfx_preview <scene> <out.bmp|out.png> [--time <ms>] [--step <n>] [--scale <n>] [--corners]\n"
                  "  <scene>      demo scene name (list printed for an unknown name)\n"
                  "  <out>        image file; extension .bmp (24 bit) or .png (uncompressed)\n"
                  "               relative paths resolve against BUILD_WORKING_DIRECTORY\n"
                  "  --time <ms>  moment shown after the scene start (animation phase), default 0\n"
+                 "  --step <n>   demo step of the scene (status values, gallery page), default 0\n"
                  "  --scale <n>  enlarge every pixel n times (1..16), default 1\n"
                  "  --corners    overlay the rounded display corners (radius %d px)\n"
                  "scenes:",
@@ -207,6 +209,7 @@ bool endsWith(const std::string& s, const char* suffix) {
 int main(int argc, char** argv) {
     std::string scene, out;
     long timeMs = 0;
+    uint32_t step = 0;
     int scale = 1;
     bool corners = false;
     int positional = 0;
@@ -217,7 +220,7 @@ int main(int argc, char** argv) {
             return 0;
         } else if (a == "--corners") {
             corners = true;
-        } else if ((a == "--time" || a == "--scale") && i + 1 < argc) {
+        } else if ((a == "--time" || a == "--scale" || a == "--step") && i + 1 < argc) {
             char* end = nullptr;
             const long v = std::strtol(argv[++i], &end, 10);
             if (!end || *end != '\0' || v < 0) {
@@ -225,6 +228,7 @@ int main(int argc, char** argv) {
                 return 2;
             }
             if (a == "--time") timeMs = v;
+            else if (a == "--step") step = static_cast<uint32_t>(v);
             else scale = static_cast<int>(v);
         } else if (!a.empty() && a[0] == '-') {
             std::fprintf(stderr, "gfx_preview: unknown option %s\n", a.c_str());
@@ -254,7 +258,7 @@ int main(int argc, char** argv) {
 
     static fw::MemorySink sink;
     static gfx::Engine engine(sink, &zeroClock);
-    if (!ui::buildScene(scene.c_str(), engine)) {
+    if (!ui::buildScene(scene.c_str(), engine, step)) {
         std::fprintf(stderr, "gfx_preview: unknown scene '%s'. Available scenes:\n", scene.c_str());
         for (size_t i = 0; i < ui::sceneCount(); ++i) std::fprintf(stderr, "  %s\n", ui::sceneName(i));
         return 2;
@@ -291,7 +295,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     f.close();
-    std::printf("wrote %s (%dx%d, scene %s, t=%ld ms)\n", path.c_str(), img.w, img.h, scene.c_str(),
-                timeMs);
+    std::printf("wrote %s (%dx%d, scene %s, step=%lu, t=%ld ms)\n", path.c_str(), img.w, img.h,
+                scene.c_str(), static_cast<unsigned long>(step), timeMs);
     return 0;
 }

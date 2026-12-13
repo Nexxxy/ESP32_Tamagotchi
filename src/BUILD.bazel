@@ -4,7 +4,8 @@
 #              core (//libs/arduino_esp32, brings SDK headers, defines and link flags), the
 #              own headers (//h:headers, -Ih), the logger //libs/NexLogMonitor (<Log/Log.h>,
 #              define __ESP32__), the scheduler //src/core/sched, the graphics engine
-#              //src/gfx (pixel sink interface) and the hardware layer //src/hal. Compile
+#              //src/gfx (engine), the demo scenes //src/ui:demo and the hardware layer
+#              //src/hal. Compile
 #              flags from the toolchain (reference flags), then copts.
 #   :firmware  esp32_link (//tools/esp:firmware.bzl): objects of :app directly on the link
 #              line, core archive and SDK libs in one group, like PlatformIO.
@@ -58,6 +59,7 @@ cc_library(
         "//src/core/sched",
         "//src/gfx",
         "//src/hal",
+        "//src/ui:demo",
     ],
 )
 
