@@ -31,22 +31,25 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
 2. Nur die Firmware: `bz build //src:firmware` — erzeugt `bazel-bin/src/firmware.elf`
    und `firmware.map`.
 3. Die Images: `bz build //src:image` — erzeugt in `bazel-bin/src/image/` die
-   Dateien `bootloader.bin`, `partitions.bin`, `boot_app0.bin` und `firmware.bin`.
+   Dateien `bootloader.bin`, `partitions.bin` und `firmware.bin` (Partitionstabelle
+   `tools/esp/partitions.csv`, ohne OTA und ohne `boot_app0.bin`).
 
 ### Images prüfen
 
 1. `bz build //src:image` ausführen.
-2. `.\tools\ps\verify-image.ps1` ausführen. Es vergleicht die Images mit der
-   PlatformIO-Referenz.
+2. `.\tools\ps\verify-image.ps1` ausführen (in der aktivierten Umgebung). Es
+   vergleicht `bootloader.bin` mit der PlatformIO-Referenz und `partitions.bin` mit
+   einem frischen `gen_esp32part.py`-Lauf über `tools\esp\partitions.csv`
+   (anderer Pfad: `-PartitionCsv`).
 3. Exit 0 heißt: alles gleich, oder nur `firmware.bin` weicht ab (Warnung). Exit 1
-   heißt: `bootloader.bin`, `partitions.bin` oder `boot_app0.bin` weichen ab, oder
-   eine Datei fehlt.
+   heißt: `bootloader.bin` oder `partitions.bin` weichen ab, eine Datei fehlt oder
+   Python bzw. `gen_esp32part.py` ist nicht auffindbar.
 4. Mit `-Strict` ist auch eine Abweichung von `firmware.bin` ein Fehler.
 5. Bei einer Warnung zu `firmware.bin` den Framework-Pfad prüfen: Der Referenz-Hash
    gilt nur für `C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`
    und den Referenz-Sketch. Die Firmware (`src/main.cpp`, `src/app.cpp`) loggt über
    NexLogMonitor und ist nicht der Referenz-Sketch; die Warnung zu `firmware.bin`
-   ist deshalb erwartet, die drei übrigen Images müssen exakt stimmen.
+   ist deshalb erwartet, die beiden übrigen Images müssen exakt stimmen.
 
 ### Flashen
 

@@ -65,11 +65,10 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
   Loop-Stack 8 KB (Zeile 221), RTC-Takt intern (Zeile 769). Kein PSRAM auf
   dem Modul (ESP32-WROOM-32), auch wenn der Support einkompiliert ist
   (Zeile 671).
-- **Partitionstabelle:** Der Build nutzt noch die `default.csv` des
-  Frameworks (`nvs` 20 KB, `otadata`, `app0`/`app1` je 1,25 MB, `spiffs`
-  1,375 MB, `coredump` 64 KB); `tools/ps/verify-image.ps1` vergleicht
-  `partitions.bin` exakt mit der PlatformIO-Referenz ([[arch_build_firmware]]).
-  F17 ersetzt sie durch eine eigene Tabelle ohne OTA.
+- **Partitionstabelle:** eigene Tabelle `tools/esp/partitions.csv` ohne OTA
+  (`nvs` 20 KB, `factory` 3,625 MB, Rohpartition `log` 256 KB, `coredump`
+  64 KB; kein `otadata`, kein `boot_app0.bin`); `verify-image.ps1` prüft
+  `partitions.bin` gegen diese CSV ([[arch_build_firmware#Partitionstabelle]], F17).
 - **Hardware** ([[arch_hardware#Pinbelegung]]): Display ST7789 (Panel 240×280, im
   Querformat 280×240 betrieben) an
   VSPI (MOSI 23, SCK 18, CS 15, DC 2, RST 4, BLK 22), Taster an GPIO39/34/35
@@ -176,7 +175,7 @@ Dry-Run.
 | F14 | Start in zwei Stufen, OTA-Fenster | — | entfällt (kein OTA, [[decisions]]) | Der Start ist einstufig: `app::boot` initialisiert direkt |
 | F15 | Test-Kind gegen das Gerät (Lockstep über die Konsole) | F2, F4, [[plan_sim]] S7 | offen | |
 | F16 | Host-Build: aufgegangen in [[plan_sim]] S0 und S7 | — | verschoben | |
-| F17 | Partitionstabelle ohne OTA (eine App, Rohpartition `log`) | — | offen | vor F6 und F9 |
+| F17 | Partitionstabelle ohne OTA (eine App, Rohpartition `log`) | — | erledigt | Build grün, am Gerät geprüft |
 
 F13 folgt direkt auf F0: Die übrigen Tasks melden ihre Takte dort an.
 
@@ -279,7 +278,9 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 - **Ziel:** Ringpuffer mit 16-Byte-Einträgen in der Rohpartition `log`
   (256 KB, aus F17), Kopfsuche beim Start, Ereignis-Katalog als Header, Schnappschuss alle
-  15 Spielminuten; `log dump|clear`; Dekoder im Host-Werkzeug (Text/CSV).
+  15 Spielminuten; `log dump|clear`; Dekoder im Host-Werkzeug (Text/CSV). Die
+  Partition kann Altdaten enthalten (nie gelöscht): kein leerer Ring angenommen,
+  Initialisierung über Kopf/Magic-Prüfung.
 - **Abnahme:** Gerät ohne Monitor eine Weile laufen lassen, danach liefert
   `log dump` die Einträge lückenlos mit Uhrzeit; nach dem Umlauf des Rings
   verschwinden nur die ältesten.
@@ -374,22 +375,19 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F17 Partitionstabelle ohne OTA
 
-- **Ziel:** eigene Partitions-CSV im Repo (Ort so, dass das Attribut
-  `partition_table` der Build-Regel darauf zeigt statt auf
-  `@esp_tools//:partitions/default.csv`, [[arch_build_firmware]]);
+- **Ziel:** eigene Partitions-CSV (`tools/esp/partitions.csv`, Attribut
+  `partition_table` von `//src:image`, [[arch_build_firmware#Partitionstabelle]]);
   `gen_esp32part.py` baut `partitions.bin`. Aufteilung: `nvs` 0x9000 (20 KB), kein
   `otadata`, `factory`-App ab 0x10000 mit 0x3A0000 (3,625 MB), Rohpartition
-  `log` (Typ `data`, eigener Subtyp) ab 0x3B0000 mit 0x40000 (256 KB, Ring des
-  persistenten Ereignis-Logs, F6), `coredump` ab 0x3F0000 mit 0x10000. Die
-  sdkconfig-Option für den Bootloader-Rollback wird damit gegenstandslos.
-- **Dateien:** neue CSV (z. B. `tools/esp/partitions.csv`), `src/BUILD.bazel`
-  bzw. die Build-Regel, `tools/ps/verify-image.ps1`.
-- **Abnahme:** Build grün; `partitions.bin` entsteht aus der neuen CSV;
-  `verify-image.ps1` vergleicht `partitions.bin` mit der eigenen CSV statt mit
-  der PlatformIO-Referenz (`firmware.bin` war nie golden); der Flash-Dry-Run
-  zeigt dieselben Offsets; der Nutzer flasht einmal per USB (ein vollständiges
-  Löschen ist nicht nötig, der alte Inhalt von `app1` und `spiffs` bleibt
-  ungenutzt); das Boot-Log ist unverändert.
+  `log` (Subtyp 0x40) ab 0x3B0000 mit 0x40000 (256 KB, Ring für F6, noch
+  ungenutzt), `coredump` ab 0x3F0000 mit 0x10000. Ohne `boot_app0.bin` startet
+  der Bootloader `factory`; die Rollback-Option der sdkconfig ist gegenstandslos.
+- **Dateien:** `tools/esp/partitions.csv`, `tools/esp/{image.bzl,flash.bzl,BUILD.bazel}`,
+  `src/BUILD.bazel`, `tools/ps/verify-image.ps1`.
+- **Abnahme (erledigt, am Gerät geprüft):** Build grün; `partitions.bin` aus der
+  CSV, von `verify-image.ps1` dagegen geprüft; per USB geflasht (ohne
+  vollständiges Löschen, Altdaten bleiben liegen, `nvs` unverändert), Boot-Marker
+  erkannt, Demo läuft ohne Warnungen. `firmware.bin` rund 8,4 % der Partition.
 
 ### F15 Test-Kind
 
@@ -411,7 +409,7 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
   am Gerät (Abnahmen oben); `core` bleibt plattformneutral und läuft als
   C++-Simulator auf dem PC ([[plan_sim]]).
 - **verify-image:** `firmware.bin` ist nur für den Referenz-Sketch golden;
-  `partitions.bin` wird ab F17 gegen die eigene CSV geprüft.
+  `bootloader.bin` gilt gegen die Referenz, `partitions.bin` gegen die eigene CSV.
 - **RTC-Modul:** Das DS3231-Modul (ZS-042) läuft an 3,3 V, die Pull-ups
   ziehen dann nur auf 3,3 V. Seine Ladeschaltung lädt die Knopfzelle; mit
   einer CR2032 muss sie raus ([[arch_hardware]]). Ein DS1307 bräuchte 5 V und

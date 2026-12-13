@@ -140,8 +140,8 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `bz build //tools/sim:hello` | `bazel-bin/tools/sim/hello.exe` (PC-Programm) |
   | `bz run //tools/sim:hello` | startet das PC-Programm |
   | `bz build //src:firmware` | `bazel-bin/src/firmware.elf`, `firmware.map` |
-  | `bz build //src:image` | `bazel-bin/src/image/{bootloader,partitions,boot_app0,firmware}.bin` |
-  | `bz run //src:flash` | flasht die vier Images (mit laufendem debugMonitor über dessen Flash-Hook) |
+  | `bz build //src:image` | `bazel-bin/src/image/{bootloader,partitions,firmware}.bin` (Partitionstabelle `tools/esp/partitions.csv`, kein `boot_app0.bin`) |
+  | `bz run //src:flash` | flasht die drei Images (mit laufendem debugMonitor über dessen Flash-Hook) |
   | `bz run //src:monitor` | mit laufendem debugMonitor die Live-Zeilen des Projekts, sonst serieller Monitor |
 
 - **`ESP_*`-, `HOST_CC_*`- und `DBGMON_ROOT`-Variablen** setzt `setup.ps1` über
@@ -203,17 +203,21 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
 
 ## Reproduzierbarkeitsvertrag
 
-Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
-`tools/ref-pio/`:
+Der Bazel-Build erzeugt für `bootloader.bin` und `firmware.bin` dieselben Images wie
+der PlatformIO-Referenzbuild in `tools/ref-pio/`; die Partitionstabelle ist eigen:
 
-- `bootloader.bin`, `partitions.bin` und `boot_app0.bin` sind byte-gleich zur
-  Referenz (SHA-256 in `tools/ref-pio/artifacts/sha256.txt`).
+- `bootloader.bin` ist byte-gleich zur Referenz (SHA-256 in
+  `tools/ref-pio/artifacts/sha256.txt`).
+- `partitions.bin` ist byte-gleich zu `gen_esp32part.py` über die eigene
+  `tools/esp/partitions.csv` (nvs, factory, log, coredump; ohne `otadata`); die
+  Referenz mit der `default.csv` gilt dafür nicht. Ein `boot_app0.bin` gibt es nicht.
 - `firmware.bin` ist bis auf die maskierten Bytes gleich: Maske sind
   `[0xb0,0xd0)` (SHA-256 des ELF) sowie das Prüfsummenbyte und der angehängte
   Image-Hash am Ende. Der maskierte Hash steht in
   `tools/ref-pio/artifacts/firmware_masked_sha256.txt`.
-- Die Prüfung ist `tools\ps\verify-image.ps1`: Eine Abweichung bei einer der drei
-  exakten Dateien ist ein Fehler (Exit 1); weicht nur `firmware.bin` ab, ist es
+- Die Prüfung ist `tools\ps\verify-image.ps1` (braucht für `partitions.bin` die
+  aktivierte Umgebung): Eine Abweichung bei `bootloader.bin` oder `partitions.bin`
+  ist ein Fehler (Exit 1); weicht nur `firmware.bin` ab, ist es
   eine Warnung, mit `-Strict` ein Fehler.
 - Der Vertrag gilt nur beim Framework-Pfad der Referenz
   (`C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`) und mit
@@ -221,7 +225,7 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
   auf diesen Pfad ab, damit die `__FILE__`-Strings im Image gleich sind. Der
   Windows-Benutzername steht deshalb im Image. Die Firmware (`src/main.cpp`,
   `src/app.cpp`) loggt über NexLogMonitor und ist damit nicht der Referenz-Sketch: `firmware.bin` weicht
-  vom Golden-Hash ab, `verify-image.ps1` meldet dafür die Warnung; die drei
+  vom Golden-Hash ab, `verify-image.ps1` meldet dafür die Warnung; die beiden
   exakten Dateien bleiben maßgeblich.
 - Code, der `__DATE__` oder `__TIME__` benutzt, macht ein Image zeitabhängig; der
   Build redigiert sie nicht.
@@ -261,8 +265,9 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
   zeigen auf die Windows-Programme. Das `bin` des PC-Compilers (`HOST_CC_BIN`)
   steht hinten im PATH und verdeckt nichts; die Toolchain setzt den PATH ihrer
   Aktionen selbst.
-- **Links:** Die `bazel-*`-Ordner entstehen als Junctions und `boot_app0.bin` als
-  Symlink-Aktion (ohne `--windows_enable_symlinks` als Kopie). Ob das ohne
+- **Links:** Die `bazel-*`-Ordner entstehen als Junctions und `boot_app0.bin` (nur
+  für Images mit `boot_app0`) als Symlink-Aktion (ohne `--windows_enable_symlinks`
+  als Kopie). Ob das ohne
   Entwicklermodus funktioniert, ist nicht belegt.
 - **Netz:** Nach `setup.ps1` braucht der Build kein Netz. Nach einem Netzwechsel
   startet `bz shutdown` den Bazel-Server neu, sonst behält er die alte

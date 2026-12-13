@@ -82,7 +82,7 @@ void app::boot() {
 | Scheduler: 32 Plätze zu rund 40 B | RAM | rund 1,3 KB |
 | Tier-Sprites: 3 Arten × 5 Stufen × ~8 Animationen × 3 Phasen, 32×32 bei 4 bit | Flash | rund 180 KB |
 | Zimmer als 8×8-Kacheln, Icons, Pixel-Font 5×7 | Flash | unter 30 KB |
-| App-Partition (ein Slot `factory`, F17) | Flash | rund 3,6 MB |
+| App-Partition (ein Slot `factory`, F17) | Flash | 0x3A0000 (3,625 MB); `firmware.bin` belegt davon rund 8 % |
 | Grafiken als Konstanten in der Firmware, komprimiert (Format in F9) | Flash | Messung mit F9 |
 
 Zum Vergleich: ein voller Bildpuffer in 16 bit kostet 134 KB RAM, ein
