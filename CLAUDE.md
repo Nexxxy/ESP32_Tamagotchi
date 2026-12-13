@@ -37,6 +37,7 @@ Regeln für die Hauptsession:
 - Repo-Pfad kurz halten: Der Xtensa-gcc kennt keine langen Pfade (Grenze 259 Zeichen), das Repo darf nicht tiefer verschachtelt werden als heute (`D:\projekte\arduino\ESP32_Tamagotchi`).
 - Doku-Sprache: Deutsch.
 - Code-Sprache: **Englisch** — Bezeichner, Parameter, Funktionsnamen und Kommentare im Code (C++, Bazel, PowerShell, Python) sind englisch; das gilt für jeden neuen und geänderten Code. Texte, die Menschen am Gerät lesen, bleiben deutsch. Der deutsche Bestand wird in einem eigenen Task umgestellt (`docs/plan/plan.md`); ausgenommen bleiben die Parameter-Pfade aus `tools/sim/schema/params.json`/`sim-config.yml` (Konzept und Doku zitieren sie).
+- Code-Format: Zeilen dürfen **bis 150 Zeichen** lang sein (Ultrawide-Monitor); nicht künstlich früher umbrechen. Stil steht in `.clang-format` (4 Leerzeichen, Klammer am Zeilenende), Editor-Grundregeln in `.editorconfig`, das Lineal in `.vscode/settings.json`. Bestehende Dateien nicht ungefragt komplett umformatieren; vendorte Fremdkopien unter `libs/` nie.
 - Doku-Werkzeuge (`docs/_hooks/*.py`) brauchen nur Python mit Standardbibliothek; der Link-Checker läuft als SubagentStop-Hook nach jedem `doc-sync`-Lauf.
 
 ## Serielle Logs mitlesen (debugMonitor)

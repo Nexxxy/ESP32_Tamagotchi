@@ -1,0 +1,16 @@
+# Code style of this repo (C/C++). Used by the VS Code C/C++ extension ("Format Document")
+# and by clang-format. Lines may be up to 150 characters.
+# Vendored code under libs/ is never reformatted (see CLAUDE.md).
+BasedOnStyle: Google
+IndentWidth: 4
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 150
+DerivePointerAlignment: false
+PointerAlignment: Left
+SortIncludes: Never
+IncludeBlocks: Preserve
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+SpacesBeforeTrailingComments: 2

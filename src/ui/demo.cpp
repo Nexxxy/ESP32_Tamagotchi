@@ -156,8 +156,7 @@ void room(gfx::Engine& e, uint32_t) {
     e.beginScene();
     e.sprite({vec(kRoomWindowX, (gfx::kScreenH - window.height) / 2), SpriteId::ROOM_WINDOW_SUN});
     e.sprite({vec((gfx::kScreenW - lamp.width) / 2, 0), SpriteId::ROOM_LAMP_ON});
-    e.anim({vec(gfx::kScreenW - kRoomMargin - cat.width, (gfx::kScreenH - cat.height) / 2),
-            SpriteId::CAT_BABY_SLEEPING});
+    e.anim({vec(gfx::kScreenW - kRoomMargin - cat.width, (gfx::kScreenH - cat.height) / 2), SpriteId::CAT_BABY_SLEEPING});
     e.anim({vec(kRoomMargin + poo.width + kRoomPooGap, pooY), SpriteId::ROOM_POO_FRESH});
     e.anim({vec(kRoomMargin, pooY), SpriteId::ROOM_POO_FRESH});
     e.endScene();
