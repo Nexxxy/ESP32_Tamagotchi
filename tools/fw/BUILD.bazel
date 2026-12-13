@@ -1,4 +1,4 @@
-# PC programs for the firmware-side platform-neutral code (src/gfx, src/ui): tests and the
+# PC programs for the firmware-side platform-neutral code (src/gfx, src/ui, src/core/sched): tests and the
 # image preview. Built with the PC compiler (@host_gcc) through host_cc_binary
 # (//tools/toolchain:host_binary.bzl): ".\bz.ps1 build //..." builds them under the default
 # esp32 configuration too (the inner cc_binary is host-only and skipped there).
@@ -23,18 +23,21 @@ cc_library(
     deps = ["//src/gfx"],
 )
 
-# Tests: draw order, clipping, boxes, text, bars, placeholders, strips, animation phases,
-# scene limits, palette, sprite table, demo scene.
+# Tests: graphics engine (draw order, clipping, boxes, text, bars, placeholders, strips,
+# animation phases, scene limits, palette, sprite table, demo scene) and scheduler
+# (test_sched.cpp, fake clock).
 host_cc_binary(
     name = "test",
     srcs = [
         "test.cpp",
         "test_gfx.cpp",
+        "test_sched.cpp",
         "test_util.h",
     ],
     copts = CORE_COPTS,
     deps = [
         ":memsink",
+        "//src/core/sched",
         "//src/gfx",
         "//src/ui:demo",
     ],

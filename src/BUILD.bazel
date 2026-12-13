@@ -1,38 +1,38 @@
-# Eigene Quellen und die Firmware.
+# Own sources and the firmware.
 #
-#   :app       cc_library mit den eigenen Quellen (main.cpp); haengt am Arduino-Core
-#              (//libs/arduino_esp32, bringt SDK-Header, Defines und Link-Flags mit) und
-#              an den eigenen Headern (//h:headers, -Ih) sowie am Logger
-#              //libs/NexLogMonitor (<Log/Log.h>, Define __ESP32__). Compile-Flags aus der
-#              Toolchain (Referenz-Flags), danach copts.
-#   :firmware  esp32_link (//tools/esp:firmware.bzl): Objekte von :app direkt auf der
-#              Link-Zeile, Core-Archiv und SDK-Libs in einer Gruppe, wie PlatformIO.
-#              Ausgaben: bazel-bin/src/firmware.elf und bazel-bin/src/firmware.map.
-#   :image     esp32_image (//tools/esp:image.bzl): die vier Dateien, die PlatformIO
-#              flasht, mit den Board-Standardwerten fuer nodemcu-32s (dio, 40m, 4MB;
-#              Offsets 0x1000/0x8000/0xe000/0x10000) und default.csv des Frameworks.
-#              Ausgaben: bazel-bin/src/image/bootloader.bin, partitions.bin,
-#              boot_app0.bin, firmware.bin. Vergleich mit der PlatformIO-Referenz:
-#              tools/ps/verify-image.ps1.
-#   :flash     esp32_flash (//tools/esp:flash.bzl): flasht die vier Dateien von :image
-#              mit esptool write_flash wie PlatformIO (Baudrate 460800). Port aus
-#              --port oder ESP_PORT (setup.ps1), sonst Abbruch. Ein laufender
-#              debugMonitor (DBGMON_URL) gibt den Port dafuer frei und holt ihn danach
-#              zurueck (Flash-Hook, s. tools/esp/flash_monitor.py.tpl).
-#   :monitor   esp32_monitor: Laeuft der debugMonitor, zeigt es die Live-Zeilen des
-#              Projekts (.dbgmon.json) ueber seine REST-API und oeffnet den Port nicht.
-#              Sonst serieller Monitor (pyserial miniterm) mit 115200 Baud
-#              (= APP_SERIAL_BAUD in h/app_config.h), beenden mit Strg+] bzw. Strg+C.
+#   :app       cc_library with the own sources (main.cpp, app.cpp); depends on the Arduino
+#              core (//libs/arduino_esp32, brings SDK headers, defines and link flags), the
+#              own headers (//h:headers, -Ih), the logger //libs/NexLogMonitor (<Log/Log.h>,
+#              define __ESP32__), the scheduler //src/core/sched and the hardware layer
+#              //src/hal. Compile flags from the toolchain (reference flags), then copts.
+#   :firmware  esp32_link (//tools/esp:firmware.bzl): objects of :app directly on the link
+#              line, core archive and SDK libs in one group, like PlatformIO.
+#              Outputs: bazel-bin/src/firmware.elf and bazel-bin/src/firmware.map.
+#   :image     esp32_image (//tools/esp:image.bzl): the four files PlatformIO flashes, with
+#              the board defaults for nodemcu-32s (dio, 40m, 4MB; offsets
+#              0x1000/0x8000/0xe000/0x10000) and the framework's default.csv.
+#              Outputs: bazel-bin/src/image/bootloader.bin, partitions.bin,
+#              boot_app0.bin, firmware.bin. Comparison with the PlatformIO reference:
+#              tools/ps/verify-image.ps1 (the golden firmware.bin belongs to the reference
+#              sketch only; a different firmware.bin is expected).
+#   :flash     esp32_flash (//tools/esp:flash.bzl): flashes the four files of :image with
+#              esptool write_flash like PlatformIO (baud rate 460800). Port from --port or
+#              ESP_PORT (setup.ps1), otherwise abort. A running debugMonitor (DBGMON_URL)
+#              releases the port for that and takes it back afterwards (flash hook, see
+#              tools/esp/flash_monitor.py.tpl).
+#   :monitor   esp32_monitor: if the debugMonitor runs, shows the live lines of the project
+#              (.dbgmon.json) through its REST API and does not open the port. Otherwise a
+#              serial monitor (pyserial miniterm) at 115200 baud (= APP_SERIAL_BAUD in
+#              h/app_config.h), quit with Ctrl+] or Ctrl+C.
 #
 #   bz build //src:firmware
 #   bz build //src:image
-#   bz run //src:flash '--' --port COM3      (PowerShell: das -- quoten)
-#   bz run //src:monitor                     (Port aus ESP_PORT)
-#   bz run //src:flash '--' --dry-run        (nur Kommandozeile zeigen, nichts starten)
+#   bz run //src:flash '--' --port COM3      (PowerShell: quote the --)
+#   bz run //src:monitor                     (port from ESP_PORT)
+#   bz run //src:flash '--' --dry-run        (only show the command line, start nothing)
 #
-# Sprachstandard: eigener Code -std=gnu++17 (Annahme A4), der Core bleibt bei gnu++11
-# (Toolchain). copts steht auf der Befehlszeile hinter dem -std=gnu++11 der Toolchain
-# und gewinnt.
+# Language standard: own code -std=gnu++17 (assumption A4), the core stays at gnu++11
+# (toolchain). copts comes after the toolchain's -std=gnu++11 on the command line and wins.
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//tools/esp:firmware.bzl", "esp32_link")
@@ -43,13 +43,19 @@ _ESP32_ONLY = ["//platforms:mcu_esp32"]
 
 cc_library(
     name = "app",
-    srcs = ["main.cpp"],
+    srcs = [
+        "app.cpp",
+        "main.cpp",
+    ],
+    hdrs = ["app.h"],
     copts = ["-std=gnu++17"],
     target_compatible_with = _ESP32_ONLY,
     deps = [
         "//h:headers",
         "//libs/NexLogMonitor",
         "//libs/arduino_esp32",
+        "//src/core/sched",
+        "//src/hal",
     ],
 )
 
@@ -71,7 +77,7 @@ esp32_flash(
     target_compatible_with = _ESP32_ONLY,
 )
 
-# baud muss zu APP_SERIAL_BAUD in h/app_config.h passen (Standard der Regel: 115200).
+# baud must match APP_SERIAL_BAUD in h/app_config.h (rule default: 115200).
 esp32_monitor(
     name = "monitor",
     target_compatible_with = _ESP32_ONLY,
