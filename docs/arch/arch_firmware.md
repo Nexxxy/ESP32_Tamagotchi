@@ -55,7 +55,7 @@ Reihenfolge in `setup()`:
    Block, freier DMA-fähiger Speicher) und `static ram: data=… bss=…` (Größe der
    Abschnitte aus dem Linker-Skript).
 3. **Display** (`bootDisplay`): `Display::init()` und das HAL-Testbild; die Zeilen
-   `display: init ok in … ms (280x240, rot 90, 40 MHz)`, `display: test pattern sent in …
+   `display: init ok in … ms (280x240, rot 90, RGB, 40 MHz)`, `display: test pattern sent in …
    ms` und `display: heap free=… free_dma=…`. Scheitert die Initialisierung,
    steht `display: init failed after … ms` als Fehler im Log und das Gerät läuft
    ohne Grafik weiter.

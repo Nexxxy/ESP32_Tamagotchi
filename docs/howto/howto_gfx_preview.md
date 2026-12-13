@@ -37,10 +37,13 @@ nur mit.
 ### Szene als Bild ansehen
 
 1. Aufruf: `.\bz.ps1 run //tools/fw:gfx_preview '--' <szene> <datei.png|.bmp>
-   [--time <ms>] [--step <n>] [--scale <n>] [--corners]`, z. B.
+   [--time <ms>] [--step <n>] [--scale <n>] [--corners] [--no-mask]`, z. B.
    `.\bz.ps1 run //tools/fw:gfx_preview '--' room C:/tmp/room.png --time 500 --scale 2 --corners`
    oder `.\bz.ps1 run //tools/fw:gfx_preview '--' status C:/tmp/status.png --step 20`
-2. Die Datei öffnen (PNG oder BMP, 280 × 240 Pixel mal `--scale`, Querformat).
+2. Die Datei öffnen (PNG oder BMP, 280 × 240 Pixel mal `--scale`, Querformat). Die
+   dunkelgrauen Ecken sind die Stellen, die am Gerät unsichtbar bleiben: Inhalt
+   dort (z. B. der Anfang der Beschriftung in der Galerie oben links) ist am
+   Gerät abgeschnitten; die Szene `room` hält ihre Elemente frei davon.
 
 | Argument | Bedeutung |
 |---|---|
@@ -49,7 +52,8 @@ nur mit.
 | `--time <ms>` | Zeitpunkt in Millisekunden nach dem Szenenstart; wählt die Phase der Animationen (Standard 0) |
 | `--step <n>` | Schritt der Demo (Standard 0): bei `status` laufen die Balkenwerte mit, bei `gallery` ist es die Seite (`n` modulo Seitenzahl); die anderen Szenen ändern sich nicht |
 | `--scale <n>` | jeden Pixel `n`-fach vergrößern, 1 bis 16 (Standard 1) |
-| `--corners` | die runden Display-Ecken (Radius 26 Pixel) als magentafarbene Linie einzeichnen, zeigt den sicheren Bereich |
+| `--corners` | die runden Display-Ecken (Radius 26 Pixel) zusätzlich als magentafarbene Linie einzeichnen, zeigt den sicheren Bereich |
+| `--no-mask` | die Pixel außerhalb der runden Ecken nicht ausblenden; ohne die Option sind sie dunkelgrau (0x202020), weil das Display sie nicht zeigt |
 
 3. `.\bz.ps1 run //tools/fw:gfx_preview '--' --help` zeigt die Hilfe mit der
    Liste der Szenen.
@@ -91,7 +95,8 @@ das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    - 16 senkrechte Farbbalken unter dem Block (Zeilen 40 bis 199), von links in der
      Reihenfolge der Grundpalette; der **5. Balken von links ist Rot**, der **11. Blau**. Sind Rot
      und Blau vertauscht, stimmt die Farbreihenfolge nicht (`APP_DISPLAY_BGR` in
-     `h/app_config.h`); sind die Farben insgesamt invertiert, die Invertierung
+     `h/app_config.h` umstellen; der Standard ist 0 = RGB, die Init-Zeile im Log
+     nennt den Wert, [[arch_display#Initialisierung]]); sind die Farben insgesamt invertiert, die Invertierung
      (`APP_DISPLAY_INVERT`); passen die Farben zu keiner Palettenfarbe, ist die
      Byte-Reihenfolge falsch.
 4. **Szenen der Demo:** Danach zeigt das Display jede Szene 8 Sekunden lang, in
@@ -101,9 +106,10 @@ das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    - `status`: Titel, links eine Tier-Animation und rechts fünf Balken, deren Werte jede Sekunde
      einen Schritt weiterlaufen; mit jedem Schritt wird das ganze Bild neu gezeichnet,
      die Tier-Animation beginnt dabei wieder bei Phase 1;
-   - `room`: Fenster links (von der Katze teilweise verdeckt), Lampe oben mittig,
-     schlafende Katze in der Mitte links, ein Häufchen unten links; die
-     beiden Animationen wechseln im 500-ms-Takt ihre Phasennummer und die Rahmenfarbe,
+   - `room`: Fenster links mittig, Lampe oben mittig, schlafende Katze rechts
+     mittig, zwei Häufchen unten links; nichts überlappt, alles liegt frei von
+     den runden Ecken; die
+     drei Animationen (Katze, zwei Häufchen) wechseln im 500-ms-Takt ihre Phasennummer und die Rahmenfarbe,
      nur ihre Rechtecke werden dabei neu gezeichnet;
    - `gallery`: eine Seite beschrifteter Platzhalter, alle zwei Sekunden die nächste
      Seite; unten `page <n>/<m>  #<von>-<bis>`.

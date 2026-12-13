@@ -86,9 +86,13 @@ Erfolg tut nichts.
    der Tiefe 2, Rückruf `on_color_trans_done`, 8-Bit-Befehle und -Parameter. In
    IDF 4.4 ist der Bus-Handle die Host-Nummer als Zeiger.
 5. **Panel ST7789** (`esp_lcd_new_panel_st7789`): Reset-Pin 4, 16 Bit je Pixel,
-   Farbreihenfolge über `color_space` (BGR, `APP_DISPLAY_BGR`), dann Reset,
-   Init, Invertierung (`APP_DISPLAY_INVERT`), Achsen tauschen und spiegeln sowie
-   der Gap nach [[#Drehung]], Display an.
+   Farbreihenfolge über `color_space` (RGB, `APP_DISPLAY_BGR` 0; das Panel ist am
+   Gerät geprüft RGB, s. [[decisions]]), dann Reset, Init, Invertierung
+   (`APP_DISPLAY_INVERT`), Achsen tauschen und spiegeln sowie der Gap nach
+   [[#Drehung]], Display an. Der `esp_lcd`-Treiber (IDF 4.4.7) hält das
+   Farbreihenfolge-Bit im gespeicherten MADCTL-Wert; Achsentausch und Spiegeln
+   ändern nur ihre eigenen Bits. Die Init-Zeile im Log nennt die Farbreihenfolge:
+   `display: init ok in … ms (280x240, rot 90, RGB, 40 MHz)`.
 6. **Backlight** (GPIO22, an bei HIGH): Ausgang, zunächst aus; der Bildschirm wird
    mit Schwarz gelöscht (Streifen für Streifen durch die eigene Ausgabe), erst danach
    geht das Licht an, damit kein Inhalt des Panel-RAM aufblitzt.

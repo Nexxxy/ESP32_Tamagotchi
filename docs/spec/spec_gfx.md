@@ -64,8 +64,16 @@ engine.endScene();                        // ganzes Bild zeichnen
   Display-HAL dreht es auf das native Hochformat des Panels
   ([[arch_display#Drehung]]).
 - Alles wird an den Bildrand geclippt; Elemente dürfen teilweise oder ganz
-  außerhalb liegen. Die runden Ecken (`kCornerRadius`) sind nur eine
-  Konstante für den sicheren Bereich, die Engine schneidet sie nicht ab.
+  außerhalb liegen. Die Engine schneidet die runden Ecken des Displays nicht ab:
+  Sie zeichnet auch dort Pixel, die am Gerät nicht zu sehen sind. Wo die Ecken
+  liegen, sagt `gfx::isVisible(x, y)` (`screen.h`, plattformneutral, `constexpr`):
+  wahr für ein Pixel innerhalb des Bildes und innerhalb der Eckkreise mit Radius
+  `kCornerRadius` (26), falsch außerhalb des Bildes und in den abgeschnittenen
+  Ecken. Beurteilt wird der Pixelmittelpunkt gegen den Eckkreis, in ganzzahliger
+  Form `u² + v² ≤ 4r²` mit `u = 2·dx + 1`, `v = 2·dy + 1` (`dx`, `dy`: Abstand in
+  ganzen Pixeln vom Kreismittelpunkt). Inhalte, die sichtbar sein sollen, gehören
+  in den sicheren Bereich; die PC-Vorschau blendet die unsichtbaren Pixel aus
+  ([[howto_gfx_preview#Szene als Bild ansehen]]).
 - `Color::None` heißt „nicht zeichnen“ (Rahmen, Füllung, Texthintergrund,
   Textfarbe). Ein Pixel wird gezeichnet oder nicht; es gibt kein Durchscheinen.
 
@@ -344,7 +352,7 @@ Die Szenen, in der Reihenfolge von `sceneName(i)`:
 |---|---|---|
 | `testpattern` | 0 | schwarzer Grund; 1 Pixel weißer Rahmen um das Bild (die runden Ecken schneidet das Display ab) und gelber Rahmen 8 Pixel eingerückt (sicherer Bereich); Überschrift „Testbild“ (Größe 2); 4 × 4 Felder zu 62 × 40 Pixeln (Raster 260 × 172 bei x 10 bis 269, y 34 bis 205) mit den 16 Grundfarben in Palettenreihenfolge, je mit Index (Größe 2) und Kurzname (Größe 1) und einem kontrastierenden Rand; unten eine Zeile mit Bildgröße und Eckenradius |
 | `status` | 1000 ms | zwei Spalten unter der Überschrift „Status“: links die Animation `CAT_BABY_IDLE` (96 × 96 bei (16, 74)), rechts fünf beschriftete Balken (Hunger, Durst, Energie, Laune, Hygiene; Beschriftung ab x 140, Balken 82 × 20 Pixel bei x 190, y 52 mit 30 Pixeln Abstand, weißer Rand, Marke bei 25 %, Zahl eingeblendet) mit den Werten aus `statusValue` |
-| `room` | 0 | vier Elemente in dieser Zeichenreihenfolge, die Positionen folgen aus den Sprite-Größen: Fenster (`ROOM_WINDOW_SUN`, linke Kante bei x 50, senkrecht mittig), Lampe (`ROOM_LAMP_ON`, oben mittig), schlafende Katze (`CAT_BABY_SLEEPING`, bei einem Drittel der Breite zentriert und senkrecht mittig; sie verdeckt das Fenster absichtlich) und ein frisches Häufchen (`ROOM_POO_FRESH`, unten links); was zuletzt gezeichnet wird, liegt oben |
+| `room` | 0 | fünf Elemente in dieser Zeichenreihenfolge, die Positionen folgen aus den Sprite-Größen und einem Rand von 8 Pixeln (hält alles frei von den runden Ecken): Fenster (`ROOM_WINDOW_SUN`, linke Kante bei x 50, senkrecht mittig, (50, 88)), Lampe (`ROOM_LAMP_ON`, oben mittig, (124, 0)), schlafende Katze (`CAT_BABY_SLEEPING`, 96 × 96, das große Element: rechts mittig, (176, 72)), zwei frische Häufchen (`ROOM_POO_FRESH`, unten links nebeneinander mit 4 Pixeln Abstand: (52, 192) und (8, 192)); nichts überlappt, bei Überlappung läge das zuletzt Gezeichnete oben |
 | `gallery` | 2000 ms | eine Seite Platzhalter der Sprite-Tabelle, Seite `step mod galleryPageCount()` |
 
 - **Status-Werte:** Jeder Balken läuft als Dreieckswelle zwischen 0 und 100 Prozent

@@ -75,7 +75,8 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
   VSPI (MOSI 23, SCK 18, CS 15, DC 2, RST 4, BLK 22), Taster an GPIO39/34/35
   (reine Eingänge, Zuordnung L/M/R offen, [[arch_hardware#Offene Punkte]]),
   MP3-Modul an UART2 (16/17). **Keine RTC.** Bewährte Display-Werte aus dem
-  PV-Monitor: BGR, Invertierung an, 40 MHz, Zeilen-Offset 20.
+  PV-Monitor: Invertierung an, 40 MHz, Zeilen-Offset 20; die Farbreihenfolge der
+  Display-HAL ist RGB (am Gerät geprüft, [[arch_display]]).
 - **Spielregeln** rechnet der Pflege-Simulator im Minutentakt, in C++ unter
   `src/core` ([[arch_sim]]); seine Konfiguration
   [sim-config.yml](../../tools/html-helper/sim-config.yml) füllt auch Werte, die
@@ -289,8 +290,9 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 - **Umgesetzt in [[plan_system_gfx]] (GFX6):** Display-HAL mit `PixelSink`,
   zwei DMA-Puffern und Testbild ([[arch_display]]); Backlight nur an/aus, das
-  Dimmen über LEDC bleibt hier offen. Die Abnahme am Gerät steht aus.
-- **Ziel:** ST7789 über `esp_lcd` (SPI 40 MHz, DMA): Init mit BGR,
+  Dimmen über LEDC bleibt hier offen. Die Abnahme am Gerät ist bis auf die erneute
+  Farbprüfung erledigt ([[plan_system_gfx]], Abschnitt „Abnahme am Gerät“).
+- **Ziel:** ST7789 über `esp_lcd` (SPI 40 MHz, DMA): Init mit RGB,
   Invertierung, Offset 20, Querformat 280×240 (Panel 240×280, gedreht); Fenster setzen, Pixelstreifen senden
   (asynchron, mit Fertig-Meldung); Backlight an GPIO22, dimmbar über LEDC.
 - **Dateien:** `src/hal/display.*`, `h/app_config.h`.

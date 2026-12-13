@@ -100,9 +100,11 @@ Panel und Ansteuerung sind am funktionierenden Aufbau des Schwesterprojekts
 Display-HAL mit `esp_lcd` (ohne TFT_eSPI): Aufbau, Initialisierung und Testbild
 stehen in [[arch_display]], die Werte in `h/app_config.h`. Die Software-Einstellungen
 unten sind die **im PV-Monitor-Projekt bewährten Einstellungen** (Bibliothek
-TFT_eSPI); die HAL setzt dieselben Werte über `esp_lcd` um (Farbreihenfolge über
-`color_space`, Invertierung, Zeilen-Offset 20 als Gap, 40 MHz, dieselben Pins);
-zusätzlich dreht die HAL das Bild ins Querformat ([[arch_display#Drehung]]).
+TFT_eSPI); die HAL setzt sie über `esp_lcd` um (Invertierung, Zeilen-Offset 20 als
+Gap, 40 MHz, dieselben Pins) und dreht das Bild ins Querformat
+([[arch_display#Drehung]]). Die Farbreihenfolge stellt die HAL über `color_space`
+selbst ein: **RGB**, am Panel mit dem Testbild geprüft (Rot und Blau stimmen,
+[[arch_display#Initialisierung]], [[decisions]]).
 
 **Panel (bestätigt):**
 
@@ -110,7 +112,8 @@ zusätzlich dreht die HAL das Bild ins Querformat ([[arch_display#Drehung]]).
   bis 299 der üblichen 240 × 320 des Controllers. Die Firmware betreibt es im
   **Querformat 280 × 240**, 90° nach links gedreht, über die Drehung der
   Display-HAL ([[arch_display#Drehung]]); die Pixelzahl des Panels bleibt 240 × 280.
-- Die Glasfläche hat gerundete Ecken, Radius auf rund 26 px geschätzt.
+- Die Glasfläche hat gerundete Ecken, Radius auf rund 26 px geschätzt; Pixel in den
+  Ecken sind am Gerät nicht zu sehen ([[spec_gfx#Koordinaten und Clipping]]).
 - Display-VCC liegt an 3,3 V, die Hintergrundbeleuchtung (BLK) an GPIO22, an bei
   HIGH.
 
@@ -120,7 +123,7 @@ zusätzlich dreht die HAL das Bild ins Querformat ([[arch_display#Drehung]]).
 |---|---|
 | Treiber | `ST7789_DRIVER` |
 | Größe | `TFT_WIDTH 240`, `TFT_HEIGHT 280` (natives Hochformat; die Bibliothek setzt die Zeilen-Offsets daraus selbst) |
-| Farbreihenfolge | `TFT_BGR` (am Panel verifiziert, mit RGB waren Rot und Blau vertauscht) |
+| Farbreihenfolge | `TFT_BGR` (Einstellung der Bibliothek im PV-Monitor; die Display-HAL dieses Projekts braucht RGB, s. o.) |
 | Invertierung | Standard der Bibliothek (an, `INVON`) |
 | SPI-Takt | 40 MHz |
 | Pins | MOSI 23, SCLK 18, CS 15, DC 2, RST 4, BL 22 (aktiv HIGH), MISO −1 |

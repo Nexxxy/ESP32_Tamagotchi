@@ -201,7 +201,10 @@ wie oft jedes Pixel beschrieben wurde (ein Vollbild schreibt jedes Pixel genau
 einmal). Aus den vertauschten RGB565-Werten liest sie Grundfarben (für die
 Tests) oder RGB888 (für die Bilddatei) zurück. `gfx_preview` schreibt BMP
 (24 Bit) oder PNG (8 Bit RGB, unkomprimierte Deflate-Blöcke) mit der
-Standardbibliothek, wahlweise vergrößert und mit den runden Ecken
-(`kCornerRadius`) als Linie. Bedienung: [[howto_gfx_preview]]. Die Tests
+Standardbibliothek, wahlweise vergrößert. Standardmäßig färbt sie die Pixel
+außerhalb der runden Ecken (`gfx::isVisible`, [[spec_gfx#Koordinaten und Clipping]])
+dunkelgrau (0x202020, die Blende) ein, weil das Display sie nicht zeigt; `--no-mask`
+schaltet das ab, `--corners` legt zusätzlich die Eckkreise (`kCornerRadius`) als
+magentafarbene Linie darüber. Bedienung: [[howto_gfx_preview]]. Die Tests
 laufen wie die des Simulators ([[arch_sim]]) nicht im Test-Kommando
 `.\bz.ps1 build //...`, das sie nur baut.

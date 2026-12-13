@@ -7,6 +7,8 @@
 #   bz run //tools/fw:test                         tests (graphics engine; exit 0 = all green)
 #   bz run //tools/fw:gfx_preview '--' --help      usage and scene list
 #   bz run //tools/fw:gfx_preview '--' room C:/tmp/room.png --time 500 --scale 2 --corners
+#                                                  (pixels outside the rounded display corners are drawn
+#                                                  dark gray by default; --no-mask shows them)
 #   bz run //tools/fw:gfx_preview '--' status C:/tmp/status.png --step 20   (scenes: testpattern,
 #                                                  status, room, gallery; --step = demo step)
 #

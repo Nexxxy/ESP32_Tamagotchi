@@ -16,10 +16,11 @@ Lösungsskizze und Annahmen: [[plan_system_gfx_entwurf]].
 **Status:** Code fertig auf dem Branch `feature/basic_renderer`: alle Tasks
 GFX0 bis GFX7. Der Ist-Stand steht in [[arch_gfx]], [[spec_gfx]] (Engine),
 [[arch_firmware]], [[spec_sched]] (Gerüst, Scheduler) und [[arch_display]]
-(Display-HAL), die Bedienung in [[howto_gfx_preview]]. **Offen ist die Abnahme am
-Gerät** durch den Nutzer: Flashen, Testbild und Demo ansehen, Log lesen
-([[howto_gfx_preview#Demo am Gerät prüfen]]); sie betrifft GFX1, GFX2, GFX6 und
-GFX7. Danach lässt sich der Plan archivieren. Am erledigten Task steht ein
+(Display-HAL), die Bedienung in [[howto_gfx_preview]]. **Offen ist der Rest der Abnahme am
+Gerät** durch den Nutzer: Querformat, Offset und Demo-Lauf sind geprüft, die
+Farben (nach der Umstellung auf RGB) nach dem nächsten Flashen noch einmal
+([[howto_gfx_preview#Demo am Gerät prüfen]], Einzelheiten unter „Abnahme am
+Gerät“). Danach lässt sich der Plan archivieren. Am erledigten Task steht ein
 Abschluss-Beleg (Datum, Commit oder Verweis).
 
 ## Ziel
@@ -83,9 +84,11 @@ Abschluss-Beleg (Datum, Commit oder Verweis).
   `rgb_endian` wie in IDF 5.
 - **Display-Werte** (bewährt im PV-Monitor, [[arch_hardware#Display]]):
   ST7789 240 × 280 nativ, im Querformat 280 × 240 betrieben (GFX8),
-  Zeilen-Offset 20, BGR, Invertierung an, 40 MHz; MOSI 23,
+  Zeilen-Offset 20, Invertierung an, 40 MHz; MOSI 23,
   SCK 18, CS 15, DC 2, RST 4, Backlight 22 (an bei HIGH); runde Ecken mit
-  rund 26 px Radius.
+  rund 26 px Radius. Die Farbreihenfolge ist RGB (`APP_DISPLAY_BGR` 0): Das
+  Testbild auf dem Panel zeigte mit BGR Rot und Blau vertauscht
+  ([[decisions]]).
 - **Plattformneutraler Code für PC und Gerät:** `src/core/*` und `src/gfx`
   bauen mit `CORE_COPTS` ([src/core/core.bzl:8](../../src/core/core.bzl#L8))
   für den ESP32 und über `host_cc_binary`
@@ -131,9 +134,9 @@ lesen die Logs über den debugMonitor.
 | GFX3 | Grafik-Kern: DTOs, Szene, Rasterer, Font, Platzhalter | GFX0 | erledigt | 2026-12-13, Branch `feature/basic_renderer` |
 | GFX4 | Szene abspielen: Animationsphasen, Teilbilder, eigener Takt | GFX2, GFX3 | erledigt | 2026-12-13, Commit `46b6297`, Fachtests in `//tools/fw:test` |
 | GFX5 | PC-Vorschau als Bilddatei | GFX3 | erledigt | 2026-12-13, Branch `feature/basic_renderer`, Testbild der Szene `room` |
-| GFX6 | Display-HAL: ST7789 über esp_lcd, DMA, Testbild | GFX1, GFX3 | erledigt | 2026-12-13, Commit `d6a6a48`; Testbild ohne vertauschte Farben und ohne Versatz am Gerät (Nutzer) noch zu prüfen |
-| GFX7 | Demo-Szenen am Gerät und in der Vorschau | GFX4, GFX5, GFX6 | erledigt | 2026-12-13, Commit `e18b63b`, Vorschau mit `--step`; Szenen ohne Flackern, Balken, Phasen und Bildzeiten im Log am Gerät (Nutzer) noch zu prüfen |
-| GFX8 | Querformat 280 × 240 (Drehung 90° nach links), Testbild und Demo-Szenen neu aufgebaut | GFX6, GFX7 | erledigt | 2026-12-13, Commit `c4a90e3`; Drehung, Testbild und Szenen am Gerät (Nutzer) noch zu prüfen |
+| GFX6 | Display-HAL: ST7789 über esp_lcd, DMA, Testbild | GFX1, GFX3 | erledigt | 2026-12-13, Commit `d6a6a48`; ohne Versatz am Gerät geprüft; Farben stimmen mit RGB, erneute Prüfung nach dem nächsten Flashen (Nutzer) |
+| GFX7 | Demo-Szenen am Gerät und in der Vorschau | GFX4, GFX5, GFX6 | erledigt | 2026-12-13, Commit `e18b63b`, Vorschau mit `--step`; Demo am Gerät stabil (keine Warnungen, Heap konstant), Bildzeiten im Log geprüft; Farben der Szenen nach dem nächsten Flashen noch einmal ansehen (Nutzer) |
+| GFX8 | Querformat 280 × 240 (Drehung 90° nach links), Testbild und Demo-Szenen neu aufgebaut | GFX6, GFX7 | erledigt | 2026-12-13, Commit `c4a90e3`; Drehung 90 und Offset am Gerät geprüft |
 
 GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso. GFX3 braucht
 GFX1 nicht: `src/gfx` ist plattformneutral und baut ohne Firmware-Gerüst.
@@ -145,13 +148,28 @@ Nutzers (Lampe bei (0,80), schlafende Katze bei (100,100), Häufchen bei
 Lampe und zeigt so die Reihenfolge. GFX1, GFX2, GFX4, GFX6 und GFX7 folgten
 auf demselben Branch.
 
-**Abnahme am Gerät (offen, Nutzer):** Der Code aller Tasks baut, die Fachtests
-decken Scheduler, Abspielen und Szenen ab. Was nur das Display zeigt, steht
-noch aus: Speicherbericht und Sekundenzeile im Log, Testbild der HAL (Farben,
-Rahmen, Orientierung, Querformat; steht das Bild auf dem Kopf, `APP_DISPLAY_ROTATION`
-270), die vier Demo-Szenen ohne Flackern, laufende Balken,
-wechselnde Platzhalter-Phasen und die Bildzeiten. Ablauf:
-[[howto_gfx_preview#Demo am Gerät prüfen]].
+**Abnahme am Gerät (Nutzer, teilweise erledigt):** Der Code aller Tasks baut, die
+Fachtests decken Scheduler, Abspielen und Szenen ab. Am Gerät geprüft:
+
+- **Querformat:** Die Drehung 90 stimmt; das Bild steht aufrecht, wenn das Board
+  nach links gedreht ist (Pins rechts).
+- **Offset:** stimmt; der Rahmen ist an allen Kanten sichtbar.
+- **Demo:** läuft stabil (rund 17 Minuten): keine Warnungen, der Heap bleibt
+  konstant; ein Vollbild braucht rund 27 ms, Teilbilder (Ticks) 4 bis 17 ms.
+- **Farben:** stimmen erst mit der Farbreihenfolge RGB (mit BGR waren Rot und Blau
+  vertauscht, [[decisions]]). **Erneute Prüfung nach dem nächsten Flashen steht
+  aus:** Testbild (5. Balken Rot, 11. Blau) und alle vier Demo-Szenen.
+- **Runde Ecken:** Inhalt in den Ecken ist am Gerät unsichtbar (Anfang der
+  Galerie-Beschriftung oben links); die PC-Vorschau blendet diese Pixel nun aus
+  ([[spec_gfx#Koordinaten und Clipping]]). Die Szene `room` ist neu angeordnet
+  und hält alle Elemente frei von den Ecken; ob die Galerie umgelegt wird, ist
+  nicht entschieden.
+- **Neuer Flash (RGB, neues `room`):** geflasht mit Farbreihenfolge RGB und dem
+  neuen Zimmer-Layout; Init-Zeile im Log `display: init ok in 150 ms (280x240,
+  rot 90, RGB, 40 MHz)`, keine Warnungen. **Die Sichtprüfung der Farben durch
+  den Nutzer steht noch aus.**
+
+Ablauf der Prüfung: [[howto_gfx_preview#Demo am Gerät prüfen]].
 
 ### GFX1 Gerüst
 
@@ -229,8 +247,9 @@ wechselnde Platzhalter-Phasen und die Bildzeiten. Ablauf:
   eine Demo-Szene aus `src/ui/demo` über einen Speicher-Sink in eine
   Bilddatei, BMP (24 bit) oder PNG (unkomprimiert), nur mit der
   Standardbibliothek; die Endung wählt das Format; wahlweise mit vergrößerten Pixeln
-  und eingezeichneten runden Ecken; `--time <ms>` wählt den Zeitpunkt für
-  Animationsphasen.
+  und eingezeichneten runden Ecken; die Pixel außerhalb der Ecken blendet sie
+  standardmäßig aus (`gfx::isVisible`, `--no-mask` schaltet das ab); `--time <ms>`
+  wählt den Zeitpunkt für Animationsphasen.
 - **Dateien:** `tools/fw/gfx_preview.cpp`, `tools/fw/BUILD.bazel`.
 - **Abnahme:** Die Vorschau jeder Demo-Szene öffnet sich als Bild; der
   Nutzer vergleicht sie mit dem Display (GFX7).
@@ -238,8 +257,8 @@ wechselnde Platzhalter-Phasen und die Bildzeiten. Ablauf:
 ### GFX6 Display-HAL
 
 - **Ziel:** `src/hal/display` nach [[plan_system#F7 Display-HAL]]: SPI-Bus
-  VSPI mit DMA, `esp_lcd` ST7789 (Reset, Offset 0/20, Invertierung, BGR über
-  `color_space`), 40 MHz, Backlight an; `PixelSink` mit zwei DMA-Puffern
+  VSPI mit DMA, `esp_lcd` ST7789 (Reset, Offset 0/20, Invertierung, Farbreihenfolge über
+  `color_space`, RGB), 40 MHz, Backlight an; `PixelSink` mit zwei DMA-Puffern
   (`heap_caps_malloc` mit `MALLOC_CAP_DMA`), Fertig-Meldung aus
   `on_color_trans_done`. Ein Testbild (Farbbalken der Grundpalette, Rahmen
   am sicheren Bereich) direkt über die HAL.
