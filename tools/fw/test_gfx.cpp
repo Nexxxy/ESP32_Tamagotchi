@@ -136,24 +136,24 @@ void clipping() {
     r.engine.clear(Color::Black);
     r.engine.beginScene();
     r.engine.box({{-10, 50}, {20, 20}, Color::None, Color::Red});     // left edge
-    r.engine.box({{230, 100}, {20, 20}, Color::None, Color::Green});  // right edge
+    r.engine.box({{270, 100}, {20, 20}, Color::None, Color::Green});  // right edge
     r.engine.box({{50, -10}, {20, 20}, Color::None, Color::Blue});    // top edge
-    r.engine.box({{100, 270}, {20, 20}, Color::None, Color::Yellow}); // bottom edge
+    r.engine.box({{100, 230}, {20, 20}, Color::None, Color::Yellow}); // bottom edge
     // Completely outside: must draw nothing.
     r.engine.box({{-50, -50}, {10, 10}, Color::Pink, Color::Pink});
-    r.engine.box({{240, 0}, {10, 10}, Color::Pink, Color::Pink});
-    r.engine.box({{0, 280}, {10, 10}, Color::Pink, Color::Pink});
+    r.engine.box({{280, 0}, {10, 10}, Color::Pink, Color::Pink});
+    r.engine.box({{0, 240}, {10, 10}, Color::Pink, Color::Pink});
     r.engine.box({{300, 300}, {10, 10}, Color::Pink, Color::Pink});
     r.engine.endScene();
     expectRect(r, 0, 50, 10, 20, Color::Red, "left: x 0..9 visible");
     check(r.at(10, 50) == Color::Black && r.at(0, 49) == Color::Black && r.at(0, 70) == Color::Black,
           "left: nothing outside the box");
-    expectRect(r, 230, 100, 10, 20, Color::Green, "right: x 230..239 visible");
-    check(r.at(229, 100) == Color::Black, "right: nothing left of the box");
+    expectRect(r, 270, 100, 10, 20, Color::Green, "right: x 270..279 visible");
+    check(r.at(269, 100) == Color::Black, "right: nothing left of the box");
     expectRect(r, 50, 0, 20, 10, Color::Blue, "top: y 0..9 visible");
     check(r.at(50, 10) == Color::Black, "top: nothing below the box");
-    expectRect(r, 100, 270, 20, 10, Color::Yellow, "bottom: y 270..279 visible");
-    check(r.at(100, 269) == Color::Black, "bottom: nothing above the box");
+    expectRect(r, 100, 230, 20, 10, Color::Yellow, "bottom: y 230..239 visible");
+    check(r.at(100, 229) == Color::Black, "bottom: nothing above the box");
     check(countNot(r, Color::Black) == 10 * 20 * 4, "no other pixels drawn (800)");
 
     // A border outside the screen is not drawn, the visible part of the fill is.
@@ -167,9 +167,9 @@ void clipping() {
 
     // Text clipped at the right and bottom edges.
     r.engine.beginScene();
-    r.engine.text({{237, 276}, 2, "A", Color::White, Color::Blue});
+    r.engine.text({{277, 236}, 2, "A", Color::White, Color::Blue});
     r.engine.endScene();
-    check(r.at(239, 279) == Color::Blue || r.at(239, 279) == Color::White, "text reaches the corner");
+    check(r.at(279, 239) == Color::Blue || r.at(279, 239) == Color::White, "text reaches the corner");
     check(countNot(r, Color::Black) == 3 * 4, "text cell clipped to 3 x 4 pixels");
 }
 
@@ -490,11 +490,11 @@ void stripBoundary() {
     check(r.sink.errors() == 0, "sink received consistent windows and counts");
     check(r.sink.coveredExactlyOnce(), "every pixel was written exactly once");
     const auto& w = r.sink.windows();
-    check(w.size() == 14, "14 strips for 280 rows");
-    bool windowsOk = w.size() == 14;
+    check(w.size() == 12, "12 strips for 240 rows");
+    bool windowsOk = w.size() == 12;
     for (size_t i = 0; i < w.size() && windowsOk; ++i)
-        windowsOk = w[i].x == 0 && w[i].y == static_cast<int>(i) * 20 && w[i].w == 240 && w[i].h == 20;
-    check(windowsOk, "windows are full-width strips of 20 rows from y = 0, 20, ... 260");
+        windowsOk = w[i].x == 0 && w[i].y == static_cast<int>(i) * 20 && w[i].w == 280 && w[i].h == 20;
+    check(windowsOk, "windows are full-width strips of 20 rows from y = 0, 20, ... 220");
 }
 
 void animationPhase() {
@@ -648,7 +648,7 @@ void spriteTable() {
     check(is(SpriteId::EGG_DOG_HATCHING, "EGG_DOG_HATCHING", 96, 96, 3), "EGG_DOG_HATCHING");
     check(is(SpriteId::ANGEL_OWL_FLYING, "ANGEL_OWL_FLYING", 96, 96, 3), "ANGEL_OWL_FLYING");
     check(is(SpriteId::ANGEL_CAT_FLOATING, "ANGEL_CAT_FLOATING", 96, 96, 2), "ANGEL_CAT_FLOATING");
-    check(is(SpriteId::ROOM_BACKGROUND, "ROOM_BACKGROUND", 240, 280, 1), "ROOM_BACKGROUND");
+    check(is(SpriteId::ROOM_BACKGROUND, "ROOM_BACKGROUND", 280, 240, 1), "ROOM_BACKGROUND");
     check(is(SpriteId::ROOM_WINDOW_SUN, "ROOM_WINDOW_SUN", 64, 64, 1), "ROOM_WINDOW_SUN");
     check(is(SpriteId::ROOM_STAR, "ROOM_STAR", 8, 8, 1), "ROOM_STAR");
     check(is(SpriteId::ROOM_LAMP_ON, "ROOM_LAMP_ON", 32, 64, 1), "ROOM_LAMP_ON");
@@ -660,7 +660,7 @@ void spriteTable() {
     check(is(SpriteId::ICON_SICK, "ICON_SICK", 32, 32, 1), "ICON_SICK");
     check(is(SpriteId::MENU_BACK, "MENU_BACK", 48, 48, 1), "MENU_BACK");
     check(is(SpriteId::MENU_LOCK_DOT, "MENU_LOCK_DOT", 16, 16, 1), "MENU_LOCK_DOT 16 x 16");
-    check(is(SpriteId::SCREEN_START, "SCREEN_START", 240, 280, 1), "SCREEN_START");
+    check(is(SpriteId::SCREEN_START, "SCREEN_START", 280, 240, 1), "SCREEN_START");
     check(std::strcmp(gfx::spriteInfo(static_cast<SpriteId>(60000)).name, "?") == 0, "invalid id gives the '?' entry");
 }
 
@@ -704,17 +704,22 @@ void demoList() {
 void demoTestpattern() {
     Rig r;
     check(ui::buildScene("testpattern", r.engine), "testpattern builds");
-    // Swatch i: 50 x 50 at x = 14 + 54 * (i % 4), y = 42 + 54 * (i / 4); probe its bottom right inside.
+    // Swatch i: 62 x 40 at x = 10 + 66 * (i % 4), y = 34 + 44 * (i / 4); probe its bottom right inside.
     for (int i = 0; i < 16; ++i) {
-        const int x = 14 + 54 * (i % 4), y = 42 + 54 * (i / 4);
-        check(r.at(x + 46, y + 46) == static_cast<Color>(i), "swatch " + std::to_string(i) + " has base color " + std::to_string(i));
+        const int x = 10 + 66 * (i % 4), y = 34 + 44 * (i / 4);
+        check(r.at(x + 58, y + 36) == static_cast<Color>(i), "swatch " + std::to_string(i) + " has base color " + std::to_string(i));
     }
-    check(r.at(120, 0) == Color::White && r.at(0, 140) == Color::White, "screen frame (white) at the edges");
-    check(r.at(120, 8) == Color::Yellow && r.at(8, 140) == Color::Yellow && r.at(231, 140) == Color::Yellow,
+    check(r.at(140, 0) == Color::White && r.at(0, 120) == Color::White && r.at(279, 120) == Color::White &&
+              r.at(140, 239) == Color::White,
+          "screen frame (white) at the four edges");
+    check(r.at(140, 8) == Color::Yellow && r.at(8, 120) == Color::Yellow && r.at(271, 120) == Color::Yellow &&
+              r.at(140, 231) == Color::Yellow,
           "safe-area frame (yellow) 8 px inside");
-    check(r.at(120, 1) == Color::Black, "background between the frames");
+    check(r.at(140, 1) == Color::Black, "background between the frames");
     // Index text "5" of swatch 5 (DarkRed): size 2, white, 4 px right and 5 px below the corner.
-    expectGlyph(r, gfx::glyphRows('5'), 14 + 54 + 4, 42 + 54 + 5, 2, Color::White, Color::DarkRed, "swatch 5: index text");
+    expectGlyph(r, gfx::glyphRows('5'), 10 + 66 + 4, 34 + 44 + 5, 2, Color::White, Color::DarkRed, "swatch 5: index text");
+    // Info line "280x240 corner R26" (18 characters, centered, y = 214), light gray.
+    expectGlyph(r, gfx::glyphRows('2'), (280 - 18 * 6) / 2, 214, 1, Color::LightGray, Color::Black, "info line starts with '2'");
 }
 
 void demoStatus() {
@@ -738,28 +743,47 @@ void demoStatus() {
 
     Rig r;
     check(ui::buildScene("status", r.engine, 0), "status builds");
-    check(r.at(66, 147) == Color::DarkGray, "step 0: Hunger bar (0 %) is empty");
-    check(r.at(66, 171) == Color::LightBlue, "step 0: Durst bar (50 %) is filled at the left");
-    check(r.at(216, 171) == Color::DarkGray, "step 0: Durst bar is empty at the right");
-    check(r.at(120, 34) == Color::Yellow, "idle pet frame (animation, phase 1) below the title");
+    // Bars: x 190..271, 20 high, pitch 30 from y = 52 (Hunger y 52, Durst y 82).
+    check(r.at(192, 53) == Color::DarkGray, "step 0: Hunger bar (0 %) is empty");
+    check(r.at(192, 83) == Color::LightBlue, "step 0: Durst bar (50 %) is filled at the left");
+    check(r.at(268, 83) == Color::DarkGray, "step 0: Durst bar is empty at the right");
+    check(r.at(60, 74) == Color::Yellow, "idle pet frame (animation, phase 1) in the left column");
+    check(r.at(60, 74) != Color::Black && r.at(139, 120) == Color::Black, "pet left, gap before the labels");
+    expectGlyph(r, gfx::glyphRows('H'), 140, 52 + (20 - 7) / 2, 1, Color::White, Color::Black, "Hunger label left of its bar");
     check(ui::buildScene("status", r.engine, 15), "status builds at step 15");
-    check(r.at(66, 147) == Color::Orange, "step 15: Hunger bar (100 %) is full");
+    check(r.at(192, 53) == Color::Orange, "step 15: Hunger bar (100 %) is full");
 }
 
 void demoRoom() {
     Rig r;
     check(ui::buildScene("room", r.engine), "scene 'room' builds");
     check(r.engine.scene().count() == 4, "room has 4 elements (window, lamp, cat, poo)");
-    check(r.at(160, 24) == Color::White && r.at(223, 87) == Color::White, "window frame (static: white)");
-    check(r.at(0, 80) == Color::White, "lamp frame at (0,80) (static: white)");
-    check(r.at(0, 90) == Color::White, "lamp left frame above the poo");
-    check(r.at(0, 100) == Color::Yellow, "poo (drawn later) covers the lamp at (0,100)");
-    check(r.at(39, 139) == Color::Yellow, "poo frame bottom right (40 x 40)");
-    check(r.at(100, 100) == Color::Yellow, "cat frame at (100,100)");
-    check(r.at(30, 136) == Color::DarkGray, "poo fill");
+    // Draw order and positions: window 64x64 at x 50 (y 88), lamp 32x64 at (124,0), sleeping
+    // cat 96x96 centered at a third of the width (x 45, y 72), poo 40x40 at (0,200).
+    struct Want {
+        gfx::Op op;
+        SpriteId id;
+        int x, y;
+    };
+    const Want want[] = {{gfx::Op::Sprite, SpriteId::ROOM_WINDOW_SUN, 50, 88},
+                         {gfx::Op::Sprite, SpriteId::ROOM_LAMP_ON, 124, 0},
+                         {gfx::Op::Anim, SpriteId::CAT_BABY_SLEEPING, 45, 72},
+                         {gfx::Op::Anim, SpriteId::ROOM_POO_FRESH, 0, 200}};
+    for (size_t i = 0; i < 4; ++i) {
+        const gfx::Element& el = r.engine.scene().element(i);
+        check(el.op == want[i].op && el.sprite.sprite == want[i].id && el.sprite.pos.x == want[i].x &&
+                  el.sprite.pos.y == want[i].y,
+              "room element " + std::to_string(i) + ": order and position");
+    }
+    check(r.at(124, 0) == Color::White && r.at(155, 63) == Color::White, "lamp frame (static: white) at (124,0)");
+    check(r.at(124, 30) == Color::White, "lamp left frame");
+    check(r.at(45, 72) == Color::Yellow && r.at(140, 167) == Color::Yellow, "cat frame (phase 1) at (45,72), 96 x 96");
+    check(r.at(50, 88) != Color::White && r.at(113, 151) != Color::White, "window (50,88) is covered by the cat");
+    check(r.at(0, 200) == Color::Yellow && r.at(39, 239) == Color::Yellow, "poo frame (40 x 40) at the bottom left");
+    check(r.at(30, 236) == Color::DarkGray, "poo fill");
     check(r.sink.coveredExactlyOnce(), "full screen written once");
     r.engine.renderFull(500000);
-    check(r.at(0, 100) == Color::Orange && r.at(100, 100) == Color::Orange, "0.5 s: both animations in phase 2");
+    check(r.at(0, 200) == Color::Orange && r.at(45, 72) == Color::Orange, "0.5 s: both animations in phase 2");
 }
 
 void demoGallery() {
@@ -808,7 +832,7 @@ void demoGallery() {
     ui::buildScene("gallery", r.engine, 1);
     check(r.engine.scene().element(0).sprite.sprite != SpriteId::CAT_BABY_IDLE, "step 1 shows another page");
     // Footer label "page 2/<n>" at the bottom, drawn on top of everything.
-    expectGlyph(r, gfx::glyphRows('p'), 30, 271, 1, Color::LightGray, Color::Black, "footer starts with 'p' at (30,271)");
+    expectGlyph(r, gfx::glyphRows('p'), 30, 231, 1, Color::LightGray, Color::Black, "footer starts with 'p' at (30,231)");
 }
 
 }  // namespace

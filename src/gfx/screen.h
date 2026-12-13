@@ -5,8 +5,8 @@
 
 namespace gfx {
 
-constexpr int kScreenW = 240;
-constexpr int kScreenH = 280;
+constexpr int kScreenW = 280;            // landscape, display rotated 90 degrees to the left
+constexpr int kScreenH = 240;
 constexpr int kStripRows = 20;           // rows per render strip
 constexpr int kCornerRadius = 26;        // rounded display corners (safe-area hint only)
 constexpr size_t kStripPixels = static_cast<size_t>(kScreenW) * kStripRows;

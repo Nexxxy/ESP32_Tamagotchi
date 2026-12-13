@@ -48,20 +48,73 @@ uint16_t pal(gfx::Color c) { return gfx::paletteSwapped(c); }
 
 uint16_t blackPixel(int, int) { return pal(gfx::Color::Black); }
 
-// Test pattern layout (240 x 280, origin top left):
+// Test pattern layout (280 x 240 landscape, origin top left of the rotated image):
 //   - 1 px white frame on the outermost pixel rows/columns (all four edges must be visible
-//     on the panel; a row offset error cuts off or doubles the top/bottom line);
+//     on the panel; an offset error cuts off or doubles a line);
 //   - yellow quarter circles of radius gfx::kCornerRadius in the four corners (the rounded
 //     corner of the housing: the safe area ends there);
-//   - white block 30 x 10 at x 30..59, y 8..17 (top left, marks the orientation);
-//   - 16 vertical bars of 15 px (x = 15 * i ... 15 * i + 14) in the rows 40..239, color i of
-//     the base palette (gfx::Color 0..15): 0 black, 1 white, 2 dark gray, 3 light gray,
-//     4 red, 5 dark red, 6 orange, 7 yellow, 8 green, 9 dark green, 10 blue, 11 dark blue,
-//     12 light blue, 13 purple, 14 brown, 15 pink;
+//   - white block 30 x 10 at x 30..59, y 8..17 (top left, marks the orientation: it must
+//     appear at the top left when the image is read upright);
+//   - 16 vertical bars of 17 px (x = 4 + 17 * i ... 4 + 17 * i + 16, i.e. x 4..275) in the
+//     rows 40..199, color i of the base palette (gfx::Color 0..15): 0 black, 1 white,
+//     2 dark gray, 3 light gray, 4 red (x 72..88), 5 dark red, 6 orange, 7 yellow, 8 green,
+//     9 dark green, 10 blue (x 174..190), 11 dark blue, 12 light blue, 13 purple, 14 brown,
+//     15 pink;
 //   - everything else black.
-constexpr int kBarW = gfx::kScreenW / 16;
+constexpr int kBarW = 17;
+constexpr int kBarLeft = 4;
 constexpr int kBarTop = 40;
-constexpr int kBarBottom = 240;  // exclusive
+constexpr int kBarBottom = 200;  // exclusive
+static_assert(kBarLeft * 2 + 16 * kBarW == gfx::kScreenW, "bars must be centered in the width");
+
+// Rotation of the image on the panel: maps APP_DISPLAY_ROTATION (degrees counter-clockwise,
+// relative to the native portrait orientation) to the esp_lcd calls, which set the MADCTL bits
+// MV (swap_xy), MX (mirror_x) and MY (mirror_y) of the ST7789.
+//
+//   rotation | swap_xy | mirror_x | mirror_y | image top lies on the native ... edge
+//   ---------+---------+----------+----------+--------------------------------------
+//        0   |   no    |    no    |    no    | top
+//       90   |   yes   |    no    |   yes    | left
+//      180   |   no    |   yes    |   yes    | bottom
+//      270   |   yes   |   yes    |    no    | right
+//
+// Reasoning: with MV the CASET address (image x) runs along the native vertical axis
+// (GRAM rows) and RASET (image y) along the native horizontal axis. Without a mirror bit the
+// image is just transposed (image top on the native left edge, image left on the native top
+// edge). Turning it into a counter-clockwise rotation (image left must land on the native
+// bottom edge) needs the native vertical axis flipped: that is MY. MX flips the native
+// horizontal axis and gives the clockwise rotation (270 here). Same bit sets as the standard
+// ST7789 rotations 3 (MY|MV) and 1 (MX|MV) of common display libraries.
+struct RotationSetup {
+    bool swapXy;
+    bool mirrorX;
+    bool mirrorY;
+};
+
+constexpr RotationSetup rotationSetup(int degrees) {
+    return degrees == 90    ? RotationSetup{true, false, true}
+           : degrees == 180 ? RotationSetup{false, true, true}
+           : degrees == 270 ? RotationSetup{true, true, false}
+                            : RotationSetup{false, false, false};
+}
+
+static_assert(APP_DISPLAY_ROTATION == 0 || APP_DISPLAY_ROTATION == 90 || APP_DISPLAY_ROTATION == 180 ||
+                  APP_DISPLAY_ROTATION == 270,
+              "APP_DISPLAY_ROTATION must be 0, 90, 180 or 270");
+
+constexpr RotationSetup kRotation = rotationSetup(APP_DISPLAY_ROTATION);
+
+// esp_lcd adds the gap to the window coordinates after the axes were swapped in MADCTL, so
+// the gap is given in the address space of the controller: with swap_xy the CASET axis (x)
+// runs along the 320 GRAM rows and carries the native row offset; without it RASET (y) does.
+// The glass sits centered in the GRAM (20 + 280 + 20 = 320), so the offset is the same for all
+// four mirror combinations.
+constexpr int kGapX = kRotation.swapXy ? APP_DISPLAY_NATIVE_ROW_OFFSET : 0;
+constexpr int kGapY = kRotation.swapXy ? 0 : APP_DISPLAY_NATIVE_ROW_OFFSET;
+static_assert(APP_DISPLAY_NATIVE_ROW_OFFSET * 2 + 280 == 320, "the glass must be centered in the GRAM");
+static_assert(((APP_DISPLAY_ROTATION % 180) == 0) == (APP_DISPLAY_WIDTH == 240) &&
+                  ((APP_DISPLAY_ROTATION % 180) != 0) == (APP_DISPLAY_WIDTH == 280),
+              "APP_DISPLAY_WIDTH/HEIGHT must match APP_DISPLAY_ROTATION (swapped for 90/270)");
 
 bool onCornerArc(int x, int y) {
     constexpr int r = gfx::kCornerRadius;
@@ -83,7 +136,9 @@ uint16_t testPixel(int x, int y) {
     }
     if (onCornerArc(x, y)) return pal(Color::Yellow);
     if (x >= 30 && x < 60 && y >= 8 && y < 18) return pal(Color::White);
-    if (y >= kBarTop && y < kBarBottom) return pal(static_cast<Color>(x / kBarW));
+    if (y >= kBarTop && y < kBarBottom && x >= kBarLeft && x < kBarLeft + 16 * kBarW) {
+        return pal(static_cast<Color>((x - kBarLeft) / kBarW));
+    }
     return pal(Color::Black);
 }
 
@@ -168,7 +223,9 @@ bool Display::init() {
         !ok(esp_lcd_panel_reset(panel_), "esp_lcd_panel_reset") ||
         !ok(esp_lcd_panel_init(panel_), "esp_lcd_panel_init") ||
         !ok(esp_lcd_panel_invert_color(panel_, APP_DISPLAY_INVERT != 0), "esp_lcd_panel_invert_color") ||
-        !ok(esp_lcd_panel_set_gap(panel_, 0, APP_DISPLAY_ROW_OFFSET), "esp_lcd_panel_set_gap") ||
+        !ok(esp_lcd_panel_swap_xy(panel_, kRotation.swapXy), "esp_lcd_panel_swap_xy") ||
+        !ok(esp_lcd_panel_mirror(panel_, kRotation.mirrorX, kRotation.mirrorY), "esp_lcd_panel_mirror") ||
+        !ok(esp_lcd_panel_set_gap(panel_, kGapX, kGapY), "esp_lcd_panel_set_gap") ||
         !ok(esp_lcd_panel_disp_on_off(panel_, true), "esp_lcd_panel_disp_on_off")) {
         release();
         return false;

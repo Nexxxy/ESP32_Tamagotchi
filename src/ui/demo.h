@@ -1,12 +1,14 @@
 // Demo scenes for the graphics engine (platform neutral: run on the device and in the PC
 // preview, tools/fw:gfx_preview).
 //
+// All scenes are laid out for the landscape screen (gfx::kScreenW x gfx::kScreenH = 280 x 240).
 // The scenes, in the order of sceneName():
 //   testpattern  16 base colors as swatches (index and name), 1 px screen frame, frame at the
 //                safe-area inset, label
-//   status       five labelled bars (Hunger, Durst, Energie, Laune, Hygiene) whose values
-//                move with `step`, plus an idle pet animation
-//   room         lamp, window, sleeping pet and poo as placeholders
+//   status       two columns: an idle pet animation on the left, five labelled bars (Hunger,
+//                Durst, Energie, Laune, Hygiene) on the right whose values move with `step`
+//   room         window, lamp, sleeping pet and poo as placeholders (positions from the
+//                sprite sizes, drawn in this order)
 //   gallery      one page of sprite placeholders, all sprite ids page by page
 //
 // A scene may depend on a demo step counter (`step` of buildScene()). The caller advances it

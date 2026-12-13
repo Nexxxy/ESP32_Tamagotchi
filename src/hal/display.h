@@ -1,4 +1,5 @@
-// Display HAL: ST7789 (240x280) on the VSPI bus through the ESP-IDF esp_lcd driver, with DMA.
+// Display HAL: ST7789 (240x280 panel, used rotated as 280x240 landscape, APP_DISPLAY_ROTATION)
+// on the VSPI bus through the ESP-IDF esp_lcd driver, with DMA.
 //
 // Display is the gfx::PixelSink of the firmware: the renderer asks for a buffer, fills it
 // with one strip of byte-swapped RGB565 pixels, sets the window and pushes it. The pixels

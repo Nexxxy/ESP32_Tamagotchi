@@ -97,7 +97,7 @@ void onlyAnimationRect() {
     Rig r;
     r.engine.clear(Color::Black);
     r.engine.beginScene();
-    r.engine.box({{0, 0}, {240, 280}, Color::None, Color::DarkBlue});
+    r.engine.box({{0, 0}, {280, 240}, Color::None, Color::DarkBlue});
     r.engine.anim({{10, 30}, SpriteId::CAT_BABY_IDLE});  // x 10..105, y 30..125
     r.engine.endScene();
     r.sink.clearLog();
@@ -114,7 +114,7 @@ void onlyAnimationRect() {
     check(c.n == 5, "96 rows in strips of 20 = 5 windows");
     check(r.sink.errors() == 0, "windows and pixel counts consistent");
     check(r.at(10, 30) == Color::Orange, "inside: phase 2 (orange frame)");
-    check(r.at(0, 0) == Color::DarkBlue && r.at(200, 250) == Color::DarkBlue,
+    check(r.at(0, 0) == Color::DarkBlue && r.at(200, 230) == Color::DarkBlue,
           "outside: background box untouched");
     check(r.sink.writes(0, 0) == 1 && r.sink.writes(50, 50) == 2,
           "outside written once (scene), inside twice (scene + tick)");
@@ -142,7 +142,7 @@ void elementAboveStaysOnTop() {
     Rig r;
     r.engine.clear(Color::Black);
     r.engine.beginScene();
-    r.engine.box({{0, 0}, {240, 280}, Color::None, Color::DarkBlue});
+    r.engine.box({{0, 0}, {280, 240}, Color::None, Color::DarkBlue});
     r.engine.anim({{10, 30}, SpriteId::CAT_BABY_IDLE});               // x 10..105, y 30..125
     r.engine.box({{50, 60}, {100, 30}, Color::None, Color::Red});     // x 50..149, y 60..89, above
     r.engine.text({{20, 100}, 1, "TOP", Color::White, Color::Green});  // above, inside the anim
@@ -172,7 +172,7 @@ void partialEqualsFull() {
         e.anim({{130, 10}, SpriteId::CAT_BABY_EVOLVING});  // overlaps the cat in rows 100..105
         e.box({{90, 90}, {60, 20}, Color::Blue, Color::Purple});
         e.text({{105, 150}, 2, "OK", Color::White, Color::None});
-        e.bar({{{20, 250}, {200, 16}, Color::White, Color::None}, 60, Color::Green, Color::DarkRed,
+        e.bar({{{20, 210}, {200, 16}, Color::White, Color::None}, 60, Color::Green, Color::DarkRed,
                {30, 0}, true});
         e.endScene();
     };
@@ -290,9 +290,9 @@ void fullRedrawOverEightRects() {
         const Cover c = cover(r.sink);
         check(r.engine.stats().fullRedraws == 1 && r.engine.stats().rects == 0,
               "9 rectangles: one full redraw instead");
-        check(c.n == 14 && c.x0 == 0 && c.y0 == 0 && c.x1 == 240 && c.y1 == 280 &&
-                  c.area == 240 * 280,
-              "full redraw: all 14 strips");
+        check(c.n == 12 && c.x0 == 0 && c.y0 == 0 && c.x1 == 280 && c.y1 == 240 &&
+                  c.area == 280 * 240,
+              "full redraw: all 12 strips");
         check(r.at(0, 0) == Color::Orange && r.at(80, 100) == Color::Orange,
               "all nine animations show phase 2");
         // The phases were remembered: the next tick in the same phase sends nothing.
@@ -477,7 +477,7 @@ void counters() {
     const AnimAt anims[] = {{10, 30, SpriteId::CAT_BABY_IDLE}};
     sceneOfAnims(r, anims);
     const gfx::Engine::Stats& s = r.engine.stats();
-    check(s.ticks == 0 && s.sceneRedraws == 1 && s.pixels == 240 * 280,
+    check(s.ticks == 0 && s.sceneRedraws == 1 && s.pixels == 280 * 240,
           "after endScene: one scene redraw (full screen), no ticks");
     g_stepUs = 10;  // every clock reading advances by 10 us: each tick measures 10 us
 
@@ -489,7 +489,7 @@ void counters() {
     r.engine.tick(500000);
     check(s.ticks == 2 && s.renderedTicks == 1 && s.rects == 1 && s.fullRedraws == 0,
           "tick with change: 1 rectangle");
-    check(s.pixels == 240 * 280 + 96 * 96, "pixels = scene redraw + animation rectangle");
+    check(s.pixels == 280 * 240 + 96 * 96, "pixels = scene redraw + animation rectangle");
     check(s.totalTickUs == 20 && s.maxTickUs == 10 && s.lastTickUs == 10, "time sums up");
 
     r.engine.resetStats();

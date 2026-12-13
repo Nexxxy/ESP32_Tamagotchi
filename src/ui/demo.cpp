@@ -60,13 +60,14 @@ void testpattern(gfx::Engine& e, uint32_t) {
            Color::None});
 
     // Centered label (size 2: 12 px per character).
-    e.text({vec((gfx::kScreenW - 8 * 12) / 2, 16), 2, "Testbild", Color::White, Color::None});
+    e.text({vec((gfx::kScreenW - 8 * 12) / 2, 12), 2, "Testbild", Color::White, Color::None});
 
-    // 4 x 4 swatches: index (size 2) and name (size 1).
-    constexpr int kCols = 4, kCellW = 50, kCellH = 50, kGap = 4;
-    constexpr int kGridW = kCols * kCellW + (kCols - 1) * kGap;  // 212
-    constexpr int kLeft = (gfx::kScreenW - kGridW) / 2;
-    constexpr int kTop = 42;
+    // 4 x 4 swatches (62 x 40, grid 260 x 172 at x 10..269, y 34..205): index (size 2) and
+    // name (size 1).
+    constexpr int kCols = 4, kCellW = 62, kCellH = 40, kGap = 4;
+    constexpr int kGridW = kCols * kCellW + (kCols - 1) * kGap;  // 260
+    constexpr int kLeft = (gfx::kScreenW - kGridW) / 2;          // 10
+    constexpr int kTop = 34;
     for (int i = 0; i < 16; ++i) {
         const int x = kLeft + (i % kCols) * (kCellW + kGap);
         const int y = kTop + (i / kCols) * (kCellH + kGap);
@@ -79,17 +80,17 @@ void testpattern(gfx::Engine& e, uint32_t) {
         const size_t n = appendUnsigned(idx, 0, static_cast<uint32_t>(i));
         idx[n] = '\0';
         e.text({vec(x + 4, y + 5), 2, idx, ink, Color::None});
-        e.text({vec(x + 4, y + 28), 1, kSwatches[i].name, ink, Color::None});
+        e.text({vec(x + 4, y + 26), 1, kSwatches[i].name, ink, Color::None});
     }
 
     char info[32];
     size_t n = appendUnsigned(info, 0, gfx::kScreenW);
     n = appendText(info, n, "x");
     n = appendUnsigned(info, n, gfx::kScreenH);
-    n = appendText(info, n, "  corner R");
+    n = appendText(info, n, " corner R");
     n = appendUnsigned(info, n, gfx::kCornerRadius);
     info[n] = '\0';
-    e.text({vec((gfx::kScreenW - static_cast<int>(n) * 6) / 2, 260), 1, info, Color::LightGray,
+    e.text({vec((gfx::kScreenW - static_cast<int>(n) * 6) / 2, 214), 1, info, Color::LightGray,
             Color::None});
     e.endScene();
 }
@@ -115,9 +116,12 @@ void status(gfx::Engine& e, uint32_t step) {
     e.clear(Color::Black);
     e.beginScene();
     e.text({vec((gfx::kScreenW - 6 * 12) / 2, 12), 2, "Status", Color::White, Color::None});
-    e.anim({vec((gfx::kScreenW - 96) / 2, 34), SpriteId::CAT_BABY_IDLE});
 
-    constexpr int kLabelX = 14, kBarX = 64, kBarW = 156, kBarH = 18, kTop = 146, kPitch = 24;
+    // Two columns: the pet on the left (x 16..111, y 74..169), the labelled bars on the right
+    // (labels from x 140, bars at x 190..271, y 52..191).
+    e.anim({vec(16, 74), SpriteId::CAT_BABY_IDLE});
+
+    constexpr int kLabelX = 140, kBarX = 190, kBarW = 82, kBarH = 20, kTop = 52, kPitch = 30;
     for (size_t i = 0; i < kStatusBars; ++i) {
         const int y = kTop + static_cast<int>(i) * kPitch;
         e.text({vec(kLabelX, y + (kBarH - 7) / 2), 1, kStatus[i].label, Color::White,
@@ -134,14 +138,23 @@ void status(gfx::Engine& e, uint32_t step) {
 
 // ---- room --------------------------------------------------------------------------------
 
-// Room: window and lamp, the cat sleeps, a poo lies in front of the lamp (drawn later = on top).
+// Room: positions follow from the sprite sizes. Draw order (later = on top): window (left
+// middle, left edge at x 50), lamp (top center), sleeping cat (center at a third of the width,
+// vertically centered; it covers the window on purpose), poo (bottom left).
+constexpr int kRoomWindowX = 50;
+
 void room(gfx::Engine& e, uint32_t) {
+    const gfx::SpriteInfo& window = gfx::spriteInfo(SpriteId::ROOM_WINDOW_SUN);
+    const gfx::SpriteInfo& lamp = gfx::spriteInfo(SpriteId::ROOM_LAMP_ON);
+    const gfx::SpriteInfo& cat = gfx::spriteInfo(SpriteId::CAT_BABY_SLEEPING);
+    const gfx::SpriteInfo& poo = gfx::spriteInfo(SpriteId::ROOM_POO_FRESH);
     e.clear(Color::Black);
     e.beginScene();
-    e.sprite({vec(160, 24), SpriteId::ROOM_WINDOW_SUN});
-    e.sprite({vec(0, 80), SpriteId::ROOM_LAMP_ON});
-    e.anim({vec(100, 100), SpriteId::CAT_BABY_SLEEPING});
-    e.anim({vec(0, 100), SpriteId::ROOM_POO_FRESH});
+    e.sprite({vec(kRoomWindowX, (gfx::kScreenH - window.height) / 2), SpriteId::ROOM_WINDOW_SUN});
+    e.sprite({vec((gfx::kScreenW - lamp.width) / 2, 0), SpriteId::ROOM_LAMP_ON});
+    e.anim({vec(gfx::kScreenW / 3 - cat.width / 2, (gfx::kScreenH - cat.height) / 2),
+            SpriteId::CAT_BABY_SLEEPING});
+    e.anim({vec(0, gfx::kScreenH - poo.height), SpriteId::ROOM_POO_FRESH});
     e.endScene();
 }
 
