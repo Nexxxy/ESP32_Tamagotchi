@@ -23,33 +23,6 @@ Regeln:
 - **Interaktiv durchgehen:** `/quest` führt Frage für Frage durch und
   schreibt die Antworten zurück, s. [[howto_quest]].
 
-## Runde Q — Szenenwechsel im Basis-Renderer ([[plan_system_gfx]])
-
-### Q1 Animationen bei neu aufgebauter Szene
-
-Heute startet jedes `endScene()` alle Animationen wieder bei Phase 1. Baut
-der Game Core die Szene nur neu auf, weil sich ein Wert geändert hat (z. B.
-ein Balken), springt die schlafende Katze jedes Mal auf Bild 1 zurück. In der
-Demo baut die Status-Ansicht deshalb nur jede Sekunde neu auf (bei 2 fps).
-
-- **A)** Eine gemeinsame Animationsuhr seit dem Start der Engine statt seit
-  Szenenbeginn: Die Phase hängt nur von der Uhrzeit ab. Ein Neuaufbau ändert
-  am Bild nur, was sich wirklich geändert hat, die Animationen laufen
-  nahtlos weiter. Die API bleibt gleich, und alle Animationen mit derselben fps
-  laufen im Gleichschritt.
-- **B)** Einzelne Elemente nachträglich ändern (z. B.
-  `engine.setBar(handle, wert)`), die Engine zeichnet nur dieses Rechteck neu.
-  Das ist sparsamer als ein Vollbild, aber eine zweite Art, das Bild zu ändern,
-  neben „Szene setzen“.
-- **C)** So lassen: Werte ändern sich im Spiel nur etwa einmal je
-  Spielminute, der Rücksprung fällt kaum auf.
-
-**Empfehlung:** A. Das passt zum Szenenmodell aus O1 (der Core setzt nur das
-Bild) und kostet nur eine Zeile in der Phasenformel. Animationen, die beim
-Erscheinen bei Bild 1 anfangen müssen (später z. B. „Fressen“ einmal
-abspielen), bekämen dafür eine eigene Option am Element. B bleibt als
-späterer Ausweg, falls die Vollbilder zu teuer werden.
-
 ## Runde M — Anzeige und Bedienung des Spiels ([[plan_core]], [[konzept_spiel_bedienung]])
 
 ### M3 Tasten in den Zimmer-Varianten

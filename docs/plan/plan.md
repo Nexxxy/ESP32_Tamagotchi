@@ -63,3 +63,10 @@ Ideen und bewusst offene Folge-Tasks, noch nicht eingeplant:
   Kippschalter, der einfach abgefragt wird (braucht einen freien GPIO,
   Schaltplan). Bis dahin ist WLAN in der Entwicklungsphase an, solange das
   Display an ist ([[plan_system_entwurf#Start und OTA]]).
+- **Animationen über einen Szenen-Neuaufbau weiterlaufen lassen**
+  ([[plan_system_gfx]]): Heute startet jedes `endScene()` alle Animationen
+  wieder bei Bild 1. Idee: eine gemeinsame Animationsuhr seit dem Start der
+  Engine statt seit Szenenbeginn; Animationen, die beim Erscheinen bei Bild 1
+  anfangen müssen, bekämen eine eigene Option am Element. Alternative:
+  einzelne Elemente nachträglich ändern (`setBar(handle, wert)`). Wird
+  relevant, sobald Werte öfter als etwa jede Sekunde neu gezeichnet werden.

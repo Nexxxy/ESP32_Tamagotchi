@@ -291,9 +291,11 @@ wechselnde Platzhalter-Phasen und die Bildzeiten. Ablauf:
   Die Status-Szene der Demo baut darum nur alle 1000 ms neu auf, ein Vielfaches
   der 500 ms Phasenzeit ihrer Animation (2 fps), damit die Phasen einmal
   durchlaufen. Bei schnelleren Werten oder langsameren Animationen bliebe die
-  Animation auf Phase 1 stehen. Für das Spiel (Zustand ändert sich selten) genügt das;
-  sonst ist das Aktualisieren einzelner Elemente ohne Neustart der Animationen
-  der Ausweg (Beschreibung des Ist-Verhaltens: [[spec_gfx#Szene und Aufrufe]]).
+  Animation auf Phase 1 stehen. Festgelegt: Das bleibt vorerst so, jede neue
+  Szene startet alle Animationen neu; für das Spiel (Zustand ändert sich selten)
+  genügt das. Eine gemeinsame Animationsuhr, die über Neuaufbauten weiterläuft,
+  steht im Backlog von [[plan]] (Beschreibung des Ist-Verhaltens:
+  [[spec_gfx#Szene und Aufrufe]]).
 - **Watchdog:** Ein Vollbild braucht rund 27 ms; der Tick der Engine läuft
   in der kooperativen Schleife, die durch `power::idle` regelmäßig abgibt.
 - **Viele Animationen mit krummen fps:** Jede eigene fps bringt eigene
