@@ -114,8 +114,8 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   ([[plan_system_entwurf#Ruhezustand und Nachrechnen]]).
 - **Scheduler (D1):** „MicroTimerLib 2“ nach dem Vorbild der MicroTimerLib
   aus `projekt_UHR`, ohne Heap, Zeiger und 32-bit-Überlauf; das Gerät wartet
-  bzw. schläft bis zur nächsten Fälligkeit, die RTC ist Referenz für
-  Uhrzeit-Timer ([[plan_system_entwurf#Scheduler]]).
+  bzw. schläft bis zur nächsten Fälligkeit, die RTC ist Referenz für die
+  Wanduhr ([[plan_system_entwurf#Scheduler]]).
 - **OTA (D3, D4):** 5 s Fenster mit Ladebalken nach dem Einschalten, erst
   dann die eigentliche Init; Rollback auf die alte Firmware; eigener
   HTTP-Flasher über Bazel. In der Entwicklungsphase bleibt WLAN mit OTA an,
@@ -125,9 +125,12 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   (`GameSession` mit Regeln, Zufall und Tier, Wanduhr von außen mit
   EU-Sommerzeit, Aus-Modus, Speichern/Laden, „Licht an“, SIL-Tests) bekommt einen eigenen Plan [[plan_core]], der vor F5, F12 und F15
   steht. Dieser Plan führt sie nicht als Tasks.
-- **Drei Zeitbasen im Scheduler bleiben:** Echtzeit, Wanduhr und Spielzeit
-  ([[plan_system_entwurf]]); die Spielzeit ist eine eigene Basis im
-  Scheduler und nicht nur ein `advanceTo` der `GameSession`.
+- **Scheduler nur mit Echtzeit:** Die MicroTimerLib 2 kennt keine Spielzeit-
+  und keine Uhrzeit-Basis. Die Spielminute ist ein Echtzeit-Timer (alle
+  60 s), Tageszeit-Regeln liest der Spielkern aus der Wanduhr. Zum Testen
+  springt die Zeit über die Nachrechen-Funktion (`time warp <dauer>`, z. B.
+  `+30m`); Zeitraffer und Einfrieren gibt es vorerst nicht
+  ([[plan_system_entwurf#Scheduler]], [[decisions]]).
 - **Strom nur per Software sparen:** Light Sleep, WLAN und Display aus, wann
   immer möglich. Keine Hardware-Maßnahmen vorerst: kein abschaltbares
   MP3-Modul (MOSFET), kein Spannungsteiler und keine Akku-Anzeige; es gibt
@@ -229,7 +232,7 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 - **Ziel (fehlt noch):** nicht blockierender UART0-Leser, der `feed()` ruft;
   Firmware-`Host` (Tasten über `Host::button`); Parameter-Registry nach Namen
   (Vorschlag: Pfad-Tabelle aus dem Schema-Generator); Firmware-Befehle über
-  `Host::command` (`reboot`, `log level`, `time set`/`scale`, `sleep`, `save`
+  `Host::command` (`reboot`, `log level`, `time set`/`warp`, `sleep`, `save`
   …, [[plan_system_debug#Debug-Konsole]]); Host-Werkzeug `tools/dbg/` (Python,
   Standardbibliothek): Befehl über debugMonitor senden (`POST /api/send`),
   Antwort ab der letzten Zeilen-`id` lesen, Block speichern
@@ -251,13 +254,14 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 ### F4 Uhr und Spielzeit
 
 - **Ziel:** Wanduhr (RTC plus `esp_timer`, stündlicher Abgleich), Zeitzone
-  Europe/Berlin mit Sommerzeit (newlib `TZ`, RTC in UTC), Spielzeit in Minuten, Takt-Erzeuger für Spielminuten; Befehle
-  `time offset|scale|freeze|warp` (Tempo 1- bis 100-fach, Sprung z. B.
-  `time warp +2h`). Der Sprung rechnet in Paketen mit
-  Watchdog-Pause.
+  Europe/Berlin mit Sommerzeit (newlib `TZ`, RTC in UTC), Spielzeit in Minuten
+  (Echtzeit-Timer alle 60 s); Befehle `time offset|warp` (Versatz der Wanduhr,
+  Sprung z. B. `time warp +30m` über die Nachrechen-Funktion). Der Sprung
+  rechnet in Paketen mit Watchdog-Pause. Kein Zeitraffer, kein Einfrieren.
 - **Dateien:** `src/core/clock.*`, `src/debug/`.
-- **Abnahme:** `time scale 60` lässt eine Spielstunde in einer Minute
-  vergehen; `time warp 3d` läuft durch, ohne dass der Watchdog auslöst.
+- **Abnahme:** `time warp +30m` rechnet 30 Spielminuten nach und das Tier
+  steht danach wie nach 30 min Echtzeit; `time warp 3d` läuft durch, ohne
+  dass der Watchdog auslöst.
 
 ### F5 Spielstand und Heartbeat
 

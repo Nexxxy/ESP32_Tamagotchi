@@ -61,7 +61,7 @@ Vorgesehene Befehle:
 | `act <aktion>` | Aktion direkt auslösen, ohne Menü (füttern, kuchen, spielen, baden, sauber, medizin, licht, betreuung); für schnelle Testläufe |
 | `evt on\|off`, `evt unter <wert> <schwelle>` | Ereignisstrom ein/aus: maschinenlesbare Zeilen `#evt <spielminute> <name> <werte>` (s. [[#Test-Kind]]); `unter` meldet Schwellen-Unterschreitungen im Zustandswort |
 | `time`, `time set <datum> <uhrzeit>` | Uhr zeigen bzw. die RTC stellen |
-| `time offset <dauer>`, `time scale <1–100>`, `time freeze on\|off`, `time warp <dauer>` | Debug-Eingriffe in die Zeit; Dauer als `+2h`, `90m`, `3d` |
+| `time offset <dauer>`, `time warp <dauer>` | Debug-Eingriffe in die Zeit: Versatz der Wanduhr bzw. Sprung über die Nachrechen-Funktion; Dauer als `+2h`, `90m`, `3d`. Kein Zeitraffer, kein Einfrieren |
 | `time run <dauer> [until …] [draw <ab>]`, `time run until <spielminute>` | Lockstep: so schnell wie möglich bis dahin rechnen, Ereignisse melden, dann anhalten (Bedingungen und `draw` s. [[#Protokoll im SIL festgelegt]]) |
 | `poweroff <dauer>` | Aus-Zeit simulieren und nachrechnen |
 | `sleep now`, `sleep timeout <dauer> [spielzeit]`, `sleep off` | Ruhezustand auslösen, Zeitlimit setzen (wahlweise in Spielzeit), abschalten |
@@ -172,8 +172,8 @@ Schnittstelle (HIL). Ein Werkzeug, zwei Ziele.
   nächsten Blick des Kindes, meldet die Ereignisse dazwischen und wartet dann
   auf die Aktionen. Ein Leben hat je nach Profil rund 800 bis 2000 Blicke;
   bei rund 10–20 ms je Rundlauf über USB dauert ein Leben am Gerät im
-  Aktions-Modus unter einer Minute. Das feste Tempo (`time scale`) bleibt
-  für Tests, die echtes Zeitverhalten brauchen.
+  Aktions-Modus unter einer Minute. Echtes Zeitverhalten läuft am Gerät
+  in Echtzeit; einen Zeitraffer gibt es nicht.
 - **Zwei Steuerarten:** *Aktionen* (`act …`): unabhängig vom Menü, für
   schnelle Läufe der Spiellogik; Standard im SIL. *Tasten*
   (`B_L`/`B_M`/`B_R`): navigiert die echten Menüs und testet die Bedienung

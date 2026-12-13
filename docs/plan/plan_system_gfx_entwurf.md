@@ -148,8 +148,9 @@ Plätzen, Handles aus Platz und Generation, Zeit in µs (64 bit) von außen,
 einmalig/zyklisch/Wechsel-Timer, Startversatz, Priorität, feste Taktung mit
 Zusammenfassen verpasster Läufe, Ändern und Löschen im eigenen Rückruf,
 Gruppen mit `cancelGroup`, `nextWakeMs()`, Diagnose (Name, Restzeit, Zähler,
-längste Laufzeit, Höchststand des Pools). Die Zeitbasis ist Teil der API;
-gebaut wird jetzt nur die Echtzeit, Spielzeit und Uhrzeit folgen mit F4.
+längste Laufzeit, Höchststand des Pools). Es gibt nur Echtzeit, keinen
+Parameter für eine Zeitbasis; Zeitsprünge zum Testen laufen über die
+Nachrechen-Funktion ([[decisions]]).
 
 **Verworfen:**
 

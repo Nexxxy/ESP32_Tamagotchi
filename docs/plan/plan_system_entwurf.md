@@ -16,9 +16,9 @@ stehen in [[plan_system]], die offenen Fragen in [[open-questions]].
 src/main.cpp     setup/loop: nur boot, run und idle (s. Hauptschleife)
 src/app.*        Verdrahtung: Start in zwei Stufen, meldet die Takte der Module an
 src/core/        plattformneutral, kein Arduino/IDF-Include (später auf dem PC testbar)
-  sched          Scheduler „MicroTimerLib 2“: Timer-Pool, Zeitbasen, nächste Fälligkeit
+  sched          Scheduler „MicroTimerLib 2“: Timer-Pool (nur Echtzeit), nächste Fälligkeit
   game/          Tierzustand, Regeln im Minutentakt, Aktionen, Aus-Zeit-Nachrechnung
-  clock          Spielzeit und Wanduhr, Debug-Eingriffe (Versatz, Tempo, Sprung)
+  clock          Spielzeit und Wanduhr, Debug-Eingriffe (Versatz, Sprung)
   balance        Balancing-Struktur im RAM; Standardwerte beim Build aus
                  tools/html-helper/sim-config.yml erzeugt, per Konsole änderbar
   savestate      Format des Spielstands (Version, CRC), ohne Speicherzugriff
@@ -67,7 +67,7 @@ void app::start() {
     rtc::init(); clock::init(); savestate::load(); display::init(); gfx::init(); ui::init();
     sched::every(10, "tasten", buttons::poll);
     sched::every(33, "bild", gfx::frame);
-    sched::everyGame(1, "spielminute", game::minute);
+    sched::every(60000, "spielminute", game::minute);
     sched::every(60000, "heartbeat", savestate::heartbeat, sched::WAKES);
     sched::after(60000, "ota-ok", ota::confirmImage);
 }
@@ -147,8 +147,7 @@ die Engine.
   Minute; Laufen, Nachrechnen und Zeitsprung nutzen sie alle. So bleiben
   Gerät und Simulator vergleichbar.
 - **Debug-Eingriffe:** Versatz der Wanduhr (Nacht testen, ohne die RTC zu
-  verstellen), Tempo (z. B. ×60: eine Spielstunde je Minute), Einfrieren,
-  Sprung um N Minuten (gerechnet in Paketen, damit der Watchdog nicht
+  verstellen), Sprung um N Minuten über die Nachrechen-Funktion (gerechnet in Paketen, damit der Watchdog nicht
   auslöst) und eine simulierte Aus-Zeit („Stecker ziehen“ ohne Stecker).
 
 ## Scheduler
@@ -166,18 +165,16 @@ bleiben, die Schwachstellen ersetzt die Architektur.
 | Rückruf `int (*)()` ohne Kontext | `void (*)(void* ctx)` |
 | zyklisch ab „jetzt“ neu gestartet (Drift) | feste Taktung: nächste Fälligkeit = letzte + Periode; verpasste Läufe werden zu einem zusammengefasst |
 | Ändern im Rückruf (`Restart`, `Delete`) bringt die Liste durcheinander | erlaubt, auch am eigenen Timer |
-| `VT_TICK` (virtuelle 5-s-Ticks) | Zeitbasis Spielzeit |
+| `VT_TICK` (virtuelle 5-s-Ticks) | entfällt: die Spielminute ist ein Echtzeit-Timer, Zeitsprünge laufen über die Nachrechen-Funktion |
 | hängt an der eigenen Log-Lib und `__ESP32__` | Kern plattformneutral in `core`, Zeitquelle von außen |
 
 Neu dazu:
 
-- **Drei Zeitbasen.** *Echtzeit* für kurze Abstände (Tasten, Bild,
-  Zeitlimit). *Spielzeit* in Spielminuten: folgt `time scale`, `freeze` und
-  `warp` von selbst (Spielminute, Autospeichern alle 5 Spielminuten). Bei
-  einem Sprung feuert ein Spielzeit-Timer einmal, nachgerechnet wird über die
-  Nachrechen-Funktion. *Uhrzeit* nach der Wanduhr, z. B. „20:00“ oder
-  „Mitternacht“ für Kalender-Regeln; sie vergleicht direkt mit der Wanduhr
-  und bleibt so auch nach `time set`, Zeitumstellung und Schlaf richtig.
+- **Nur Echtzeit.** Alle Timer laufen in Echtzeit, auch die Spielminute
+  (alle 60 s) und das Autospeichern. Tageszeit-Regeln liest der Spielkern je
+  Minute aus der Wanduhr, sie brauchen keine Uhrzeit-Timer. Zum Testen
+  springt die Zeit über die Nachrechen-Funktion (`time warp <dauer>`); einen
+  Zeitraffer oder ein Einfrieren gibt es vorerst nicht ([[decisions]]).
 - **Weck-Kennung.** Nur Timer mit `WAKES` (Heartbeat) bestimmen, wann das
   Gerät aus dem Light Sleep aufwacht; alle anderen warten, bis es ohnehin
   wach ist, und laufen dann einmal. Das Bild-Timing weckt also nie.
@@ -187,14 +184,14 @@ Neu dazu:
 - **Nächste Fälligkeit.** `nextWakeMs()` liefert die Zeit bis zum nächsten
   Timer; `power::idle()` wartet wach per `vTaskDelay` (die CPU ruht statt zu
   kreisen) oder schläft mit Display aus bis zum nächsten Weck-Timer.
-- **Diagnose.** `timers` zeigt je Timer Name, Basis, Restzeit, Zähler und die
+- **Diagnose.** `timers` zeigt je Timer Name, Restzeit, Zähler und die
   längste Laufzeit des Rückrufs, dazu den Höchststand des Pools. Ein voller
   Pool liefert ein ungültiges Handle und einen Log-Fehler, keinen Absturz.
 
 **Wie viele Plätze:** gleichzeitig aktiv sind geschätzt rund 25 Timer:
 Tasten, Konsole, Bild, Zeitlimit Display, 4–6 Animationen je Screen, 2–3 im
 Minispiel, Meldungen, Spielminute, Autospeichern, Heartbeat, RTC-Abgleich,
-Log-Puffer, 3–4 Uhrzeit-Timer, OTA-Fenster und Image-Bestätigung, später
+Log-Puffer, OTA-Fenster und Image-Bestätigung, später
 Sound. 16 Plätze wären knapp; 32 kosten rund 1,3 KB. Die Uhren des Tieres
 (Ei, Heil-Buff, Nickerchen) sind keine Scheduler-Timer, sondern Teil des
 Spielstands, weil sie Neustarts überleben müssen.
@@ -205,7 +202,7 @@ Spielstands, weil sie Neustarts überleben müssen.
   (Quarz) genau, aber im Light Sleep zählt der ESP32 mit seinem internen
   RC-Takt weiter, der um mehrere Prozent abweichen kann. Deshalb liest
   `clock` nach jedem Aufwachen und stündlich die DS3231 (±2 ppm) und
-  korrigiert die Wanduhr; Uhrzeit-Timer und das Nachrechnen nutzen diese.
+  korrigiert die Wanduhr; Tageszeit-Regeln und das Nachrechnen nutzen diese.
 - **Kein Alarm als Weckquelle.** Die Alarme der DS3231 (Ausgang INT/SQW)
   bleiben unbeschaltet. Sie sparen im Light Sleep keinen Strom, denn der
   Schlaf-Timer des ESP32 läuft ohnehin; seine Ungenauigkeit (Sekunden je
@@ -363,6 +360,6 @@ Stehen in [[plan_system_debug]], zusammen mit dem Test-Kind, das das Gerät
   einem eigenen Task; das bricht die eine kooperative Hauptschleife und
   bräuchte Sperren.
 - **Fertige Scheduler-Libs (`arduino-timer`, `TaskScheduler`):** Fremdcode
-  ohne Handles, Zeitbasen und Konsolenanbindung; der eigene Kern ist rund
+  ohne Handles und Konsolenanbindung; der eigene Kern ist rund
   150 Zeilen.
 
