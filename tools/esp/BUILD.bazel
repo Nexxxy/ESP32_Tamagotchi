@@ -4,8 +4,8 @@
 #   <name>.map, Link-Zeile in der Reihenfolge der PlatformIO-Referenz,
 #   tools/ref-pio/flags/link.txt) und der Provider EspFirmwareInfo.
 #   Benutzt von src/BUILD.bazel (//src:firmware).
-# - image.bzl: esp32_image (ELF -> bootloader.bin, partitions.bin, boot_app0.bin,
-#   firmware.bin wie PlatformIO) und der Provider EspImageInfo; dazu esp_tools_info
+# - image.bzl: esp32_image (ELF -> bootloader.bin, partitions.bin, firmware.bin wie
+#   PlatformIO, boot_app0.bin nur wenn gesetzt) und der Provider EspImageInfo; dazu esp_tools_info
 #   und EspToolsInfo fuer das Repo @esp_tools. Benutzt von src/BUILD.bazel (//src:image).
 # - esp_tools.bzl: Repo-Regel, erzeugt @esp_tools aus ESP_PYTHON, ESP_ESPTOOL und
 #   ESP_FRAMEWORK_DIR (Versionspruefung gegen tools/pio-pins.yaml), eingebunden in
@@ -17,9 +17,13 @@
 #
 # Das Paket enthaelt keine Ziele; die Datei macht tools/esp zum Bazel-Paket, damit
 # load("//tools/esp:...", ...) und die Labels der Regeln aufloesen. exports_files gibt
-# die Skript-Vorlage fuer das Attribut _template von esp32_flash/esp32_monitor frei.
+# die Skript-Vorlage fuer das Attribut _template von esp32_flash/esp32_monitor frei
+# und die Partitionstabelle partitions.csv (Attribut partition_table von //src:image).
 
 exports_files(
-    ["flash_monitor.py.tpl"],
+    [
+        "flash_monitor.py.tpl",
+        "partitions.csv",
+    ],
     visibility = ["//visibility:public"],
 )

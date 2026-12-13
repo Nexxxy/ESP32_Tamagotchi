@@ -10,14 +10,16 @@
 #   :firmware  esp32_link (//tools/esp:firmware.bzl): objects of :app directly on the link
 #              line, core archive and SDK libs in one group, like PlatformIO.
 #              Outputs: bazel-bin/src/firmware.elf and bazel-bin/src/firmware.map.
-#   :image     esp32_image (//tools/esp:image.bzl): the four files PlatformIO flashes, with
+#   :image     esp32_image (//tools/esp:image.bzl): the three files of a no-OTA layout, with
 #              the board defaults for nodemcu-32s (dio, 40m, 4MB; offsets
-#              0x1000/0x8000/0xe000/0x10000) and the framework's default.csv.
-#              Outputs: bazel-bin/src/image/bootloader.bin, partitions.bin,
-#              boot_app0.bin, firmware.bin. Comparison with the PlatformIO reference:
-#              tools/ps/verify-image.ps1 (the golden firmware.bin belongs to the reference
-#              sketch only; a different firmware.bin is expected).
-#   :flash     esp32_flash (//tools/esp:flash.bzl): flashes the four files of :image with
+#              0x1000/0x8000/0x10000) and the own partition table
+#              //tools/esp:partitions.csv (nvs, factory app, raw log, coredump; no otadata,
+#              hence no boot_app0.bin).
+#              Outputs: bazel-bin/src/image/bootloader.bin, partitions.bin, firmware.bin.
+#              Check: tools/ps/verify-image.ps1 (bootloader.bin against the PlatformIO
+#              reference, partitions.bin against the own CSV; the golden firmware.bin
+#              belongs to the reference sketch only; a different firmware.bin is expected).
+#   :flash     esp32_flash (//tools/esp:flash.bzl): flashes the files of :image with
 #              esptool write_flash like PlatformIO (baud rate 460800). Port from --port or
 #              ESP_PORT (setup.ps1), otherwise abort. A running debugMonitor (DBGMON_URL)
 #              releases the port for that and takes it back afterwards (flash hook, see
@@ -72,6 +74,7 @@ esp32_link(
 esp32_image(
     name = "image",
     firmware = ":firmware",
+    partition_table = "//tools/esp:partitions.csv",
     target_compatible_with = _ESP32_ONLY,
 )
 

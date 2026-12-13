@@ -1,14 +1,20 @@
 <#
 .SYNOPSIS
-    Vergleicht die Images von //src:image mit der PlatformIO-Referenz (T8).
+    Prueft die Images von //src:image: bootloader.bin gegen die PlatformIO-Referenz,
+    partitions.bin gegen die eigene Partitionstabelle (T8, F17).
 
 .DESCRIPTION
-    Prueft die vier Dateien, die "bz build //src:image" erzeugt
+    Prueft die Dateien, die "bz build //src:image" erzeugt
     (Standard: <Repo>\bazel-bin\src\image):
 
-    - bootloader.bin, partitions.bin, boot_app0.bin: SHA-256 und Groesse muessen
-      exakt den Referenzwerten in tools\ref-pio\artifacts\sha256.txt entsprechen
-      (erster Block, proj1). Diese Dateien sind pfadunabhaengig.
+    - bootloader.bin: SHA-256 und Groesse muessen exakt dem Referenzwert in
+      tools\ref-pio\artifacts\sha256.txt entsprechen (erster Block, proj1). Die Datei
+      ist pfadunabhaengig.
+    - partitions.bin: Byte-gleich zu einem frischen Lauf von gen_esp32part.py ueber
+      tools\esp\partitions.csv (die Tabelle ohne OTA, F17); die PlatformIO-Referenz
+      (default.csv) gilt dafuer nicht mehr. Python und gen_esp32part.py kommen aus
+      ESP_PYTHON und ESP_FRAMEWORK_DIR (aktivierte Umgebung, start_env.ps1). Die Tabelle
+      hat kein otadata, also gibt es kein boot_app0.bin; es wird nicht geprueft.
     - firmware.bin: maskierter Vergleich gegen
       tools\ref-pio\artifacts\firmware_masked_sha256.txt. Vor dem Hashen werden die
       65 vom ELF-Hash abhaengigen Bytes auf 0 gesetzt: [0xb0,0xd0) (SHA-256 des ELF,
@@ -22,15 +28,21 @@
     endet mit Exit 0; mit -Strict ist das ein Fehler (Exit 1).
 
     Exit-Code: 0 = alles gleich (oder nur firmware.bin abweichend, ohne -Strict);
-               1 = bootloader/partitions/boot_app0 abweichend, Datei fehlt,
-                   Referenzdatei unlesbar, oder (mit -Strict) firmware.bin abweichend.
+               1 = bootloader/partitions abweichend, Datei fehlt, Referenzdatei oder
+                   Python/gen_esp32part.py unlesbar, oder (mit -Strict) firmware.bin
+                   abweichend.
 
-    Das Skript liest nur; es schreibt nichts. Lauffaehig unter Windows PowerShell 5.1
-    und PowerShell 7.
+    Das Skript liest nur; es schreibt nichts ausser einer temporaeren Datei fuer die
+    frisch erzeugte Partitionstabelle (wird wieder geloescht). Lauffaehig unter Windows
+    PowerShell 5.1 und PowerShell 7.
 
 .PARAMETER BinDir
-    Ordner mit bootloader.bin, partitions.bin, boot_app0.bin und firmware.bin.
+    Ordner mit bootloader.bin, partitions.bin und firmware.bin.
     Standard: <Repo>\bazel-bin\src\image.
+
+.PARAMETER PartitionCsv
+    Partitionstabelle, aus der partitions.bin entstanden sein muss.
+    Standard: <Repo>\tools\esp\partitions.csv.
 
 .PARAMETER Strict
     Abweichung von firmware.bin ist ein Fehler (Exit 1) statt einer Warnung.
@@ -43,6 +55,7 @@
 [CmdletBinding()]
 param(
     [string]$BinDir = '',
+    [string]$PartitionCsv = '',
     [switch]$Strict
 )
 
@@ -52,6 +65,9 @@ Set-StrictMode -Version 2.0
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if ([string]::IsNullOrEmpty($BinDir)) {
     $BinDir = Join-Path $repoRoot 'bazel-bin\src\image'
+}
+if ([string]::IsNullOrEmpty($PartitionCsv)) {
+    $PartitionCsv = Join-Path $repoRoot 'tools\esp\partitions.csv'
 }
 $refFile = Join-Path $repoRoot 'tools\ref-pio\artifacts\sha256.txt'
 $maskedFile = Join-Path $repoRoot 'tools\ref-pio\artifacts\firmware_masked_sha256.txt'
@@ -117,9 +133,7 @@ $warnings = 0
 try {
     $ref = Read-RefHashes -Path $refFile
     $masked = Read-RefHashes -Path $maskedFile
-    foreach ($n in @('bootloader.bin', 'partitions.bin', 'boot_app0.bin')) {
-        if (-not $ref.ContainsKey($n)) { throw "Kein Eintrag fuer $n in $refFile" }
-    }
+    if (-not $ref.ContainsKey('bootloader.bin')) { throw "Kein Eintrag fuer bootloader.bin in $refFile" }
     if (-not $masked.ContainsKey('firmware.bin')) { throw "Kein Eintrag fuer firmware.bin in $maskedFile" }
 }
 catch {
@@ -133,14 +147,14 @@ if (-not (Test-Path -LiteralPath $BinDir -PathType Container)) {
     exit 1
 }
 
-# 1) Pfadunabhaengige Dateien: exakt gleich.
-foreach ($n in @('bootloader.bin', 'partitions.bin', 'boot_app0.bin')) {
-    $bytes = Read-ImageFile -Name $n
-    if ($null -eq $bytes) {
-        Write-Msg 'FEHLER' ("{0} fehlt in {1}. Zuerst 'bz build //src:image' ausfuehren." -f $n, $BinDir)
-        $errors++
-        continue
-    }
+# 1) bootloader.bin: pfadunabhaengig, exakt gleich der Referenz.
+$n = 'bootloader.bin'
+$bytes = Read-ImageFile -Name $n
+if ($null -eq $bytes) {
+    Write-Msg 'FEHLER' ("{0} fehlt in {1}. Zuerst 'bz build //src:image' ausfuehren." -f $n, $BinDir)
+    $errors++
+}
+else {
     $hash = Get-Sha256Hex -Bytes $bytes
     $exp = $ref[$n]
     if (($hash -eq $exp.Sha256) -and ($bytes.Length -eq $exp.Size)) {
@@ -149,6 +163,56 @@ foreach ($n in @('bootloader.bin', 'partitions.bin', 'boot_app0.bin')) {
     else {
         Write-Msg 'FEHLER' ("{0,-15} {1} ({2} Byte), Referenz {3} ({4} Byte)" -f $n, $hash, $bytes.Length, $exp.Sha256, $exp.Size)
         $errors++
+    }
+}
+
+# 1b) partitions.bin: gleich einem frischen gen_esp32part.py-Lauf ueber die eigene CSV.
+$n = 'partitions.bin'
+$bytes = Read-ImageFile -Name $n
+if ($null -eq $bytes) {
+    Write-Msg 'FEHLER' ("{0} fehlt in {1}. Zuerst 'bz build //src:image' ausfuehren." -f $n, $BinDir)
+    $errors++
+}
+else {
+    $py = $env:ESP_PYTHON
+    $genPart = ''
+    if (-not [string]::IsNullOrEmpty($env:ESP_FRAMEWORK_DIR)) {
+        $genPart = Join-Path $env:ESP_FRAMEWORK_DIR 'tools\gen_esp32part.py'
+    }
+    if ([string]::IsNullOrEmpty($py) -or -not (Test-Path -LiteralPath $py -PathType Leaf) -or
+        [string]::IsNullOrEmpty($genPart) -or -not (Test-Path -LiteralPath $genPart -PathType Leaf)) {
+        Write-Msg 'FEHLER' 'ESP_PYTHON/ESP_FRAMEWORK_DIR fehlen (Umgebung aktivieren: . .\start_env.ps1).'
+        $errors++
+    }
+    elseif (-not (Test-Path -LiteralPath $PartitionCsv -PathType Leaf)) {
+        Write-Msg 'FEHLER' ("Partitionstabelle fehlt: {0}" -f $PartitionCsv)
+        $errors++
+    }
+    else {
+        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('verify-image-partitions-{0}.bin' -f [guid]::NewGuid().ToString('N'))
+        try {
+            & $py $genPart -q $PartitionCsv $tmp | Out-Null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tmp -PathType Leaf)) {
+                throw ("gen_esp32part.py scheiterte (Exit {0}) fuer {1}" -f $LASTEXITCODE, $PartitionCsv)
+            }
+            $fresh = [System.IO.File]::ReadAllBytes($tmp)
+            $hash = Get-Sha256Hex -Bytes $bytes
+            $freshHash = Get-Sha256Hex -Bytes $fresh
+            if (($hash -eq $freshHash) -and ($bytes.Length -eq $fresh.Length)) {
+                Write-Msg 'OK' ("{0,-15} {1} ({2} Byte) = gen_esp32part.py ueber {3}" -f $n, $hash, $bytes.Length, (Split-Path -Leaf $PartitionCsv))
+            }
+            else {
+                Write-Msg 'FEHLER' ("{0,-15} {1} ({2} Byte), frisch aus {3}: {4} ({5} Byte)" -f $n, $hash, $bytes.Length, (Split-Path -Leaf $PartitionCsv), $freshHash, $fresh.Length)
+                $errors++
+            }
+        }
+        catch {
+            Write-Msg 'FEHLER' $_.Exception.Message
+            $errors++
+        }
+        finally {
+            if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+        }
     }
 }
 
@@ -201,5 +265,5 @@ if ($warnings -gt 0) {
     Write-Msg 'WARNUNG' ("0 Fehler, {0} Warnung(en) (mit -Strict waere das ein Fehler)." -f $warnings)
     exit 0
 }
-Write-Msg 'OK' 'Alle vier Images entsprechen der PlatformIO-Referenz.'
+Write-Msg 'OK' 'Images stimmen (bootloader.bin = Referenz, partitions.bin = eigene CSV, firmware.bin maskiert = Referenz).'
 exit 0

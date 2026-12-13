@@ -126,7 +126,7 @@ def help_text():
     ]
     if MODE == "flash":
         lines += [
-            "Flasht bootloader.bin, partitions.bin, boot_app0.bin und firmware.bin mit",
+            "Flasht bootloader.bin, partitions.bin, firmware.bin (und boot_app0.bin, falls das Image sie hat) mit",
             "esptool write_flash (Aufruf wie PlatformIO \"pio run -t upload\").",
         ]
     else:
