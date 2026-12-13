@@ -18,6 +18,7 @@ void totals(long& passed, long& failed, int& cases, int& failedCases);
 
 // Test cases per area
 void gfxCases();    // test_gfx.cpp: graphics engine
+void gfxTickCases();  // test_gfx_tick.cpp: graphics engine, partial redraw and clock
 void schedCases();  // test_sched.cpp: scheduler
 
 }  // namespace fwtest

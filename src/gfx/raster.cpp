@@ -227,6 +227,13 @@ unsigned animPhase(const SpriteInfo& info, uint64_t elapsedUs) {
     return static_cast<unsigned>((elapsedUs * info.fps / 1000000ULL) % info.phases);
 }
 
+uint64_t animNextChangeUs(const SpriteInfo& info, uint64_t elapsedUs) {
+    if (info.phases <= 1 || info.fps == 0) return kNever;
+    const uint64_t fps = info.fps;
+    const uint64_t nextFrame = elapsedUs * fps / 1000000ULL + 1;
+    return (nextFrame * 1000000ULL + fps - 1) / fps;
+}
+
 void renderStrip(const Surface& s, const Scene& scene, Color background, uint64_t elapsedUs) {
     const uint8_t bg = background == Color::None ? 0 : static_cast<uint8_t>(background);
     std::memset(s.px, bg, static_cast<size_t>(s.w) * s.h);

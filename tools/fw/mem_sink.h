@@ -27,6 +27,14 @@ public:
         errors_ = 0;
     }
 
+    // Forget the push log (windows, push count, errors) but keep the image and the write
+    // counts: to look at what a later partial redraw sends.
+    void clearLog() {
+        windows_.clear();
+        pushes_ = 0;
+        errors_ = 0;
+    }
+
     // PixelSink
     void setWindow(int x, int y, int w, int h) override {
         wx_ = x;

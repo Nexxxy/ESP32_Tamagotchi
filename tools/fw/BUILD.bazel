@@ -24,13 +24,15 @@ cc_library(
 )
 
 # Tests: graphics engine (draw order, clipping, boxes, text, bars, placeholders, strips,
-# animation phases, scene limits, palette, sprite table, demo scene) and scheduler
-# (test_sched.cpp, fake clock).
+# animation phases, scene limits, palette, sprite table, demo scene), partial redraw
+# (test_gfx_tick.cpp: tick, next due time, rectangle merging, counters, scheduler timer) and
+# scheduler (test_sched.cpp, fake clock).
 host_cc_binary(
     name = "test",
     srcs = [
         "test.cpp",
         "test_gfx.cpp",
+        "test_gfx_tick.cpp",
         "test_sched.cpp",
         "test_util.h",
     ],

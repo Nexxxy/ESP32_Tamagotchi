@@ -3,6 +3,8 @@
 // Areas:
 //   test_gfx.cpp  graphics engine (src/gfx): draw order, clipping, boxes, text, bars,
 //                 placeholders, strips, animation phases, scene limits, palette
+//   test_gfx_tick.cpp  graphics engine partial redraw: tick(), nextDueUs(), rectangle
+//                 merging, full-redraw fallback, counters, scheduler timer
 //   test_sched.cpp  scheduler (src/core/sched) with a fake clock: ordering, fixed rate,
 //                 toggle timers, changes inside callbacks, handles, pool, wake time
 // Exit code 0 = all green, 1 = at least one failure.
@@ -54,6 +56,7 @@ void totals(long& passed, long& failed, int& cases, int& failedCases) {
 
 int main() {
     fwtest::gfxCases();
+    fwtest::gfxTickCases();
     fwtest::schedCases();
 
     long passed = 0, failed = 0;

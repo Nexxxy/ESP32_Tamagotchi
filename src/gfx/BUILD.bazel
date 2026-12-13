@@ -33,5 +33,6 @@ cc_library(
     ],
     copts = CORE_COPTS,
     textual_hdrs = ["sprites.def"],
+    deps = ["//src/core/sched"],
     visibility = ["//visibility:public"],
 )
