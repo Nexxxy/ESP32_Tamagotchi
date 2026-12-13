@@ -139,22 +139,27 @@ void status(gfx::Engine& e, uint32_t step) {
 // ---- room --------------------------------------------------------------------------------
 
 // Room: positions follow from the sprite sizes. Draw order (later = on top): window (left
-// middle, left edge at x 50), lamp (top center), sleeping cat (center at a third of the width,
-// vertically centered; it covers the window on purpose), poo (bottom left).
+// middle, left edge at x 50), lamp (top center), sleeping cat (the large element: right middle),
+// two poos (bottom left, side by side). Nothing overlaps. kRoomMargin keeps the poos clear of
+// the rounded corners (radius gfx::kCornerRadius = 26).
 constexpr int kRoomWindowX = 50;
+constexpr int kRoomMargin = 8;
+constexpr int kRoomPooGap = 4;  // between the two poos
 
 void room(gfx::Engine& e, uint32_t) {
     const gfx::SpriteInfo& window = gfx::spriteInfo(SpriteId::ROOM_WINDOW_SUN);
     const gfx::SpriteInfo& lamp = gfx::spriteInfo(SpriteId::ROOM_LAMP_ON);
     const gfx::SpriteInfo& cat = gfx::spriteInfo(SpriteId::CAT_BABY_SLEEPING);
     const gfx::SpriteInfo& poo = gfx::spriteInfo(SpriteId::ROOM_POO_FRESH);
+    const int pooY = gfx::kScreenH - kRoomMargin - poo.height;
     e.clear(Color::Black);
     e.beginScene();
     e.sprite({vec(kRoomWindowX, (gfx::kScreenH - window.height) / 2), SpriteId::ROOM_WINDOW_SUN});
     e.sprite({vec((gfx::kScreenW - lamp.width) / 2, 0), SpriteId::ROOM_LAMP_ON});
-    e.anim({vec(gfx::kScreenW / 3 - cat.width / 2, (gfx::kScreenH - cat.height) / 2),
+    e.anim({vec(gfx::kScreenW - kRoomMargin - cat.width, (gfx::kScreenH - cat.height) / 2),
             SpriteId::CAT_BABY_SLEEPING});
-    e.anim({vec(0, gfx::kScreenH - poo.height), SpriteId::ROOM_POO_FRESH});
+    e.anim({vec(kRoomMargin + poo.width + kRoomPooGap, pooY), SpriteId::ROOM_POO_FRESH});
+    e.anim({vec(kRoomMargin, pooY), SpriteId::ROOM_POO_FRESH});
     e.endScene();
 }
 

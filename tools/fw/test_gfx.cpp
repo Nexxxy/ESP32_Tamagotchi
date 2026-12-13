@@ -757,9 +757,10 @@ void demoStatus() {
 void demoRoom() {
     Rig r;
     check(ui::buildScene("room", r.engine), "scene 'room' builds");
-    check(r.engine.scene().count() == 4, "room has 4 elements (window, lamp, cat, poo)");
-    // Draw order and positions: window 64x64 at x 50 (y 88), lamp 32x64 at (124,0), sleeping
-    // cat 96x96 centered at a third of the width (x 45, y 72), poo 40x40 at (0,200).
+    check(r.engine.scene().count() == 5, "room has 5 elements (window, lamp, cat, poo, poo)");
+    // Draw order and positions (margin 8): window 64x64 at x 50 (y 88), lamp 32x64 at (124,0),
+    // sleeping cat 96x96 at the right middle (176,72), poo 40x40 at the bottom left: the first
+    // at (52,192) right next to the second at (8,192).
     struct Want {
         gfx::Op op;
         SpriteId id;
@@ -767,9 +768,10 @@ void demoRoom() {
     };
     const Want want[] = {{gfx::Op::Sprite, SpriteId::ROOM_WINDOW_SUN, 50, 88},
                          {gfx::Op::Sprite, SpriteId::ROOM_LAMP_ON, 124, 0},
-                         {gfx::Op::Anim, SpriteId::CAT_BABY_SLEEPING, 45, 72},
-                         {gfx::Op::Anim, SpriteId::ROOM_POO_FRESH, 0, 200}};
-    for (size_t i = 0; i < 4; ++i) {
+                         {gfx::Op::Anim, SpriteId::CAT_BABY_SLEEPING, 176, 72},
+                         {gfx::Op::Anim, SpriteId::ROOM_POO_FRESH, 52, 192},
+                         {gfx::Op::Anim, SpriteId::ROOM_POO_FRESH, 8, 192}};
+    for (size_t i = 0; i < 5; ++i) {
         const gfx::Element& el = r.engine.scene().element(i);
         check(el.op == want[i].op && el.sprite.sprite == want[i].id && el.sprite.pos.x == want[i].x &&
                   el.sprite.pos.y == want[i].y,
@@ -777,13 +779,23 @@ void demoRoom() {
     }
     check(r.at(124, 0) == Color::White && r.at(155, 63) == Color::White, "lamp frame (static: white) at (124,0)");
     check(r.at(124, 30) == Color::White, "lamp left frame");
-    check(r.at(45, 72) == Color::Yellow && r.at(140, 167) == Color::Yellow, "cat frame (phase 1) at (45,72), 96 x 96");
-    check(r.at(50, 88) != Color::White && r.at(113, 151) != Color::White, "window (50,88) is covered by the cat");
-    check(r.at(0, 200) == Color::Yellow && r.at(39, 239) == Color::Yellow, "poo frame (40 x 40) at the bottom left");
-    check(r.at(30, 236) == Color::DarkGray, "poo fill");
+    check(r.at(176, 72) == Color::Yellow && r.at(271, 167) == Color::Yellow, "cat frame (phase 1) at (176,72), 96 x 96");
+    check(r.at(50, 88) == Color::White && r.at(113, 151) == Color::White,
+          "window (50,88) is not covered: the cat is clear of it");
+    check(r.at(52, 192) == Color::Yellow && r.at(91, 231) == Color::Yellow, "poo 1 frame (40 x 40) at (52,192)");
+    check(r.at(8, 192) == Color::Yellow && r.at(47, 231) == Color::Yellow, "poo 2 frame (40 x 40) at (8,192)");
+    check(r.at(82, 228) == Color::DarkGray && r.at(38, 228) == Color::DarkGray, "poo fill");
+    // No overlaps: the poo boxes lie side by side (gap 4) and every pixel of both is visible
+    // (clear of the rounded corners).
+    bool pooVisible = true;
+    for (int y = 192; y < 232; ++y)
+        for (int x = 8; x < 92; ++x)
+            if ((x < 48 || x >= 52) && !gfx::isVisible(x, y)) pooVisible = false;
+    check(pooVisible, "every pixel of both poo boxes is visible (clear of the rounded corners)");
     check(r.sink.coveredExactlyOnce(), "full screen written once");
     r.engine.renderFull(500000);
-    check(r.at(0, 200) == Color::Orange && r.at(45, 72) == Color::Orange, "0.5 s: both animations in phase 2");
+    check(r.at(52, 192) == Color::Orange && r.at(8, 192) == Color::Orange && r.at(176, 72) == Color::Orange,
+          "0.5 s: all animations in phase 2");
 }
 
 void demoGallery() {
