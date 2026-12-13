@@ -57,19 +57,19 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
   `include/`): `esp_lcd` mit ST7789-Treiber
   (`esp_lcd_panel_vendor.h`), `driver` (SPI-Master mit DMA, I2C, UART, LEDC),
   `nvs_flash`, `spi_flash`/`esp_partition`, `esp_timer`, `espcoredump`,
-  `esp_littlefs`, außerdem WLAN, lwIP, `esp_http_server` und `app_update`
-  (OTA); der Linker nimmt nur, was gebraucht wird. Damit geht alles Nötige
-  ohne Vendoring.
+  `esp_littlefs`; der Linker nimmt nur, was gebraucht wird. WLAN, lwIP,
+  `esp_http_server` und `app_update` werden nicht benutzt. Damit geht alles
+  Nötige ohne Vendoring.
 - **sdkconfig:** Coredump in den Flash ist an
   ([libs/pIO-IDF/sdkconfig:1051](../../libs/pIO-IDF/sdkconfig#L1051)),
-  Loop-Stack 8 KB (Zeile 221), RTC-Takt intern (Zeile 769), der Bootloader
-  kann App-Rollback (Zeile 70). Kein PSRAM auf
+  Loop-Stack 8 KB (Zeile 221), RTC-Takt intern (Zeile 769). Kein PSRAM auf
   dem Modul (ESP32-WROOM-32), auch wenn der Support einkompiliert ist
   (Zeile 671).
-- **Partitionstabelle** `default.csv` des Frameworks: `nvs` 20 KB, `otadata`,
-  `app0`/`app1` je 1,25 MB, `spiffs` 1,375 MB ab `0x290000`, `coredump`
-  64 KB. `tools/ps/verify-image.ps1` vergleicht `partitions.bin` exakt mit
-  der PlatformIO-Referenz ([[arch_build_firmware]]).
+- **Partitionstabelle:** Der Build nutzt noch die `default.csv` des
+  Frameworks (`nvs` 20 KB, `otadata`, `app0`/`app1` je 1,25 MB, `spiffs`
+  1,375 MB, `coredump` 64 KB); `tools/ps/verify-image.ps1` vergleicht
+  `partitions.bin` exakt mit der PlatformIO-Referenz ([[arch_build_firmware]]).
+  F17 ersetzt sie durch eine eigene Tabelle ohne OTA.
 - **Hardware** ([[arch_hardware#Pinbelegung]]): Display ST7789 (Panel 240×280, im
   Querformat 280×240 betrieben) an
   VSPI (MOSI 23, SCK 18, CS 15, DC 2, RST 4, BLK 22), Taster an GPIO39/34/35
@@ -118,11 +118,9 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   aus `projekt_UHR`, ohne Heap, Zeiger und 32-bit-Überlauf; das Gerät wartet
   bzw. schläft bis zur nächsten Fälligkeit, die RTC ist Referenz für die
   Wanduhr ([[plan_system_entwurf#Scheduler]]).
-- **OTA (D3, D4):** 5 s Fenster mit Ladebalken nach dem Einschalten, erst
-  dann die eigentliche Init; Rollback auf die alte Firmware; eigener
-  HTTP-Flasher über Bazel. In der Entwicklungsphase bleibt WLAN mit OTA an,
-  solange das Display an ist. Die zwei App-Slots gibt es schon
-  ([[plan_system_entwurf#Start und OTA]]).
+- **Kein OTA:** Firmware-Updates nur per USB, kein WLAN. Die App bekommt einen
+  großen Slot (F17); Grund: Platz für Grafiken ([[decisions]]). Der Start ist
+  einstufig ([[plan_system_entwurf#Start]]).
 - **Firmware-Spiellogik in eigenem Plan:** Die Spiellogik am Gerät
   (`GameSession` mit Regeln, Zufall und Tier, Wanduhr von außen mit
   EU-Sommerzeit, Aus-Modus, Speichern/Laden, „Licht an“, SIL-Tests) bekommt einen eigenen Plan [[plan_core]], der vor F5, F12 und F15
@@ -133,7 +131,7 @@ Begründungen im [[decisions|Entscheidungs-Log]].
   springt die Zeit über die Nachrechen-Funktion (`time warp <dauer>`, z. B.
   `+30m`); Zeitraffer und Einfrieren gibt es vorerst nicht
   ([[plan_system_entwurf#Scheduler]], [[decisions]]).
-- **Strom nur per Software sparen:** Light Sleep, WLAN und Display aus, wann
+- **Strom nur per Software sparen:** Light Sleep und Display aus, wann
   immer möglich. Keine Hardware-Maßnahmen vorerst: kein abschaltbares
   MP3-Modul (MOSFET), kein Spannungsteiler und keine Akku-Anzeige; es gibt
   keinen Task „Strom und Akku“.
@@ -148,7 +146,7 @@ ins Spielkonzept, nicht nur in die Technik.
 ## Lösungsskizze
 
 Der Entwurf (Schichten und Module, Speicherbudget, Grafik-Engine, Zeit,
-Scheduler, Start und OTA, Persistenz, verworfene Alternativen) steht in
+Scheduler, Start, Persistenz, verworfene Alternativen) steht in
 [[plan_system_entwurf]]; Log, Debug-Konsole und das Test-Kind in
 [[plan_system_debug]].
 
@@ -168,16 +166,17 @@ Dry-Run.
 | F3 | RTC-Treiber DS1307/DS3231 | F0 | offen | |
 | F4 | Uhr und Spielzeit mit Debug-Eingriffen | F2, F3 | offen | |
 | F5 | Spielstand, Heartbeat, Aus-Zeit-Rahmen | F4, F13 | offen | |
-| F6 | Persistentes Ereignis-Log | F2 | offen | |
+| F6 | Persistentes Ereignis-Log | F2, F17 | offen | |
 | F7 | Display-HAL (esp_lcd, DMA) | F0 | teilweise erledigt | GFX6 in [[plan_system_gfx]]; Dimmen des Backlights offen; Abnahme am Gerät offen |
 | F8 | Grafik-Engine | F7, F13 | teilweise erledigt | GFX3, GFX4, GFX5, GFX7 in [[plan_system_gfx]]; Screenshot über die Konsole offen |
-| F9 | Asset-Pipeline für die echten Grafiken | F8 | offen | |
+| F9 | Asset-Pipeline für die echten Grafiken | F8, F17 | offen | |
 | F10 | Tasten | F2 | offen | |
 | F11 | UI-Gerüst nach dem Tasten-Diagramm | F8, F9, F10 | offen | |
 | F12 | Ruhezustand: Display aus, Light Sleep, Wecken, Nachrechnen | F5, F7, F10, F13 | offen | |
-| F14 | Start in zwei Stufen, OTA-Fenster mit Ladebalken, Rollback | F2, F7, F13 | offen | |
+| F14 | Start in zwei Stufen, OTA-Fenster | — | entfällt (kein OTA, [[decisions]]) | Der Start ist einstufig: `app::boot` initialisiert direkt |
 | F15 | Test-Kind gegen das Gerät (Lockstep über die Konsole) | F2, F4, [[plan_sim]] S7 | offen | |
 | F16 | Host-Build: aufgegangen in [[plan_sim]] S0 und S7 | — | verschoben | |
+| F17 | Partitionstabelle ohne OTA (eine App, Rohpartition `log`) | — | offen | vor F6 und F9 |
 
 F13 folgt direkt auf F0: Die übrigen Tasks melden ihre Takte dort an.
 
@@ -278,9 +277,8 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F6 Persistentes Ereignis-Log
 
-- **Ziel:** Ringpuffer mit 16-Byte-Einträgen in der Partition `spiffs`
-  (roh, 256 KB),
-  Kopfsuche beim Start, Ereignis-Katalog als Header, Schnappschuss alle
+- **Ziel:** Ringpuffer mit 16-Byte-Einträgen in der Rohpartition `log`
+  (256 KB, aus F17), Kopfsuche beim Start, Ereignis-Katalog als Header, Schnappschuss alle
   15 Spielminuten; `log dump|clear`; Dekoder im Host-Werkzeug (Text/CSV).
 - **Abnahme:** Gerät ohne Monitor eine Weile laufen lassen, danach liefert
   `log dump` die Einträge lückenlos mit Uhrzeit; nach dem Umlauf des Rings
@@ -374,16 +372,24 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 - **Abnahme:** Build grün; Demo-Timer laufen; Löschen bzw. Neustarten im
   eigenen Rückruf und ein voller Pool führen nicht zum Absturz.
 
-### F14 Start und OTA
+### F17 Partitionstabelle ohne OTA
 
-- **Ziel:** Start in zwei Stufen, Rollback-Bestätigung und Watchdog nach
-  [[plan_system_entwurf#Start und OTA]]; Build-Schalter `ota_runtime` (WLAN
-  an, solange das Display an ist; vor dem Light Sleep aus); Konsole
-  `wifi set`, `ota [min]`; Host-Ziel `bz run //src:ota` (Agenten nur im Dry-Run, ausführen startet
-  der Nutzer).
-- **Dateien:** `src/hal/ota.*`, `src/app.*`, `src/BUILD.bazel`, `tools/ota/`.
-- **Abnahme:** Build grün, Image-Größe gemessen; der Nutzer spielt ein Update
-  per WLAN ein und prüft den Rückfall mit einer abstürzenden Test-Firmware.
+- **Ziel:** eigene Partitions-CSV im Repo (Ort so, dass das Attribut
+  `partition_table` der Build-Regel darauf zeigt statt auf
+  `@esp_tools//:partitions/default.csv`, [[arch_build_firmware]]);
+  `gen_esp32part.py` baut `partitions.bin`. Aufteilung: `nvs` 0x9000 (20 KB), kein
+  `otadata`, `factory`-App ab 0x10000 mit 0x3A0000 (3,625 MB), Rohpartition
+  `log` (Typ `data`, eigener Subtyp) ab 0x3B0000 mit 0x40000 (256 KB, Ring des
+  persistenten Ereignis-Logs, F6), `coredump` ab 0x3F0000 mit 0x10000. Die
+  sdkconfig-Option für den Bootloader-Rollback wird damit gegenstandslos.
+- **Dateien:** neue CSV (z. B. `tools/esp/partitions.csv`), `src/BUILD.bazel`
+  bzw. die Build-Regel, `tools/ps/verify-image.ps1`.
+- **Abnahme:** Build grün; `partitions.bin` entsteht aus der neuen CSV;
+  `verify-image.ps1` vergleicht `partitions.bin` mit der eigenen CSV statt mit
+  der PlatformIO-Referenz (`firmware.bin` war nie golden); der Flash-Dry-Run
+  zeigt dieselben Offsets; der Nutzer flasht einmal per USB (ein vollständiges
+  Löschen ist nicht nötig, der alte Inhalt von `app1` und `spiffs` bleibt
+  ungenutzt); das Boot-Log ist unverändert.
 
 ### F15 Test-Kind
 
@@ -404,16 +410,16 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 - **Test:** `.\bz.ps1 build //...` nach jedem Task. Funktion prüft der Nutzer
   am Gerät (Abnahmen oben); `core` bleibt plattformneutral und läuft als
   C++-Simulator auf dem PC ([[plan_sim]]).
-- **verify-image:** Die Partitionstabelle bleibt; es ändert sich nur
-  `firmware.bin`, das schon heute nur für den Referenz-Sketch golden ist.
+- **verify-image:** `firmware.bin` ist nur für den Referenz-Sketch golden;
+  `partitions.bin` wird ab F17 gegen die eigene CSV geprüft.
 - **RTC-Modul:** Das DS3231-Modul (ZS-042) läuft an 3,3 V, die Pull-ups
   ziehen dann nur auf 3,3 V. Seine Ladeschaltung lädt die Knopfzelle; mit
   einer CR2032 muss sie raus ([[arch_hardware]]). Ein DS1307 bräuchte 5 V und
   einen Pegelausgleich auf I2C.
 - **Gangfehler:** DS1307 rund ±20 ppm (etwa eine Minute im Monat), DS3231
   ±2 ppm. Für Tests unkritisch.
-- **GPIO36/39-Erratum:** GPIO39 kann bei aktivem ADC bzw. WLAN falsche
-  Interrupts auslösen; deshalb Abfrage statt Interrupt.
+- **GPIO36/39-Erratum:** GPIO39 kann bei aktivem ADC falsche Interrupts
+  auslösen; deshalb Abfrage statt Interrupt.
 - **DMA-Speicher:** Die Streifenpuffer müssen in internem, DMA-fähigem RAM
   liegen (`heap_caps_malloc` mit `MALLOC_CAP_DMA`).
 - **Strapping-Pins:** GPIO2 und GPIO15 hängen am Display; startet das Flashen
@@ -429,29 +435,23 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
   abschalten.
 - **Lange Sprünge:** `time warp` über Tage braucht Pakete mit Pausen, sonst
   löst der Task-Watchdog aus.
-- **App-Größe mit WLAN:** geschätzt rund 1 MB im 1,25-MB-Slot. Wird es eng:
-  eigene Partitionstabelle (2 × 1,5 MB), einmal per USB; dann ändert sich
-  auch der verify-image-Vergleich.
-- **Rollback und Spielstand:** Hatte die verworfene Firmware das
-  Spielstand-Format geändert, beginnt ein neues Spiel.
-- **Zugangsdaten:** nur in NVS bzw. der git-ignorierten `.env.local.ps1`,
-  nie im Repo oder im Image.
+- **App-Größe:** Die App hat einen Slot von rund 3,6 MB (F17); Grafiken
+  liegen als Konstanten in der Firmware, komprimiert (Format in F9).
 
 ## Doku-Impact
 
 Für das spätere Nachziehen durch `doc-sync`, je Task:
 
 - **arch:** `arch_firmware` (Schichten, Module, Hauptschleife, Scheduler,
-  Start und OTA), bei Bedarf geteilt in Grafik, Zeit, Debug;
+  Start), bei Bedarf geteilt in Grafik, Zeit, Debug;
   [[arch_hardware]]: Taster-Zuordnung aus F10; [[arch]]-Hub verlinkt.
 - **spec:** `spec_debug_konsole` (Firmware-Befehle; das Protokoll steht
   schon in [[spec_sim#Konsolen-Protokoll]]),
   `spec_spielstand` (Binärformat, Version, CRC), `spec_log`
   (16-Byte-Eintrag, Ereignis-Katalog), `spec_assets` (Grafikformat).
 - **howto:** `howto_debug` (Konsole, Host-Werkzeug, Log, Screenshot, Zeit,
-  Test-Kind), `howto_ota` (WLAN einrichten, Update, Rückfall).
-- **CLAUDE.md:** OTA-Update und Test-Kind-Läufe sind Gerätezugriff wie
-  Flashen.
+  Test-Kind).
+- **CLAUDE.md:** Test-Kind-Läufe sind Gerätezugriff wie Flashen.
 - **research:** Speicher-Basis aus F0 als Befund 9.x.
 - **Topics:** Firmware-Notes tragen vorerst `topic: system`; ein eigenes
   Topic nur nach Eintrag in [[topics]] und [[index]].

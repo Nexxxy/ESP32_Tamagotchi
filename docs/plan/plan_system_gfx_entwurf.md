@@ -28,7 +28,7 @@ Renderer braucht):
 
 ```text
 src/main.cpp        setup: app::boot(); loop: sched::run(); power::idle(sched::nextWakeMs())   (GFX1)
-src/app.*           Verdrahtung: Display, Grafik, Demo, Takte anmelden (noch ohne OTA-Fenster)   (GFX1)
+src/app.*           Verdrahtung: Display, Grafik, Demo, Takte anmelden   (GFX1)
 src/core/sched/     MicroTimerLib 2, plattformneutral, Zeitquelle von außen                      (GFX2)
 src/gfx/            Grafik-Engine, plattformneutral: DTOs, Szene, Rasterer, Font, Palette        (GFX3, gebaut)
 src/ui/demo.*       Demo-Szenen, plattformneutral (laufen auch in der PC-Vorschau)              (GFX3/GFX5, gebaut)
@@ -194,8 +194,8 @@ exklusive rechte untere Ecke in `fromCorners`.
 - `sched` und `gfx` loggen nicht selbst (die Log-Hülle für plattformneutralen
   Code kommt mit F1); sie liefern Zähler und Fehlercodes, `app` loggt über
   NexLogMonitor (Speicherbericht, Bildzeiten, Fehler).
-- `app::boot` macht vorerst gleich die ganze Init; das Start-Fenster mit OTA
-  kommt mit F14.
+- `app::boot` macht die ganze Init direkt (einstufiger Start,
+  [[plan_system_entwurf#Start]]).
 - Backlight nur an/aus über GPIO22; Dimmen über LEDC kommt mit F12.
 - Gruppen-Präfixe der übrigen Kennungen nach den Abschnitten der
   Grafik-Liste: `EGG_<ART>_…`, `ANGEL_<ART>_…`, `ROOM_…`, `ICON_…`,

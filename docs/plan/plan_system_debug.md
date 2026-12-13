@@ -30,7 +30,7 @@ ohne Hand am Gerät und schneller als in Echtzeit gehen.
   Web-UI, REST und `dbgmon` bereit ([[#debugMonitor]]).
 - **Persistent:** Binär-Einträge zu 16 Byte (Wanduhr, Spielminute,
   Ereignis-Nummer, zwei Argumente) in einem Ringpuffer, der roh in der
-  vorhandenen Partition `spiffs` liegt (Partitionstabelle unverändert), 256 KB, also rund 16.000 Einträge. Beim Start sucht das Gerät den
+  eigenen Partition `log` liegt (256 KB, aus F17 in [[plan_system]]), also rund 16.000 Einträge. Beim Start sucht das Gerät den
   Kopf über Sequenznummern. Protokolliert werden: Start mit Reset-Grund und
   Aus-Dauer, jede Aktion, Zustandswechsel, Debug-Eingriffe, Fehler, und alle
   15 Spielminuten ein Schnappschuss aller Werte. Damit lässt sich ein Tag
@@ -68,7 +68,6 @@ Vorgesehene Befehle:
 | `screen` | Screenshot als Index-Daten plus Palette |
 | `log dump [n]`, `log clear`, `log level <stufe>` | persistentes Log auslesen bzw. leeren, Live-Stufe |
 | `timers` | Scheduler-Timer mit Restzeit, Zähler, Laufzeit, Pool-Höchststand |
-| `wifi set`, `ota [min]` | WLAN-Zugangsdaten setzen; OTA-Fenster öffnen |
 | `save`, `load`, `wipe`, `reboot` | Spielstand speichern, laden, löschen; Neustart |
 
 ### Protokoll im SIL festgelegt

@@ -6,7 +6,7 @@ status: aktiv
 
 # Plan: Firmware-Architektur — Entwurf
 
-Teil von [[plan_system]]: der technische Entwurf hinter den Tasks F0 bis F14;
+Teil von [[plan_system]]: der technische Entwurf hinter den Tasks F0 bis F17;
 Log, Debug-Konsole und Test-Kind stehen in [[plan_system_debug]]. Die Tasks
 stehen in [[plan_system]], die offenen Fragen in [[open-questions]].
 
@@ -14,7 +14,7 @@ stehen in [[plan_system]], die offenen Fragen in [[open-questions]].
 
 ```text
 src/main.cpp     setup/loop: nur boot, run und idle (s. Hauptschleife)
-src/app.*        Verdrahtung: Start in zwei Stufen, meldet die Takte der Module an
+src/app.*        Verdrahtung: einstufiger Start, meldet die Takte der Module an
 src/core/        plattformneutral, kein Arduino/IDF-Include (später auf dem PC testbar)
   sched          Scheduler „MicroTimerLib 2“: Timer-Pool (nur Echtzeit), nächste Fälligkeit
   game/          Tierzustand, Regeln im Minutentakt, Aktionen, Aus-Zeit-Nachrechnung
@@ -28,9 +28,8 @@ src/hal/         einzige Schicht mit Hardwarezugriff
   display        ST7789 über esp_lcd (SPI, DMA), Fenster + Pixelstreifen senden
   buttons        GPIO 34/35/39 abfragen, entprellen, lang/kurz, Kombinationen
   rtc            DS1307/DS3231 über IDF-I2C
-  storage        NVS (Spielstand, Heartbeat), Rohpartition (Log-Ring)
+  storage        NVS (Spielstand, Heartbeat), Rohpartition `log` (Log-Ring)
   power          warten bis zur nächsten Fälligkeit, Light Sleep, Weckquellen
-  ota            WLAN und OTA-Empfang (Start-Fenster; Entwicklung: solange das Display an ist)
   sound          MP3-Modul über UART2 (später)
 src/debug/       serielle Konsole, Variablen-Registry, Log-Ausgabe
 assets/          Quelldateien der Grafiken (Format mit den echten Grafiken zu klären)
@@ -43,8 +42,7 @@ Arduino-Core. Arduino-Bibliotheken werden nicht vendort; Hardwarezugriff geht
 direkt über die ESP-IDF-Treiber.
 
 **Hauptschleife:** eine kooperative Schleife in `loop()`, keine eigenen
-FreeRTOS-Tasks (die internen Tasks von WLAN und HTTP-Server im
-Start-Fenster ausgenommen). Alles, was regelmäßig oder später passieren
+FreeRTOS-Tasks. Alles, was regelmäßig oder später passieren
 soll, meldet sich beim Scheduler an ([[#Scheduler]]); die Schleife führt nur
 fällige Timer aus und wartet dann bis zur nächsten Fälligkeit. Eine Schleife
 braucht keine Sperren und bleibt nachvollziehbar; die DMA des Displays läuft
@@ -53,7 +51,7 @@ im Hintergrund. Skizze:
 ```cpp
 // src/main.cpp
 void setup() {
-    app::boot();                        // Stufe 1: Log, WLAN, OTA-Fenster; plant app::start in 5 s
+    app::boot();                        // Log, Reset-Grund, NVS, Display, Spiel, Takte anmelden
 }
 
 void loop() {
@@ -61,15 +59,13 @@ void loop() {
     power::idle(sched::nextWakeMs());   // wach warten oder schlafen bis zur nächsten Fälligkeit
 }
 
-// src/app.cpp, Stufe 2 (einmalig)
-void app::start() {
-    ota::afterWindow();                 // Release: WLAN aus; Entwicklung: an, solange das Display an ist
+// src/app.cpp (Ausschnitt aus app::boot)
+void app::boot() {
     rtc::init(); clock::init(); savestate::load(); display::init(); gfx::init(); ui::init();
     sched::every(10, "tasten", buttons::poll);
     sched::every(33, "bild", gfx::frame);
     sched::every(60000, "spielminute", game::minute);
     sched::every(60000, "heartbeat", savestate::heartbeat, sched::WAKES);
-    sched::after(60000, "ota-ok", ota::confirmImage);
 }
 ```
 
@@ -77,18 +73,17 @@ void app::start() {
 
 | Posten | Ort | Größe |
 |---|---|---|
-| Freier Heap nach dem Start, ohne WLAN/Bluetooth | RAM | rund 280–300 KB (Messung in F0) |
+| Freier Heap nach dem Start (kein WLAN, kein Bluetooth) | RAM | rund 280–300 KB (Messung in F0) |
 | Palette 256 × RGB565 | RAM | 512 B |
 | Render-Streifen: 2 × 280×20 Pixel RGB565 (DMA, Doppelpuffer) plus 280×20 Index | RAM (DMA-fähig) | rund 28 KB |
 | Szene: fester Objekt-Pool (z. B. 64 Objekte), Dirty-Rect-Liste | RAM | unter 2 KB |
 | Tierzustand, Uhr, Balancing-Struktur | RAM | unter 1 KB |
 | Konsole (Zeilenpuffer), Log-Ring für Soft-Resets (`RTC_NOINIT`) | RAM | rund 3 KB |
 | Scheduler: 32 Plätze zu rund 40 B | RAM | rund 1,3 KB |
-| WLAN-Stack: im Start-Fenster; in der Entwicklungsphase, solange das Display an ist | RAM | rund 50 KB |
 | Tier-Sprites: 3 Arten × 5 Stufen × ~8 Animationen × 3 Phasen, 32×32 bei 4 bit | Flash | rund 180 KB |
 | Zimmer als 8×8-Kacheln, Icons, Pixel-Font 5×7 | Flash | unter 30 KB |
-| App-Partition (zwei Slots für OTA) | Flash | je 1,25 MB |
-| App mit WLAN-Stack (rund 500–600 KB), Spiel und Platzhaltern | Flash | rund 1 MB (F14 misst) |
+| App-Partition (ein Slot `factory`, F17) | Flash | rund 3,6 MB |
+| Grafiken als Konstanten in der Firmware, komprimiert (Format in F9) | Flash | Messung mit F9 |
 
 Zum Vergleich: ein voller Bildpuffer in 16 bit kostet 134 KB RAM, ein
 gespeicherter Vollbild-Hintergrund in 16 bit 134 KB Flash. Beides vermeidet
@@ -191,7 +186,7 @@ Neu dazu:
 **Wie viele Plätze:** gleichzeitig aktiv sind geschätzt rund 25 Timer:
 Tasten, Konsole, Bild, Zeitlimit Display, 4–6 Animationen je Screen, 2–3 im
 Minispiel, Meldungen, Spielminute, Autospeichern, Heartbeat, RTC-Abgleich,
-Log-Puffer, OTA-Fenster und Image-Bestätigung, später
+Log-Puffer, später
 Sound. 16 Plätze wären knapp; 32 kosten rund 1,3 KB. Die Uhren des Tieres
 (Ei, Heil-Buff, Nickerchen) sind keine Scheduler-Timer, sondern Teil des
 Spielstands, weil sie Neustarts überleben müssen.
@@ -213,68 +208,17 @@ Spielstands, weil sie Neustarts überleben müssen.
   EEPROM AT24C32 (4 KB, Reserve, z. B. für den Heartbeat ohne
   NVS-Schreibzugriffe).
 
-## Start und OTA
+## Start
 
-Firmware-Updates per WLAN, abgesichert gegen eine Firmware, die schon beim
-Start abstürzt.
+Der Start ist einstufig; es gibt kein Fenster, keinen Ladebalken und kein
+WLAN. `app::boot` initialisiert direkt: Serial und Log, Reset-Grund, NVS,
+Display, danach das Spiel (RTC, Uhr, Spielstand, Grafik, UI, Takte
+anmelden). Firmware-Updates gehen nur per USB ([[decisions]]).
 
-- **Stufe 1, sofort** (`app::boot`): Serial und Log, Reset-Grund, NVS, WLAN
-  als Station mit den Zugangsdaten aus NVS, OTA-Empfang, Ladebalken. Kein
-  Spielcode. Ohne gespeicherte Zugangsdaten läuft nur der Ladebalken.
-- **Ladebalken:** Das Display startet schon in Stufe 1 über die Display-HAL
-  (F7), ohne Grafik-Engine: ein Rahmen und ein Balken aus gefüllten
-  Rechtecken, der sich in 5 s füllt. Läuft ein Upload, zeigt er dessen
-  Fortschritt in einer zweiten Farbe. Der Code in Stufe 1 bleibt bewusst
-  klein und ändert sich selten, denn ein Fehler dort kostet das Fenster.
-- **Fenster:** 5 s ab dem Einschalten. Damit das reicht, merkt sich das
-  Gerät nach jeder Verbindung Kanal und BSSID des Routers in NVS und
-  verbindet sich beim nächsten Mal ohne Suche (meist unter 1 s; optional
-  feste IP statt DHCP). Läuft beim Ablauf ein Upload, wartet Stufe 2 bis zu
-  seinem Ende.
-- **Stufe 2, einmalig per Timer** (`app::start`): im Release OTA-Empfang
-  und WLAN ganz aus (`esp_wifi_stop`, `esp_wifi_deinit`, gibt rund 50 KB RAM
-  frei), dann RTC, Uhr, Spielstand, Display, Grafik, UI, Takte anmelden.
-- **Entwicklungsphase:** WLAN und OTA-Empfang bleiben an, solange das
-  Display an ist. Vor dem Light Sleep geht WLAN aus, nach dem Aufwachen
-  verbindet es sich mit gemerktem Kanal und BSSID neu (unter 1 s). Die
-  Hauptschleife fragt per Scheduler-Timer den OTA-Zustand ab: Beginnt ein
-  Upload, hält sie das Spiel an, verhindert den Ruhezustand und zeigt den
-  Fortschritt. Umgeschaltet wird beim Build (Schalter `ota_runtime`, in der
-  Entwicklung an); die Grafik plant ihren RAM so, dass beides passt. Kostet
-  wach rund 100 mA mehr, für die Entwicklung egal. Für das fertige Gerät
-  stehen Tasten-Kombination oder Kippschalter im Backlog ([[plan]]).
-- **Sicherheitsnetz 1:** Stürzt Stufe 2 ab, startet das Gerät neu und hat
-  wieder 5 s Fenster für eine reparierte Firmware.
-- **Sicherheitsnetz 2, Rollback:** Der Bootloader des SDK kann es schon
-  (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`). Der Arduino-Core bestätigt
-  ein neues Image sonst sofort beim Start; die Firmware überschreibt dafür
-  die schwache Funktion `verifyRollbackLater()` und bestätigt erst nach
-  Stufe 2 und 60 s stabilem Lauf. Stürzt die neue Firmware vorher ab, startet
-  beim nächsten Reset die alte. Gilt nur für per WLAN eingespielte Images;
-  nach dem Flashen per USB greift nur das Fenster.
-- **Hänger:** Der Watchdog überwacht die Hauptschleife, sonst griffe bei
-  einer hängenden Firmware keines der beiden Netze.
+- **Hänger:** Der Watchdog überwacht die Hauptschleife.
 - **Wann es einen Neustart gibt:** Einschalten bzw. Akku leer, Absturz oder
-  Watchdog, `reboot` über die Konsole, nach einem Update. Der Ruhezustand
-  (Light Sleep) ist kein Neustart: RAM und Zustand bleiben, es gibt kein
-  Fenster und keinen Ladebalken; im Release kostet WLAN also nur beim
-  Einschalten rund 5 s Strom.
-- **Zur Laufzeit:** `ota [min]` auf der Konsole öffnet das Fenster ohne
-  Neustart; solange bleibt der Ruhezustand aus.
-- **Übertragung (D4): eigener HTTP-Flasher.** Auf dem Gerät nimmt
-  `esp_http_server` `POST /update` mit Token an und schreibt über
-  `esp_ota_ops` in den freien App-Slot. Auf dem PC baut
-  `bz run //src:ota` das Image und fragt das Gerät alle 200 ms an, bis es
-  antwortet; dann lädt es sofort hoch. Ablauf: Befehl starten, dann das
-  Gerät einschalten oder per `reboot` neu starten. Zieladresse und Token
-  stehen in der git-ignorierten `.env.local.ps1`. Der PC baut die Verbindung
-  auf, eine Firewall-Freigabe wie bei espota entfällt.
-- **Zugangsdaten:** SSID, Passwort und OTA-Token in NVS, gesetzt per
-  `wifi set` über die Konsole; das Token für den PC steht in der
-  git-ignorierten `.env.local.ps1`.
-- **Platz:** `default.csv` hat schon `otadata` und zwei App-Slots je
-  1,25 MB; die Partitionstabelle bleibt. Das heutige Image hat 261 KB, der
-  WLAN-Stack kommt mit geschätzt 500–600 KB dazu.
+  Watchdog, `reboot` über die Konsole, nach dem Flashen. Der Ruhezustand
+  (Light Sleep) ist kein Neustart: RAM und Zustand bleiben.
 
 ## Persistenz
 
@@ -348,7 +292,7 @@ Stehen in [[plan_system_debug]], zusammen mit dem Test-Kind, das das Gerät
 
 - **TFT_eSPI:** müsste samt Arduino-`SPI` vendort werden und bringt viele
   Funktionen mit, die eine eigene Engine nicht braucht (Nutzerwahl).
-- **Voller 16-bit-Bildpuffer:** 134 KB RAM, und mit WLAN wird es eng.
+- **Voller 16-bit-Bildpuffer:** 134 KB RAM, das ist fast die Hälfte des freien Heaps.
 - **Direkt aufs Display zeichnen ohne Puffer:** flackert bei überlappenden
   Objekten.
 - **Volle Pause bei Stromausfall:** Die Konzept-Regel bleibt (Nutzerwahl).

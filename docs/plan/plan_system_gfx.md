@@ -106,7 +106,7 @@ Abschluss-Beleg (Datum, Commit oder Verweis).
 Nicht in diesem Plan (bleiben in [[plan_system]] bzw. [[plan_core]]):
 echte Sprites und Asset-Pipeline (F9), skalierte Bitmaps,
 Palettentausch für die Nacht, Linien und Kreise, Screenshot über die Konsole
-(F8, braucht F2), Start-Fenster mit OTA (F14), Tasten (F10), UI-Zustandsautomat
+(F8, braucht F2), Tasten (F10), UI-Zustandsautomat
 (F11), RTC und Wanduhr (F3, F4), Log-Hülle aus F1. Die Platzhalter-Kästen
 ersetzen die Platzhalter-Grafiken; das Format echter Grafiken wird mit ihnen
 geklärt.
