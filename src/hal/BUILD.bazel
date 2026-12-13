@@ -1,8 +1,10 @@
-# Hardware abstraction (namespace power, later display): the only code besides src/app.*
+# Hardware abstraction (namespaces power and display): the only code besides src/app.*
 # that talks to FreeRTOS/IDF. ESP32 only; the platform-neutral code lives in src/core,
 # src/gfx and src/ui.
 #
 #   power.*   waiting until the next scheduler due time (vTaskDelay, capped); no sleep yet
+#   display.* ST7789 on VSPI through esp_lcd with DMA; display::Display is the gfx::PixelSink
+#             (two DMA strip buffers), plus a test pattern (display::drawTestPattern)
 #
 # Compile flags come from the toolchain; copts -std=gnu++17 like //src:app.
 
@@ -12,10 +14,21 @@ _ESP32_ONLY = ["//platforms:mcu_esp32"]
 
 cc_library(
     name = "hal",
-    srcs = ["power.cpp"],
-    hdrs = ["power.h"],
+    srcs = [
+        "display.cpp",
+        "power.cpp",
+    ],
+    hdrs = [
+        "display.h",
+        "power.h",
+    ],
     copts = ["-std=gnu++17"],
     target_compatible_with = _ESP32_ONLY,
     visibility = ["//visibility:public"],
-    deps = ["//libs/arduino_esp32"],
+    deps = [
+        "//h:headers",
+        "//libs/NexLogMonitor",
+        "//libs/arduino_esp32",
+        "//src/gfx",
+    ],
 )

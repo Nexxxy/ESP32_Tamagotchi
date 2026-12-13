@@ -3,8 +3,9 @@
 #   :app       cc_library with the own sources (main.cpp, app.cpp); depends on the Arduino
 #              core (//libs/arduino_esp32, brings SDK headers, defines and link flags), the
 #              own headers (//h:headers, -Ih), the logger //libs/NexLogMonitor (<Log/Log.h>,
-#              define __ESP32__), the scheduler //src/core/sched and the hardware layer
-#              //src/hal. Compile flags from the toolchain (reference flags), then copts.
+#              define __ESP32__), the scheduler //src/core/sched, the graphics engine
+#              //src/gfx (pixel sink interface) and the hardware layer //src/hal. Compile
+#              flags from the toolchain (reference flags), then copts.
 #   :firmware  esp32_link (//tools/esp:firmware.bzl): objects of :app directly on the link
 #              line, core archive and SDK libs in one group, like PlatformIO.
 #              Outputs: bazel-bin/src/firmware.elf and bazel-bin/src/firmware.map.
@@ -55,6 +56,7 @@ cc_library(
         "//libs/NexLogMonitor",
         "//libs/arduino_esp32",
         "//src/core/sched",
+        "//src/gfx",
         "//src/hal",
     ],
 )

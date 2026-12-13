@@ -2,10 +2,12 @@
 #pragma once
 
 #include "src/core/sched/sched.h"
+#include "src/gfx/sink.h"
 
 namespace app {
 
-// Once from setup(): serial port, logger (boot marker), memory report, demo timer.
+// Once from setup(): serial port, logger (boot marker), memory report, display (with test
+// pattern), demo timer.
 void boot();
 
 // One pass of loop(): runs the due timers, then waits until the next one is due.
@@ -13,5 +15,12 @@ void run();
 
 // The one scheduler of the firmware (time source: esp_timer_get_time).
 sched::Scheduler& scheduler();
+
+// The display as pixel sink for the renderer. Only usable if displayReady() is true;
+// otherwise acquireBuffer() returns nullptr.
+gfx::PixelSink& displaySink();
+
+// True once the display was brought up successfully in boot().
+bool displayReady();
 
 }  // namespace app
