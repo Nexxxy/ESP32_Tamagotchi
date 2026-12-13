@@ -139,8 +139,8 @@ engine.endScene();
   späteren Ruhezustand.
 - **Speicher:** eine Szene mit bis zu 128 Elementen und einem
   Text-Speicher von 1 KB (Texte werden kopiert, damit die Anzeige ihre
-  Puffer nicht halten muss), Streifenpuffer 240 × 20 Index (4,8 KB) plus 2 × 240 × 20
-  RGB565 im DMA-fähigen RAM (19,2 KB), Palette 512 B. Zusammen rund 28 KB.
+  Puffer nicht halten muss), Streifenpuffer 280 × 20 Index (5,6 KB) plus 2 × 280 × 20
+  RGB565 im DMA-fähigen RAM (22,4 KB), Palette 512 B. Zusammen rund 32 KB.
   Index-Streifen und Szene liegen in der Engine, die RGB565-Puffer gehören
   der Ausgabe.
 
@@ -201,7 +201,7 @@ exklusive rechte untere Ecke in `fromCorners`.
   Grafik-Liste: `EGG_<ART>_…`, `ANGEL_<ART>_…`, `ROOM_…`, `ICON_…`,
   `MENU_<MENÜ>_…`, `SCREEN_…`. Größe, Phasen und fps der Platzhalter: Tiere,
   Eier und Engel 96 × 96, Symbole 32 × 32, Menü-Symbole 48 × 48 (Sperrpunkt
-  16 × 16), Zimmer-Teile und Screens nach Gebrauch (Screens 240 × 280),
+  16 × 16), Zimmer-Teile und Screens nach Gebrauch (Screens 280 × 240),
   Phasenzahl nach der Angabe [A n] der Liste (untere Grenze), 2 fps, bis echte
   Grafiken andere Werte bringen.
 - Aus F0 kommt nur, was der Renderer braucht (die genannten Module und der

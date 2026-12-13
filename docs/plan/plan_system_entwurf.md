@@ -79,7 +79,7 @@ void app::start() {
 |---|---|---|
 | Freier Heap nach dem Start, ohne WLAN/Bluetooth | RAM | rund 280–300 KB (Messung in F0) |
 | Palette 256 × RGB565 | RAM | 512 B |
-| Render-Streifen: 2 × 240×20 Pixel RGB565 (DMA, Doppelpuffer) plus 240×20 Index | RAM (DMA-fähig) | rund 24 KB |
+| Render-Streifen: 2 × 280×20 Pixel RGB565 (DMA, Doppelpuffer) plus 280×20 Index | RAM (DMA-fähig) | rund 28 KB |
 | Szene: fester Objekt-Pool (z. B. 64 Objekte), Dirty-Rect-Liste | RAM | unter 2 KB |
 | Tierzustand, Uhr, Balancing-Struktur | RAM | unter 1 KB |
 | Konsole (Zeilenpuffer), Log-Ring für Soft-Resets (`RTC_NOINIT`) | RAM | rund 3 KB |

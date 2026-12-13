@@ -55,7 +55,7 @@ Reihenfolge in `setup()`:
    Block, freier DMA-fähiger Speicher) und `static ram: data=… bss=…` (Größe der
    Abschnitte aus dem Linker-Skript).
 3. **Display** (`bootDisplay`): `Display::init()` und das HAL-Testbild; die Zeilen
-   `display: init ok in … ms (240x280, 40 MHz)`, `display: test pattern sent in …
+   `display: init ok in … ms (280x240, rot 90, 40 MHz)`, `display: test pattern sent in …
    ms` und `display: heap free=… free_dma=…`. Scheitert die Initialisierung,
    steht `display: init failed after … ms` als Fehler im Log und das Gerät läuft
    ohne Grafik weiter.
@@ -154,8 +154,8 @@ Vollbilder durch `endScene`, `build_max_us` längster Szenenaufbau der Demo
 ## Speicher
 
 Die Engine (`g_engine`) liegt als globales Objekt im statischen RAM (Szene mit bis
-zu 128 Elementen, Text-Speicher 1 KB, Index-Streifen 4,8 KB); die beiden
-RGB565-Streifenpuffer des Displays (je 9600 Byte) kommen aus dem DMA-fähigen
+zu 128 Elementen, Text-Speicher 1 KB, Index-Streifen 5,6 KB); die beiden
+RGB565-Streifenpuffer des Displays (je 11200 Byte) kommen aus dem DMA-fähigen
 Heap ([[arch_display#DMA-Puffer]]). Der Speicherbericht und die `heap=`-Werte der
 Sekundenzeile machen sichtbar, ob der Heap über die Demo stabil bleibt.
 

@@ -70,7 +70,8 @@ steht ein Abschluss-Beleg (Datum, Commit oder Verweis).
   `app0`/`app1` je 1,25 MB, `spiffs` 1,375 MB ab `0x290000`, `coredump`
   64 KB. `tools/ps/verify-image.ps1` vergleicht `partitions.bin` exakt mit
   der PlatformIO-Referenz ([[arch_build_firmware]]).
-- **Hardware** ([[arch_hardware#Pinbelegung]]): Display ST7789 240×280 an
+- **Hardware** ([[arch_hardware#Pinbelegung]]): Display ST7789 (Panel 240×280, im
+  Querformat 280×240 betrieben) an
   VSPI (MOSI 23, SCK 18, CS 15, DC 2, RST 4, BLK 22), Taster an GPIO39/34/35
   (reine Eingänge, Zuordnung L/M/R offen, [[arch_hardware#Offene Punkte]]),
   MP3-Modul an UART2 (16/17). **Keine RTC.** Bewährte Display-Werte aus dem
@@ -290,7 +291,7 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
   zwei DMA-Puffern und Testbild ([[arch_display]]); Backlight nur an/aus, das
   Dimmen über LEDC bleibt hier offen. Die Abnahme am Gerät steht aus.
 - **Ziel:** ST7789 über `esp_lcd` (SPI 40 MHz, DMA): Init mit BGR,
-  Invertierung, Offset 20, 240×280; Fenster setzen, Pixelstreifen senden
+  Invertierung, Offset 20, Querformat 280×240 (Panel 240×280, gedreht); Fenster setzen, Pixelstreifen senden
   (asynchron, mit Fertig-Meldung); Backlight an GPIO22, dimmbar über LEDC.
 - **Dateien:** `src/hal/display.*`, `h/app_config.h`.
 - **Abnahme:** Testbild (Farbbalken, Rahmen am sicheren Bereich) erscheint

@@ -101,12 +101,15 @@ Display-HAL mit `esp_lcd` (ohne TFT_eSPI): Aufbau, Initialisierung und Testbild
 stehen in [[arch_display]], die Werte in `h/app_config.h`. Die Software-Einstellungen
 unten sind die **im PV-Monitor-Projekt bewährten Einstellungen** (Bibliothek
 TFT_eSPI); die HAL setzt dieselben Werte über `esp_lcd` um (Farbreihenfolge über
-`color_space`, Invertierung, Zeilen-Offset 20 als Gap, 40 MHz, dieselben Pins).
+`color_space`, Invertierung, Zeilen-Offset 20 als Gap, 40 MHz, dieselben Pins);
+zusätzlich dreht die HAL das Bild ins Querformat ([[arch_display#Drehung]]).
 
 **Panel (bestätigt):**
 
-- ST7789 mit **240 × 280 Pixel**. Es nutzt die GRAM-Zeilen 20 bis 299 der
-  üblichen 240 × 320 des Controllers.
+- ST7789 mit **240 × 280 Pixel** nativ (Hochformat). Es nutzt die GRAM-Zeilen 20
+  bis 299 der üblichen 240 × 320 des Controllers. Die Firmware betreibt es im
+  **Querformat 280 × 240**, 90° nach links gedreht, über die Drehung der
+  Display-HAL ([[arch_display#Drehung]]); die Pixelzahl des Panels bleibt 240 × 280.
 - Die Glasfläche hat gerundete Ecken, Radius auf rund 26 px geschätzt.
 - Display-VCC liegt an 3,3 V, die Hintergrundbeleuchtung (BLK) an GPIO22, an bei
   HIGH.
@@ -116,7 +119,7 @@ TFT_eSPI); die HAL setzt dieselben Werte über `esp_lcd` um (Farbreihenfolge üb
 | Einstellung | Wert |
 |---|---|
 | Treiber | `ST7789_DRIVER` |
-| Größe | `TFT_WIDTH 240`, `TFT_HEIGHT 280` (die Bibliothek setzt die Zeilen-Offsets daraus selbst) |
+| Größe | `TFT_WIDTH 240`, `TFT_HEIGHT 280` (natives Hochformat; die Bibliothek setzt die Zeilen-Offsets daraus selbst) |
 | Farbreihenfolge | `TFT_BGR` (am Panel verifiziert, mit RGB waren Rot und Blau vertauscht) |
 | Invertierung | Standard der Bibliothek (an, `INVON`) |
 | SPI-Takt | 40 MHz |

@@ -78,10 +78,11 @@ Aktualisieren einzelner Elemente ohne Neustart gibt es nicht.
 
 ## Rendern in Streifen
 
-Das ganze Bild (240 × 280) liegt nie als Bildpuffer im RAM. `renderRect`
+Das ganze Bild (280 × 240, Querformat) liegt nie als Bildpuffer im RAM. `renderRect`
 (intern; `renderFull` ruft es mit dem ganzen Bild, `tick` mit dem Rechteck einer
 Animation) zerlegt das Rechteck in
-Streifen von bis zu 20 Zeilen (4800 Pixel) und macht je Streifen:
+Streifen von bis zu 20 Zeilen (5600 Pixel bei voller Breite, 12 Streifen je
+Vollbild) und macht je Streifen:
 
 1. `renderStrip` füllt den Index-Streifen (8 Bit je Pixel, im `Engine`-Objekt)
    mit dem Hintergrund und zeichnet alle Elemente der Szene, die den Streifen

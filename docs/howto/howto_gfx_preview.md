@@ -40,7 +40,7 @@ nur mit.
    [--time <ms>] [--step <n>] [--scale <n>] [--corners]`, z. B.
    `.\bz.ps1 run //tools/fw:gfx_preview '--' room C:/tmp/room.png --time 500 --scale 2 --corners`
    oder `.\bz.ps1 run //tools/fw:gfx_preview '--' status C:/tmp/status.png --step 20`
-2. Die Datei öffnen (PNG oder BMP, 240 × 280 Pixel mal `--scale`).
+2. Die Datei öffnen (PNG oder BMP, 280 × 240 Pixel mal `--scale`, Querformat).
 
 | Argument | Bedeutung |
 |---|---|
@@ -78,14 +78,18 @@ das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    [[howto_build_flash]]; mit laufendem debugMonitor gibt das Ziel den Port selbst
    frei).
 3. **Testbild der HAL** (die ersten 3 Sekunden): Der Bildschirm wird schwarz, dann
-   erscheint dieses Bild ([[arch_display#Testbild]]):
+   erscheint dieses Bild ([[arch_display#Testbild]]), das Gerät im **Querformat**
+   (280 × 240, breiter als hoch):
    - ein weißer Rahmen von 1 Pixel an allen vier Kanten; keine Kante fehlt oder ist
      doppelt (sonst stimmt der Zeilen-Offset nicht);
    - gelbe Viertelbögen in den vier runden Ecken;
    - ein weißer Block oben links (Orientierung: liegt er woanders, ist das Bild
-     gedreht oder gespiegelt);
-   - 16 senkrechte Farbbalken unter dem Block, von links in der Reihenfolge der
-     Grundpalette; der **5. Balken von links ist Rot**, der **11. Blau**. Sind Rot
+     gedreht oder gespiegelt). Steht das Bild **auf dem Kopf** (Block unten
+     rechts), `APP_DISPLAY_ROTATION` in `h/app_config.h` von 90 auf 270 stellen
+     (Breite und Höhe bleiben); liegt es im Hochformat oder seitenverkehrt, stimmen
+     Drehung und Maße nicht zusammen ([[arch_display#Drehung]]);
+   - 16 senkrechte Farbbalken unter dem Block (Zeilen 40 bis 199), von links in der
+     Reihenfolge der Grundpalette; der **5. Balken von links ist Rot**, der **11. Blau**. Sind Rot
      und Blau vertauscht, stimmt die Farbreihenfolge nicht (`APP_DISPLAY_BGR` in
      `h/app_config.h`); sind die Farben insgesamt invertiert, die Invertierung
      (`APP_DISPLAY_INVERT`); passen die Farben zu keiner Palettenfarbe, ist die
@@ -94,10 +98,11 @@ das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    dieser Reihenfolge, und fängt dann von vorn an:
    - `testpattern`: 16 Farbfelder mit Index und Namen, zwei Rahmen (Bildrand und
      sicherer Bereich);
-   - `status`: Titel, eine Tier-Animation und fünf Balken, deren Werte jede Sekunde
+   - `status`: Titel, links eine Tier-Animation und rechts fünf Balken, deren Werte jede Sekunde
      einen Schritt weiterlaufen; mit jedem Schritt wird das ganze Bild neu gezeichnet,
      die Tier-Animation beginnt dabei wieder bei Phase 1;
-   - `room`: Fenster, Lampe, schlafende Katze und ein Häufchen über der Lampe; die
+   - `room`: Fenster links (von der Katze teilweise verdeckt), Lampe oben mittig,
+     schlafende Katze in der Mitte links, ein Häufchen unten links; die
      beiden Animationen wechseln im 500-ms-Takt ihre Phasennummer und die Rahmenfarbe,
      nur ihre Rechtecke werden dabei neu gezeichnet;
    - `gallery`: eine Seite beschrifteter Platzhalter, alle zwei Sekunden die nächste

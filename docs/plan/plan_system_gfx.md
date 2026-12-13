@@ -82,7 +82,8 @@ Abschluss-Beleg (Datum, Commit oder Verweis).
   heißt die Farbreihenfolge `color_space` (`ESP_LCD_COLOR_SPACE_BGR`), nicht
   `rgb_endian` wie in IDF 5.
 - **Display-Werte** (bewährt im PV-Monitor, [[arch_hardware#Display]]):
-  ST7789 240 × 280, Zeilen-Offset 20, BGR, Invertierung an, 40 MHz; MOSI 23,
+  ST7789 240 × 280 nativ, im Querformat 280 × 240 betrieben (GFX8),
+  Zeilen-Offset 20, BGR, Invertierung an, 40 MHz; MOSI 23,
   SCK 18, CS 15, DC 2, RST 4, Backlight 22 (an bei HIGH); runde Ecken mit
   rund 26 px Radius.
 - **Plattformneutraler Code für PC und Gerät:** `src/core/*` und `src/gfx`
@@ -132,6 +133,7 @@ lesen die Logs über den debugMonitor.
 | GFX5 | PC-Vorschau als Bilddatei | GFX3 | erledigt | 2026-12-13, Branch `feature/basic_renderer`, Testbild der Szene `room` |
 | GFX6 | Display-HAL: ST7789 über esp_lcd, DMA, Testbild | GFX1, GFX3 | erledigt | 2026-12-13, Commit `d6a6a48`; Testbild ohne vertauschte Farben und ohne Versatz am Gerät (Nutzer) noch zu prüfen |
 | GFX7 | Demo-Szenen am Gerät und in der Vorschau | GFX4, GFX5, GFX6 | erledigt | 2026-12-13, Commit `e18b63b`, Vorschau mit `--step`; Szenen ohne Flackern, Balken, Phasen und Bildzeiten im Log am Gerät (Nutzer) noch zu prüfen |
+| GFX8 | Querformat 280 × 240 (Drehung 90° nach links), Testbild und Demo-Szenen neu aufgebaut | GFX6, GFX7 | erledigt | 2026-12-13, Commit `c4a90e3`; Drehung, Testbild und Szenen am Gerät (Nutzer) noch zu prüfen |
 
 GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso. GFX3 braucht
 GFX1 nicht: `src/gfx` ist plattformneutral und baut ohne Firmware-Gerüst.
@@ -146,7 +148,8 @@ auf demselben Branch.
 **Abnahme am Gerät (offen, Nutzer):** Der Code aller Tasks baut, die Fachtests
 decken Scheduler, Abspielen und Szenen ab. Was nur das Display zeigt, steht
 noch aus: Speicherbericht und Sekundenzeile im Log, Testbild der HAL (Farben,
-Rahmen, Orientierung), die vier Demo-Szenen ohne Flackern, laufende Balken,
+Rahmen, Orientierung, Querformat; steht das Bild auf dem Kopf, `APP_DISPLAY_ROTATION`
+270), die vier Demo-Szenen ohne Flackern, laufende Balken,
 wechselnde Platzhalter-Phasen und die Bildzeiten. Ablauf:
 [[howto_gfx_preview#Demo am Gerät prüfen]].
 
@@ -262,6 +265,25 @@ wechselnde Platzhalter-Phasen und die Bildzeiten. Ablauf:
   Balken bewegen sich, die Platzhalter-Animationen wechseln ihre Phase; die
   PC-Vorschau zeigt dieselben Bilder; die Bildzeiten stehen im Log.
 
+### GFX8 Querformat
+
+- **Ziel:** Das Gerät zeigt das Bild im Querformat 280 × 240, 90° nach links
+  gedreht gegenüber dem nativen Hochformat des Panels. Die Display-HAL dreht über
+  `APP_DISPLAY_ROTATION` (0/90/180/270, Standard 90) per Achsentausch und
+  Spiegelung; der Zeilen-Offset folgt dem Tausch
+  (`APP_DISPLAY_NATIVE_ROW_OFFSET`). Die Grafik-Engine, die Platzhalter-Größen
+  der Vollbilder und die Streifen (12 Streifen zu 5600 Pixeln) sind auf 280 × 240
+  umgestellt. Das HAL-Testbild und die Demo-Szenen sind für das Querformat neu
+  aufgebaut: Status in zwei Spalten, das Zimmer nach dem Beispiel des Nutzers
+  (Fenster, Lampe, schlafende Katze, Häufchen). Das Warum steht im
+  Entscheidungs-Log ([[decisions]]).
+- **Dateien:** `h/app_config.h`, `src/hal/display.*`, `src/gfx/screen.h`,
+  `src/gfx/sprites.def`, `src/ui/demo.*`, `src/app.cpp`, `tools/fw/test_gfx*.cpp`.
+- **Abnahme:** Build grün und Fachtests der Grafik-Engine; am Gerät (Nutzer)
+  steht das Testbild aufrecht im Querformat, sonst `APP_DISPLAY_ROTATION` auf 270
+  ([[howto_gfx_preview#Demo am Gerät prüfen]]). Beschreibung des Ist-Stands:
+  [[arch_display#Drehung]].
+
 ## Tests und Risiken
 
 - **Neue Fachtests:** `bz run //tools/fw:test` für `sched` und `gfx`
@@ -317,6 +339,11 @@ Für das Nachziehen durch `doc-sync`:
   [[howto_gfx_preview]] (Demo am Gerät prüfen, `--step`), die Firmware-Hinweise in
   [[arch_build_firmware]], [[arch_build]], [[spec_build]] und [[howto_build_flash]]
   sowie die Zeiger in [[plan_system]] (F7, F8, F13).
+- **Nachgezogen (GFX8):** [[arch_display#Drehung]], [[arch_hardware#Display]],
+  [[arch_gfx]], [[arch_firmware]], [[spec_gfx]] (Bildgröße, Demo-Szenen),
+  [[howto_gfx_preview]] (Testbild im Querformat, Drehung 90 ↔ 270) und die
+  Format-Angaben in den Entwürfen ([[plan_system]], [[plan_system_entwurf]],
+  [[plan_system_gfx_entwurf]]).
 - **plan:** [[plan_system_entwurf#Grafik-Engine]] auf Szenen umstellen (O1).
 - **decisions:** Antworten aus den Runden O und P sind eingetragen.
 

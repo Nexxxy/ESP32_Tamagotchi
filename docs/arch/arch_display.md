@@ -7,7 +7,8 @@ status: aktuell
 # Architektur: Display-HAL
 
 Wie das Display am Gerät angesteuert wird: ST7789 über `esp_lcd` am SPI-Bus mit
-DMA, zwei Streifenpuffer, das Testbild. Ist-Stand, datumsfrei. Schaltung, Pins und
+DMA, zwei Streifenpuffer, Drehung ins Querformat, das Testbild. Ist-Stand,
+datumsfrei. Schaltung, Pins und
 bewährte Werte: [[arch_hardware#Display]]; die Ausgabe-Schnittstelle, die die HAL
 bedient: [[spec_gfx#Ausgabe über PixelSink]]; Verdrahtung in der Firmware:
 [[arch_firmware]]; Prüfung am Gerät: [[howto_gfx_preview#Demo am Gerät prüfen]];
@@ -32,10 +33,40 @@ gfx::Engine -> acquireBuffer() -> füllt Puffer -> setWindow() -> push()
 
 Alles läuft im Arduino-Loop-Task; nur die Fertig-Meldung läuft im Interrupt. Die
 HAL ist nur für den ESP32 gebaut (`//src/hal`, [[arch_firmware]]). Konstanten
-(Pins, Takt, Größe, Offset, Farbreihenfolge, Invertierung) stehen in
+(Pins, Takt, Größe, Drehung, Zeilen-Offset, Farbreihenfolge, Invertierung) stehen in
 `h/app_config.h`; `static_assert`s binden Breite und Höhe an die Engine
-(`gfx::kScreenW`, `kScreenH`) und verlangen, dass die Höhe ein Vielfaches der
-Streifenhöhe ist.
+(`gfx::kScreenW`, `kScreenH`), verlangen, dass die Höhe ein Vielfaches der
+Streifenhöhe ist, und dass Breite und Höhe zur Drehung passen.
+
+## Drehung
+
+Das Panel ist nativ ein Hochformat (240 × 280). Das Gerät nutzt es im **Querformat
+280 × 240**: Die Engine sieht ein Bild mit `kScreenW` 280 und `kScreenH` 240
+(`APP_DISPLAY_WIDTH`, `APP_DISPLAY_HEIGHT`), die HAL dreht es über die
+MADCTL-Bits des ST7789. `APP_DISPLAY_ROTATION` gibt die Drehung des Bildes relativ
+zum nativen Hochformat in Grad **gegen den Uhrzeigersinn** an (0, 90, 180 oder
+270; Standard 90, das Bild liegt „nach links gedreht“: seine Oberkante auf dem
+nativen linken Rand des Panels). Die Tabelle bildet die Drehung auf die
+`esp_lcd`-Aufrufe ab (`esp_lcd_panel_swap_xy`, `esp_lcd_panel_mirror`):
+
+| Drehung | Achsen tauschen | x spiegeln | y spiegeln | Bildoberkante liegt am nativen … Rand |
+|---|---|---|---|---|
+| 0 | nein | nein | nein | oberen |
+| 90 | ja | nein | ja | linken |
+| 180 | nein | ja | ja | unteren |
+| 270 | ja | ja | nein | rechten |
+
+- **Zeilen-Offset:** Das Glas nutzt die GRAM-Zeilen 20 bis 299 der 320
+  (`APP_DISPLAY_NATIVE_ROW_OFFSET` = 20, unabhängig von der Drehung). `esp_lcd`
+  addiert den Gap nach dem Achsentausch, deshalb folgt er dem Tausch: mit
+  getauschten Achsen (90, 270) ist er (20, 0), ohne (0, 180) ist er (0, 20).
+- **Breite und Höhe:** Bei 0 und 180 müssen `APP_DISPLAY_WIDTH` 240 und
+  `APP_DISPLAY_HEIGHT` 280 sein, bei 90 und 270 umgekehrt; ein `static_assert`
+  prüft das. Die Engine selbst kennt nur das Querformat (`screen.h`), die Szenen
+  und Sprites sind darauf ausgelegt.
+- Steht das Bild am Gerät auf dem Kopf, genügt `APP_DISPLAY_ROTATION` 270
+  (dann Breite und Höhe unverändert lassen); Abnahme am Gerät:
+  [[howto_gfx_preview#Demo am Gerät prüfen]].
 
 ## Initialisierung
 
@@ -47,7 +78,7 @@ Erfolg tut nichts.
 
 1. **Zählsemaphore** (Obergrenze 2, Start 2): Anzahl der Puffer, die nicht auf dem
    Bus sind.
-2. **Zwei DMA-Puffer** je 4800 Pixel (9600 Byte) aus dem internen, DMA-fähigen
+2. **Zwei DMA-Puffer** je 5600 Pixel (11200 Byte) aus dem internen, DMA-fähigen
    RAM (`heap_caps_malloc` mit `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL`).
 3. **SPI-Bus** `SPI3_HOST` (VSPI) nur schreibend (kein MISO), MOSI 23, SCLK 18,
    DMA-Kanal automatisch, größte Übertragung ein Streifen.
@@ -56,8 +87,8 @@ Erfolg tut nichts.
    IDF 4.4 ist der Bus-Handle die Host-Nummer als Zeiger.
 5. **Panel ST7789** (`esp_lcd_new_panel_st7789`): Reset-Pin 4, 16 Bit je Pixel,
    Farbreihenfolge über `color_space` (BGR, `APP_DISPLAY_BGR`), dann Reset,
-   Init, Invertierung (`APP_DISPLAY_INVERT`), Gap 0/20 (Zeilen-Offset
-   `APP_DISPLAY_ROW_OFFSET`: das Panel nutzt die GRAM-Zeilen 20 bis 299), Display an.
+   Init, Invertierung (`APP_DISPLAY_INVERT`), Achsen tauschen und spiegeln sowie
+   der Gap nach [[#Drehung]], Display an.
 6. **Backlight** (GPIO22, an bei HIGH): Ausgang, zunächst aus; der Bildschirm wird
    mit Schwarz gelöscht (Streifen für Streifen durch die eigene Ausgabe), erst danach
    geht das Licht an, damit kein Inhalt des Panel-RAM aufblitzt.
@@ -93,10 +124,11 @@ Auf jedes `acquireBuffer()` folgt genau ein `push()`, bevor das nächste
 
 ## Testbild
 
-`display::drawTestPattern(sink)` sendet ein Bild aus 240 × 280 Pixeln Streifen für
-Streifen durch die Ausgabe, ohne die Engine; es dient dazu, Farben, Orientierung
-und Offset zu prüfen. Liefert die Ausgabe keinen Puffer (Display nicht bereit),
-ist das Ergebnis `false`. Aufbau, Ursprung links oben:
+`display::drawTestPattern(sink)` sendet ein Bild aus 280 × 240 Pixeln (Querformat)
+Streifen für Streifen durch die Ausgabe, ohne die Engine; es dient dazu, Farben,
+Orientierung, Drehung und Offset zu prüfen. Liefert die Ausgabe keinen Puffer
+(Display nicht bereit), ist das Ergebnis `false`. Aufbau, Ursprung links oben des
+gedrehten Bildes:
 
 - **Rahmen:** 1 Pixel Weiß auf den äußersten Zeilen und Spalten. Alle vier Kanten
   müssen sichtbar sein; ein Zeilen-Offset-Fehler schneidet die obere oder untere
@@ -105,12 +137,13 @@ ist das Ergebnis `false`. Aufbau, Ursprung links oben:
   (`gfx::kCornerRadius`, 26 Pixel) in allen vier Ecken; dort endet der sichere
   Bereich.
 - **Orientierungsblock:** weißer Block 30 × 10 Pixel oben links bei x 30 bis 59,
-  y 8 bis 17.
-- **Farbbalken:** 16 senkrechte Balken zu je 15 Pixeln (x = 15·i bis 15·i + 14) in den
-  Zeilen 40 bis 239, Balken i in der Farbe i der Grundpalette
+  y 8 bis 17; er muss bei aufrecht gelesenem Bild oben links stehen.
+- **Farbbalken:** 16 senkrechte Balken zu je 17 Pixeln (x = 4 + 17·i bis 4 + 17·i + 16,
+  also x 4 bis 275, mittig im Bild) in den Zeilen 40 bis 199, Balken i in der Farbe i
+  der Grundpalette
   ([[spec_gfx#Palette]]), von links: 1 Schwarz, 2 Weiß, 3 Dunkelgrau, 4 Hellgrau,
-  **5 Rot**, 6 Dunkelrot, 7 Orange, 8 Gelb, 9 Grün, 10 Dunkelgrün, **11 Blau**,
-  12 Dunkelblau, 13 Hellblau, 14 Lila, 15 Braun, 16 Rosa.
+  **5 Rot** (x 72 bis 88), 6 Dunkelrot, 7 Orange, 8 Gelb, 9 Grün, 10 Dunkelgrün,
+  **11 Blau** (x 174 bis 190), 12 Dunkelblau, 13 Hellblau, 14 Lila, 15 Braun, 16 Rosa.
 - Alles andere ist schwarz.
 
 Vertauschte Farbkanäle zeigen sich an Rot und Blau (5. und 11. Balken); eine

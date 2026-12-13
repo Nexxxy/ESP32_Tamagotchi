@@ -60,7 +60,9 @@ engine.endScene();                        // ganzes Bild zeichnen
 ## Koordinaten und Clipping
 
 - Pixel, Ursprung links oben, x nach rechts, y nach unten. Das Bild ist
-  240 × 280 Pixel (`kScreenW`, `kScreenH` in `screen.h`).
+  280 × 240 Pixel, Querformat (`kScreenW`, `kScreenH` in `screen.h`); die
+  Display-HAL dreht es auf das native Hochformat des Panels
+  ([[arch_display#Drehung]]).
 - Alles wird an den Bildrand geclippt; Elemente dürfen teilweise oder ganz
   außerhalb liegen. Die runden Ecken (`kCornerRadius`) sind nur eine
   Konstante für den sicheren Bereich, die Engine schneidet sie nicht ab.
@@ -205,7 +207,7 @@ erwartet (s. [[#Ausgabe über PixelSink]]).
 Engine ruft je Streifen in dieser Reihenfolge:
 
 1. `acquireBuffer()`: ein freier Ausgabepuffer mit Platz für mindestens
-   `kStripPixels` (4800) Pixel. Der Aufruf darf blockieren, bis ein Puffer
+   `kStripPixels` (5600) Pixel. Der Aufruf darf blockieren, bis ein Puffer
    frei ist.
 2. Die Engine füllt den Puffer.
 3. `setWindow(x, y, w, h)`: Zielfenster der folgenden Pixel (zeilenweise,
@@ -230,7 +232,7 @@ holt; die Display-HAL verlässt sich darauf ([[arch_display#DMA-Puffer]]).
 | Streifenhöhe | 20 Zeilen (`kStripRows`) | — |
 
 Die Engine nutzt keinen Heap; Szene, Text-Speicher und der Index-Streifen
-(4,8 KB) liegen im `Engine`-Objekt.
+(5,6 KB) liegen im `Engine`-Objekt.
 
 ## Abspielen
 
@@ -340,9 +342,9 @@ Die Szenen, in der Reihenfolge von `sceneName(i)`:
 
 | Name | Schritt-Intervall | Inhalt |
 |---|---|---|
-| `testpattern` | 0 | schwarzer Grund; 1 Pixel weißer Rahmen um das Bild (die runden Ecken schneidet das Display ab) und gelber Rahmen 8 Pixel eingerückt (sicherer Bereich); Überschrift „Testbild“ (Größe 2); 4 × 4 Felder zu 50 × 50 Pixeln mit den 16 Grundfarben in Palettenreihenfolge, je mit Index (Größe 2) und Kurzname (Größe 1) und einem kontrastierenden Rand; unten eine Zeile mit Bildgröße und Eckenradius |
-| `status` | 1000 ms | Überschrift „Status“, die Animation `CAT_BABY_IDLE` (96 × 96) mittig darüber und fünf beschriftete Balken (Hunger, Durst, Energie, Laune, Hygiene; 156 × 18 Pixel, weißer Rand, Marke bei 25 %, Zahl eingeblendet) mit den Werten aus `statusValue` |
-| `room` | 0 | Fenster (`ROOM_WINDOW_SUN` bei (160, 24)), Lampe (`ROOM_LAMP_ON` bei (0, 80)), schlafende Katze (`CAT_BABY_SLEEPING` bei (100, 100)) und ein frisches Häufchen (`ROOM_POO_FRESH` bei (0, 100)), das über der Lampe liegt und die Reihenfolge sichtbar macht |
+| `testpattern` | 0 | schwarzer Grund; 1 Pixel weißer Rahmen um das Bild (die runden Ecken schneidet das Display ab) und gelber Rahmen 8 Pixel eingerückt (sicherer Bereich); Überschrift „Testbild“ (Größe 2); 4 × 4 Felder zu 62 × 40 Pixeln (Raster 260 × 172 bei x 10 bis 269, y 34 bis 205) mit den 16 Grundfarben in Palettenreihenfolge, je mit Index (Größe 2) und Kurzname (Größe 1) und einem kontrastierenden Rand; unten eine Zeile mit Bildgröße und Eckenradius |
+| `status` | 1000 ms | zwei Spalten unter der Überschrift „Status“: links die Animation `CAT_BABY_IDLE` (96 × 96 bei (16, 74)), rechts fünf beschriftete Balken (Hunger, Durst, Energie, Laune, Hygiene; Beschriftung ab x 140, Balken 82 × 20 Pixel bei x 190, y 52 mit 30 Pixeln Abstand, weißer Rand, Marke bei 25 %, Zahl eingeblendet) mit den Werten aus `statusValue` |
+| `room` | 0 | vier Elemente in dieser Zeichenreihenfolge, die Positionen folgen aus den Sprite-Größen: Fenster (`ROOM_WINDOW_SUN`, linke Kante bei x 50, senkrecht mittig), Lampe (`ROOM_LAMP_ON`, oben mittig), schlafende Katze (`CAT_BABY_SLEEPING`, bei einem Drittel der Breite zentriert und senkrecht mittig; sie verdeckt das Fenster absichtlich) und ein frisches Häufchen (`ROOM_POO_FRESH`, unten links); was zuletzt gezeichnet wird, liegt oben |
 | `gallery` | 2000 ms | eine Seite Platzhalter der Sprite-Tabelle, Seite `step mod galleryPageCount()` |
 
 - **Status-Werte:** Jeder Balken läuft als Dreieckswelle zwischen 0 und 100 Prozent
