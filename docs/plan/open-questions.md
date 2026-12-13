@@ -44,17 +44,6 @@ Vorschlag für die Varianten, die das Konzept offen lässt:
 ehrlicher als ein leeres Menü. Nachts darf das Kind alles tun (Runde J), also
 gibt es dort das volle Menü.
 
-## Runde A — Planung der Firmware-Architektur ([[plan_system]])
-
-### A7 Format der Platzhalter-Grafiken
-
-- **A)** Text-Raster: ein Zeichen je Pixel, Palette im Dateikopf, beim Build
-  in C-Arrays umgesetzt (Python-Standardbibliothek).
-- **B)** PNG-Import gleich mitbauen.
-
-**Empfehlung:** A jetzt (diff-bar, im Editor zeichenbar); PNG-Import, sobald
-echte Grafiken kommen.
-
 ## Format einer Frage
 
 Muster zum Kopieren — kein echter Eintrag. Neue Runden stehen über diesem

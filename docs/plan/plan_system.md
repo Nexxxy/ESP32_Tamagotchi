@@ -135,8 +135,8 @@ Begründungen im [[decisions|Entscheidungs-Log]].
 
 ## Offene Fragen
 
-Alle offenen Fragen stehen nummeriert in [[open-questions]]: Runde A
-(A7) aus dieser Planung, D5 zum RTC-Alarm; die Runde B zum Ruhezustand ist beantwortet. Durchgehen mit
+Alle offenen Fragen stehen nummeriert in [[open-questions]], für den
+Basis-Renderer in Runde P ([[plan_system_gfx]]). Durchgehen mit
 `/quest` ([[howto_quest]]). **Konzept** im Titel heißt: Die Antwort gehört
 ins Spielkonzept, nicht nur in die Technik.
 
@@ -166,7 +166,7 @@ Dry-Run.
 | F6 | Persistentes Ereignis-Log | F2 | offen | |
 | F7 | Display-HAL (esp_lcd, DMA) | F0 | offen | |
 | F8 | Grafik-Engine | F7, F13 | offen | |
-| F9 | Asset-Pipeline und Platzhalter-Grafiken | F8, A7 | offen | |
+| F9 | Asset-Pipeline für die echten Grafiken | F8 | offen | |
 | F10 | Tasten | F2 | offen | |
 | F11 | UI-Gerüst nach dem Tasten-Diagramm | F8, F9, F10 | offen | |
 | F12 | Ruhezustand: Display aus, Light Sleep, Wecken, Nachrechnen | F5, F7, F10, F13 | offen | |
@@ -301,12 +301,12 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F9 Asset-Pipeline
 
-- **Ziel:** Text-Raster-Format (A7), Konverter nach C-Header mit
-  `const`-Arrays (landen im Flash), Bazel-Regel, die den Konverter mit dem
-  Python der Toolchain aufruft. Platzhalter: der mit [P] markierte Satz aus
-  [[konzept_spiel_grafik]] (Font, drei Eier, je Tierart ein einfaches Tier
-  mit zwei Phasen, Zimmer mit Fenster und Lampe, Häufchen, Menü- und
-  Status-Icons, „Neu“, „coming soon“).
+- **Ziel:** Grafikformat der echten Grafiken (wird geklärt, wenn sie
+  kommen), Konverter nach C-Header mit `const`-Arrays (landen im Flash),
+  Bazel-Regel, die den Konverter mit dem Python der Toolchain aufruft. Bis
+  dahin zeichnet die Engine für jede Sprite-Kennung einen beschrifteten
+  Platzhalter-Kasten ([[plan_system_gfx]]); eigene Platzhalter-Grafiken gibt
+  es nicht.
 - **Dateien:** `assets/`, `tools/assets/`, `src/gfx/`.
 - **Abnahme:** Build grün; die Flash-Größe der Assets steht in der Map-Datei
   bzw. im Log von F0.
@@ -429,7 +429,7 @@ Für das spätere Nachziehen durch `doc-sync`, je Task:
 - **spec:** `spec_debug_konsole` (Firmware-Befehle; das Protokoll steht
   schon in [[spec_sim#Konsolen-Protokoll]]),
   `spec_spielstand` (Binärformat, Version, CRC), `spec_log`
-  (16-Byte-Eintrag, Ereignis-Katalog), `spec_assets` (Grafikformat, A7).
+  (16-Byte-Eintrag, Ereignis-Katalog), `spec_assets` (Grafikformat).
 - **howto:** `howto_debug` (Konsole, Host-Werkzeug, Log, Screenshot, Zeit,
   Test-Kind), `howto_ota` (WLAN einrichten, Update, Rückfall).
 - **CLAUDE.md:** OTA-Update und Test-Kind-Läufe sind Gerätezugriff wie
@@ -444,5 +444,6 @@ Entscheidungen und Konzept-Folgen sind schon eingetragen ([[decisions]],
 ## Offene Entscheidungen
 
 Stehen in [[open-questions]]. Für den Start von F0 bis F2 und F7 bis F8
-blockiert keine davon; F9 braucht A7. Die Asset-Liste enthält für die Eule einen eigenen
+blockiert keine davon; F9 braucht eine Entscheidung zum Grafikformat,
+sobald echte Grafiken kommen. Die Asset-Liste enthält für die Eule einen eigenen
 Fisch (Platzhalter in anderer Farbe oder anderem Modell, später ersetzbar).

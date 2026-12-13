@@ -130,7 +130,8 @@ Teil 3 — Anzeige und Bedienung (braucht [[plan_system]] F8 bis F11):
 | CO15 | Platzhalter für Spielen, Sauber machen, Baden und Medizin | CO10 | offen | |
 
 Die Tasten in den Zimmer-Varianten (M3) gehen in CO8, CO10 und CO11 ein. Die
-Platzhalter-Grafiken hängen am Format aus A7 ([[plan_system]] F9). Welche
+Platzhalter zeichnet die Grafik-Engine als beschriftete Kästen
+([[plan_system_gfx]]); echte Grafiken kommen mit [[plan_system]] F9. Welche
 Bilder und Animationen Teil 3 braucht, listet [[konzept_spiel_grafik]] als
 Baum; der erste Platzhalter-Satz ist dort mit [P] markiert.
 
@@ -370,7 +371,6 @@ Baum; der erste Platzhalter-Satz ist dort mit [P] markiert.
 ## Offene Entscheidungen
 
 Fragen an den Nutzer stehen in [[open-questions]] (Runde M): M3 Tasten in den
-Zimmer-Varianten. A7 (Format der Platzhalter-Grafiken) betrifft F9 und damit
-CO8 bis CO15. Weiter offen im Konzept, aber für diesen Plan nicht
+Zimmer-Varianten. Weiter offen im Konzept, aber für diesen Plan nicht
 blockierend: Details des Reset-Ablaufs, Dauer und Fitness-Gewinn des
 Nickerchens, Krankheits-Symbol ([[konzept_spiel_werte#Krankheit]]).

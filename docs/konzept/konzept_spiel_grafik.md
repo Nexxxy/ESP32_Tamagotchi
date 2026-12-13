@@ -10,7 +10,9 @@ Teil von [[konzept_spiel]]. Welche Bilder das Spiel braucht, als Baum: jedes
 stehende Bild (Sprite) und jede Animation, die das Konzept verlangt, mit der
 Stelle, an der es sie verlangt. Die Liste ist die Bestellung für die
 Grafiken; wie sie entstehen und gespeichert werden, ist offen
-([[konzept_spiel#Präsentation]], [[open-questions]] A7).
+([[konzept_spiel#Präsentation]]) und wird mit den echten Grafiken geklärt.
+Bis dahin zeichnet die Grafik-Engine für jede Kennung einen beschrifteten
+Platzhalter-Kasten ([[plan_system_gfx]]).
 
 ## Zusammenfassung
 
@@ -246,7 +248,7 @@ Menü- und Status-Icons, „Neu“ und „coming soon“.
 ## Offene Fragen
 
 - Wie die Grafiken entstehen ([[konzept_spiel#Präsentation]]) und in
-  welchem Format sie gespeichert werden ([[open-questions]] A7).
+  welchem Format sie gespeichert werden (mit den echten Grafiken zu klären).
 - Krankheits-Symbol, Reset-Anzeige, Abhol-Animation (s. oben).
 - Ob jede Stufe eigene Grafiken für die Minispiele braucht.
 - Ob die Vorschläge zum Sparen gelten: gemeinsamer Verwandlungs-Effekt,

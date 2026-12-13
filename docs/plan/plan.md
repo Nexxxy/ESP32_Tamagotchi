@@ -30,7 +30,17 @@ Format-Regeln für Plan-Files:
 ## Stand der aktiven Vorhaben
 
 - [[plan_system]]: Firmware-Architektur (Grafik-Engine, Uhr und Spielzeit,
-  Persistenz, Debug-Konsole und Log), geplant, wartet auf das Go.
+  Persistenz, Debug-Konsole und Log), geplant, wartet auf das Go. Als
+  erster Ausschnitt daraus der Basis-Renderer [[plan_system_gfx]]
+  (Scheduler, Zeichen-Schnittstelle mit Szenen und Platzhaltern, Display,
+  PC-Vorschau), Fragen beantwortet, wartet auf das Go.
+- **Code auf Englisch umstellen** (eigener Task): Bezeichner, Parameter,
+  Funktionsnamen und Kommentare im ganzen Bestand (`src/`, `tools/`,
+  Bazel-Regeln, PowerShell- und Python-Skripte) englisch. Ausgenommen: die
+  Parameter-Pfade aus `tools/sim/schema/params.json` bzw. `sim-config.yml`
+  (Konzept und Doku zitieren sie) und Texte, die Menschen lesen (Anzeige am
+  Gerät, Log- und Hilfetexte). Abnahme: Build grün, `bz run //tools/sim:test`
+  grün mit unveränderten Hashes ([[decisions]], P2).
 - [[plan_sim]]: Spiellogik und Pflege-Simulator in C++ (eine Quelle für
   Gerät und Simulator), MSYS2-GCC als PC-Toolchain (alle Tasks S0 bis S13
   erledigt, auch die Umstellung der Analyse-Skripte auf Python mit uv; die

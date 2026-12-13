@@ -33,7 +33,7 @@ src/hal/         einzige Schicht mit Hardwarezugriff
   ota            WLAN und OTA-Empfang (Start-Fenster; Entwicklung: solange das Display an ist)
   sound          MP3-Modul über UART2 (später)
 src/debug/       serielle Konsole, Variablen-Registry, Log-Ausgabe
-assets/          Quelldateien der Grafiken (Text-Raster, A7)
+assets/          Quelldateien der Grafiken (Format mit den echten Grafiken zu klären)
 tools/assets/    Konverter Grafik -> C-Header (Python-Standardbibliothek), Bazel-Regel
 tools/dbg/       Host-Werkzeug: Befehle senden, Log und Screenshot holen (über debugMonitor, REST)
 ```
