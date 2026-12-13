@@ -13,11 +13,13 @@ ihrer Stelle zeichnet die Engine Platzhalter-Kästen mit dem Namen des Sprites.
 Die Entscheidungen dazu stehen im [[decisions|Entscheidungs-Log]] (Fragerunden O und P).
 Lösungsskizze und Annahmen: [[plan_system_gfx_entwurf]].
 
-**Status:** in Umsetzung auf dem Branch `feature/basic_renderer`. Erledigt sind
-GFX0, GFX3 und GFX5 (Grafik-Kern und PC-Vorschau); der Ist-Stand steht in
-[[arch_gfx]] und [[spec_gfx]], die Bedienung in [[howto_gfx_preview]]. Offen
-sind Gerüst, Scheduler, Teilbilder mit Takt, Display-HAL und die Demo am
-Gerät (GFX1, GFX2, GFX4, GFX6, GFX7). Am erledigten Task steht ein
+**Status:** Code fertig auf dem Branch `feature/basic_renderer`: alle Tasks
+GFX0 bis GFX7. Der Ist-Stand steht in [[arch_gfx]], [[spec_gfx]] (Engine),
+[[arch_firmware]], [[spec_sched]] (Gerüst, Scheduler) und [[arch_display]]
+(Display-HAL), die Bedienung in [[howto_gfx_preview]]. **Offen ist die Abnahme am
+Gerät** durch den Nutzer: Flashen, Testbild und Demo ansehen, Log lesen
+([[howto_gfx_preview#Demo am Gerät prüfen]]); sie betrifft GFX1, GFX2, GFX6 und
+GFX7. Danach lässt sich der Plan archivieren. Am erledigten Task steht ein
 Abschluss-Beleg (Datum, Commit oder Verweis).
 
 ## Ziel
@@ -43,19 +45,19 @@ Abschluss-Beleg (Datum, Commit oder Verweis).
    so lange endlos. Das erledigt die Engine allein: Sie weiß aus den fps ihrer Animationen, wann sie das nächste Mal
    aufgerufen werden muss, und stellt sich dafür einen Timer der
    „MicroTimerLib 2“ ([[plan_system_entwurf#Scheduler]]), die dafür als
-   Erstes entsteht. Ohne Animation und ohne neues Bild tickt sie gar nicht.
-   (GFX4; gebaut ist erst das Vollbild mit `renderFull`.)
+   Erstes entsteht. Ohne Animation und ohne neues Bild tickt sie gar nicht
+   (GFX4, [[spec_gfx#Abspielen]]).
 6. **Speicher wie geplant:** kein voller Bildpuffer, Streifen-Renderer mit
-   Teilbereichen ([[plan_system_entwurf#Grafik-Engine]]). Die Streifen sind
-   gebaut, die Teilbereiche folgen mit GFX4.
+   Teilbereichen ([[plan_system_entwurf#Grafik-Engine]]); Streifen und
+   Teilbereiche sind gebaut.
 
 ## Antworten auf die Fragen im Auftrag
 
-- **Gibt es die MicroTimerLib 2 schon?** Nein. Entschieden und entworfen ist
-  sie ([[decisions]], D1; [[plan_system_entwurf#Scheduler]]; Task F13), Code
-  gibt es keinen. Die Version 1.0 liegt im Nachbarprojekt unter
-  `D:\projekte\arduino\projekt_UHR\lib\MicroTimerLib` (`TimeManager`,
-  `Timer`, `ToggleTimer`) und dient als Vorbild, nicht als Kopie.
+- **Gibt es die MicroTimerLib 2 schon?** Sie entstand mit GFX2
+  ([[spec_sched]]; entschieden und entworfen in [[decisions]], D1, und
+  [[plan_system_entwurf#Scheduler]]; Task F13). Die Version 1.0 liegt im
+  Nachbarprojekt unter `D:\projekte\arduino\projekt_UHR\lib\MicroTimerLib`
+  (`TimeManager`, `Timer`, `ToggleTimer`) und diente als Vorbild, nicht als Kopie.
 - **Braucht es die RTC jetzt schon?** Nein. Renderer, Scheduler und Display
   laufen auf der Echtzeit aus `esp_timer`. Die RTC braucht erst die Wanduhr
   (F3, F4: Tag und Nacht, Aus-Zeit) und damit der Spielkern am Gerät
@@ -65,16 +67,15 @@ Abschluss-Beleg (Datum, Commit oder Verweis).
 
 ## Ist-Zustand
 
-- **Firmware:** [src/main.cpp:11](../../src/main.cpp#L11) ist ein
-  Hello-World (`setup` mit `Serial.begin` und Boot-Marker, `loop` mit
-  `delay(1000)` und einer Log-Zeile). Ein Ziel `:app` in
-  [src/BUILD.bazel:44](../../src/BUILD.bazel#L44), gnu++17. Die Firmware
-  bindet die Grafik-Engine nicht ein.
-- **Kein Scheduler, kein Display-Code:** `src/` enthält außer `main.cpp` den
-  plattformneutralen Kern `src/core` (Spiellogik, Zufall, Balancing,
-  Konsole), die Grafik-Engine `src/gfx` und die Demo-Szenen `src/ui`
-  (GFX3, GFX5).
-- **Display-Treiber im SDK vorhanden:** `esp_lcd` (mit ST7789) und `driver`
+- **Firmware:** `src/main.cpp` ruft nur `app::boot()` und `app::run()`;
+  `src/app.*` verdrahtet Logger, Speicherbericht, Display, Scheduler, Engine und
+  Demo, `src/hal/power.*` wartet, `src/hal/display.*` ist das Display
+  ([[arch_firmware]], [[arch_display]]). Das Ziel `:app` in `src/BUILD.bazel`
+  (gnu++17) bindet Scheduler, Engine, Demo und HAL ein.
+- **Plattformneutral daneben:** der Kern `src/core` (Spiellogik, Zufall,
+  Balancing, Konsole, Scheduler `src/core/sched`), die Grafik-Engine `src/gfx` und
+  die Demo-Szenen `src/ui`.
+- **Display-Treiber im SDK:** `esp_lcd` (mit ST7789) und `driver`
   (SPI-Master mit DMA) werden schon gelinkt
   ([libs/pIO-IDF/BUILD.bazel:352](../../libs/pIO-IDF/BUILD.bazel#L352)); die
   Header liegen unter `libs/pIO-IDF/include/esp_lcd/include`. In IDF 4.4
@@ -89,7 +90,7 @@ Abschluss-Beleg (Datum, Commit oder Verweis).
   für den ESP32 und über `host_cc_binary`
   ([tools/toolchain/host_binary.bzl:69](../../tools/toolchain/host_binary.bzl#L69))
   als PC-Programm; Fachtests laufen mit `bz run //tools/sim:test` (Spielkern,
-  Simulator) und `bz run //tools/fw:test` (Grafik), nicht im Build-Kommando
+  Simulator) und `bz run //tools/fw:test` (Grafik, Scheduler), nicht im Build-Kommando
   ([[decisions]], G14).
 - **Schon entschieden:** Farben als 8-bit-Index in eine Palette mit 256
   Einträgen RGB565 (A5); kein Vektor-Renderer, Formen berechnet die Engine
@@ -111,9 +112,8 @@ geklärt.
 Stehen in [[plan_system_gfx_entwurf]]: Module, Zeichen-Schnittstelle mit
 Beispiel, die Punkte zu Szene, Farben, Balken, Streifen, Sprite-Kennungen,
 Animation, Platzhaltern, Font, Takt und Speicher, der Scheduler, die
-verworfenen Alternativen und die Annahmen des Plans. Der Entwurf kennzeichnet,
-was zu GFX4 gehört und noch nicht gebaut ist (`tick`, `nextDueUs`, Teilbilder,
-eigener Timer).
+verworfenen Alternativen und die Annahmen des Plans. Wo Skizze und Code
+abweichen, gilt der Code ([[spec_gfx]], [[spec_sched]]).
 
 ## Tasks
 
@@ -125,13 +125,13 @@ lesen die Logs über den debugMonitor.
 | ID | Task | Hängt ab von | Status | Beleg |
 |---|---|---|---|---|
 | GFX0 | Sprite-Kennungen der Grafik-Liste englisch mit Altersstufe (`doc-sync`) | — | erledigt | 2026-12-13, [[konzept_spiel_grafik]] |
-| GFX1 | Gerüst: `app`, `hal/power`, Speicherbericht, Pins | — | offen | |
-| GFX2 | Scheduler „MicroTimerLib 2“ (Echtzeit) mit Fachtests | GFX1 | offen | |
+| GFX1 | Gerüst: `app`, `hal/power`, Speicherbericht, Pins | — | erledigt | 2026-12-13, Commit `ffe3f65`; Speicherbericht im Log am Gerät (Nutzer) noch zu prüfen |
+| GFX2 | Scheduler „MicroTimerLib 2“ (Echtzeit) mit Fachtests | GFX1 | erledigt | 2026-12-13, Commit `ffe3f65`, Fachtests in `//tools/fw:test`; Takt des Demo-Timers am Gerät (Nutzer) noch zu prüfen |
 | GFX3 | Grafik-Kern: DTOs, Szene, Rasterer, Font, Platzhalter | GFX0 | erledigt | 2026-12-13, Branch `feature/basic_renderer` |
-| GFX4 | Szene abspielen: Animationsphasen, Teilbilder, eigener Takt | GFX2, GFX3 | offen | |
+| GFX4 | Szene abspielen: Animationsphasen, Teilbilder, eigener Takt | GFX2, GFX3 | erledigt | 2026-12-13, Commit `46b6297`, Fachtests in `//tools/fw:test` |
 | GFX5 | PC-Vorschau als Bilddatei | GFX3 | erledigt | 2026-12-13, Branch `feature/basic_renderer`, Testbild der Szene `room` |
-| GFX6 | Display-HAL: ST7789 über esp_lcd, DMA, Testbild | GFX1, GFX3 | offen | |
-| GFX7 | Demo-Szenen am Gerät und in der Vorschau | GFX4, GFX5, GFX6 | offen | |
+| GFX6 | Display-HAL: ST7789 über esp_lcd, DMA, Testbild | GFX1, GFX3 | erledigt | 2026-12-13, Commit `d6a6a48`; Testbild ohne vertauschte Farben und ohne Versatz am Gerät (Nutzer) noch zu prüfen |
+| GFX7 | Demo-Szenen am Gerät und in der Vorschau | GFX4, GFX5, GFX6 | erledigt | 2026-12-13, Commit `e18b63b`, Vorschau mit `--step`; Szenen ohne Flackern, Balken, Phasen und Bildzeiten im Log am Gerät (Nutzer) noch zu prüfen |
 
 GFX2 und GFX3 sind unabhängig voneinander; GFX5 und GFX6 ebenso. GFX3 braucht
 GFX1 nicht: `src/gfx` ist plattformneutral und baut ohne Firmware-Gerüst.
@@ -140,8 +140,15 @@ GFX1 nicht: `src/gfx` ist plattformneutral und baut ohne Firmware-Gerüst.
 ersten Testbild auf dem PC. Testszene ist das Zimmer aus dem Beispiel des
 Nutzers (Lampe bei (0,80), schlafende Katze bei (100,100), Häufchen bei
 (0,100), als Szene `room` in `src/ui/demo`); das Häufchen liegt über der
-Lampe und zeigt so die Reihenfolge. GFX1, GFX2, GFX4, GFX6 und GFX7 folgen
-danach.
+Lampe und zeigt so die Reihenfolge. GFX1, GFX2, GFX4, GFX6 und GFX7 folgten
+auf demselben Branch.
+
+**Abnahme am Gerät (offen, Nutzer):** Der Code aller Tasks baut, die Fachtests
+decken Scheduler, Abspielen und Szenen ab. Was nur das Display zeigt, steht
+noch aus: Speicherbericht und Sekundenzeile im Log, Testbild der HAL (Farben,
+Rahmen, Orientierung), die vier Demo-Szenen ohne Flackern, laufende Balken,
+wechselnde Platzhalter-Phasen und die Bildzeiten. Ablauf:
+[[howto_gfx_preview#Demo am Gerät prüfen]].
 
 ### GFX1 Gerüst
 
@@ -278,6 +285,15 @@ danach.
   Ändert sich ein Wert oft (z. B. ein Balken im Sekundentakt), kostet das
   jedes Mal ein Vollbild; die Zähler aus GFX4 zeigen es. Reicht das nicht,
   ist ein späteres Aktualisieren einzelner Elemente der Ausweg.
+- **Bekannte Grenze (Animationen starten bei jedem Umbau neu):** `endScene()`
+  startet alle Animationen der Szene wieder bei Phase 1. Eine Szene, die für einen
+  geänderten Wert neu aufgebaut wird, setzt deshalb auch ihre Animationen zurück.
+  Die Status-Szene der Demo baut darum nur alle 1000 ms neu auf, ein Vielfaches
+  der 500 ms Phasenzeit ihrer Animation (2 fps), damit die Phasen einmal
+  durchlaufen. Bei schnelleren Werten oder langsameren Animationen bliebe die
+  Animation auf Phase 1 stehen. Für das Spiel (Zustand ändert sich selten) genügt das;
+  sonst ist das Aktualisieren einzelner Elemente ohne Neustart der Animationen
+  der Ausweg (Beschreibung des Ist-Verhaltens: [[spec_gfx#Szene und Aufrufe]]).
 - **Watchdog:** Ein Vollbild braucht rund 27 ms; der Tick der Engine läuft
   in der kooperativen Schleife, die durch `power::idle` regelmäßig abgibt.
 - **Viele Animationen mit krummen fps:** Jede eigene fps bringt eigene
@@ -292,12 +308,13 @@ Für das Nachziehen durch `doc-sync`:
   [[howto_gfx_preview]], [[konzept_spiel_grafik]] (Code-Namen), `CLAUDE.md`
   (`//tools/fw:test` neben `//tools/sim:test`), Zeiger in [[plan_system]] (F8,
   F13, F7).
-- **arch:** mit GFX1, GFX2, GFX6 und GFX7 neue Note für die Firmware-Module
-  (`arch_firmware` bzw. Abschnitte in [[arch_gfx]], Topic `system`):
-  Hauptschleife, Scheduler, Display-HAL; [[arch_hardware#Display]]: Satz
-  „bindet das Display noch nicht ein“ ersetzen (erst mit GFX6).
-- **spec:** [[spec_gfx]] um `tick`/`nextDueUs` und die Zähler ergänzen (GFX4).
-- **howto:** Demo am Gerät ansehen (GFX7), in [[howto_gfx_preview]].
+- **Nachgezogen (GFX1, GFX2, GFX4, GFX6, GFX7):** [[arch_firmware]] (Gerüst,
+  Hauptschleife, Timer, Demo, Log), [[arch_display]] (Display-HAL),
+  [[spec_sched]] (Scheduler), [[arch_gfx]] und [[spec_gfx]] (Abspielen, Zähler,
+  Platzhalter-Layout, Demo-Szenen), [[arch_hardware#Display]],
+  [[howto_gfx_preview]] (Demo am Gerät prüfen, `--step`), die Firmware-Hinweise in
+  [[arch_build_firmware]], [[arch_build]], [[spec_build]] und [[howto_build_flash]]
+  sowie die Zeiger in [[plan_system]] (F7, F8, F13).
 - **plan:** [[plan_system_entwurf#Grafik-Engine]] auf Szenen umstellen (O1).
 - **decisions:** Antworten aus den Runden O und P sind eingetragen.
 

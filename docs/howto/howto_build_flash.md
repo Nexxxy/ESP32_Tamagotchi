@@ -44,7 +44,7 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
 4. Mit `-Strict` ist auch eine Abweichung von `firmware.bin` ein Fehler.
 5. Bei einer Warnung zu `firmware.bin` den Framework-Pfad prüfen: Der Referenz-Hash
    gilt nur für `C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`
-   und den Referenz-Sketch. Die Firmware in `src/main.cpp` loggt über
+   und den Referenz-Sketch. Die Firmware (`src/main.cpp`, `src/app.cpp`) loggt über
    NexLogMonitor und ist nicht der Referenz-Sketch; die Warnung zu `firmware.bin`
    ist deshalb erwartet, die drei übrigen Images müssen exakt stimmen.
 
@@ -68,8 +68,10 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
    debugMonitor sind das die Live-Zeilen des Projekts (der Port bleibt beim
    debugMonitor, `--port` und `--baud` haben keine Wirkung); sonst die serielle
    Ausgabe über miniterm (115200 Baud, Port aus `ESP_PORT`, oder `'--' --port COM5`).
-2. Erwartet: einmal pro Sekunde eine Log-Zeile `Hello ESP32 NodeMCU #<Zähler>`
-   (beim Start davor der Boot-Marker `#NEXLOG BOOT reason=…`).
+2. Erwartet: einmal pro Sekunde eine Log-Zeile `alive #<Zähler> …`; beim Start
+   davor der Boot-Marker `#NEXLOG BOOT reason=…`, der Speicherbericht und die
+   Zeilen des Displays (Aufbau der Zeilen: [[arch_firmware#Log-Zeilen]]; die Demo am
+   Display prüfen: [[howto_gfx_preview#Demo am Gerät prüfen]]).
 3. Beenden mit Strg+C (debugMonitor) bzw. Strg+] (miniterm).
 4. Einen miniterm-Monitor schließen, bevor erneut geflasht wird.
 

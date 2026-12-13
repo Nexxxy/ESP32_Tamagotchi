@@ -219,8 +219,8 @@ Der Bazel-Build erzeugt dieselben Images wie der PlatformIO-Referenzbuild in
   (`C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`) und mit
   dem Referenz-Sketch als `src/main.cpp`: Der Build bildet die Quellpfade der Libs
   auf diesen Pfad ab, damit die `__FILE__`-Strings im Image gleich sind. Der
-  Windows-Benutzername steht deshalb im Image. `src/main.cpp` loggt über
-  NexLogMonitor und ist damit nicht der Referenz-Sketch: `firmware.bin` weicht
+  Windows-Benutzername steht deshalb im Image. Die Firmware (`src/main.cpp`,
+  `src/app.cpp`) loggt über NexLogMonitor und ist damit nicht der Referenz-Sketch: `firmware.bin` weicht
   vom Golden-Hash ab, `verify-image.ps1` meldet dafür die Warnung; die drei
   exakten Dateien bleiben maßgeblich.
 - Code, der `__DATE__` oder `__TIME__` benutzt, macht ein Image zeitabhängig; der

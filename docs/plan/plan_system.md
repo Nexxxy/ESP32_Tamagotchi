@@ -160,15 +160,15 @@ Dry-Run.
 | ID | Task | Hängt ab von | Status | Beleg |
 |---|---|---|---|---|
 | F0 | Modul-Gerüst und Speicher-Messung | — | offen | |
-| F13 | Scheduler „MicroTimerLib 2“, schlanke `main.cpp` | F0 | offen | |
+| F13 | Scheduler „MicroTimerLib 2“, schlanke `main.cpp` | F0 | teilweise erledigt | GFX1, GFX2 in [[plan_system_gfx]]; Konsolenbefehl `timers` offen (F2); Abnahme am Gerät offen |
 | F1 | Log-Kern (live, Reset-Grund, `RTC_NOINIT`-Ring) | F0 | offen | |
 | F2 | Debug-Konsole, Variablen-Registry, Host-Werkzeug | F1 | offen | |
 | F3 | RTC-Treiber DS1307/DS3231 | F0 | offen | |
 | F4 | Uhr und Spielzeit mit Debug-Eingriffen | F2, F3 | offen | |
 | F5 | Spielstand, Heartbeat, Aus-Zeit-Rahmen | F4, F13 | offen | |
 | F6 | Persistentes Ereignis-Log | F2 | offen | |
-| F7 | Display-HAL (esp_lcd, DMA) | F0 | offen | |
-| F8 | Grafik-Engine | F7, F13 | offen | |
+| F7 | Display-HAL (esp_lcd, DMA) | F0 | teilweise erledigt | GFX6 in [[plan_system_gfx]]; Dimmen des Backlights offen; Abnahme am Gerät offen |
+| F8 | Grafik-Engine | F7, F13 | teilweise erledigt | GFX3, GFX4, GFX5, GFX7 in [[plan_system_gfx]]; Screenshot über die Konsole offen |
 | F9 | Asset-Pipeline für die echten Grafiken | F8 | offen | |
 | F10 | Tasten | F2 | offen | |
 | F11 | UI-Gerüst nach dem Tasten-Diagramm | F8, F9, F10 | offen | |
@@ -286,8 +286,9 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F7 Display-HAL
 
-- **Geplant in [[plan_system_gfx]]:** Task GFX6 setzt die Display-HAL mit
-  `PixelSink` um.
+- **Umgesetzt in [[plan_system_gfx]] (GFX6):** Display-HAL mit `PixelSink`,
+  zwei DMA-Puffern und Testbild ([[arch_display]]); Backlight nur an/aus, das
+  Dimmen über LEDC bleibt hier offen. Die Abnahme am Gerät steht aus.
 - **Ziel:** ST7789 über `esp_lcd` (SPI 40 MHz, DMA): Init mit BGR,
   Invertierung, Offset 20, 240×280; Fenster setzen, Pixelstreifen senden
   (asynchron, mit Fertig-Meldung); Backlight an GPIO22, dimmbar über LEDC.
@@ -299,8 +300,9 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 - **Teilweise erledigt in [[plan_system_gfx]]:** Szenen-Engine mit
   Streifen-Renderer, Palette, Font, Platzhaltern und PC-Vorschau stehen
-  (GFX3, GFX5; [[arch_gfx]], [[spec_gfx]]); Teilbilder und eigener Takt
-  folgen mit GFX4, der Screenshot über die Konsole bleibt hier.
+  (GFX3, GFX5; [[arch_gfx]], [[spec_gfx]]), ebenso Teilbilder mit eigenem
+  Takt (GFX4) und die Demo-Szenen am Gerät (GFX7); der Screenshot über die
+  Konsole bleibt hier.
 - **Ziel:** Palette, Objekt-Pool, Dirty-Rects, Streifen-Renderer mit
   Doppelpuffer, Objekt-Typen nach [[plan_system_entwurf#Grafik-Engine]], Pixel-Font,
   Screenshot über die Konsole (`screen`), PNG-Umsetzung im Host-Werkzeug.
@@ -358,8 +360,9 @@ aus F5/F12 rechnet dann mit den echten Regeln. Sound (MP3-Modul) ist zurückgest
 
 ### F13 Scheduler
 
-- **Geplant in [[plan_system_gfx]]:** Task GFX2 baut den Scheduler (Echtzeit)
-  als Voraussetzung für den Takt der Grafik-Engine (GFX4).
+- **Umgesetzt in [[plan_system_gfx]] (GFX1, GFX2):** Scheduler (Echtzeit,
+  [[spec_sched]]), `power::idle`, `main.cpp` und `app.*` ([[arch_firmware]]);
+  der Konsolenbefehl `timers` fehlt bis F2, die Abnahme am Gerät steht aus.
 - **Ziel:** `src/core/sched` nach [[plan_system_entwurf#Scheduler]];
   `hal/power` wartet wach per `vTaskDelay` bis zur nächsten Fälligkeit
   (Schlaf in F12); `main.cpp` in der Form aus dem Entwurf, Verdrahtung in

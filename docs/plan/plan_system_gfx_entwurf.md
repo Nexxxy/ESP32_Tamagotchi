@@ -8,19 +8,18 @@ status: aktiv
 
 Teil von [[plan_system_gfx]] (dort Ziel, Ist-Zustand, Tasks, Tests und
 Risiken). Diese Note trägt die Lösungsskizze und die Annahmen des Plans. Was
-gebaut ist (GFX0, GFX3, GFX5), beschreiben [[arch_gfx]] und [[spec_gfx]]; wo
-Skizze und Code abweichen, gilt der Code.
+gebaut ist, beschreiben [[arch_gfx]] und [[spec_gfx]] (Engine), [[arch_firmware]],
+[[arch_display]] und [[spec_sched]] (Gerüst, Display, Scheduler); wo Skizze und
+Code abweichen, gilt der Code.
 
-**Noch nicht gebaut** (GFX4): `tick(nowUs)`, `nextDueUs()`, der eigene
-Scheduler-Timer der Engine, Teilbilder je Animation und die zugehörigen Zähler.
-Auch GFX1/GFX2 (Gerüst, Scheduler), GFX6 (Display-HAL) und GFX7 (Demo am
-Gerät) fehlen. Die Punkte „Animation“, „Takt“ und „Speicher“ unten sind für sie
-entworfen; heute zeichnet jedes `endScene()` ein Vollbild.
+Alle Tasks GFX0 bis GFX7 sind gebaut; offen ist nur die Abnahme am Gerät
+([[plan_system_gfx]]). Die Punkte „Animation“, „Takt“ und „Speicher“ unten sind der
+Entwurf dazu.
 
 Bezeichner und Kommentare im Code sind englisch ([[decisions]]). Eine Szene
 entsteht mit drei Aufrufen: `clear(background)` setzt den Hintergrund und
 leert die Szene, `beginScene()` öffnet die Definition, `endScene()` schließt
-sie ab; dann zeichnet die Engine (und soll ab GFX4 abspielen).
+sie ab; dann zeichnet die Engine und spielt die Animationen ab.
 
 ## Lösungsskizze
 
@@ -60,8 +59,9 @@ class Engine {
   void box(const Box2d&);  void text(const Text2d&);  void bar(const Bar2d&);
   void endScene();                // scene complete: full redraw
   void renderFull(uint64_t nowUs);// full redraw at a given time (preview, tests)
-  void tick(uint64_t nowUs);      // GFX4, not built: redraw animations whose phase changed
-  uint64_t nextDueUs() const;     // GFX4, not built: next phase change, or "never"
+  void tick(uint64_t nowUs);      // GFX4: redraw animations whose phase changed
+  uint64_t nextDueUs() const;     // GFX4: next phase change, or "never"
+  void attach(sched::Scheduler*); // GFX4: the engine keeps one timer "gfx" in it
 };
 }
 ```
@@ -80,7 +80,7 @@ engine.endScene();
 - **Szene:** Der Game Core (über die Anzeige-Schicht) definiert eine Szene
   einmal; die Engine speichert ihre Elemente als Liste in Reihenfolge. Am
   Ende der Definition zeichnet sie die ganze Szene einmal neu (Vollbild,
-  rund 27 ms) und soll danach nur noch die Animationen abspielen (GFX4),
+  rund 27 ms) und spielt danach nur noch die Animationen ab (GFX4),
   endlos, bis eine neue Szene kommt oder das Display ausgeht. Eine neue Szene
   wird nicht mit der alten verglichen, sondern immer komplett gezeichnet;
   ändert sich ein Wert (z. B. ein Balken), definiert die Anzeige die Szene
@@ -108,14 +108,15 @@ engine.endScene();
   `OWL_SENIOR_SICK`); Arten `CAT`, `DOG`, `OWL`, Stufen `BABY`, `CHILD`,
   `TEEN`, `ADULT`, `SENIOR`. Die Kennungen in [[konzept_spiel_grafik]] sind
   genau diese Code-Namen, eine Namenswelt für Liste, Grafiken und Code.
-- **Animation (GFX4 für das Abspielen):** Alle Animationen einer Szene
+- **Animation (GFX4):** Alle Animationen einer Szene
   beginnen mit dem Ende der Definition bei der ersten Phase
-  (`phase = (now − start) * fps / 1000 mod Phasenzahl`, fps aus der
+  (`phase = floor((now − start) * fps / 1 000 000) mod Phasenzahl`, fps aus der
   Sprite-Tabelle). Wechselt die Phase einer Animation, zeichnet die Engine
   nur ihr Rechteck neu, mit allen Elementen der Szene, die es schneiden, in
   ihrer Reihenfolge; so bleibt „wer später kommt, liegt oben“ auch beim
-  Teilbild richtig. Gebaut ist die Phasenberechnung für das Vollbild
-  (`renderFull`).
+  Teilbild richtig. Grenze: Jedes `endScene()` startet alle Animationen wieder
+  bei Phase 1, auch beim Neuaufbau für einen geänderten Wert
+  ([[plan_system_gfx#Tests und Risiken]]).
 - **Platzhalter:** Die Sprite-Tabelle (eine Quelle, X-Makro) nennt je
   Kennung Name, Größe, Phasenzahl und fps. Gezeichnet wird ein Kasten mit
   Rahmen und dem Namen in kleiner Schrift; bei Animationen steht darin eine
@@ -129,8 +130,8 @@ engine.endScene();
   eigener Font im Spielstil kann sie später ersetzen, ohne die Engine zu
   ändern.
 - **Takt (GFX4):** Die Engine hält genau einen einmaligen Echtzeit-Timer im
-  Scheduler, der `Gfx::tick` ruft. `endScene()` stellt ihn auf „sofort“; nach
-  jedem Tick stellt die Engine ihn auf den nächsten Phasenwechsel aller
+  Scheduler, der `tick` ruft. Nach `endScene()` und nach jedem Tick stellt die
+  Engine ihn auf den nächsten Phasenwechsel aller
   Animationen (`nextDueUs`) oder löscht ihn, wenn nichts animiert. Es gibt
   keinen festen Bildtakt; bei 1 bis 5 fps je Animation tickt sie nur so oft
   wie nötig. In `main` steht deshalb kein eigener Grafik-Aufruf: Der
@@ -188,7 +189,7 @@ exklusive rechte untere Ecke in `fromCorners`.
 - Balken horizontal, Füllung von links, gerundet auf ganze Pixel, `percent`
   auf 0 bis 100 begrenzt.
 - Wechseln mehrere Animationen im selben Tick die Phase, werden
-  überlappende Rechtecke zusammengefasst; mehr als 8 führen zu einem
+  überlappende oder sich berührende Rechtecke zusammengefasst; mehr als 8 führen zu einem
   Vollbild (GFX4).
 - `sched` und `gfx` loggen nicht selbst (die Log-Hülle für plattformneutralen
   Code kommt mit F1); sie liefern Zähler und Fehlercodes, `app` loggt über

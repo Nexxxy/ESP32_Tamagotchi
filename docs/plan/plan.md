@@ -33,7 +33,7 @@ Format-Regeln für Plan-Files:
   Persistenz, Debug-Konsole und Log), geplant, wartet auf das Go. Als
   erster Ausschnitt daraus der Basis-Renderer [[plan_system_gfx]]
   (Scheduler, Zeichen-Schnittstelle mit Szenen und Platzhaltern, Display,
-  PC-Vorschau), Fragen beantwortet, wartet auf das Go.
+  PC-Vorschau), Code fertig, die Abnahme am Gerät (Nutzer) steht aus.
 - **Code auf Englisch umstellen** (eigener Task): Bezeichner, Parameter,
   Funktionsnamen und Kommentare im ganzen Bestand (`src/`, `tools/`,
   Bazel-Regeln, PowerShell- und Python-Skripte) englisch. Ausgenommen: die

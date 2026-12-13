@@ -96,9 +96,12 @@ Die Verdrahtung im Einzelnen:
 
 Panel und Ansteuerung sind am funktionierenden Aufbau des Schwesterprojekts
 „ESP32 PV-Monitor“ bestätigt (gleiches Board, gleiches Display, dort
-`h/tft_setup.h`). Die Tamagotchi-Firmware bindet das Display noch nicht ein; die
-Software-Einstellungen unten sind **bewährte Einstellungen aus dem
-PV-Monitor-Projekt**, kein Ist-Stand dieser Firmware.
+`h/tft_setup.h`). Die Tamagotchi-Firmware steuert das Display über die
+Display-HAL mit `esp_lcd` (ohne TFT_eSPI): Aufbau, Initialisierung und Testbild
+stehen in [[arch_display]], die Werte in `h/app_config.h`. Die Software-Einstellungen
+unten sind die **im PV-Monitor-Projekt bewährten Einstellungen** (Bibliothek
+TFT_eSPI); die HAL setzt dieselben Werte über `esp_lcd` um (Farbreihenfolge über
+`color_space`, Invertierung, Zeilen-Offset 20 als Gap, 40 MHz, dieselben Pins).
 
 **Panel (bestätigt):**
 

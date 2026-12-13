@@ -43,8 +43,8 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 
 | Pfad | Inhalt |
 |---|---|
-| `src/` | eigene Quellen (`main.cpp`) und `BUILD.bazel` mit den Firmware-Zielen |
-| `h/` | eigene Header (`app_config.h`), Ziel `//h:headers` |
+| `src/` | eigene Quellen (`main.cpp`, `app.*`, `hal/`, `core/`, `gfx/`, `ui/`; [[arch_firmware]]) und `BUILD.bazel` mit den Firmware-Zielen |
+| `h/` | eigene Header (`app_config.h`: Baudrate, Display-Pins und -Werte), Ziel `//h:headers` |
 | `libs/pIO-IDF/` | vorkompiliertes ESP-IDF-SDK (Header, Archive, Linker-Skripte, Bootloader-ELF); Kopie aus PlatformIO, git-ignoriert, eingecheckt sind nur die Lockfiles und `BUILD.bazel` |
 | `libs/arduino_esp32/` | Arduino-Core samt Variante `nodemcu-32s`, binärgetreue Kopie, eingecheckt |
 | `libs/NexLogMonitor/`, `libs/SoftwareSerial/`, `libs/ghostl/` | Logger der Firmware und seine Fremd-Abhängigkeiten, eingecheckt ([[arch_build_libs#Logging-Libs]]) |
