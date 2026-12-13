@@ -835,9 +835,54 @@ void demoGallery() {
     expectGlyph(r, gfx::glyphRows('p'), 30, 231, 1, Color::LightGray, Color::Black, "footer starts with 'p' at (30,231)");
 }
 
+// gfx::isVisible: rounded corners, radius 26 (hand-computed expectations).
+// Pixel centers against the circle around (26, 26): (x + 0.5 - 26)^2 + (y + 0.5 - 26)^2 <= 26^2.
+// Row 0: (21.5 - 26)^2 + 25.5^2 = 670.5 <= 676 visible, x = 20: 680.5 > 676 invisible.
+// A pixel center can never lie exactly on the circle (odd^2 + odd^2 = 2 mod 8, 4 r^2 = 0 mod 8),
+// so the "<=" has no tie case; the nearest cases are the neighbours checked here.
+void cornerVisibility() {
+    check(gfx::kCornerRadius == 26, "test assumes radius 26");
+    // Top-left corner.
+    check(!gfx::isVisible(0, 0), "(0,0) hidden");
+    check(!gfx::isVisible(20, 0) && gfx::isVisible(21, 0), "row 0: first visible pixel is x = 21");
+    check(!gfx::isVisible(0, 20) && gfx::isVisible(0, 21), "column 0: first visible pixel is y = 21");
+    check(!gfx::isVisible(7, 7) && gfx::isVisible(8, 8) && gfx::isVisible(8, 7) && gfx::isVisible(7, 8) &&
+              !gfx::isVisible(7, 6),
+          "diagonal: (7,7) and (7,6) hidden, (8,8), (8,7), (7,8) visible");
+    check(gfx::isVisible(25, 25) && gfx::isVisible(26, 0) && gfx::isVisible(0, 26), "corner square borders visible");
+    // The other three corners mirror it.
+    const int W = gfx::kScreenW, H = gfx::kScreenH;
+    check(!gfx::isVisible(W - 1, 0) && !gfx::isVisible(W - 21, 0) && gfx::isVisible(W - 22, 0), "top-right");
+    check(!gfx::isVisible(0, H - 1) && !gfx::isVisible(0, H - 21) && gfx::isVisible(0, H - 22), "bottom-left");
+    check(!gfx::isVisible(W - 1, H - 1) && !gfx::isVisible(W - 21, H - 1) && gfx::isVisible(W - 22, H - 1) &&
+              !gfx::isVisible(W - 1, H - 21) && gfx::isVisible(W - 1, H - 22),
+          "bottom-right");
+    // Edges, center, outside the screen.
+    check(gfx::isVisible(W / 2, 0) && gfx::isVisible(W / 2, H - 1) && gfx::isVisible(0, H / 2) &&
+              gfx::isVisible(W - 1, H / 2) && gfx::isVisible(W / 2, H / 2),
+          "edge middles and center visible");
+    check(!gfx::isVisible(-1, 100) && !gfx::isVisible(100, -1) && !gfx::isVisible(W, 100) && !gfx::isVisible(100, H),
+          "outside the screen hidden");
+    // Whole screen against an independent floating point check (center distance from the corner circle center).
+    long hidden = 0;
+    bool same = true;
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+            const double cx = x < 26 ? 26.0 : (x >= W - 26 ? W - 26.0 : x + 0.5);
+            const double cy = y < 26 ? 26.0 : (y >= H - 26 ? H - 26.0 : y + 0.5);
+            const double ddx = x + 0.5 - cx, ddy = y + 0.5 - cy;
+            const bool expected = ddx * ddx + ddy * ddy <= 26.0 * 26.0;
+            if (expected != gfx::isVisible(x, y)) same = false;
+            if (!gfx::isVisible(x, y)) ++hidden;
+        }
+    check(same, "matches the floating point circle test on every pixel");
+    check(hidden > 0 && hidden % 4 == 0, "hidden pixel count is a multiple of 4 (symmetric corners)");
+}
+
 }  // namespace
 
 void gfxCases() {
+    runCase("gfx rounded corner visibility (isVisible)", cornerVisibility);
     runCase("gfx draw order", drawOrder);
     runCase("gfx clipping at the four screen edges", clipping);
     runCase("gfx Box2d::fromCorners (exclusive corner)", fromCorners);

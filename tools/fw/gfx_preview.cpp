@@ -1,7 +1,7 @@
 // PC preview of the graphics engine: renders a demo scene (src/ui/demo) through a memory
 // sink into an image file. Standard library only (BMP 24 bit, PNG uncompressed).
 //
-//   bz run //tools/fw:gfx_preview '--' <scene> <out.(bmp|png)> [--time <ms>] [--step <n>] [--scale <n>] [--corners]
+//   bz run //tools/fw:gfx_preview '--' <scene> <out.(bmp|png)> [--time <ms>] [--step <n>] [--scale <n>] [--corners] [--no-mask]
 //
 //   <scene>      name of a demo scene (an unknown name lists the available ones, exit 2)
 //   <out>        output file; the extension (.bmp or .png) selects the format. A relative path
@@ -10,6 +10,9 @@
 //   --step <n>   demo step of the scene (status values, gallery page), default 0
 //   --scale <n>  integer pixel enlargement (default 1)
 //   --corners    overlay the rounded display corners (radius 26 px) as a thin magenta line
+//   --no-mask    do not hide the pixels outside the rounded corners. By default they are drawn in
+//                dark gray (0x202020, the bezel) because the device does not show them
+//                (gfx::isVisible).
 //
 // Exit codes: 0 ok, 1 output file error, 2 usage error or unknown scene.
 
@@ -32,18 +35,24 @@ namespace {
 
 uint64_t zeroClock() { return 0; }
 
+// Gray level of the pixels outside the rounded display corners (not visible on the device).
+// Very dark gray rather than black, so the corner shape stays visible on black backgrounds.
+constexpr uint8_t kBezel = 0x20;
+
 void usage(FILE* out) {
     std::fprintf(out,
-                 "usage: gfx_preview <scene> <out.bmp|out.png> [--time <ms>] [--step <n>] [--scale <n>] [--corners]\n"
+                 "usage: gfx_preview <scene> <out.bmp|out.png> [--time <ms>] [--step <n>] [--scale <n>] [--corners] [--no-mask]\n"
                  "  <scene>      demo scene name (list printed for an unknown name)\n"
                  "  <out>        image file; extension .bmp (24 bit) or .png (uncompressed)\n"
                  "               relative paths resolve against BUILD_WORKING_DIRECTORY\n"
                  "  --time <ms>  moment shown after the scene start (animation phase), default 0\n"
                  "  --step <n>   demo step of the scene (status values, gallery page), default 0\n"
                  "  --scale <n>  enlarge every pixel n times (1..16), default 1\n"
-                 "  --corners    overlay the rounded display corners (radius %d px)\n"
+                 "  --corners    overlay the rounded display corners (radius %d px) as a magenta line\n"
+                 "  --no-mask    do not hide the pixels outside the rounded corners (by default they\n"
+                 "               are drawn in the bezel color 0x%02X%02X%02X, as on the real panel)\n"
                  "scenes:",
-                 gfx::kCornerRadius);
+                 gfx::kCornerRadius, kBezel, kBezel, kBezel);
     for (size_t i = 0; i < ui::sceneCount(); ++i) std::fprintf(out, " %s", ui::sceneName(i));
     std::fprintf(out, "\n");
 }
@@ -212,6 +221,7 @@ int main(int argc, char** argv) {
     uint32_t step = 0;
     int scale = 1;
     bool corners = false;
+    bool mask = true;
     int positional = 0;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -220,6 +230,8 @@ int main(int argc, char** argv) {
             return 0;
         } else if (a == "--corners") {
             corners = true;
+        } else if (a == "--no-mask") {
+            mask = false;
         } else if ((a == "--time" || a == "--scale" || a == "--step") && i + 1 < argc) {
             char* end = nullptr;
             const long v = std::strtol(argv[++i], &end, 10);
@@ -278,6 +290,7 @@ int main(int argc, char** argv) {
         for (int x = 0; x < gfx::kScreenW; ++x) {
             uint8_t r, g, b;
             sink.rgb(x, y, r, g, b);
+            if (mask && !gfx::isVisible(x, y)) r = g = b = kBezel;
             for (int dy = 0; dy < scale; ++dy)
                 for (int dx = 0; dx < scale; ++dx) img.set(x * scale + dx, y * scale + dy, r, g, b);
         }

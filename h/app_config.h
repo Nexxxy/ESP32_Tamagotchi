@@ -29,7 +29,9 @@
 /* Native GRAM row offset of the panel: the 240x280 glass uses the GRAM rows 20..299 of 320
  * (centered, 20 spare rows on both sides), independent of the rotation. */
 #define APP_DISPLAY_NATIVE_ROW_OFFSET 20
-#define APP_DISPLAY_BGR      1    /* color order BGR (verified on the panel) */
+/* Color order of the panel: 0 = RGB, 1 = BGR (MADCTL bit 3). This panel is RGB order, verified
+ * by a photo of the test pattern (with 1, red and blue were swapped). */
+#define APP_DISPLAY_BGR      0
 #define APP_DISPLAY_INVERT   1    /* color inversion on (INVON) */
 
 #endif /* APP_CONFIG_H */

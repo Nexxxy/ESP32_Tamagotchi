@@ -146,6 +146,7 @@ void bootDisplay() {
     }
     Log::info << "display: init ok in " << ms << " ms (" << APP_DISPLAY_WIDTH << "x"
               << APP_DISPLAY_HEIGHT << ", rot " << APP_DISPLAY_ROTATION << ", "
+              << (APP_DISPLAY_BGR ? "BGR" : "RGB") << ", "
               << (APP_DISPLAY_SPI_HZ / 1000000) << " MHz)"
               << Log::endd;
 
