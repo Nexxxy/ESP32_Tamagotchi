@@ -148,7 +148,7 @@ Nutzers (Lampe bei (0,80), schlafende Katze bei (100,100), Häufchen bei
 Lampe und zeigt so die Reihenfolge. GFX1, GFX2, GFX4, GFX6 und GFX7 folgten
 auf demselben Branch.
 
-**Abnahme am Gerät (Nutzer, teilweise erledigt):** Der Code aller Tasks baut, die
+**Abnahme am Gerät (Nutzer, erledigt):** Der Code aller Tasks baut, die
 Fachtests decken Scheduler, Abspielen und Szenen ab. Am Gerät geprüft:
 
 - **Querformat:** Die Drehung 90 stimmt; das Bild steht aufrecht, wenn das Board
@@ -157,8 +157,7 @@ Fachtests decken Scheduler, Abspielen und Szenen ab. Am Gerät geprüft:
 - **Demo:** läuft stabil (rund 17 Minuten): keine Warnungen, der Heap bleibt
   konstant; ein Vollbild braucht rund 27 ms, Teilbilder (Ticks) 4 bis 17 ms.
 - **Farben:** stimmen erst mit der Farbreihenfolge RGB (mit BGR waren Rot und Blau
-  vertauscht, [[decisions]]). **Erneute Prüfung nach dem nächsten Flashen steht
-  aus:** Testbild (5. Balken Rot, 11. Blau) und alle vier Demo-Szenen.
+  vertauscht, [[decisions]]); mit RGB vom Nutzer am Testbild bestätigt.
 - **Runde Ecken:** Inhalt in den Ecken ist am Gerät unsichtbar (Anfang der
   Galerie-Beschriftung oben links); die PC-Vorschau blendet diese Pixel nun aus
   ([[spec_gfx#Koordinaten und Clipping]]). Die Szene `room` ist neu angeordnet
@@ -166,8 +165,8 @@ Fachtests decken Scheduler, Abspielen und Szenen ab. Am Gerät geprüft:
   nicht entschieden.
 - **Neuer Flash (RGB, neues `room`):** geflasht mit Farbreihenfolge RGB und dem
   neuen Zimmer-Layout; Init-Zeile im Log `display: init ok in 150 ms (280x240,
-  rot 90, RGB, 40 MHz)`, keine Warnungen. **Die Sichtprüfung der Farben durch
-  den Nutzer steht noch aus.**
+  rot 90, RGB, 40 MHz)`, keine Warnungen. Sichtprüfung durch den Nutzer: Testbild
+  und Farben in Ordnung, beide Häufchen vollständig sichtbar.
 
 Ablauf der Prüfung: [[howto_gfx_preview#Demo am Gerät prüfen]].
 
