@@ -7,9 +7,9 @@
 namespace app {
 
 // Once from setup(): serial port, logger (boot marker), memory report, display (with test
-// pattern), timers: "alive" (one log line per second with the engine counters), and after a
-// few seconds the graphics demo ("demo-start", "demo", engine timer "gfx"; skipped with a
-// warning if the display failed).
+// pattern), timers: "alive" (one log line per second with the frame counters), and after a
+// few seconds the visualization demo on src/visu ("demo-start", "frame", "demo"; skipped with
+// a warning if the display failed).
 void boot();
 
 // One pass of loop(): runs the due timers, then waits until the next one is due.
