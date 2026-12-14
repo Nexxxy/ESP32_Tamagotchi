@@ -81,7 +81,7 @@ Solange die Minispiele nicht gebaut sind, gibt es für Spielen, Sauber machen,
 Baden und Medizin keinen Ablauf: Die Aktion wirkt sofort und gelingt (Spielen
 zählt als voll gelungen), kurz erscheint „coming soon“, dann geht es zurück ins
 Zimmer ([[konzept_spiel_bedienung#Platzhalter „coming soon“]], technisch
-[[plan_core]] CO15). Die echten Minispiele ersetzen diesen Platzhalter.
+Vorhaben „Spielkern“ in [[todo]]). Die echten Minispiele ersetzen diesen Platzhalter.
 
 ## Offene Fragen
 

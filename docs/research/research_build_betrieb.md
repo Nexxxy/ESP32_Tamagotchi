@@ -6,7 +6,7 @@ status: aktuell
 
 # Research: Flashen, Gerätetest und netzfreier Betrieb
 
-Befunde aus dem Betrieb des Bazel-Builds (T9 bis T11 in [[plan_build]]): das
+Befunde aus dem Betrieb des Bazel-Builds (T9 bis T11 in `plan_build`): das
 Flash- und Monitor-Ziel, die Port-Erkennung in `setup.ps1`, der Test am Gerät,
 `bazel vendor` und der Build ohne Netz. Fortsetzung von [[research_build_firmware]]
 (9.15-9.20), [[research_build_umgebung]] (9.9-9.11), [[research_build_core]]

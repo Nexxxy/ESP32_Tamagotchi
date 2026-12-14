@@ -6,7 +6,7 @@ status: aktuell
 
 # Research: Referenzbuild mit PlatformIO
 
-Befunde aus dem Referenzbuild (T3 in [[plan_build]]): ein serieller Sketch,
+Befunde aus dem Referenzbuild (T3 in `plan_build`): ein serieller Sketch,
 gebaut mit PlatformIO, dessen Compiler-/Linker-Zeilen, Image-Erzeugung und
 Artefakte die Messlatte für den Bazel-Build sind. Ab 9.7 folgen Befunde aus
 dem Bau der Xtensa-Toolchain unter Bazel (T4). Der Befund zum SDK-Paket (T5)
@@ -55,7 +55,7 @@ Compiler-Version aus dem `.comment` der erzeugten Objekte und aus dem ELF.
 - Es wird keine Library kompiliert, und es gibt keinen Assembler-Aufruf: weder
   Core noch Variante enthalten eine `.S`-Datei.
 
-**Konsequenz:** Die Toolchain-Wahl (gcc 8.4.0) aus [[plan_build]] E3 ist am
+**Konsequenz:** Die Toolchain-Wahl (gcc 8.4.0) aus `plan_build` E3 ist am
 Build selbst belegt. T4 baut die `cc_toolchain` für genau diesen Compiler;
 `.S`-Regeln sind für den ersten Wurf nicht nötig. Die Response-Dateien sind
 ein PlatformIO-Mittel gegen die Kommandozeilenlänge, kein Teil der Referenz,
@@ -133,7 +133,7 @@ nach `libs/arduino_esp32/` kopiert werden? ^9-3
 - Die Objekte gehen per `gcc-ar rc` und `ranlib` ins Archiv
   `libFrameworkArduino.a`.
 - Eine `.S`-Datei gibt es weder im Core noch in der Variante. Die frühere
-  Angabe „46 Dateien `.c/.cpp/.S`" in [[plan_build]] war damit ungenau.
+  Angabe „46 Dateien `.c/.cpp/.S`" in `plan_build` war damit ungenau.
 
 **Konsequenz:** T6 kopiert Core und Variante vollständig (auch die 58
 nicht kompilierten Dateien, wegen der Randbedingung „alle Quellen im Repo")
@@ -391,6 +391,6 @@ minimalem PATH ohne MSYS2 und im VS-Code-ähnlichen Aufruf.
 sind erklärt und ohne Wirkung aufs Objekt außer Pfaden. T5/T6 messen die
 Pfadlängen der eigenen Dateien, weil der Toolchain-Spielraum nur 31 Zeichen
 beträgt; T6 setzt `-fmacro-prefix-map` um ([[research_build_core#^9-14]]).
-Weitere Hinweise für spätere Tasks stehen an T5-T7 in [[plan_build]]. Die
+Weitere Hinweise für spätere Tasks stehen an T5-T7 in `plan_build`. Die
 Entscheidungen zu Modulversionen, Host-Erkennung, Toolchain-Ort und PATH stehen
 in [[decisions]].

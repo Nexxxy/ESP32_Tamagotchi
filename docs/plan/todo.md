@@ -9,14 +9,13 @@ hub: true
 Der Zettel für alles, was auffällt, aber gerade nicht dran ist: Bugs,
 Feature-Ideen, Schönheitsfehler, „das müsste man mal nachsehen".
 
-**Hier wird nur gesammelt, nicht geplant.** Sobald etwas konkret genug für
-eine Umsetzung ist, wandert es nach [[plan]] (eigene Zeile in der Tabelle
-oder eigene `plan_<topic>.md`) und wird hier gestrichen. Erledigtes wird
-gelöscht, nicht abgehakt — die Historie steht in git.
+**Hier wird nur gesammelt, nicht geplant.** Was konkret wird, startet mit
+`/feature-start` (Entwurf, s. [[doc-guide#Entwürfe und Planungsmodus]]) und
+wird hier gestrichen. Erledigtes wird gelöscht, nicht abgehakt — die
+Historie steht in git.
 
-Abgrenzung zum Backlog in [[plan]]: dort stehen bewusst zurückgestellte
-Folge-Tasks aus abgeschlossener Arbeit, also Dinge, die schon einmal
-durchdacht wurden. Hier steht das Rohmaterial davor.
+Das ist der Backlog des Projekts: vom losen Rohmaterial (Bug, Idee) bis zum
+durchgeplanten, noch offenen Vorhaben.
 
 ## So trägst du ein
 
@@ -28,8 +27,18 @@ Notizen sind besser als keine.
 - `[UI]` — Anzeige, Layout, Wording
 - `[Frage]` — „stimmt das eigentlich?", noch kein Befund
 - `[Aufräumen]` — Technische Schuld, Refactoring
+- `[Vorhaben]` — durchdachtes, offenes Vorhaben; Details in git
 
 Wenn du weißt, wo es steckt, häng die Datei dran — das spart die Suche.
+
+## Vorhaben
+
+Durchgeplante, noch offene Vorhaben aus den aufgelösten Plan-Notes; der alte Stand steht in git (`git show e11292d:docs/plan/<name>.md`). Beim nächsten `/feature-start` daraus einen Entwurf machen.
+
+- `[Vorhaben]` **Basis-Renderer, erstes Bild am Display:** Gerüst (`app`, `hal/power`, Speicherbericht, Pins), Scheduler „MicroTimerLib 2“, Grafik-Kern mit Szenen, DTOs und Platzhaltern, Szenen abspielen (Animationsphasen, Teilbilder, eigener Takt), PC-Vorschau als Bilddatei, Display-HAL ST7789 (esp_lcd, DMA), Demo-Szenen (GFX1–GFX7). Fragen beantwortet, wartet auf das Go. Stand: `plan_system_gfx`.
+- `[Vorhaben]` **Firmware-Architektur, Rest nach dem Basis-Renderer:** Log-Kern mit Reset-Grund und `RTC_NOINIT`-Ring, Debug-Konsole mit Variablen-Registry, RTC-Treiber DS1307/DS3231, Uhr und Spielzeit, Spielstand und Heartbeat, persistentes Ereignis-Log, Asset-Pipeline (braucht eine Entscheidung zum Grafikformat), Tasten, UI-Gerüst nach dem Tasten-Diagramm, Ruhezustand, Start in zwei Stufen mit OTA-Fenster und Rollback, Test-Kind gegen das Gerät (F0–F15). Stand: `plan_system`, Entwurf `plan_system_entwurf`, Debug `plan_system_debug`.
+- `[Vorhaben]` **Spielkern auf dem Gerät, Anzeige und Bedienung:** getrennte Zufallsströme, `GameSession` mit Tierart, Schwierigkeit und Engel-Zähler, Spielzeit und Wanduhr getrennt, Nachrechnen „Gerät an“/„Gerät aus“ samt Aus-Zeit-Boden, Spielstand-Format, Zimmer und Varianten, Status-Ansicht, Menüs, Betreuung mit Sperrcode, Ereignis-Bilder, Start/Ei-Auswahl/Reset/„Uhr stellen“, Platzhalter für die Minispiele (CO1–CO15). Dabei die Lampen-Prüfung (Taghell) als Übergang umsetzen (vorher vor 8:00, jetzt ab 8:00) statt „Uhrzeit == 8:00“; der Simulator-Kern macht das noch nicht. Offene Fragen: Runde M in [[open-questions]]. Stand: `plan_core`.
+- `[Aufräumen]` **Code auf Englisch umstellen** (eigener Task): Bezeichner, Parameter, Funktionsnamen und Kommentare in `src/`, `tools/`, Bazel-Regeln, PowerShell- und Python-Skripten englisch. Ausgenommen: Parameter-Pfade aus `tools/sim/schema/params.json` bzw. `sim-config.yml` und Texte, die Menschen lesen (Anzeige, Log- und Hilfetexte). Abnahme: Build grün, `bz run //tools/sim:test` grün mit unveränderten Hashes ([[decisions]]).
 
 ## Bugs
 
@@ -44,6 +53,8 @@ _(leer)_
 
 - `[Idee]` Pflege-Simulator um einen Aus-Modus erweitern: Gerät stundenweise aus (z. B. über Nacht), nachgerechnet nach den Aus-Regeln mit Schonzeit-Raten für Nachtstunden ([[konzept_spiel_tag#Wenn das Gerät aus ist]]); prüft, ob Ausschalten nie bestraft und nie belohnt (`tools/html-helper/pflege_sim.html`, simuliert bisher „Gerät immer an“).
 
+- `[Idee]` OTA zur Laufzeit im fertigen Gerät: WLAN per Tasten-Kombination in einem Menü einschalten oder über einen eigenen Kippschalter (braucht einen freien GPIO, Schaltplan [[arch_hardware]]). Bis dahin ist WLAN in der Entwicklungsphase an, solange das Display an ist.
+
 ## UI / Anzeige
 
 - `[UI]` Monitor-Optionen (DTR/RTS, `--raw`, `--eol`) nur bei Bedarf ergänzen; weitere esptool-Optionen (`--verify`, `erase_flash`) gibt es bewusst nicht (`tools/esp/flash.bzl`).
@@ -56,8 +67,11 @@ _(leer)_
 - `[Frage]` Windows-Pfadbudget: `--experimental_platform_in_output_dir` würde den Konfigurationsordner `x64_windows-fastbuild` auf `esp32-fastbuild` kürzen (6 Zeichen, experimentell), falls das Budget knapp wird ([[research_build#^9-7]]).
 - `[Frage]` `__DATE__`/`__TIME__` in eigenem Code macht Images zeitabhängig (die Toolchain redigiert nicht); der Firmware-Hash gilt nur beim Framework-Pfad der Referenz, der Benutzername steht im Image ([[spec_build]], `tools/ps/verify-image.ps1`).
 
+- `[Frage]` Konzept: Dauer und Fitness-Gewinn des Nickerchens sind noch nicht festgelegt ([[konzept_spiel_tag]], [[konzept_spiel_werte]]).
+
 ## Aufräumen
 
+- `[Aufräumen]` `DATUM_OK` (Ausnahme für `review-<Datum>`-Referenzen) in `docs/_hooks/check_links.py` ist ohne Reviews toter Code.
 - `[Aufräumen]` Python-Installation und `penv`-Pakete (z. B. pyserial) sind nicht von Bazel verfolgt, nur über `python_version` und `esptool_version` abgesichert (`tools/esp/esp_tools.bzl`).
 - `[Aufräumen]` `bz` lenkt `TMP`/`TEMP` für Aktionen nicht um: Abgebrochene Builds hinterlassen gcc-Temp-Dateien (`cc*.s`) in `%TEMP%`; der Bazel-Server legt `bazel-jni.*`-Ordner in `_build\tmp` an, die `clean --expunge` nicht entfernt (`bz.ps1`).
 - `[Aufräumen]` `bz mod` geht ohne Netz nicht; `MODULE.bazel.lock` enthält eine maschinenabhängige Zeile (pybind11-Erweiterung, `FILE:@@//_build/...`), die auf einem anderen Klonpfad mit `--lockfile_mode=error` abbrechen könnte ([[research_build_betrieb#^9-26]]).

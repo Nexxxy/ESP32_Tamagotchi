@@ -19,7 +19,6 @@ Die verbindlichen Spielregeln für diesen Vault. Einstieg: [[index]].
 | `plan` | Was kommt? | Futur, Ziel-Status je Task | `plan/` |
 | `howto` | Wie führe ich X aus? | Imperativ | `howto/` |
 | `konzept` | Wie soll das Spiel sein? (Spielidee, Mechaniken, Erlebnis) | Präsens, Zielbild; offene Punkte markiert | `konzept/` |
-| `review` | Abgeschlossene Reviews | eingefroren | `archive/reviews/` |
 | `meta` | Doku über die Doku | — | Wurzel |
 
 ### Die Ist-Stand-Regel (arch und spec)
@@ -34,17 +33,18 @@ Altstand, kein Zeitpunkt, an dem etwas beschlossen wurde. Konkret verboten:
 
 **Erlaubt ist genau eine Ausnahme: die Referenz.** Wo man nachlesen kann,
 warum etwas so ist, darf verlinkt werden — `[[decisions]]`, ein Befund
-`[[research_<topic>#^9-12]]`, ein eingefrorener Plan oder ein
-`review-JJJJ-MM-TT`-Dateiname. Die Referenz trägt das Datum, der Fließtext
+`[[research_<topic>#^9-12]]`. Die Referenz trägt das Datum, der Fließtext
 nicht.
 
 Falsch: „Der Cache läuft seit 2026-07-17 über einen Index, vorher über
 einen Voll-Scan."
 Richtig: „Der Cache läuft über einen Index (s. [[decisions]])."
 
-Wird etwas geändert, werden die betroffenen Notes **im selben
-Arbeitsschritt** nachgezogen — nicht später. Veraltete Doku ist schlimmer
-als keine.
+Wird etwas geändert, werden die betroffenen Notes nachgezogen: kleine
+Änderungen ohne Entwurf **im selben Arbeitsschritt**, Features mit Entwurf
+**einmal bei `/feature-finish`** (s. [[#Entwürfe und Planungsmodus]]).
+Grundsatz: Die Doku stimmt an Merge-Punkten, auf `main` immer. Veraltete
+Doku ist schlimmer als keine.
 
 `_hooks/check_links.py` prüft das: Datumsangaben in arch/spec sind ein
 Fehler, Altstand-Formulierungen eine Warnung mit Fundstelle.
@@ -85,9 +85,9 @@ verlinkt den Befund. Einstieg: [[konzept_spiel#Wo die Zahlen stehen]].
 
 ```yaml
 ---
-type: arch          # arch|spec|decision|research|plan|howto|konzept|review|meta
+type: arch          # arch|spec|decision|research|plan|howto|konzept|meta
 topic: system       # Subsystem, s. u. — entfällt bei Hubs
-status: aktuell     # aktuell|aktiv|abgeschlossen|eingefroren
+status: aktuell     # aktuell|aktiv|abgeschlossen
 ---
 ```
 
@@ -97,8 +97,7 @@ status: aktuell     # aktuell|aktiv|abgeschlossen|eingefroren
   [[topics]] eingetragen, bevor es vergeben wird, sonst entsteht ein
   Synonym-Wildwuchs.
 - **`status`**: `aktuell` für Ist-Stand-Notes, `aktiv` für laufende Pläne
-  und Konzepte in Arbeit,
-  `abgeschlossen` für erledigte, `eingefroren` für alles im Archiv.
+  und Konzepte in Arbeit, `abgeschlossen` für erledigte.
 - **`hub: true`** markiert Hub-Notes. Nur die tragen kein `topic`.
 - Kein `updated:`-Feld — Obsidian kennt `file.mtime`, das pflegt niemand
   von Hand.
@@ -122,6 +121,7 @@ auf eine andere Bezug nimmt, wird verlinkt — dafür sind Backlinks da.
 
 - **Dateinamen**: `<typ>_<topic>.md`, flach im Typ-Ordner, keine weitere
   Ordnertiefe. Geschnittene Teile heißen `<typ>_<topic>_<teil>.md`.
+  Einzige Ausnahme: der Entwurf `draft_<slug>.md` (nur in `plan/`).
 - **Links sind Wikilinks**: `[[arch_<topic>]]`. Kein Pfad, keine `.md`.
 - **Alias nur, wenn er etwas hinzufügt**: `[[arch_<topic>|das Subsystem]]`
   ja — ein Alias, der bloß den Dateinamen wiederholt, nein.
@@ -157,22 +157,60 @@ wird der Status auf „abgelöst" gesetzt, mit Link auf die ablösende. Auch
 verworfene Optionen und „bewusst nicht gebaut" sind Entscheidungen und
 stehen hier gleichberechtigt.
 
-## 7. Archivierung
+## Entwürfe und Planungsmodus
 
-Ist ein Plan fertig:
+Ein Feature läuft über **einen Entwurf**, nicht über mehrere Plan-Notes. Die
+Entscheidungen dahinter stehen in [[decisions]].
 
-1. `status: abgeschlossen` setzen (mitsamt Abschluss-Beleg am Task),
-2. Datei nach `archive/plans/` verschieben, `status: eingefroren`.
+**Start mit `/feature-start <Idee>`.** Die Hauptsession schätzt die Größe ein
+(ein Vorschlag an den Nutzer, keine eigene Entscheidung):
 
-Mehr nicht — die Base nimmt ihn automatisch aus dem aktiven Hub. Reviews
-gehen nach `archive/reviews/`.
+| Stufe | Merkmal | Ablauf |
+|---|---|---|
+| klein | Einzeiler, Bugfix, eine Datei | kein Entwurf, kein Branch; doc-sync direkt |
+| mittel | mehrere Dateien, klare Richtung | Entwurf, Branch optional (fragen) |
+| groß | Konzeptfragen, PoC nötig, mehrere Sitzungen | Entwurf, Branch empfehlen (fragen) |
 
-**Archiv-Notes werden inhaltlich nicht fortgeschrieben, sind aber
-editierbar.** Der Inhalt bleibt der Stand zum Zeitpunkt des Einfrierens —
-er wird nicht aktualisiert, umformuliert oder ergänzt. Kaputte Links dürfen
-und sollen dort trotzdem repariert werden: Eine Note, die man nicht anfassen
-darf, kann man auch nicht in Ordnung halten, und der Link-Checker prüft das
-Archiv mit.
+Branch und Entwurf werden nie automatisch angelegt, sondern auf Nachfrage.
+
+**Der Entwurf** liegt als `plan/draft_<slug>.md`; es gibt **höchstens einen**
+(ein zweiter Start verweist auf den offenen). Er ist kurz (Grenze rund
+**300 Zeilen**, darüber ist das Feature zu groß geschnitten) und zeigt den
+Stand der Idee: überschreiben statt anhängen, nur bei Ergebnissen
+aktualisieren, nicht bei Zwischenständen. Kopf: Branch (falls vorhanden) und
+`Basis <Commit>`. Abschnitte: Ziel bzw. Problem, Lösungsskizze,
+Entscheidungen (vorläufig), Offene Fragen, Erkenntnisse aus dem PoC,
+Doku-Impact, Tasks. Vorlage: `_templates/plan.md`.
+
+**Planungsmodus** gilt, solange ein Entwurf existiert:
+
+- Geschrieben wird nur der Entwurf; `arch/`, `spec/`, `konzept/`,
+  `decisions/` und [[open-questions]] bleiben unberührt. Kein doc-sync.
+- Keine Doku-Werkzeuge (Link-Checker, `befunde.py`); geprüft wird einmal bei
+  `/feature-finish`.
+- Fragen eines offenen Entwurfs stehen nur im Entwurf; `/quest draft` geht sie
+  durch ([[howto_quest]]).
+- Code und PoC dürfen entstehen, Erkenntnisse kommen als kurzer Punkt in den
+  Entwurf, nicht nach `research/` oder `arch/`. Code ist kein Muss: auch reine
+  Planung und Konzeptarbeit läuft so.
+
+**Abschluss mit `/feature-finish`:** Entwurf und Diff seit der Basis lesen,
+offene Ergebnis-Fragen klären, Vorschau im Chat, nach dem OK des Nutzers
+schreibt die Hauptsession Konzept und Entscheidungen, ein **gebündelter**
+doc-sync-Lauf zieht arch/spec/howto/README nach, der Entwurf wird gelöscht,
+der Link-Checker läuft.
+
+**Nach dem Abschluss bleibt von der Planung nichts übrig** — kein Entwurf,
+keine Plan-Note, kein Archiv. Was bleibt, ist das Ergebnis in der
+Ist-Stand-Doku und das Warum im Log. Die Historie steht in git.
+
+## 7. Pläne auflösen
+
+Es gibt kein Archiv. Ein abgeschlossenes Vorhaben wird in die
+Ist-Stand-Doku eingearbeitet (`arch/`, `spec/`, `konzept/`, `howto/`), das
+Warum kommt ins Log [[decisions]], offene Reste werden Zeilen in [[todo]].
+Danach werden Pläne und Reviews **gelöscht**; ihren letzten Stand holt man bei
+Bedarf aus git.
 
 ## 8. Werkzeuge
 
@@ -181,10 +219,11 @@ Python-Standardbibliothek:
 
 - **`_hooks/check_links.py`** — prüft jeden Wikilink gegen existierende
   Notes, Überschriften und Block-IDs; prüft Frontmatter gegen das Vokabular
-  aus Abschnitt 2 und meldet zu große Notes (`archive/` ausgenommen, dort
-  wird nichts mehr fortgeschrieben). **Testzahlen** („N Tests", „Tests: N",
-  „+N Tests", „N passed") sind in jeder Note außer `archive/` ein Fehler —
-  diese Prüfung kennt keinen Ausnahme-Marker. **Satzreste** in arch/spec —
+  aus Abschnitt 2 und meldet zu große Notes. Für Entwürfe gilt: höchstens
+  ein `plan/draft_*.md` (sonst Fehler), ein `draft_*.md` außerhalb von
+  `plan/` ist ein Fehler, ein Entwurf über rund 300 Zeilen ein Hinweis.
+  **Testzahlen** („N Tests", „Tests: N", „+N Tests", „N passed") sind in
+  jeder Note ein Fehler — diese Prüfung kennt keinen Ausnahme-Marker. **Satzreste** in arch/spec —
   eine Zeile, die mit einem Komma oder mit `und**` beginnt — meldet er als
   Hinweis, dort ist beim Entfernen einer Datumsangabe etwas stehengeblieben.
   Exit 2 bei Fehlern. Läuft als SubagentStop-Hook nach jedem doc-sync-Lauf.
@@ -199,10 +238,16 @@ Python-Standardbibliothek:
   deklariert, damit ein Schnitt nachvollziehbar und wiederholbar ist.
 - **`_templates/`** — Vorlagen je Typ für den Templates-Core-Plugin.
 
+In der Entwurfsphase laufen die Werkzeuge nicht; geprüft wird einmal bei
+`/feature-finish`.
+
 ## 9. Pflege durch den doc-sync-Agenten
 
 Der `doc-sync`-Agent zieht die Doku nach Code-Änderungen nach. Er hält sich
 an diesen Leitfaden, ändert nur die von der Änderung betroffenen Stellen und
-formuliert korrekte Abschnitte nicht um. Er legt keine Ordner an und
-schreibt unter `archive/` nichts inhaltlich fort (kaputte Links reparieren
-ist erlaubt, s. Abschnitt 7).
+formuliert korrekte Abschnitte nicht um. Er legt keine Ordner an.
+
+In der Entwurfsphase (es existiert eine `plan/draft_*.md`) ändert er nichts
+außerhalb des Entwurfs. Einzige Ausnahme ist der Abschluss-Lauf: Beginnt der
+Auftrag mit `Abschluss von draft_<slug>`, arbeitet er die mitgelieferte
+Impact-Liste ab.

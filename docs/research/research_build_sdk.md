@@ -6,7 +6,7 @@ status: aktuell
 
 # Research: SDK-Paket unter Bazel
 
-Befunde aus dem Bau des SDK-Pakets `libs/pIO-IDF/` (T5 in [[plan_build]]):
+Befunde aus dem Bau des SDK-Pakets `libs/pIO-IDF/` (T5 in `plan_build`):
 Kopie und Lockfiles, Abgleich mit der Referenz aus [[research_build#^9-2]] und
 [[research_build#^9-4]], Link-Smoke, Symbolvertrag zum Core und Pfadbudget.
 Fortsetzung von [[research_build]] (dort 9.1-9.7, die Note ist an der
