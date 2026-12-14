@@ -35,7 +35,6 @@ Wenn du weißt, wo es steckt, häng die Datei dran — das spart die Suche.
 
 Durchgeplante, noch offene Vorhaben aus den aufgelösten Plan-Notes; der alte Stand steht in git (`git show 173edde:docs/plan/<name>.md`). Beim nächsten `/feature-start` daraus einen Entwurf machen.
 
-- `[Vorhaben]` **Firmware-Architektur, Rest nach dem Basis-Renderer** (der Renderer selbst ist gebaut, [[arch_gfx]], [[arch_firmware]], [[arch_display]]): Log-Kern mit Reset-Grund und `RTC_NOINIT`-Ring, Debug-Konsole mit Variablen-Registry (dazu Konsolenbefehl `timers` und Screenshot über die Konsole), RTC-Treiber DS1307/DS3231, Uhr und Spielzeit, Spielstand und Heartbeat, persistentes Ereignis-Log, Asset-Pipeline (braucht eine Entscheidung zum Grafikformat), Tasten, UI-Gerüst nach dem Tasten-Diagramm, Ruhezustand mit Dimmen des Backlights über LEDC, Test-Kind gegen das Gerät (F0–F15; Start einstufig ohne OTA, Partitionstabelle ohne OTA ist gebaut). Stand: `plan_system`, Entwurf `plan_system_entwurf`, Debug `plan_system_debug`.
 - `[Vorhaben]` **Spielkern auf dem Gerät, Anzeige und Bedienung:** getrennte Zufallsströme, `GameSession` mit Tierart, Schwierigkeit und Engel-Zähler, Spielzeit und Wanduhr getrennt, Nachrechnen „Gerät an“/„Gerät aus“ samt Aus-Zeit-Boden, Spielstand-Format, Zimmer und Varianten, Status-Ansicht, Menüs, Betreuung mit Sperrcode, Ereignis-Bilder, Start/Ei-Auswahl/Reset/„Uhr stellen“, Platzhalter für die Minispiele (CO1–CO15). Dabei die Lampen-Prüfung (Taghell) als Übergang umsetzen (vorher vor 8:00, jetzt ab 8:00) statt „Uhrzeit == 8:00“; der Simulator-Kern macht das noch nicht. Offene Fragen: Runde M in [[open-questions]]. Stand: `plan_core`.
 - `[Aufräumen]` **Code auf Englisch umstellen** (eigener Task): Bezeichner, Parameter, Funktionsnamen und Kommentare in `src/`, `tools/`, Bazel-Regeln, PowerShell- und Python-Skripten englisch. Ausgenommen: Parameter-Pfade aus `tools/sim/schema/params.json` bzw. `sim-config.yml` und Texte, die Menschen lesen (Anzeige, Log- und Hilfetexte). Abnahme: Build grün, `bz run //tools/sim:test` grün mit unveränderten Hashes ([[decisions]]).
 
@@ -66,7 +65,6 @@ _(leer)_
 - `[Frage]` Windows-Pfadbudget: `--experimental_platform_in_output_dir` würde den Konfigurationsordner `x64_windows-fastbuild` auf `esp32-fastbuild` kürzen (6 Zeichen, experimentell), falls das Budget knapp wird ([[research_build#^9-7]]).
 - `[Frage]` `__DATE__`/`__TIME__` in eigenem Code macht Images zeitabhängig (die Toolchain redigiert nicht); der Firmware-Hash gilt nur beim Framework-Pfad der Referenz, der Benutzername steht im Image ([[spec_build]], `tools/ps/verify-image.ps1`).
 
-- `[Frage]` Konzept: Braucht es `SCREEN_START` (Ladebalken im Start-Fenster, [[konzept_spiel_grafik]]) noch? Der Balken gehörte zum OTA-Fenster, der Start ist jetzt einstufig ([[decisions]], Kein OTA).
 - `[Frage]` Konzept: Dauer und Fitness-Gewinn des Nickerchens sind noch nicht festgelegt ([[konzept_spiel_tag]], [[konzept_spiel_werte]]).
 
 ## Aufräumen

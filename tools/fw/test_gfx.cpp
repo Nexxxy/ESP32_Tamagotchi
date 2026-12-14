@@ -624,7 +624,7 @@ void palette() {
 }
 
 void spriteTable() {
-    check(gfx::kSpriteCount == 307, "307 sprite entries");
+    check(gfx::kSpriteCount == 306, "306 sprite entries");
     bool ok = true;
     for (uint16_t i = 0; i < gfx::kSpriteCount; ++i) {
         const gfx::SpriteInfo& s = gfx::spriteInfo(static_cast<SpriteId>(i));
@@ -660,7 +660,7 @@ void spriteTable() {
     check(is(SpriteId::ICON_SICK, "ICON_SICK", 32, 32, 1), "ICON_SICK");
     check(is(SpriteId::MENU_BACK, "MENU_BACK", 48, 48, 1), "MENU_BACK");
     check(is(SpriteId::MENU_LOCK_DOT, "MENU_LOCK_DOT", 16, 16, 1), "MENU_LOCK_DOT 16 x 16");
-    check(is(SpriteId::SCREEN_START, "SCREEN_START", 280, 240, 1), "SCREEN_START");
+    check(is(SpriteId::SCREEN_RESET, "SCREEN_RESET", 280, 240, 1), "SCREEN_RESET");
     check(std::strcmp(gfx::spriteInfo(static_cast<SpriteId>(60000)).name, "?") == 0, "invalid id gives the '?' entry");
 }
 
@@ -800,7 +800,7 @@ void demoRoom() {
 
 void demoGallery() {
     const uint32_t pages = ui::galleryPageCount();
-    check(pages > 1 && pages < 307, "gallery has several pages");
+    check(pages > 1 && pages < 306, "gallery has several pages");
 
     // All pages in order show every sprite id exactly once, in table order, without overlaps.
     Rig r;

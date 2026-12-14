@@ -46,7 +46,7 @@ Grafik
 ├── Zimmer           Hintergrund, Fenster, Lampe, Tür, Häufchen, Dunkelheit
 ├── Symbole          Gründe einer Ablehnung, Todesursache, Zustände
 ├── Menüs            Aktionsmenü, Futter, Status, Schwierigkeit, Rückfrage, Sperrcode
-├── Screens          Neu, Uhr stellen, coming soon, Reset, Start
+├── Screens          Neu, Uhr stellen, coming soon, Reset
 ├── Schrift          Pixel-Font
 └── Minispiele       später, eigener Plan
 ```
@@ -212,8 +212,6 @@ Code-Name: `SCREEN_<NAME>`.
   machen und Medizin, solange es dort nur den Platzhalter gibt.
 - `SCREEN_RESET` — Anzeige während des Haltens beim Reset; **[offen]** wie sie
   aussieht ([[konzept_spiel_bedienung#Reset]]).
-- `SCREEN_START` — Ladebalken im Start-Fenster nach dem Einschalten (Technik,
-  Vorhaben „Firmware-Architektur“ in [[todo]]); gezeichnete Form, kein Bild.
 - **Abholen aus der Betreuung** — **[offen]** ob es eine eigene Animation
   gibt ([[konzept_spiel_bedienung#Offene Fragen]]).
 
