@@ -11,7 +11,7 @@ Wie Bazel den MSYS2-GCC als zweite C++-Toolchain einbindet: Repo-Regel
 den PC-Programme (Simulator, Tests) im selben Lauf wie die Firmware bauen. Hub:
 [[arch_build]]. Suche und Prüfung des Compilers, `HOST_CC_*` und PATH:
 [[arch_build_umgebung]]. Verbindliche Regeln: [[spec_build]]. Das Warum steht in
-[[decisions]], die Planung in [[plan_sim]].
+[[decisions]].
 
 ## Überblick
 

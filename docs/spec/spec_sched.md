@@ -10,7 +10,7 @@ Der verbindliche Vertrag des Scheduler (`src/core/sched`, Namespace `sched`):
 Timer-Arten, Reihenfolge, Taktung, Handles, Grenzen und Diagnose. Präsens,
 datumsfrei. Einbindung in die Firmware: [[arch_firmware]]; der Nutzer im Moment
 ist die Grafik-Engine ([[arch_gfx#Abspielen und Teilbilder]]); das Warum steht in
-[[decisions]], was noch kommt in [[plan_system]] (F13).
+[[decisions]], was noch kommt, in [[todo]] (Vorhaben „Firmware-Architektur“).
 
 ## Überblick
 

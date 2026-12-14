@@ -1,12 +1,12 @@
 """Vault-Linter: Wikilinks, Frontmatter, Ist-Stand-Regel und Notengroesse.
 
-Prueft sechs Dinge und meldet sie getrennt:
+Prueft sieben Dinge und meldet sie getrennt:
 
 1. **Links** — jeder `[[ziel]]`, `[[ziel#Ueberschrift]]`, `[[ziel#^block-id]]`
    und jedes Embed `![[ziel]]` zeigt auf eine existierende Note bzw. auf eine
    dort tatsaechlich vorhandene Ueberschrift/Block-ID. Kaputte Links sind ein
    Fehler (Exit 2). Wikilinks in Inline-Code und Codebloecken sind Beispiele
-   und werden uebersprungen. Das Archiv wird mitgeprueft (doc-guide 7).
+   und werden uebersprungen.
 2. **Frontmatter** — jede Note traegt `type` und `status` aus dem
    vereinbarten Vokabular; Nicht-Hubs zusaetzlich ein `topic`. Type und
    Ordner muessen zusammenpassen. Fehler.
@@ -14,12 +14,16 @@ Prueft sechs Dinge und meldet sie getrennt:
    `JJJJ-MM-TT` und auch das deutsche `TT.MM.JJJJ`), Altstand-Formulierungen
    eine Warnung mit Fundstelle (doc-guide 1).
 4. **Testzahlen** — Testzaehlungen ("11 Tests", "Tests: 11", "+3 Tests",
-   "233 -> 225 Unit-Tests", "517 passed") sind in jeder Note ausser
-   `archive/` ein Fehler: die Zahl ist beim naechsten Task ohnehin falsch.
+   "233 -> 225 Unit-Tests", "517 passed") sind in jeder Note ein Fehler:
+   die Zahl ist beim naechsten Task ohnehin falsch.
 5. **Artefakte** — Zeilen in arch/spec, die mit einem Komma oder mit `und**`
    beginnen, sind Reste herausgeloeschter Datumsangaben. Warnung.
 6. **Groesse** — Notes ueber MAX_LINES sind nur eine Warnung; sie aendert
    den Exit-Code nicht (nicht jeder lange Text laesst sich sinnvoll teilen).
+   Entwuerfe (`plan/draft_*.md`) haben die engere Grenze DRAFT_MAX_LINES.
+7. **Entwuerfe** — hoechstens eine `docs/plan/draft_*.md` darf existieren;
+   mehr als eine ist ein Fehler, ebenso eine `draft_*.md` ausserhalb von
+   `plan/`.
 
 Einen Orphan-Check gibt es nicht: Der Bestand wird ueber Bases aus dem
 Frontmatter erzeugt, eine Note kann also nicht aus dem Index fallen.
@@ -37,6 +41,8 @@ from pathlib import Path
 
 VAULT = Path(__file__).resolve().parents[1]
 MAX_LINES = 600  # Richtwert 400 (doc-guide 5), gemeldet wird ab hier
+DRAFT_MAX_LINES = 300  # drafts (plan/draft_*.md) use this limit instead of MAX_LINES
+DRAFT_FOLDER = "plan"
 
 # In Markdown-Tabellen wird der Alias-Pipe als \| escaped - der Backslash
 # gehoert nicht zum Anker und darf den Vergleich nicht verfaelschen.
@@ -99,8 +105,8 @@ TESTZAHL = re.compile(
 # noch " und**" auf eigener Zeile uebrig ist.
 ARTEFAKT = re.compile(r"^\s*(?:,|und\*\*)")
 
-VOCAB_TYPE = {"arch", "spec", "decision", "research", "plan", "howto", "konzept", "review", "meta"}
-VOCAB_STATUS = {"aktuell", "aktiv", "abgeschlossen", "eingefroren"}
+VOCAB_TYPE = {"arch", "spec", "decision", "research", "plan", "howto", "konzept", "meta"}
+VOCAB_STATUS = {"aktuell", "aktiv", "abgeschlossen"}
 TYPE_FOLDER = {
     "arch": "arch", "spec": "spec", "decision": "decisions",
     "research": "research", "plan": "plan", "howto": "howto",
@@ -184,6 +190,9 @@ def main() -> int:
     broken: list[str] = []
     meta_err: list[str] = []
     oversize: list[str] = []
+    draft_oversize: list[str] = []
+    draft_err: list[str] = []
+    drafts_in_plan: list[str] = []
     datum_err: list[str] = []
     altstand: list[tuple[str, int]] = []
     testzahl: list[str] = []
@@ -196,18 +205,23 @@ def main() -> int:
         teile = p.relative_to(VAULT).parts
         folder = teile[0] if len(teile) > 1 else ""
 
-        # archive/ ist ausgenommen: Archiv-Notes werden inhaltlich nicht
-        # fortgeschrieben, ein Schnitt waere reine Beschaeftigung.
-        if len(lines) > MAX_LINES and folder != "archive":
+        # --- Entwuerfe: plan/draft_*.md, hoechstens einer, eigene Groessengrenze
+        is_draft = p.name.startswith("draft_")
+        if is_draft:
+            if folder == DRAFT_FOLDER and len(teile) == 2:
+                drafts_in_plan.append(rel)
+            else:
+                draft_err.append(f"{rel}: draft_*.md gehoert nach {DRAFT_FOLDER}/")
+            if len(lines) > DRAFT_MAX_LINES:
+                draft_oversize.append(f"{rel}: {len(lines)} Zeilen")
+        elif len(lines) > MAX_LINES:
             oversize.append(f"{rel}: {len(lines)} Zeilen")
 
-        # --- Testzahlen: ueberall verboten, nur das eingefrorene Archiv bleibt
-        # so stehen, wie es war.
-        if folder != "archive":
-            for i, line in enumerate(lines, 1):
-                m_tz = TESTZAHL.search(line)
-                if m_tz:
-                    testzahl.append(f"{rel}:{i}: {m_tz.group().strip()}")
+        # --- Testzahlen: ueberall verboten
+        for i, line in enumerate(lines, 1):
+            m_tz = TESTZAHL.search(line)
+            if m_tz:
+                testzahl.append(f"{rel}:{i}: {m_tz.group().strip()}")
 
         # --- Ist-Stand-Regel fuer arch/ und spec/
         if folder in ISTSTAND_ORDNER:
@@ -236,14 +250,13 @@ def main() -> int:
                 meta_err.append(f"{rel}: type '{t}' nicht im Vokabular")
             if st not in VOCAB_STATUS:
                 meta_err.append(f"{rel}: status '{st}' nicht im Vokabular")
-            if meta.get("hub") != "true" and "topic" not in meta and folder != "archive":
+            if meta.get("hub") != "true" and "topic" not in meta:
                 meta_err.append(f"{rel}: kein topic (nur Hubs duerfen ohne)")
             expect = TYPE_FOLDER.get(t or "")
-            if expect and folder not in (expect, "archive") and folder != "":
+            if expect and folder != expect and folder != "":
                 meta_err.append(f"{rel}: type '{t}' gehoert nach {expect}/, liegt in {folder}/")
 
-        # --- Links (auch im Archiv: kaputte Links werden dort repariert,
-        # doc-guide 7)
+        # --- Links
         for m in WIKILINK.finditer(strip_code(text)):
             target, block, head = m.group(1).strip(), m.group(2), m.group(3)
             if target in bases or target.endswith(".base"):
@@ -256,10 +269,22 @@ def main() -> int:
             elif head and head.lower() not in headings[target]:
                 broken.append(f"{rel} -> [[{target}#{head}]] (Ueberschrift fehlt)")
 
+    if len(drafts_in_plan) > 1:
+        draft_err.append(
+            f"mehr als ein Entwurf in {DRAFT_FOLDER}/ (hoechstens einer erlaubt): "
+            + ", ".join(drafts_in_plan)
+        )
+
     out = sys.stderr
     if oversize:
         print(f"[check] Hinweis: {len(oversize)} Note(s) ueber {MAX_LINES} Zeilen:", file=out)
         for o in oversize:
+            print(f"  {o}", file=out)
+
+    if draft_oversize:
+        print(f"[check] Hinweis: {len(draft_oversize)} Entwurf/Entwuerfe ueber "
+              f"{DRAFT_MAX_LINES} Zeilen - kuerzen oder aufteilen:", file=out)
+        for o in draft_oversize:
             print(f"  {o}", file=out)
 
     if altstand:
@@ -295,18 +320,23 @@ def main() -> int:
         for e in meta_err:
             print(f"  {e}", file=out)
 
+    if draft_err:
+        print(f"[check] {len(draft_err)} Entwurf-Problem(e):", file=out)
+        for e in draft_err:
+            print(f"  {e}", file=out)
+
     if broken:
         print(f"[check] {len(broken)} kaputte(r) Link(s):", file=out)
         for b in broken:
             print(f"  {b}", file=out)
 
-    if broken or meta_err or datum_err or testzahl:
+    if broken or meta_err or datum_err or testzahl or draft_err:
         print("[check] Regeln: doc-guide.md", file=out)
         return 2
 
     # Die ok-Zeile ist die Belohnung fuer einen sauberen Vault: Sie erscheint
     # nur, wenn keine einzige Pruefung etwas zu sagen hatte (doc-guide 8).
-    if oversize or altstand or artefakt:
+    if oversize or draft_oversize or altstand or artefakt:
         return 0
 
     print(f"[check] ok — {len(notes)} Notes, keine kaputten Links, Frontmatter vollstaendig")

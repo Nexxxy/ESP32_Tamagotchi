@@ -4,21 +4,23 @@ topic:
 status: aktiv
 ---
 
-# 
+# Entwurf: 
 
-Was kommt. Futur, mit Ziel-Status je Task. Am erledigten Task steht ein
-**Abschluss-Beleg** (Datum, Commit oder Verweis) — keine Testzahlen, ob die
-Suite grün ist, sagt der Testlauf.
+> **Entwurf.** Einzige Stelle, an der während der Planung geschrieben wird.
+> Zeigt den aktuellen Stand der Idee (überschreiben, nicht anhängen) und wird
+> bei `/feature-finish` aufgelöst.
+> Branch `feature/<slug>` · Basis `<kurzer Commit>`
 
-Ist alles erledigt: `status: abgeschlossen`, dann nach `archive/plans/`
-verschieben und auf `eingefroren` setzen (s. [[doc-guide#7. Archivierung]]).
+## Ziel / Problem
 
-## Ziel
+## Lösungsskizze
+
+## Entscheidungen (vorläufig)
+
+## Offene Fragen
+
+## Erkenntnisse
+
+## Doku-Impact
 
 ## Tasks
-
-| ID | Task | Status | Beleg |
-|---|---|---|---|
-|  |  | offen |  |
-
-## Offene Entscheidungen

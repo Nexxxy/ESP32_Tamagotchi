@@ -12,7 +12,7 @@ datumsfrei. Schaltung, Pins und
 bewährte Werte: [[arch_hardware#Display]]; die Ausgabe-Schnittstelle, die die HAL
 bedient: [[spec_gfx#Ausgabe über PixelSink]]; Verdrahtung in der Firmware:
 [[arch_firmware]]; Prüfung am Gerät: [[howto_gfx_preview#Demo am Gerät prüfen]];
-das Warum in [[decisions]], die weitere Planung in [[plan_system_gfx]].
+das Warum in [[decisions]], was noch kommt, in [[todo]].
 
 ## Überblick
 

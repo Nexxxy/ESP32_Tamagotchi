@@ -11,8 +11,8 @@ ESP32 und auf dem PC. Darauf setzt der Pflege-Simulator `pflege_sim.exe` auf
 (`tools/sim`); die HTML-Seite zeigt seine Ergebnisse an. Ist-Stand, datumsfrei.
 Schnittstellen und Formate: [[spec_sim]], Konfigurationsformat:
 [[spec_pflege_sim]]; Bedienung: [[howto_pflege_sim]]; die PC-Toolchain, mit der
-alles baut: [[arch_build_host]]; das Warum: [[decisions]]; die Planung:
-[[plan_sim]]; das Spielkonzept, das gerechnet wird: [[konzept_spiel]]. Das
+alles baut: [[arch_build_host]]; das Warum: [[decisions]]; das
+Spielkonzept, das gerechnet wird: [[konzept_spiel]]. Das
 Konsolen-Protokoll und das Test-Kind: [[arch_sim_konsole]].
 
 ## Überblick

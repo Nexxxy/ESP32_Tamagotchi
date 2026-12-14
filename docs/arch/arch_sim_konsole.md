@@ -11,8 +11,7 @@ Protokoll, das `pflege_sim.exe --console` auf stdin/stdout spricht und das spät
 die Debug-Konsole der Firmware spricht. Das Test-Kind `testkind` spielt darüber
 ein Leben, genau wie der Simulator es direkt rechnet. Ist-Stand, datumsfrei.
 Das Protokoll selbst (Befehle, Ereignisse, Zahlen): [[spec_sim#Konsolen-Protokoll]];
-Spiellogik und Simulator: [[arch_sim]]; das Warum: [[decisions]]; die Planung:
-[[plan_sim]], [[plan_system_debug]].
+Spiellogik und Simulator: [[arch_sim]]; das Warum: [[decisions]].
 
 ## Überblick
 
@@ -132,7 +131,7 @@ Weitere Regeln des Kind-Modells:
 
 Die `Transport`-Schnittstelle ist so geschnitten, dass daneben eine serielle
 Schnittstelle (Gerät) dieselben Zeilen tragen kann; sie gibt es noch nicht
-([[plan_system]] F15).
+(Vorhaben „Firmware-Architektur“ in [[todo]]).
 
 ### Spekulativer Lockstep
 

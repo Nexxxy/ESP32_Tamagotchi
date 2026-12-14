@@ -91,13 +91,13 @@ keine OTA-Aufteilung:
 |---|---|---|---|---|
 | `nvs` | `data` / `nvs` | `0x9000` | `0x5000` (20 KB) | Spielstand und Einstellungen |
 | `factory` | `app` / `factory` | `0x10000` | `0x3A0000` (3712 KB) | die einzige App |
-| `log` | `data` / `0x40` | `0x3B0000` | `0x40000` (256 KB) | Rohpartition für den Ereignis-Ring ([[plan_system]] F6), noch ungenutzt |
+| `log` | `data` / `0x40` | `0x3B0000` | `0x40000` (256 KB) | Rohpartition für den Ereignis-Ring (Vorhaben „Firmware-Architektur“ in [[todo]]), noch ungenutzt |
 | `coredump` | `data` / `coredump` | `0x3F0000` | `0x10000` (64 KB) | Coredump im Flash |
 
 Ohne `otadata` startet der Bootloader die `factory`-App; ein Rest in dem Bereich bei
 `0xe000` wird ignoriert. Das Flashen löscht nur die geschriebenen Bereiche, andere
 Partitionen behalten ihren Inhalt: `log` ist nicht als gelöscht anzunehmen (der
-Ring prüft Kopf und Magic selbst, [[plan_system]] F6). `nvs` liegt wie in der
+Ring prüft Kopf und Magic selbst, Vorhaben „Firmware-Architektur“ in [[todo]]). `nvs` liegt wie in der
 `default.csv` des Frameworks an `0x9000`.
 
 Board-Werte und Offsets sind Attribute mit den Standardwerten des Boards

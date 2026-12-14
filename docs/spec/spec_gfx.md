@@ -13,7 +13,7 @@ Szene abspielt (Teilbilder, Takt, Zähler), die Palette, die Ausgabe-Schnittstel
 datumsfrei. Aufbau und Datenfluss: [[arch_gfx]]; Bedienung der PC-Vorschau
 und der Tests: [[howto_gfx_preview]]; der Scheduler, an den die Engine ihren
 Timer hängt: [[spec_sched]]; das Warum steht in [[decisions]], was noch kommt in
-[[plan_system_gfx]].
+[[todo]].
 
 ## Szene und Aufrufe
 

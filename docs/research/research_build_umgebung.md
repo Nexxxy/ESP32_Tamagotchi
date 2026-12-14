@@ -7,7 +7,7 @@ status: aktuell
 # Research: Rechner, Werkzeuge und Windows-Umgebung
 
 Befunde zum Rechner, zu den PlatformIO-Werkzeugen und zu den Windows-Eigenheiten
-unter Bazel (T0-T2 und T4 in [[plan_build]]): Preflight am Gerät, installierte
+unter Bazel (T0-T2 und T4 in `plan_build`): Preflight am Gerät, installierte
 Versionen, Verhalten von Bazel 9.3.2 und des Xtensa-gcc 8.4.0 unter Windows,
 Einrichtungs- und Umgebungsskripte. Fortsetzung von [[research_build]] (dort
 9.1-9.7, Referenzbuild und Toolchain) und [[research_build_sdk]] (9.8). Die Pfad-
@@ -73,7 +73,7 @@ wird nur verlinkt:
   `0x10000` (in T0 bestätigt).
 
 **Konsequenz:** Der Compiler gcc 8.4.0 ist durch die `.comment` der Blobs belegt
-(E3 in [[plan_build]]), ein PlatformIO-Update ist nicht nötig. Weil zwei
+(E3 in `plan_build`), ein PlatformIO-Update ist nicht nötig. Weil zwei
 Compiler-Versionen nebeneinander liegen und die Version nur in der `package.json`
 steht, prüft der Build Pakete über `name`/`version` der `package.json` plus die
 Ausgabe von `gcc --version`, `esptool version` und `python --version` (E11, E21).

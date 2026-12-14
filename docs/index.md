@@ -21,10 +21,9 @@ Die Spielregeln stehen in [[doc-guide]]. Wer daran arbeitet, liest sie zuerst.
 | [[spec]] | WAS gilt verbindlich? (Scope, Verträge, Formate) | Präsens | nein |
 | [[decisions]] | WARUM so und nicht anders? (append-only Log) | Vergangenheit | ja, Kern des Formats |
 | [[research]] | Was wurde gemessen/gelernt? (9.x-Befunde) | Vergangenheit | ja |
-| [[plan]] | Was kommt? (nur aktive Vorhaben) | Futur | Abschluss-Beleg am erledigten Task |
+| [[plan]] | Was kommt? (offener Entwurf, Backlog, offene Fragen) | Futur | nein |
 | [[howto]] | Wie führe ich X aus? | Imperativ | nein |
 | [[konzept]] | Wie soll das Spiel sein? (Spielidee, Mechaniken, Erlebnis) | Präsens, Zielbild | nein |
-| [[archiv]] | Eingefroren: erledigte Pläne, Reviews | — | bleibt wie eingefroren |
 
 **Historie steht in git**, nicht in der Doku. Es gibt bewusst keinen
 Changelog — `git log` beantwortet „was hat sich wann geändert" vollständiger,

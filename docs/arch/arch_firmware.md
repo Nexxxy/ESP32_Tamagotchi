@@ -12,7 +12,7 @@ datumsfrei. Das Display steht in [[arch_display]], die Grafik-Engine in
 [[arch_gfx]]; der Vertrag des Scheduler in [[spec_sched]], das Bauen und Flashen
 in [[arch_build_firmware]] und [[howto_build_flash]], die Prüfung der Demo am
 Gerät in [[howto_gfx_preview#Demo am Gerät prüfen]]; das Warum in [[decisions]],
-die weitere Planung in [[plan_system_gfx]].
+was noch kommt, in [[todo]].
 
 ## Schichten
 

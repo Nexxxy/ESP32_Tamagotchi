@@ -7,7 +7,7 @@ status: aktuell
 # Research: Firmware und Link-Regel unter Bazel
 
 Befunde aus dem Bau der Firmware `//src:firmware` und der Link-Regel
-`esp32_link` (T7 in [[plan_build]]): Aufbau der Link-Zeile, ELF- und Map-Vergleich
+`esp32_link` (T7 in `plan_build`): Aufbau der Link-Zeile, ELF- und Map-Vergleich
 mit der Referenz, Vorab-Sonde für das Image, Pfadbudget und Regression (9.15-9.17),
 dazu die Image-Regeln `esp32_image` und `esp_tools` (T8, 9.18-9.20). Die
 Befunde zum Flash-Ziel (T9) stehen in [[research_build_betrieb]].

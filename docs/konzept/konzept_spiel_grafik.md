@@ -12,7 +12,7 @@ Stelle, an der es sie verlangt. Die Liste ist die Bestellung für die
 Grafiken; wie sie entstehen und gespeichert werden, ist offen
 ([[konzept_spiel#Präsentation]]) und wird mit den echten Grafiken geklärt.
 Bis dahin zeichnet die Grafik-Engine für jeden Code-Namen einen beschrifteten
-Platzhalter-Kasten ([[plan_system_gfx]]).
+Platzhalter-Kasten ([[arch_gfx]]).
 
 ## Zusammenfassung
 
@@ -28,7 +28,7 @@ sobald sie geplant sind.
 
 - **[S]** stehendes Bild (Sprite), **[A n]** Animation mit etwa n Phasen.
 - **[P]** gehört zum ersten Platzhalter-Satz, mit dem das Spiel am Gerät
-  läuft ([[plan_system]] F9, [[plan_core]] CO8 bis CO15); alles andere kommt
+  läuft (Vorhaben „Firmware-Architektur“ und „Spielkern“ in [[todo]]); alles andere kommt
   mit den echten Grafiken.
 - **[offen]** Gestaltung oder Bedarf noch nicht entschieden; **Vorschlag:**
   nicht im Konzept gefordert, aber naheliegend.
@@ -213,7 +213,7 @@ Code-Name: `SCREEN_<NAME>`.
 - `SCREEN_RESET` — Anzeige während des Haltens beim Reset; **[offen]** wie sie
   aussieht ([[konzept_spiel_bedienung#Reset]]).
 - `SCREEN_START` — Ladebalken im Start-Fenster nach dem Einschalten (Technik,
-  [[plan_system]] F14); gezeichnete Form, kein Bild.
+  Vorhaben „Firmware-Architektur“ in [[todo]]); gezeichnete Form, kein Bild.
 - **Abholen aus der Betreuung** — **[offen]** ob es eine eigene Animation
   gibt ([[konzept_spiel_bedienung#Offene Fragen]]).
 

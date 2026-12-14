@@ -7,7 +7,7 @@ status: aktuell
 # Research: Arduino-Core unter Bazel
 
 Befunde aus dem Bau des Arduino-Cores `libs/arduino_esp32/` (T6 in
-[[plan_build]]): Vendoring und Lizenz, Byte-Vergleich der Core-Objekte mit der
+`plan_build`): Vendoring und Lizenz, Byte-Vergleich der Core-Objekte mit der
 Referenz, `__FILE__`, Prefix-Map, mbedtls, Befehlszeile und Pfadbudget.
 Fortsetzung von [[research_build]] (9.1-9.7), [[research_build_sdk]] (9.8) und
 [[research_build_umgebung]] (9.9-9.11). Vergangenheit, mit Datum.

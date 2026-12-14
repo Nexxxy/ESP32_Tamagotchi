@@ -5,19 +5,8 @@ filters:
     - file.name != "plan"
 views:
   - type: table
-    name: Aktive Vorhaben
-    filters:
-      and:
-        - status != "abgeschlossen"
+    name: Bestand
     order:
       - file.name
       - topic
       - status
-  - type: table
-    name: Abgeschlossen, noch nicht archiviert
-    filters:
-      and:
-        - status == "abgeschlossen"
-    order:
-      - file.name
-      - topic

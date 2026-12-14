@@ -11,7 +11,7 @@ Die verbindlichen Schnittstellen des Simulators: der Aufruf von
 die HTML-Seite mit dem Programm verbindet. Präsens, datumsfrei. Aufbau und
 Zusammenspiel der Teile: [[arch_sim]]; Bedienung: [[howto_pflege_sim]]; das
 YAML-Format der Konfiguration (Schlüssel, Werte, Laden und Speichern):
-[[spec_pflege_sim]]; das Warum: [[decisions]], die Planung: [[plan_sim]].
+[[spec_pflege_sim]]; das Warum: [[decisions]].
 
 ## Kommandozeile
 
@@ -266,7 +266,7 @@ ersten Meldungen aus `result.errors` an.
 
 `pflege_sim --console` spricht auf stdin/stdout das Konsolen-Protokoll der
 Spiellogik; dasselbe Protokoll spricht später die Debug-Konsole der Firmware
-([[plan_system_debug#Debug-Konsole]]). Die vollständige Beschreibung (alle
+(Vorhaben „Firmware-Architektur“ in [[todo]]). Die vollständige Beschreibung (alle
 Befehle, Felder, Ereignisse, Zustandswort) steht in
 [PROTOCOL.md](../../src/core/console/PROTOCOL.md) neben dem Code; hier nur das
 Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].

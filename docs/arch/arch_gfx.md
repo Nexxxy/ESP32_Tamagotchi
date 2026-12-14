@@ -10,8 +10,8 @@ Wie die Grafik-Engine gebaut ist: Module, Rendern in Streifen, Abspielen mit
 Teilbildern und eigenem Timer, Plattform-Neutralität, Schrift, Demo-Szenen,
 PC-Vorschau und Fachtests. Ist-Stand, datumsfrei. Der Vertrag (Aufrufe, DTOs,
 Palette, Grenzen, Abspielen, Zähler) steht in [[spec_gfx]], die Bedienung in
-[[howto_gfx_preview]], das Warum in [[decisions]], die weitere Planung in
-[[plan_system_gfx]].
+[[howto_gfx_preview]], das Warum in [[decisions]], was noch kommt, in
+[[todo]].
 
 ## Überblick
 
