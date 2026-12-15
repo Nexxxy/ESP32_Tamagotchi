@@ -9,6 +9,9 @@
 #   power.*   waiting until the next scheduler due time (vTaskDelay, capped); no sleep yet
 #   display.* ST7789 on VSPI through esp_lcd with DMA; display::Display is the
 #             luxel::SceneOutput of the library (two DMA strip buffers)
+#   system.*  (namespace sys) reset reason, boot counter in the NVS, restart, one-time NVS init
+#   wlan.*    WLAN station on the IDF WiFi driver (esp_wifi/esp_netif/nvs), only up while a
+#             caller (src/timekeeping) has requested it (APP_WLAN_STATUS)
 #
 # Compile flags come from the toolchain; copts -std=gnu++17 like //src:app.
 
@@ -31,21 +34,27 @@ cc_library(
         "buttons.cpp",
         "display.cpp",
         "power.cpp",
+        "system.cpp",
+        "wlan.cpp",
     ],
     hdrs = [
         "buttons.h",
         "display.h",
         "power.h",
+        "system.h",
+        "wlan.h",
     ],
     copts = ["-std=gnu++17"],
     target_compatible_with = _ESP32_ONLY,
     visibility = ["//visibility:public"],
     deps = [
         ":panel",
+        "@local_config//:config",  # APP_WLAN_STATUS (per machine, see h/app_config.h)
         "//h:headers",
         "//libs/LUXEL",
         "//libs/NexLogMonitor",
         "//libs/arduino_esp32",
+        "//src/core/cmdline",
         "//src/core/input",
     ],
 )

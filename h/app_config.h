@@ -42,4 +42,44 @@
 #define APP_BUTTON_PIN_M 34
 #define APP_BUTTON_PIN_R 39
 
+/* RTC DS3231 on I2C (battery-backed clock, address 0x68; the module also carries an EEPROM at 0x57). Driven through
+ * the I2C driver of the IDF (libs/WorldTime, Ds3231), not through Wire. Short timeouts keep the boot from hanging
+ * when the module is not fitted. */
+#define APP_RTC_SDA        21
+#define APP_RTC_SCL        22
+#define APP_RTC_ADDR       0x68
+#define APP_RTC_I2C_PORT   0       /* I2C_NUM_0 */
+#define APP_RTC_I2C_HZ     100000
+#define APP_RTC_TIMEOUT_MS 30      /* limit of one bus transfer */
+
+/* Time sync (libs/WorldTime): at boot, then every night at APP_TIME_SYNC_HOUR:APP_TIME_SYNC_MINUTE local_time (Europe/Berlin;
+ * if that time does not exist on a day because of the change to daylight saving time, at the first time after it; if it exists
+ * twice, only the first time). As long as no world_time is known there is no local time to wait for: then the sync is repeated
+ * after APP_TIME_SYNC_INTERVAL_S. The next date is worked out again after every sync. */
+#define APP_TIME_SYNC_HOUR       2
+#define APP_TIME_SYNC_MINUTE     0
+#define APP_TIME_SYNC_INTERVAL_S 86400 /* 24 h, fallback while no world_time is known */
+/* A sync that moves world_time by more than this many seconds is reported as a jump (warning in the log). */
+#define APP_TIME_JUMP_THRESHOLD_S 5
+#define APP_RTC_PROBE_INTERVAL_S 60    /* while the RTC is missing: probe it this often (one bus transfer), sync when it appears */
+#define APP_NTP_SERVER_1         "pool.ntp.org"
+#define APP_NTP_SERVER_2         "time.google.com"
+#define APP_NTP_TIMEOUT_MS       10000 /* limit of one NTP query (after the connection is up) */
+
+/* WLAN (src/hal/wlan): only used to fetch ntp_time when the RTC is missing or invalid, and for the serial command
+ * "time ntp". APP_WLAN_STATUS: 1 = enabled, 0 = disabled (never initialised, src/timekeeping makes no NTP query).
+ * It is NOT defined here: it is a per-machine setting. Source: the environment variable
+ * APP_WLAN_STATUS (enabled|disabled|1|0, default enabled), normally set in the git-ignored .env.local.ps1 (setup.ps1
+ * -WlanStatus), turned into -DAPP_WLAN_STATUS=0/1 by the repository rule tools/config/local_config.bzl and passed on by
+ * the dependency @local_config//:config (targets that read it must depend on it, see src/BUILD.bazel, src/hal/BUILD.bazel).
+ * Switching means rebuilding (Bazel does it by itself when the variable changes) and flashing. */
+#ifndef APP_WLAN_STATUS
+#error "APP_WLAN_STATUS is not defined: add the dependency @local_config//:config to the target (per-machine setting, see above)"
+#endif
+/* Blocking wait for SSID and for the password on the serial port when the stored credentials are missing or do not
+ * work (only at boot and for "time ntp"), per input, in seconds. After the timeout the firmware goes on without WLAN. */
+#define APP_WLAN_PROMPT_S 30
+/* Limit for connecting to the access point and getting an IP address, in seconds. */
+#define APP_WLAN_CONNECT_TIMEOUT_S 15
+
 #endif /* APP_CONFIG_H */

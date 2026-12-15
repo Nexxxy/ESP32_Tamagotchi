@@ -1,0 +1,2 @@
+# Package for the Bazel macros/rules in this folder (local_config.bzl: repository rule for the
+# per-machine settings, see MODULE.bazel). No targets.

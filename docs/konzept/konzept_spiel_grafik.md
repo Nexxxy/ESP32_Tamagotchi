@@ -47,7 +47,7 @@ Grafik
 ├── Zimmer           Hintergrund, Fenster, Lampe, Tür, Häufchen, Dunkelheit
 ├── Symbole          Gründe einer Ablehnung, Todesursache, Zustände
 ├── Menüs            Aktionsmenü, Futter, Status, Schwierigkeit, Rückfrage, Sperrcode
-├── Screens          Neu, Uhr stellen, coming soon, Reset
+├── Screens          Neu, coming soon, Reset
 ├── Schrift          Pixel-Font
 └── Minispiele       später, eigener Plan
 ```
@@ -208,7 +208,6 @@ Code-Name: `SCREEN_<NAME>`.
 
 - `SCREEN_NEW` [S] [P] — Titelbild ohne Spielstand; M startet die Ei-Auswahl
   ([[konzept_spiel_bedienung#Start und Ei-Auswahl]]).
-- `SCREEN_SET_CLOCK` [S] — die Uhr des Geräts ist ungültig.
 - `SCREEN_COMING_SOON` [S] [P] — kurz eingeblendet bei Spielen, Baden, Sauber
   machen und Medizin, solange es dort nur den Platzhalter gibt.
 - `SCREEN_RESET` — Anzeige während des Haltens beim Reset; **[offen]** wie sie
@@ -219,7 +218,7 @@ Code-Name: `SCREEN_<NAME>`.
 ## Schrift
 
 - `font` [P] — Ressource, kein Bild; ein Pixel-Font für alle Texte (Menü-Texte, „Wirklich
-  abgeben?“, „coming soon“, „Uhr stellen“, Restzeit, Punkte). Umfang:
+  abgeben?“, „coming soon“, Restzeit, Punkte). Umfang:
   Buchstaben mit Umlauten, Ziffern, wenige Satzzeichen.
 
 ## Minispiele

@@ -173,7 +173,4 @@ Loslassen passiert).
 
 - **Abholen aus der Betreuung:** Gibt es eine Abhol-Animation, bevor das Zimmer
   erscheint?
-- **Uhr stellen:** Wie sieht ein Screen zum Stellen der Uhr aus? Bis dahin
-  zeigt das Gerät bei ungültiger Uhr „Uhr stellen“, gestellt wird über den PC
-  ([[decisions]]).
 - **Minispiele:** die Belegung von L, M und R je Spiel.

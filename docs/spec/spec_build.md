@@ -41,10 +41,12 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
   der Monitor das Board nach jedem Start diesem Projekt zuordnet; die `id` kommt
   beim Bauen aus `.dbgmon.json` (Repo-Regel `dbgmon_project`, s. u.).
 - **Nicht Teil des Scopes:** OTA-Update, weitere Arduino-Libs außer dem Core und
-  den Logging-Libs (NexLogMonitor, SoftwareSerial, ghostl) und der eigenen
-  Grafik-Bibliothek LUXEL, Lint. Sie stehen als Ideen in [[todo]]. Andere
+  den Logging-Libs (NexLogMonitor, SoftwareSerial, ghostl) und den eigenen Libs LUXEL
+  (Grafik) und WorldTime (Zeit), Lint. Sie stehen als Ideen in [[todo]]. Andere
   Boards oder Chips sind nicht unterstützt (Attribute der Image-Regel erlauben
-  Anpassungen, s. [[arch_build_firmware]]).
+  Anpassungen, s. [[arch_build_firmware]]). WLAN gibt es nur kurz für NTP und nur, wenn
+  die Einstellung des Rechners es erlaubt (`APP_WLAN_STATUS`,
+  [[#Einstellungen je Rechner]]).
 
 ## Verzeichnisregeln
 
@@ -58,6 +60,8 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `libs/NexLogMonitor/` | Logger; die Kern-Dateien (`Log/Log.h`, `Log/LogTypes.h`, `Log/LogOutInterface.h`, `LogOutInterface.cpp`, `Log.cpp`) sind byte-identisch zur Referenz im debugMonitor-Repo (Prüfung: `tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`), Änderungen am Kern nur dort, eigene Anpassungen in eigenen Dateien. `dbgmon_project.bzl` (Repo-Regel, `MODULE.bazel` bindet sie per `use_repo_rule`) ist byte-gleich zur Vorlage aus dem debugMonitor-Repo und liefert die Projekt-`id` aus `.dbgmon.json` als `NEXLOG_PROJECT_ID`; bei einem neuen Vertrag des Monitors mit der Vorlage vergleichen |
 | `libs/LUXEL/` | Grafik-Bibliothek, eigener Code des Grafik-Entwicklers (nicht vendort, keine Fremdkopie); Änderungen am Kern nur mit seiner Freigabe; die `BUILD.bazel` ist erzeugt (`tools/ps/deploy-vis.ps1` aus `tools/ps/vis-build.bazel.tpl`); eingebunden wird sie nur über `src/visu` und die Display-HAL ([[arch_visu#Zuständigkeit]]) |
 | `libs/SoftwareSerial/`, `libs/ghostl/` | unveränderte Fremdkopien (EspSoftwareSerial 8.2.0, ghostl 1.0.1, beide LGPL-2.1+) mit `VERSION.md` und `SHA256SUMS`; werden nie von Hand geändert |
+| `libs/WorldTime/` | Zeit-Lib, eigener Code (allgemein, ohne Projektbezug, nicht vendort); zwei Ziele: `//libs/WorldTime` (Kern, plattformneutral, baut auch für den PC) und `//libs/WorldTime:esp32` (Adapter auf den IDF-Treibern, nur ESP32); Layout: `*.cpp` im Lib-Root, Header in `WorldTime/`; keine Arduino-Libs (kein Wire, WiFi, Preferences): I²C, WLAN und NVS direkt über die IDF-APIs ([[arch_build_libs#WorldTime]]) |
+| `tools/config/` | Repo-Regel `local_config` (Einstellungen je Rechner als Defines, s. [[#Einstellungen je Rechner]]) |
 | `tools/` | Werkzeuge, Regeln, Pins, PC-spezifisches (portables Bazel) |
 | `tools/sim/` | PC-Programme; deklariert mit `host_cc_binary` aus `//tools/toolchain:host_binary.bzl`, damit sie per Plattform-Übergang mit dem PC-Compiler bauen |
 | `_build/` | Output-Root von Bazel; wird nur mit `bz clean --expunge` gelöscht, nie rekursiv |
@@ -112,7 +116,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `helper/analysis/pyproject.toml`, `.python-version`, `uv.lock` | eingecheckt | git |
 | `.env.local.ps1` | ignoriert (rechnerspezifisch) | `setup.ps1` |
 | `.dbgmon.json` | eingecheckt (Projekt-`id` und -Name im debugMonitor) | git |
-| `libs/NexLogMonitor/` (mit `dbgmon_project.bzl`), `libs/SoftwareSerial/`, `libs/ghostl/`, `libs/LUXEL/` | eingecheckt | git |
+| `libs/NexLogMonitor/` (mit `dbgmon_project.bzl`), `libs/SoftwareSerial/`, `libs/ghostl/`, `libs/LUXEL/`, `libs/WorldTime/`, `tools/config/` | eingecheckt | git |
 | `vis.zip` (Lieferung der Grafik-Bibliothek für `deploy-vis.ps1`) | ignoriert | — |
 | `_build/`, `bazel-*` an der Wurzel | ignoriert | entstehen beim Bauen |
 | `.vscode/settings.json` | eingecheckt (`.gitignore` gibt `.vscode/` frei) | git |
@@ -151,8 +155,8 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `bz run //src:monitor` | mit laufendem debugMonitor die Live-Zeilen des Projekts, sonst serieller Monitor |
 
 - **`ESP_*`-, `HOST_CC_*`- und `DBGMON_ROOT`-Variablen** setzt `setup.ps1` über
-  `.env.local.ps1`; sie werden nicht von Hand gepflegt. Alle außer `ESP_PORT` und
-  `DBGMON_ROOT` sind Pflicht: Fehlt
+  `.env.local.ps1`; sie werden nicht von Hand gepflegt. Alle Pfad-Variablen außer
+  `ESP_PORT` und `DBGMON_ROOT` sind Pflicht: Fehlt
   eine oder zeigt sie ins Leere, wird die Umgebung nicht aktiviert; ohne MSYS2
   gibt es also keinen Build:
 
@@ -166,6 +170,7 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `HOST_CC_DIR`, `HOST_CC_BIN` | PC-Compiler: Umgebung im MSYS2-Ordner (z. B. `<MSYS2>\ucrt64`) und deren `bin` |
   | `ESP_PORT` | optional: COM-Port des Boards; fehlt bei keinem oder mehreren erkannten Geräten |
   | `DBGMON_ROOT` | optional: Ordner des debugMonitors; `setup.ps1 -DbgmonRoot <Ordner>` bzw. sonst der Ordner `debugMonitor` neben dem Repo |
+  | `APP_WLAN_STATUS` | `enabled` oder `disabled` (auch `1`/`0`), kein Pfad: WLAN-Schalter dieses Rechners, s. [[#Einstellungen je Rechner]]; `setup.ps1 -WlanStatus <Wert>` |
   | `DBGMON_URL` | optional, nicht aus `.env.local.ps1`: Adresse der REST-API des debugMonitors, Standard `http://127.0.0.1:3333`; `off` schaltet die Anbindung der Ziele ab |
 
 - **Port:** `bz run //src:flash` und `//src:monitor` nehmen den Port aus
@@ -206,6 +211,33 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   Optional und nicht Teil des Test-Kommandos: `bz build //src:image` gefolgt von
   `tools\ps\verify-image.ps1`. Ein Lint-Kommando ist nicht festgelegt. Die Doku
   prüft `python docs/_hooks/check_links.py`.
+
+## Einstellungen je Rechner
+
+`APP_WLAN_STATUS` ist die Einstellung, ob die Firmware WLAN benutzt (nur für NTP,
+[[arch_wlan]]). Sie gilt je Rechner und steht nicht im Quelltext:
+
+- **Quelle:** Umgebungsvariable `APP_WLAN_STATUS` aus der git-ignorierten
+  `.env.local.ps1`. Werte: `enabled`, `disabled`, `1`, `0`; Groß- und Kleinschreibung
+  gleich, Blanks am Rand entfallen. Ungesetzt oder leer gilt `enabled`; jeder andere Wert
+  bricht den Build mit einer Meldung ab (die Repo-Regel gibt die erlaubten Werte an).
+- **Schreiben:** `setup.ps1` setzt sie in Schritt 8: Der Parameter `-WlanStatus
+  <enabled|disabled|1|0>` gilt zuerst, sonst der vorhandene Eintrag der Datei, sonst
+  `enabled`. Ein ungültiger Wert im Parameter bricht `setup.ps1` ab, ein ungültiger
+  Eintrag in der Datei wird gemeldet und durch `enabled` ersetzt. Von Hand ändern geht
+  ebenfalls (Zeile `$env:APP_WLAN_STATUS = '…'`); danach eine neue Sitzung starten
+  (`. .\start_env.ps1`).
+- **Wirkung:** Die Repo-Regel `local_config` (`tools/config/local_config.bzl`) macht daraus das
+  Define `APP_WLAN_STATUS=1` bzw. `0` im Repo `@local_config` (Ziel `//:config`). Alle Ziele,
+  die es lesen, hängen an `@local_config//:config` (`//src:app`, `//src/hal:hal`);
+  `h/app_config.h` bricht ohne das Define mit `#error` ab. Ein geänderter Wert löst den
+  Neubau der abhängigen Ziele aus; geflasht wird danach vom Nutzer.
+- **`disabled`:** Das Image enthält keinen WLAN-Code dieses Projekts (kein
+  Verbindungsversuch; Basisteile des WiFi-Treibers und lwIP kommen mit dem Arduino-Core,
+  SNTP mit der Zeit-Lib), `src/timekeeping` macht keine NTP-Anfrage und `time ntp` meldet
+  `no_network`.
+
+Aufbau und Ablauf: [[arch_build_umgebung#Lokale Einstellungen je Rechner]].
 
 ## Reproduzierbarkeitsvertrag
 

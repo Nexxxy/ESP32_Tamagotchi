@@ -1,0 +1,68 @@
+# WorldTime: generic time library (namespace worldtime, no reference to the project). Delivers world_time
+# (UTC) from the best source (RTC chip, NTP, retained system time), counts on with the monotonic esp_time in
+# between, and gives local time with daylight saving time. Own code; the sources are injected, so the core is
+# platform neutral and tested on the PC (//tools/fw:test) with fakes.
+#
+#   //libs/WorldTime        (target :WorldTime) core: Civil, Zone, Clock, interfaces (Sources.h). Platform
+#                           neutral (no Arduino/IDF, no heap, no logging); builds under //... for the ESP32
+#                           (default) and for the PC through //tools/fw. Include root = lib root:
+#                           #include <WorldTime/WorldTime.h>
+#   //libs/WorldTime:esp32  adapters for the ESP32 on the IDF drivers: Ds3231 (RTC over driver/i2c.h),
+#                           Esp32Sntp (NtpSource over esp_sntp), Esp32SystemTime (gettimeofday/settimeofday),
+#                           Esp32Timer (esp_timer_get_time). ESP32 only; the SDK headers and link flags come
+#                           with //libs/arduino_esp32.
+#
+# Compile flags (own constants, the lib does not depend on the project): C++17 and no FMA contraction, so the
+# same input gives the same numbers on the PC and on the ESP32 (the PC toolchain sets both already, the ESP32
+# toolchain does not).
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+_COPTS = [
+    "-std=gnu++17",
+    "-ffp-contract=off",
+]
+
+_ESP32_ONLY = ["//platforms:mcu_esp32"]
+
+cc_library(
+    name = "WorldTime",
+    srcs = [
+        "Civil.cpp",
+        "Clock.cpp",
+        "Zone.cpp",
+    ],
+    hdrs = [
+        "WorldTime/Civil.h",
+        "WorldTime/Clock.h",
+        "WorldTime/Sources.h",
+        "WorldTime/WorldTime.h",
+        "WorldTime/Zone.h",
+    ],
+    copts = _COPTS,
+    includes = ["."],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "esp32",
+    srcs = [
+        "Ds3231.cpp",
+        "Esp32Sntp.cpp",
+        "Esp32SystemTime.cpp",
+    ],
+    hdrs = [
+        "WorldTime/Ds3231.h",
+        "WorldTime/Esp32Sntp.h",
+        "WorldTime/Esp32SystemTime.h",
+        "WorldTime/Esp32Timer.h",
+    ],
+    copts = ["-std=gnu++17"],
+    includes = ["."],
+    target_compatible_with = _ESP32_ONLY,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":WorldTime",
+        "//libs/arduino_esp32",
+    ],
+)

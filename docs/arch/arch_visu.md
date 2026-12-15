@@ -132,7 +132,7 @@ für die Sekundenzeile ([[arch_firmware#Log-Zeilen]]).
 ## Speicher
 
 Alles ist statisch, die Bibliothek benutzt keinen Heap. Die großen Objekte
-(Szene rund 4 KB, Tier rund 3 KB, Zeichenfläche des Tiers) liegen im globalen
+(Szene, Tier, Zeichenfläche des Tiers) liegen im globalen
 `State` von `visu.cpp`, nie auf dem Stack. Einziger Heap-Verbraucher der
 Anzeige sind die beiden DMA-Streifenpuffer der Display-HAL
 ([[arch_display#DMA-Puffer]]). Die Heap-Werte der Sekundenzeile machen sichtbar,

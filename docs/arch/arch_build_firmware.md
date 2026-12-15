@@ -18,7 +18,7 @@ Bedienung: [[howto_build_flash]]. Das Warum steht in [[decisions]], Messungen in
 | Ziel | Regel | Ergebnis |
 |---|---|---|
 | `//h:headers` | `idf_headers` | `h/*.h` als `-Ih`; plattformneutral |
-| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`, `app.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers`, `//libs/arduino_esp32`, dem Logger `//libs/NexLogMonitor` ([[arch_build_libs#Logging-Libs]]) und den eigenen Modulen `//src/core/sched`, `//src/visu` (bringt `//libs/LUXEL`, [[arch_visu]]) und `//src/hal` (mit `//src/core/input`, [[arch_firmware]]) |
+| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`, `app.cpp`, `timekeeping.cpp`, `commands.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers`, `//libs/arduino_esp32`, dem Logger `//libs/NexLogMonitor` ([[arch_build_libs#Logging-Libs]]), der Zeit-Lib `//libs/WorldTime` mit `:esp32` ([[arch_build_libs#WorldTime]]), `@local_config//:config` (WLAN-Einstellung, [[arch_build_umgebung#Lokale Einstellungen je Rechner]]) und den eigenen Modulen `//src/core/sched`, `//src/core/cmdline`, `//src/visu` (bringt `//libs/LUXEL`, [[arch_visu]]) und `//src/hal` (mit `//src/core/input`, `//src/core/cmdline`, `//libs/WorldTime`, `@local_config//:config`, [[arch_firmware]]) |
 | `//src:firmware` | `esp32_link` | `bazel-bin/src/firmware.elf` und `firmware.map` |
 | `//src:image` | `esp32_image` | `bazel-bin/src/image/{bootloader,partitions,firmware}.bin`, mit der eigenen Partitionstabelle `//tools/esp:partitions.csv` ohne `boot_app0.bin` ([[#Partitionstabelle]]) |
 | `//src:flash` | `esp32_flash` | Starter zum Flashen (nur mit `bz run`) |
@@ -30,8 +30,8 @@ Alle Ziele außer `//h:headers` tragen `target_compatible_with =
 Verdrahtung ([[arch_firmware]]) öffnet die serielle Schnittstelle mit
 `APP_SERIAL_BAUD` aus `h/app_config.h`, übergibt sie mit
 `Log::setGlobalOutputDev(&Serial)` an NexLogMonitor (das schreibt den Boot-Marker
-`#NEXLOG BOOT reason=… project=<id>`), startet Display, Timer, Tasten und die
-Zimmer-Demo und loggt im
+`#NEXLOG BOOT reason=… project=<id>`), startet Display, Zeit (erster Abgleich), serielle
+Befehle, Timer, Tasten und die Zimmer-Demo und loggt im
 Sekundentakt eine Zeile `alive #<Zähler> …`. Die Firmware loggt nur über
 NexLogMonitor, nie per `Serial.print`. Firmware-Deklaration und `cc_library` sind
 getrennte Ziele (kein Makro, das beides verbindet).
@@ -90,7 +90,7 @@ keine OTA-Aufteilung:
 
 | Name | Typ / Subtyp | Offset | Größe | Zweck |
 |---|---|---|---|---|
-| `nvs` | `data` / `nvs` | `0x9000` | `0x5000` (20 KB) | Spielstand und Einstellungen |
+| `nvs` | `data` / `nvs` | `0x9000` | `0x5000` (20 KB) | Spielstand und Einstellungen; belegt sind die WLAN-Zugangsdaten (Namespace `wlan`, [[arch_wlan#Zugangsdaten]]) und der Boot-Zähler (Namespace `system`, [[arch_firmware#System-Modul]]) |
 | `factory` | `app` / `factory` | `0x10000` | `0x3A0000` (3712 KB) | die einzige App |
 | `log` | `data` / `0x40` | `0x3B0000` | `0x40000` (256 KB) | Rohpartition für den Ereignis-Ring (Vorhaben „Firmware-Architektur“ in [[todo]]), noch ungenutzt |
 | `coredump` | `data` / `coredump` | `0x3F0000` | `0x10000` (64 KB) | Coredump im Flash |

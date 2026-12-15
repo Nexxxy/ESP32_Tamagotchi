@@ -38,6 +38,9 @@ als eine handgepflegte Liste es je könnte.
   [[arch_firmware]], [[arch_display]], Scheduler [[spec_sched]]; Visualisierung
   (LUXEL und `visu`) [[arch_visu]], [[spec_visu]]; Demo am Gerät prüfen und
   Fachtests [[howto_build_flash]]
+- Uhrzeit (RTC, NTP, Zeiträume über Resets) und WLAN? → [[arch_worldtime]],
+  Vertrag und Konsolenbefehle [[spec_worldtime]], WLAN-Modul [[arch_wlan]], RTC stellen
+  und WLAN ein-/ausschalten [[howto_build_flash]], [[howto_setup]]
 - „Warum ist das so?" → [[decisions]], bei empirischen Fragen [[research]]
 - „Woran wird gearbeitet?" → [[plan]]
 - Spielidee, Mechaniken, Spielerlebnis? → [[konzept_spiel]]

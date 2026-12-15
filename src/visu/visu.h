@@ -47,7 +47,7 @@ enum class AngelPhase : uint8_t { Flying, Floating };
 enum class Sky : uint8_t { Day, Night };  // what the window of the room shows
 enum class Symbol : uint8_t { None, Hunger, Boredom, Dirt, Full, Tired, Weak, Clean, NoPoo, StillDay, Clock, Disease, Sick, Zzz };
 enum class Menu : uint8_t { None, Action, Food, Status, Difficulty, Confirm, Lock };
-enum class Screen : uint8_t { Room, New, SetClock, ComingSoon, Reset };
+enum class Screen : uint8_t { Room, New, ComingSoon, Reset };
 
 // Values of the five status bars, percent (0..100).
 struct StatusValues {

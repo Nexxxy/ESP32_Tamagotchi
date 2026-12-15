@@ -7,9 +7,12 @@
 #include <Log/Log.h>
 
 #include "app_config.h"  // APP_SERIAL_BAUD (h/app_config.h)
+#include "src/commands.h"
 #include "src/hal/buttons.h"
 #include "src/hal/display.h"
 #include "src/hal/power.h"
+#include "src/hal/system.h"
+#include "src/timekeeping.h"
 #include "src/visu/visu.h"
 
 // Section boundaries from the linker script (static RAM: .data incl. IRAM data, .bss).
@@ -162,13 +165,16 @@ void demoStart() {
 // last second (then reset) and the free heap.
 void aliveTick(void*) {
     const unsigned long heap = ul(esp_get_free_heap_size());
+    timekeeping::TimeText t;
+    timekeeping::describe(t);
     if (!g_demo.running) {
-        Log::info << "alive #" << g_aliveCount++ << " visu=off heap=" << heap << Log::endd;
+        Log::info << "alive #" << g_aliveCount++ << " visu=off heap=" << heap << " utc=" << t.utc << " local=" << t.local
+                  << " tq=" << t.quality << Log::endd;
         return;
     }
     Log::info << "alive #" << g_aliveCount++ << " pet=" << currentPet().name << " poo=" << ul(g_demo.poo)
               << " lamp=" << lampName() << " frames=" << ul(g_demo.frames) << " max_frame_us=" << ul(g_demo.frameMaxUs)
-              << " heap=" << heap << Log::endd;
+              << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
     g_demo.frames = 0;
     g_demo.frameMaxUs = 0;
 }
@@ -202,8 +208,11 @@ bool displayReady() { return g_display.ready(); }
 void boot() {
     Serial.begin(APP_SERIAL_BAUD);
     Log::setGlobalOutputDev(&Serial);  // writes the boot marker
+    sys::init();                       // NVS ready, boot counter (used by timekeeping and wlan)
     reportMemory();
     bootDisplay();
+    timekeeping::init(g_sched);  // first sync (may block, see timekeeping.h), then the timer "timesync" once a day
+    commands::init(g_sched);     // serial commands (timer "serial")
 
     sched::Options opt;
     opt.name = "alive";

@@ -19,6 +19,8 @@ filegroup(
         "//libs/LUXEL",
         "//libs/NexLogMonitor",
         "//libs/SoftwareSerial",
+        "//libs/WorldTime",
+        "//libs/WorldTime:esp32",
         "//libs/arduino_esp32",
         "//libs/ghostl",
         "//libs/pIO-IDF:sdk",
