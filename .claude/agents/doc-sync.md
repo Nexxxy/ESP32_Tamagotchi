@@ -50,6 +50,11 @@ Dann gilt:
 **Keine Testzahlen** („Suite: N passed", „+N Tests") — nirgends im Vault.
 Ob die Suite grün ist, sagt der Testlauf.
 
+**Keine gemessenen Größen** in arch/spec/howto/konzept (Image-, Flash-, RAM-,
+Heap-Belegung, Ersparnis, Objekt- oder Downloadgrößen) — sie veralten mit jeder
+Änderung. Festgelegte Werte (Partitionstabelle, Chip-Flash, konfigurierte
+Puffer/Grenzen/Defines) sind erlaubt. Details: `docs/doc-guide.md`.
+
 **Es gibt keinen Changelog.** Was sich wann geändert hat, steht in git. Lege
 keinen an und schreibe keine „seit <Datum>"-Notizen in arch/spec. Das WARUM
 einer Änderung gehört nach `decisions/`.

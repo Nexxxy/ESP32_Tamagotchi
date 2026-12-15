@@ -89,7 +89,16 @@ Die Verdrahtung im Einzelnen:
   gehalten), die Temperatur ist plausibel. VCC gehört an 3V3, nicht an 5V: Das
   Modul hat eigene Pull-ups an SDA und SCL, an 3,3 V ziehen sie die Leitungen
   nur auf 3,3 V, das verträgt der ESP32. Die Wahl der Pins und des Bausteins
-  steht in [[decisions]].
+  steht in [[decisions]]. Die Firmware spricht den Baustein an: `libs/WorldTime`
+  (Adapter `Ds3231`) über den I²C-Treiber der IDF, nicht über Wire, mit den Werten
+  `APP_RTC_SDA` 21, `APP_RTC_SCL` 22, `APP_RTC_ADDR` 0x68, `APP_RTC_I2C_PORT` 0
+  (I2C_NUM_0), `APP_RTC_I2C_HZ` 100 kHz und `APP_RTC_TIMEOUT_MS` 30 ms je Übertragung
+  in `h/app_config.h` (dazu die interne Pull-up-Option des Treibers, ergänzend zu den
+  Pull-ups des Moduls). Ein fehlendes Modul hängt den Start nicht auf: Die Zeit-Lib
+  meldet „RTC fehlt“ und probiert es einmal pro Minute wieder. Ist das Oszillator-Stopp-Bit
+  gesetzt (Batterie leer oder Modul neu), gilt die RTC als ungültig und wird beim
+  nächsten NTP-Abgleich gestellt ([[arch_worldtime]]); WLAN braucht die Firmware nur
+  dafür ([[arch_wlan]]).
 - **Lautsprecher:** beide Drähte ausschließlich an SPK+ und SPK− des
   MP3-Moduls, keiner an GND (eine Verbindung zu GND kann den Verstärker des
   Moduls beschädigen).
@@ -144,7 +153,8 @@ Modem-Sleep aktiv (Standard des Cores), bricht die 3,3-V-Versorgung durch die
 periodischen Aufwachspitzen ein, und das Backlight flackert sichtbar: Display-VCC
 und BLK hängen an dieser 3,3-V-Versorgung bzw. an GPIO15. Ohne Modem-Sleep
 (`WiFi.setSleep(false)`) verschwindet das Flackern. Für Firmware mit WLAN und
-diesem Display ist das relevant.
+diesem Display ist das relevant. Die Firmware hält das WLAN nur kurz für NTP an
+([[arch_wlan]]) und stellt den Modem-Sleep nicht um.
 
 ## Stromversorgung
 

@@ -9,7 +9,8 @@ status: aktuell
 Der verbindliche Vertrag des Scheduler (`src/core/sched`, Namespace `sched`):
 Timer-Arten, Reihenfolge, Taktung, Handles, Grenzen und Diagnose. Präsens,
 datumsfrei. Einbindung in die Firmware: [[arch_firmware]]; die Timer der Firmware
-sind `alive`, `buttons` und `frame` ([[arch_firmware#Timer]]), die Grafik hängt
+sind `alive`, `buttons`, `frame`, `serial`, `timesync` und `rtcpoll`
+([[arch_firmware#Timer]]), die Grafik hängt
 keinen eigenen Timer in den Scheduler ([[arch_visu#Takt]]); das Warum steht in
 [[decisions]], was noch kommt, in [[todo]] (Vorhaben „Firmware-Architektur“).
 
@@ -30,6 +31,12 @@ ein langer Rückruf verzögert die anderen (`maxRunUs` zeigt es).
 **Nur Echtzeit.** Es gibt keinen Zeitbasis-Parameter. Zeitsprünge (Tests,
 Nachrechnen) macht der Aufrufer über die Zeitquelle. Dauern sind Millisekunden
 (`uint32_t`), intern rechnet der Scheduler mit 64-Bit-Mikrosekunden.
+
+**Der Scheduler läuft auf `esp_time`, nicht auf der Weltzeit.** Die Zeitquelle der
+Firmware ist `esp_timer_get_time` (Mikrosekunden seit dem Start, monoton, springt nie).
+Datum und Uhrzeit (`world_time`, `local_time`) liefert die Lib WorldTime
+([[spec_worldtime]], [[arch_worldtime]]); sie kann beim Abgleich springen und liefert
+nur ganze Sekunden, beides taugt nicht für Timer. Es gibt keine Timer nach der Uhrzeit.
 
 ## Timer-Arten
 

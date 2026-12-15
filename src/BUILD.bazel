@@ -1,9 +1,11 @@
 # Own sources and the firmware.
 #
-#   :app       cc_library with the own sources (main.cpp, app.cpp); depends on the Arduino
+#   :app       cc_library with the own sources (main.cpp, app.cpp, timekeeping.cpp = wiring of
+#              the time library, commands.cpp = serial commands); depends on the Arduino
 #              core (//libs/arduino_esp32, brings SDK headers, defines and link flags), the
 #              own headers (//h:headers, -Ih), the logger //libs/NexLogMonitor (<Log/Log.h>,
-#              define __ESP32__), the scheduler //src/core/sched, the visualization API
+#              define __ESP32__), the time library //libs/WorldTime (+ :esp32 adapters), the
+#              command parser //src/core/cmdline, the scheduler //src/core/sched, the visualization API
 #              //src/visu (pet rendering library behind it) and the hardware layer //src/hal
 #              (the display there is the output of the library). Compile flags from the
 #              toolchain (reference flags), then copts.
@@ -49,15 +51,23 @@ cc_library(
     name = "app",
     srcs = [
         "app.cpp",
+        "commands.cpp",
+        "commands.h",
         "main.cpp",
+        "timekeeping.cpp",
+        "timekeeping.h",
     ],
     hdrs = ["app.h"],
     copts = ["-std=gnu++17"],
     target_compatible_with = _ESP32_ONLY,
     deps = [
+        "@local_config//:config",  # APP_WLAN_STATUS (per machine, see h/app_config.h)
         "//h:headers",
         "//libs/NexLogMonitor",
+        "//libs/WorldTime",
+        "//libs/WorldTime:esp32",
         "//libs/arduino_esp32",
+        "//src/core/cmdline",
         "//src/core/sched",
         "//src/hal",
         "//src/visu",

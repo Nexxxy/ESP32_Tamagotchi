@@ -20,5 +20,7 @@ void totals(long& passed, long& failed, int& cases, int& failedCases);
 void panelCases();  // test_panel.cpp: panel geometry
 void schedCases();  // test_sched.cpp: scheduler
 void inputCases();  // test_input.cpp: button debouncer
+void worldtimeCases();  // test_worldtime.cpp: WorldTime lib (calendar, time zones, clock)
+void cmdlineCases();    // test_cmdline.cpp: command line reader
 
 }  // namespace fwtest

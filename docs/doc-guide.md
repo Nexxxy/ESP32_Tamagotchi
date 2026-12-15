@@ -70,6 +70,15 @@ veränderliche Bestandszahlen (Datensätze, Dateimengen, Suite-Größen) in
 `arch`/`spec` — die liefert das System selbst bzw. der Testlauf, nicht die
 Doku.
 
+**Keine gemessenen Größen** in `arch`/`spec`/`howto`/`konzept`: keine
+Image-, Flash-, RAM- oder Heap-Belegung, keine Ersparnis („rund 100 KB
+kleiner“), keine Objekt- oder Downloadgrößen. Jede kleine Code-Änderung
+macht solche Zahlen falsch; messen lässt sich jederzeit neu (Build-Ausgabe,
+Log `mem`). Erlaubt sind **festgelegte** Werte, die selbst Vorgabe sind:
+Partitionstabelle, Flash-Größe des Chips, konfigurierte Puffer, Grenzen und
+Defines. Messwerte als Beleg einer Entscheidung stehen datiert in
+[[decisions]] bzw. `research/`.
+
 ### Die Zahlen-Regel (konzept)
 
 **Konzept-Notes nennen für Parameterwerte den Pfad aus

@@ -32,7 +32,9 @@
          Fehlt er, nur ein Hinweis, kein Abbruch (Build und Flash laufen ohne ihn).
          Aufruf von dbgmon danach ueber tools\ps\dbgmon.ps1. Startet nichts, fragt nichts ab.
       8. .env.local.ps1 (pc-spezifische Pfade ESP_* und HOST_CC_*, ggf. ESP_PORT und
-         DBGMON_ROOT) schreiben, nur wenn sich der Inhalt aendert.
+         DBGMON_ROOT, dazu APP_WLAN_STATUS) schreiben, nur wenn sich der Inhalt aendert.
+         APP_WLAN_STATUS (enabled/disabled) ist der WLAN-Schalter dieses Rechners: gilt
+         -WlanStatus, sonst der vorhandene Wert der Datei, sonst enabled.
       9. SDK-Kopie libs/pIO-IDF (tools/ps/idf-sdk.ps1): Teilmenge von
          <Framework>/tools/sdk/esp32 (include, lib, ld, dio_qspi, bootloader_dio_40m.elf,
          sdkconfig). Ohne -Update: gegen die Lockfiles VERSION.yaml/SHA256SUMS pruefen,
@@ -78,6 +80,12 @@
     Angabe gilt die Umgebungsvariable DBGMON_ROOT, sonst der Ordner "debugMonitor" neben
     diesem Repo. Ein unbrauchbarer Ordner ist nur ein Hinweis, kein Fehler.
 
+.PARAMETER WlanStatus
+    WLAN switch of this machine (enabled, disabled, also 1 or 0; written to .env.local.ps1 as
+    APP_WLAN_STATUS, step 8). WLAN is only used to fetch the NTP time when the RTC is missing
+    or invalid, and for "time ntp". Without the parameter the value already in .env.local.ps1
+    is kept; without any value it is enabled.
+
 .EXAMPLE
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 .EXAMPLE
@@ -91,7 +99,9 @@
 param(
     [switch]$Update,
     [string]$Msys2Root,
-    [string]$DbgmonRoot
+    [string]$DbgmonRoot,
+    [ValidateSet('enabled', 'disabled', '1', '0')]
+    [string]$WlanStatus
 )
 
 Set-StrictMode -Version Latest
@@ -179,6 +189,41 @@ function Write-FileIfChanged {
 function ConvertTo-PsLiteral {
     param([string]$Value)
     return "'" + $Value.Replace("'", "''") + "'"
+}
+
+# Normalises a WLAN switch value (enabled/disabled/1/0, case-insensitive, blanks ignored)
+# to 'enabled' or 'disabled'. Returns $null for anything else.
+function ConvertTo-WlanStatus {
+    param([string]$Value)
+    if ($null -eq $Value) { return $null }
+    switch ($Value.Trim().ToLowerInvariant()) {
+        { $_ -eq 'enabled' -or $_ -eq '1' } { return 'enabled' }
+        { $_ -eq 'disabled' -or $_ -eq '0' } { return 'disabled' }
+        default { return $null }
+    }
+}
+
+# Value of APP_WLAN_STATUS (per-machine WLAN switch, read by tools/config/local_config.bzl):
+# 1. explicit -WlanStatus, 2. the value already in .env.local.ps1 (kept across setup runs),
+# 3. 'enabled'. An unusable value in the file is reported and replaced by 'enabled'.
+function Resolve-WlanStatus {
+    param([string]$Explicit, [string]$EnvFile)
+    if (-not [string]::IsNullOrWhiteSpace($Explicit)) {
+        $status = ConvertTo-WlanStatus -Value $Explicit
+        if ($null -eq $status) { throw "Invalid -WlanStatus '$Explicit' (allowed: enabled, disabled, 1, 0)" }
+        return $status
+    }
+    if (Test-Path -LiteralPath $EnvFile -PathType Leaf) {
+        foreach ($line in [System.IO.File]::ReadAllLines($EnvFile)) {
+            $m = [regex]::Match($line, '^\s*\$env:APP_WLAN_STATUS\s*=\s*(?:''([^'']*)''|"([^"]*)"|(\S+))\s*(?:#.*)?$')
+            if (-not $m.Success) { continue }
+            $raw = $m.Groups[1].Value + $m.Groups[2].Value + $m.Groups[3].Value
+            $status = ConvertTo-WlanStatus -Value $raw
+            if ($null -ne $status) { return $status }
+            Write-Host "[setup] WARNING: APP_WLAN_STATUS '$raw' in .env.local.ps1 is invalid (allowed: enabled, disabled, 1, 0); using 'enabled'." -ForegroundColor Yellow
+        }
+    }
+    return 'enabled'
 }
 
 # ---------------------------------------------------------------------------
@@ -619,8 +664,13 @@ function Invoke-Setup {
         $lines.Add('# debugMonitor (eigenes Projekt, optional); tools/ps/dbgmon.ps1 startet dbgmon von dort.')
         $lines.Add(('$env:DBGMON_ROOT = {0}' -f (ConvertTo-PsLiteral $dbgmonRoot)))
     }
-    $content = ($lines -join "`n") + "`n"
     $envFile = Join-Path $RepoRoot '.env.local.ps1'
+    $wlanStatus = Resolve-WlanStatus -Explicit $WlanStatus -EnvFile $envFile
+    Write-Step "WLAN switch: APP_WLAN_STATUS = $wlanStatus"
+    $lines.Add('# WLAN switch of this machine: enabled or disabled (also 1/0). WLAN is only used to fetch the NTP time when the RTC is missing or invalid,')
+    $lines.Add('# and for "time ntp". Read by tools/config/local_config.bzl; a changed value rebuilds the firmware. Unset = enabled.')
+    $lines.Add(('$env:APP_WLAN_STATUS = {0}' -f (ConvertTo-PsLiteral $wlanStatus)))
+    $content = ($lines -join "`n") + "`n"
     $written = Write-FileIfChanged -Path $envFile -Content $content
     if ($written) {
         Write-Step ".env.local.ps1 geschrieben: $envFile"

@@ -10,18 +10,23 @@ load("//src/core:core.bzl", "CORE_COPTS")
 load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
 
 # Tests: panel geometry (test_panel.cpp, rounded corners), scheduler (test_sched.cpp, fake
-# clock) and button debouncer (test_input.cpp).
+# clock), button debouncer (test_input.cpp), WorldTime lib core (test_worldtime.cpp, fake
+# sources) and command line reader (test_cmdline.cpp).
 host_cc_binary(
     name = "test",
     srcs = [
         "test.cpp",
+        "test_cmdline.cpp",
         "test_input.cpp",
         "test_panel.cpp",
         "test_sched.cpp",
         "test_util.h",
+        "test_worldtime.cpp",
     ],
     copts = CORE_COPTS,
     deps = [
+        "//libs/WorldTime",
+        "//src/core/cmdline",
         "//src/core/input",
         "//src/core/sched",
         "//src/hal:panel",

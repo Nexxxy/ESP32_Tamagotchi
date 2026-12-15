@@ -116,9 +116,11 @@ kommen die Bibliothek `simlib` und die Programme `pflege_sim` und `test`
 ([[arch_sim]]); `bz run //tools/sim:test` startet die Tests,
 `bz run //tools/sim:pflege_sim '--' <Optionen>` den Simulator.
 `tools/fw/BUILD.bazel` baut mit `host_cc_binary` die Fachtests `//tools/fw:test`
-(Scheduler, Tasten-Entprellung und Panel-Geometrie: `test_sched.cpp`,
-`test_input.cpp`, `test_panel.cpp`; [[arch_firmware#Fachtests]]). Die plattformneutralen
-Ziele `//src/core/sched`, `//src/core/input` und `//src/hal:panel` hängen dafür
+(Scheduler, Tasten-Entprellung, Panel-Geometrie, Zeilenleser der Konsole und Kern der
+Zeit-Lib: `test_sched.cpp`, `test_input.cpp`, `test_panel.cpp`, `test_cmdline.cpp`,
+`test_worldtime.cpp`; [[arch_firmware#Fachtests]]). Die plattformneutralen
+Ziele `//src/core/sched`, `//src/core/input`, `//src/core/cmdline`, `//libs/WorldTime`
+(nur der Kern, [[arch_build_libs#WorldTime]]) und `//src/hal:panel` hängen dafür
 direkt an; es gibt weder Vorschau noch Bild-Ausgabe für die Anzeige.
 
 Die Core-Bibliotheken unter `src/core` ([[arch_sim#Spiellogik im Kern|Spiellogik]])

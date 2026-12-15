@@ -1,0 +1,15 @@
+# Command line input (namespace cmdline): non-blocking line reader and word splitter for the serial
+# commands of the firmware (later the debug console). Platform neutral: no Arduino/IDF, no heap, no
+# exceptions. Builds under //... for the ESP32 (default) and, through tools/fw (host_cc_binary), for the PC
+# (tests).
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "cmdline",
+    srcs = ["cmdline.cpp"],
+    hdrs = ["cmdline.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+)

@@ -95,7 +95,7 @@ Alle `false` und ohne Wirkung, solange LUXEL sie nicht zeigt:
 | `setStatusBars(StatusValues)` | fünf Statusbalken in Prozent (`hp`, `satiety`, `fitness`, `fun`, `hygiene`, je 0 bis 100) |
 | `showSymbol(Symbol)` | Symbol für Grund oder Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`); `Symbol::None` entfernt es |
 | `showMenu(Menu, cursor)` | Menü (`Action`, `Food`, `Status`, `Difficulty`, `Confirm`, `Lock`) mit gewähltem Eintrag; bei `Lock` die gefüllten Punkte; `Menu::None` schließt es |
-| `showScreen(Screen)` | Bildschirm (`Room`, `New`, `SetClock`, `ComingSoon`, `Reset`); `Screen::Room` kehrt ins Zimmer zurück |
+| `showScreen(Screen)` | Bildschirm (`Room`, `New`, `ComingSoon`, `Reset`); `Screen::Room` kehrt ins Zimmer zurück |
 | `showText(utf8)` | Text; `nullptr` oder `""` entfernt ihn |
 
 Die Aufzählungen (`Species`, `Stage`, `PetState`, `Facing`, `EggPhase`,

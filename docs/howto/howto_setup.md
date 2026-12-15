@@ -37,7 +37,7 @@ Quelle der Wahrheit.
    projektlokalem Python für die Analyse-Skripte ein (Schritt 11).
 2. Den Lauf bei Bedarf wiederholen: `setup.ps1` ist idempotent.
 3. `vendor/` ist nicht in git. Ein frischer Klon holt es mit diesem Lauf (Netz nötig,
-   ca. 80 MB); ist `vendor/` aktuell, braucht Schritt 10 kein Netz.
+   der Download ist umfangreich); ist `vendor/` aktuell, braucht Schritt 10 kein Netz.
 
 ### MSYS2 einrichten (PC-Compiler)
 
@@ -90,6 +90,25 @@ Firmware speichert. Build und Flash laufen auch ohne ihn.
    Wrapper machen ([[howto_build_flash#debugMonitor]]).
 5. Nach dem Einrichten die Lib-Kopie prüfen:
    `.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`.
+
+### WLAN ein- oder ausschalten
+
+Die Firmware nutzt WLAN nur kurz, um die Uhrzeit per NTP zu holen, wenn die RTC fehlt oder
+ungültig ist, und für den Befehl `time ntp` ([[arch_wlan]]). Ob sie WLAN überhaupt
+einbaut, ist eine Einstellung dieses Rechners (`APP_WLAN_STATUS`, Vorgabe `enabled`).
+
+1. Ausschalten: `.\setup.ps1 -WlanStatus disabled`. Einschalten: `.\setup.ps1
+   -WlanStatus enabled`. Ohne den Parameter bleibt der Wert der Datei erhalten. Der Wert
+   steht danach in `.env.local.ps1` (`$env:APP_WLAN_STATUS`); von Hand ändern geht auch.
+2. Eine neue Sitzung starten (`. .\start_env.ps1`, oder das Terminalprofil `ESP32 env`
+   neu öffnen), damit der Wert gilt.
+3. Neu bauen (`.\bz.ps1 build //...`; Bazel baut von selbst neu, wenn sich der Wert ändert)
+   und flashen (der Nutzer, [[howto_build_flash#Flashen]]).
+4. Mit `disabled` ist das Image deutlich kleiner, WLAN wird nie
+   benutzt; `time ntp` meldet `no_network`. Die RTC muss dann gestellt sein (z. B. in einer
+   Firmware mit `enabled` einmal `time ntp`, [[howto_build_flash#Zeit prüfen und die RTC stellen]]).
+5. Ein ungültiger Wert bricht den Build mit einer Meldung ab (`APP_WLAN_STATUS has the
+   invalid value …`); erlaubt sind `enabled`, `disabled`, `1`, `0`.
 
 ### Pins aktualisieren
 

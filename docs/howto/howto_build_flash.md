@@ -41,7 +41,8 @@ Braucht den MSYS2-GCC ([[howto_setup]]), aber kein Board.
 1. `.\bz.ps1 run //tools/fw:test`
 2. Jeder Fall meldet `ok` oder `FAIL` mit den ersten fehlgeschlagenen Prüfungen. Exit-Code
    0 heißt: alle Fälle grün. Das Ziel prüft den Scheduler (mit einer Testuhr), die
-   Entprellung der Tasten und die Panel-Geometrie (runde Ecken).
+   Entprellung der Tasten, die Panel-Geometrie (runde Ecken), den Zeilenleser der
+   Konsole und den Kern der Zeit-Lib ([[spec_worldtime]], mit Attrappen der Quellen).
 
 Die Tests gehören nicht zum Test-Kommando `.\bz.ps1 build //...`; das baut sie nur mit.
 Den Simulator prüft `bz run //tools/sim:test` ([[howto_pflege_sim]]).
@@ -127,6 +128,48 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    `demo: display not ready …` (Warnung); GPIO2 (DC) ist ein Strapping-Pin und der
    erste Verdächtige, wenn das Flashen nicht startet ([[arch_hardware]]).
 
+### Zeit prüfen und die RTC stellen
+
+Die Firmware liest die Zeit aus der RTC (DS3231); nur wenn sie fehlt oder ungültig ist,
+holt sie die Zeit per NTP über WLAN ([[arch_worldtime]]). Befehle schickt der Nutzer
+über ein Terminal oder `dbgmon send` ([[arch_firmware#Konsole]]).
+
+1. Beim Start steht eine Zeile `time: boot sync: quality=<rtc|ntp|retained|none> …`; in
+   jeder `alive`-Zeile stehen `utc=`, `local=` und `tq=` ([[arch_firmware#Log-Zeilen]]).
+2. Der Befehl `time` gibt Zeit, Qualität, RTC-Zustand und den letzten Abgleich aus
+   ([[spec_worldtime#Konsolenbefehle]]).
+3. RTC stellen (einmal nötig, oder wenn sie ungültig ist: `rtc=invalid` oder `tq=none`
+   beim Start): den Befehl `time ntp` senden. Hat die Firmware keine Zugangsdaten, fragt sie
+   danach ([[#WLAN-Zugangsdaten eingeben]]); sonst verbindet sie sich selbst. Das Ergebnis steht in
+   `time: set RTC from NTP: ok`, danach folgt die Ausgabe von `time` mit `quality=ntp`.
+4. `no_network` heißt: WLAN ist in dieser Firmware aus (`APP_WLAN_STATUS=disabled`,
+   [[howto_setup#WLAN ein- oder ausschalten]]) oder die Verbindung kam nicht zustande
+   (Grund in der Zeile `WLAN: connecting to '…' failed (…)`); `no_rtc` heißt: der RTC
+   antwortet nicht (Verdrahtung prüfen, [[arch_hardware#Pinbelegung]]).
+5. Ohne RTC probiert die Firmware es jede Minute erneut; sobald ein RTC antwortet, folgt
+   ein Abgleich ohne Neustart.
+
+### WLAN-Zugangsdaten eingeben
+
+Nötig nur, wenn die Firmware WLAN braucht (`time ntp` oder Start ohne gültigen RTC) und
+keine funktionierenden Zugangsdaten im NVS liegen. Die Abfrage blockiert das Gerät
+(Display schwarz, keine Tasten) und wartet je Eingabe höchstens 30 s
+([[arch_wlan#Serielle Abfrage]]).
+
+1. Die Firmware loggt `WLAN: SSID eingeben (30 s, Enter ohne Text = abbrechen)`.
+2. Die SSID senden, z. B. mit `dbgmon send` über den Wrapper `.\tools\ps\dbgmon.ps1`
+   (oder im Terminal tippen; Aufruf und Optionen: `dbgmon send --help`). Dann kommt `WLAN: Passwort eingeben …`; das Passwort senden (leer = offenes
+   Netz). Die Firmware wiederholt die Eingabe nicht und loggt das Passwort nie.
+3. **Achtung:** Der debugMonitor speichert jede gesendete Zeile im Verlauf, also auch das
+   Passwort. Löschen geht nur für den ganzen Verlauf (`dbgmon clear`, Nutzer). Wer das
+   vermeiden will, tippt im Terminal (miniterm) statt per `dbgmon send`.
+4. Die Firmware speichert die Daten im NVS (`WLAN: SSID '…' stored in the NVS`) und
+   verbindet sich; sie bleiben nach dem Flashen erhalten (die Partition `nvs` wird nicht
+   überschrieben). Falsche Daten ersetzt die nächste Abfrage.
+5. Ohne Eingabe oder bei leerer SSID läuft die Firmware ohne WLAN weiter.
+
+`dbgmon send` berührt den Port und startet der Nutzer ([[#Voraussetzungen]]).
+
 ### debugMonitor
 
 1. Der Nutzer startet den debugMonitor; die Ziele starten ihn nie. Ohne ihn
@@ -187,3 +230,11 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
   dabei, `setup.ps1` ausführen und neu bauen.
 - **Bazel meldet „SDK-Kopie fehlt" oder Pin-Abweichungen:** `setup.ps1` ausführen
   ([[howto_setup]]).
+- **Nach dem Start bleibt das Display lange schwarz (bis über eine Minute):** Der erste
+  Zeitabgleich blockiert, wenn der RTC fehlt oder ungültig ist und WLAN an ist (Verbinden,
+  Abfrage der Zugangsdaten, NTP; [[arch_wlan#Blockieren]]). Im Log stehen `WLAN: …`-Zeilen;
+  RTC stecken und stellen ([[#Zeit prüfen und die RTC stellen]]) oder WLAN ausschalten
+  ([[howto_setup#WLAN ein- oder ausschalten]]).
+- **Bazel bricht mit „APP_WLAN_STATUS has the invalid value" ab:** `APP_WLAN_STATUS` in
+  `.env.local.ps1` auf `enabled` oder `disabled` setzen (oder `setup.ps1 -WlanStatus …`)
+  und eine neue Sitzung starten.

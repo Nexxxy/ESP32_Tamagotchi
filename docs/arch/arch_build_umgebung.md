@@ -23,7 +23,9 @@ Ein Lauf ist idempotent: Er prüft den Zustand und ergänzt nur, was fehlt oder
 abweicht. Schalter `-Update` gleicht SDK-Kopie und Bazel-Abhängigkeiten
 bewusst neu ab (s. unten). Der Parameter `-Msys2Root <Ordner>` gibt den
 MSYS2-Ordner für den PC-Compiler vor (s. [[#PC-Compiler finden]]), der Parameter
-`-DbgmonRoot <Ordner>` den Ordner des debugMonitors (s. [[#debugMonitor finden]]).
+`-DbgmonRoot <Ordner>` den Ordner des debugMonitors (s. [[#debugMonitor finden]]), der
+Parameter `-WlanStatus <enabled|disabled>` den WLAN-Schalter dieses Rechners (s.
+[[#Lokale Einstellungen je Rechner]]).
 `setup.ps1` führt nie `pio upgrade`, `pio pkg update` oder `pio system prune`
 aus und installiert nichts in MSYS2. Schritte:
 
@@ -36,7 +38,7 @@ aus und installiert nichts in MSYS2. Schritte:
 | 6 | PC-Compiler (MSYS2-GCC, `tools/ps/host-gcc.ps1`) suchen, prüfen und mit einem Testprogramm erproben, s. [[#PC-Compiler finden]]; ergibt `HOST_CC_DIR` und `HOST_CC_BIN`. Fehlt ein geeigneter Compiler, bricht `setup.ps1` mit einer Anleitung ab, bevor `.env.local.ps1` geschrieben wird |
 | 7 | COM-Port erkennen (`tools/ps/esp-port.ps1`): genau eine angeschlossene CH340-Bridge (USB VID 1A86, PID 7523) mit `(COMn)` im Gerätenamen ergibt `ESP_PORT`; bei keinem oder mehreren Geräten kein `ESP_PORT` und ein Hinweis. Die Abfrage liest nur die Geräteliste von Windows und öffnet keinen Port; ein Fehler der Abfrage ist eine Warnung |
 | 7b | debugMonitor suchen (optional, `tools/ps/dbgmon-env.ps1`), s. [[#debugMonitor finden]]; ergibt `DBGMON_ROOT`. Fehlt der Ordner, gibt es nur einen Hinweis, keinen Abbruch; der Schritt startet nichts und fragt nichts ab |
-| 8 | `.env.local.ps1` schreiben, nur wenn sich der Inhalt ändert |
+| 8 | `.env.local.ps1` schreiben, nur wenn sich der Inhalt ändert; enthält auch `APP_WLAN_STATUS` (Wert: `-WlanStatus`, sonst der vorhandene Eintrag der Datei, sonst `enabled`; ein ungültiger Eintrag wird gemeldet und durch `enabled` ersetzt) |
 | 9 | SDK-Kopie `libs/pIO-IDF` (`tools/ps/idf-sdk.ps1`, `Sync-IdfSdk`): Teilmenge von `<Framework>/tools/sdk/esp32` gegen `VERSION.yaml` und `SHA256SUMS` prüfen und Fehlendes aus der (zuvor geprüften) Quelle ergänzen; mit `-Update` Teilmenge abgleichen und die Lockfiles neu schreiben |
 | 10 | Bazel-Abhängigkeiten vendoren (`tools/ps/bazel-vendor.ps1`, `Sync-BazelVendor`), s. Abschnitt `vendor/` unten |
 | 11 | uv und Analyse-Projekt (`tools/ps/uv-env.ps1`), s. [[#uv und Python für die Analyse-Skripte]] |
@@ -71,11 +73,12 @@ geladen) setzt die rechnerabhängigen Pfade als Umgebungsvariablen:
 | `HOST_CC_BIN` | `HOST_CC_DIR\bin` mit `g++.exe`, `gcc.exe`, `ar.exe` und den DLLs des Compilers |
 | `ESP_PORT` | optional: serieller Port des Boards |
 | `DBGMON_ROOT` | optional: Ordner des debugMonitors |
+| `APP_WLAN_STATUS` | `enabled` oder `disabled`: ob die Firmware WLAN einbaut ([[#Lokale Einstellungen je Rechner]]); kein Pfad, die Aktivierung prüft sie nicht (ungesetzt gilt `enabled`) |
 
 Die `UV_*`-Variablen stehen nicht in dieser Datei; die Aktivierung setzt sie
 selbst (s. [[#uv und Python für die Analyse-Skripte]]).
 
-Alle Pflichtvariablen (alle außer `ESP_PORT` und `DBGMON_ROOT`) müssen auf existierende Pfade
+Alle Pflichtvariablen (alle Pfade außer `ESP_PORT` und `DBGMON_ROOT`) müssen auf existierende Pfade
 zeigen, sonst bricht die Aktivierung ab; ohne PC-Compiler gibt es also keine
 aktivierte Umgebung und keinen Build. `ESP_ENV_ACTIVE` markiert eine
 aktivierte Umgebung (Wert = Repo-Wurzel).
@@ -248,6 +251,34 @@ und `python --version` abgesichert. Die Repo-Regeln `@xtensa_gcc` und
 keinen Versions-Pin, weil `pacman` den GCC von MSYS2 selbst aktualisiert; die
 Regel `@host_gcc` prüft nur Maschine und Mindestversion ([[arch_build_host]]).
 
+## Lokale Einstellungen je Rechner
+
+Manche Einstellungen gelten je Rechner und stehen deshalb nicht im Quelltext. Ihr Weg
+zum Compiler: `.env.local.ps1` (git-ignoriert, von `setup.ps1` geschrieben) setzt eine
+Umgebungsvariable, die Repo-Regel **`local_config`** (`tools/config/local_config.bzl`,
+`MODULE.bazel` bindet sie per `use_repo_rule`) liest sie und erzeugt ein Repo
+`@local_config`. Es gibt eine Einstellung, `APP_WLAN_STATUS` (WLAN der Firmware,
+[[arch_wlan#Einstellung WLAN ein oder aus]]):
+
+| Wert | Wirkung |
+|---|---|
+| `enabled`, `1` | WLAN ist im Image: Define `APP_WLAN_STATUS=1` |
+| `disabled`, `0` | WLAN wird nie eingebaut oder initialisiert: Define `APP_WLAN_STATUS=0` |
+| nicht gesetzt oder leer | `enabled` (die einzige Stelle des Vorgabewerts in der Regel) |
+| alles andere | der Build bricht mit einer Meldung ab, die die erlaubten Werte und den Ort der Einstellung nennt |
+
+Groß- und Kleinschreibung gelten gleich, Blanks am Rand entfallen. Das erzeugte Repo
+`@local_config` bietet das Ziel `//:config` (`cc_library` mit den `defines`) und `defs.bzl`
+(`WLAN_STATUS`, `WLAN_DEFINES`). Jedes Ziel, dessen Quellen die Einstellung lesen
+(`//src:app`, `//src/hal:hal`), hängt an `@local_config//:config`; fehlt die Abhängigkeit,
+bricht `h/app_config.h` mit `#error` ab.
+
+Die Regel ist `local = True`: Sie liest nur die Umgebung des Rechners, das Repo wird nie
+vendort (`bazel vendor` überspringt lokale Repo-Regeln) und immer aus der aktuellen
+Umgebung erzeugt. Sie liest die Variable über `repository_ctx.getenv`; ändert sich der
+Wert, läuft die Regel neu und baut, was daran hängt, von selbst neu. Eine neue
+Shell-Sitzung (`. .\start_env.ps1`) übernimmt den Wert der Datei.
+
 ## Bazel-Konfiguration
 
 `.bazelrc` (alle Einstellungen `common`, soweit nicht anders genannt):
@@ -269,8 +300,9 @@ Regel `@host_gcc` prüft nur Maschine und Mindestversion ([[arch_build_host]]).
 liest. `BUILD.bazel` an der Wurzel exportiert nur `tools/pio-pins.yaml`, damit
 das Label `//:tools/pio-pins.yaml` auflöst. `MODULE.bazel` bindet `platforms` und
 `rules_cc` in festen Versionen ein, die Repo-Regeln `esp_toolchain`, `esp_tools`,
-`host_toolchain` und `dbgmon_project` (Projekt-`id` für den Boot-Marker,
-[[arch_build_libs#Logging-Libs]]) per `use_repo_rule` und registriert die Toolchains
+`host_toolchain`, `dbgmon_project` (Projekt-`id` für den Boot-Marker,
+[[arch_build_libs#Logging-Libs]]) und `local_config` (Einstellungen je Rechner,
+[[#Lokale Einstellungen je Rechner]]) per `use_repo_rule` und registriert die Toolchains
 `//tools/toolchain:xtensa_esp32` und `//tools/toolchain:host_x86_64_windows`.
 
 ## `vendor/`

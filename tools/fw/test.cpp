@@ -5,6 +5,8 @@
 //   test_sched.cpp  scheduler (src/core/sched) with a fake clock: ordering, fixed rate,
 //                 toggle timers, changes inside callbacks, handles, pool, wake time
 //   test_input.cpp  button debouncer (src/core/input): one event per press, bounces filtered
+//   test_worldtime.cpp  WorldTime lib (libs/WorldTime): calendar, time zones with DST, clock with fake sources
+//   test_cmdline.cpp  command line reader and word splitter (src/core/cmdline)
 // Exit code 0 = all green, 1 = at least one failure.
 
 #include <cstdio>
@@ -56,6 +58,8 @@ int main() {
     fwtest::panelCases();
     fwtest::schedCases();
     fwtest::inputCases();
+    fwtest::worldtimeCases();
+    fwtest::cmdlineCases();
 
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;

@@ -325,8 +325,7 @@ Erste Simulationsbefunde dazu: [[research_spiel]].
 - Pflege-Minispiele (Sauber machen, Baden): Ablauf und Dauer
   ([[konzept_spiel_minispiele#Pflege-Minispiele]]).
 - Engel-Ende: [[konzept_spiel_leben#Offene Fragen]].
-- Uhr stellen, Reset-Ablauf:
-  [[konzept_spiel_bedienung#Offene Fragen]].
+- Reset-Ablauf: [[konzept_spiel_bedienung#Reset]].
 - Spannungsbogen: Die letzten Stufen (Erwachsen, Alt) sind die ruhigsten.
   Reicht das, oder braucht das Alter mehr Gefahr?
 

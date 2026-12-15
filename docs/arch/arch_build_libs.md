@@ -9,7 +9,7 @@ status: aktuell
 Wie `libs/` aufgebaut ist: das vorkompilierte ESP-IDF-SDK (`libs/pIO-IDF`), der
 Arduino-Core (`libs/arduino_esp32`), die Logging-Libs (`libs/NexLogMonitor`,
 `libs/SoftwareSerial`, `libs/ghostl`), die Grafik-Bibliothek `libs/LUXEL`, die
-Regeln `idf_headers` und `idf_link` (`tools/idf/idf.bzl`) und der Vertrag zwischen
+Zeit-Lib `libs/WorldTime`, die Regeln `idf_headers` und `idf_link` (`tools/idf/idf.bzl`) und der Vertrag zwischen
 SDK, Core und Firmware. Hub:
 [[arch_build]]. Verbindliche Regeln: [[spec_build]]. Das Warum steht in
 [[decisions]], Messungen in [[research_build_sdk]] (SDK) und
@@ -22,7 +22,7 @@ Abhängigkeit anziehbar. Eigene Libs haben `src/` und `h/` und werden ohne
 Pfadpräfix eingebunden (`-I`, nicht `-isystem`). Libs aus PlatformIO liegen
 vollständig und mit Original-Struktur im Repo; von uns stammen nur `BUILD.bazel`
 und `VENDOR.md`. Das Sammelziel `//libs` (`filegroup` `:libs`, ESP32-only) fasst
-alle Libs zusammen (SDK, Core, die [[#Logging-Libs]] und [[#LUXEL]]); `//libs:all` ist Bazels Platzhalter für alle Regeln im Paket
+alle Libs zusammen (SDK, Core, die [[#Logging-Libs]], [[#LUXEL]] und [[#WorldTime]]); `//libs:all` ist Bazels Platzhalter für alle Regeln im Paket
 und baut dasselbe. Ein Ziel namens `all` gibt es bewusst nicht (sonst meldet
 Bazel das Muster als mehrdeutig). Neue Libs werden in `libs/BUILD.bazel` in die
 `srcs` eingetragen. Die [[#Logging-Libs]] weichen vom Layout ab: NexLogMonitor und SoftwareSerial
@@ -170,6 +170,24 @@ Freigabe. Das Layout ist das der Bibliothek selbst (`*.cpp` im Lib-Root, Header 
   das Skript besteht); die `BUILD.bazel` der Lieferung selbst nutzt das Repo nicht,
   weil sie Regeln lädt, die hier fehlen.
 - Einbinden dürfen die Header nur `//src/visu` und `//src/hal` ([[arch_visu#Zuständigkeit]]).
+
+## WorldTime
+
+`libs/WorldTime` ist die Zeit-Lib ([[arch_worldtime]], Vertrag [[spec_worldtime]]):
+**eigener Code im Repo**, allgemein und ohne Bezug auf dieses Projekt, nicht vendort.
+Das Layout ist das der Lib selbst: `*.cpp` im Lib-Root, Header in `WorldTime/`
+(`#include <WorldTime/WorldTime.h>`), `includes = ["."]`. Zwei Ziele, beide im
+Sammelziel `//libs`:
+
+| Ziel | Inhalt |
+|---|---|
+| `//libs/WorldTime` | Kern (`Civil`, `Zone`, `Clock`, `Sources.h`), `CORE_COPTS`; **plattformneutral** (kein Arduino, kein IDF, kein Heap, kein Logging), kein `target_compatible_with`: baut für den ESP32 und als Abhängigkeit der PC-Fachtests `//tools/fw:test` |
+| `//libs/WorldTime:esp32` | Adapter auf den IDF-Treibern (`Ds3231` mit `driver/i2c.h`, `Esp32Sntp` mit `esp_sntp`, `Esp32SystemTime`, `Esp32Timer`); nur ESP32 (`target_compatible_with`), `-std=gnu++17`, hängt an `:WorldTime` und `//libs/arduino_esp32` (SDK-Header und Link-Flags) |
+
+Die Lib bringt keine Arduino-Libs mit (kein `Wire`, kein `WiFi`, kein
+`Preferences`): Der Treiber `driver/i2c`, die WLAN- und NVS-APIs sind IDF und im SDK
+schon gelinkt. Die Firmware hängt über `//src:app` an beiden Zielen; das WLAN-Modul
+`//src/hal` nur am Kern (für `worldtime::NetworkLink`).
 
 ## Vertrag zwischen SDK, Core und Firmware
 

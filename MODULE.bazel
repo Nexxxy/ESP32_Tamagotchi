@@ -37,6 +37,14 @@ dbgmon_project = use_repo_rule("//libs/NexLogMonitor:dbgmon_project.bzl", "dbgmo
 
 dbgmon_project(name = "dbgmon_project")
 
+# Per-machine settings (git-ignored .env.local.ps1, written by setup.ps1) as defines: reads
+# APP_WLAN_STATUS from the environment (enabled/disabled, default enabled) and provides
+# @local_config//:config (cc_library with the define). Local repo rule, never vendored
+# (tools/config/local_config.bzl).
+local_config = use_repo_rule("//tools/config:local_config.bzl", "local_config")
+
+local_config(name = "local_config")
+
 register_toolchains(
     "//tools/toolchain:xtensa_esp32",
     "//tools/toolchain:host_x86_64_windows",
