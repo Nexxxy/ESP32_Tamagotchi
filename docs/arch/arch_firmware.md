@@ -7,26 +7,29 @@ status: aktuell
 # Architektur: Firmware-Gerüst
 
 Wie die Firmware am Gerät verdrahtet ist: Einstieg, Hauptschleife, Scheduler,
-Warten, Speicherbericht, Zeit, serielle Befehle, Tasten und die Zimmer-Demo samt
-ihrem Log. Ist-Stand, datumsfrei. Das Display steht in [[arch_display]], die
+Warten, Speicherbericht, Zeit, serielle Befehle, Tasten und der Spielablauf (Ei
+wählen, Zimmer) samt seinem Log. Ist-Stand, datumsfrei. Die Zustandsmaschine des
+Spiels steht in [[spec_state_machine]]. Das Display steht in [[arch_display]], die
 Visualisierung in [[arch_visu]] (Vertrag [[spec_visu]]); die Uhrzeit in
 [[arch_worldtime]] (Vertrag [[spec_worldtime]]), das WLAN in [[arch_wlan]]; der
 Vertrag des Scheduler in
 [[spec_sched]], das Bauen und Flashen in [[arch_build_firmware]] und
-[[howto_build_flash]], die Prüfung der Demo am Gerät in
-[[howto_build_flash#Demo am Gerät prüfen]]; das Warum in [[decisions]], was noch
+[[howto_build_flash]], die Prüfung des Spielablaufs am Gerät in
+[[howto_build_flash#Spielablauf am Gerät prüfen]]; das Warum in [[decisions]], was noch
 kommt, in [[todo]].
 
 ## Schichten
 
 ```text
 src/main.cpp        setup(): app::boot();  loop(): app::run()
-src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Zeit, Befehle, Timer, Tasten, Demo
+src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Zeit, Befehle, Timer, Tasten, Spielablauf
 src/timekeeping.*   Verdrahtung der Zeit-Lib: Quellen, Abgleich-Timer, Log (ESP32)
 src/commands.*      serielle Befehle (ESP32)
 src/core/sched/     Scheduler (plattformneutral, Zeitquelle von außen)
-src/core/input/     Entprellung einer Taste (plattformneutral, nur Header)
+src/core/input/     Entprellung einer Taste, Halte-Erkenner für eine Tastenkombination (plattformneutral, nur Header)
 src/core/cmdline/   Zeilenleser und Wort-Zerleger für Befehle (plattformneutral)
+src/core/pet/       Pet-Modell: Art, Stufe, Zustand, Übersetzer auf die Bild-ID (plattformneutral)
+src/core/ui/        Ring-Menü und Screen-Maschine (plattformneutral)
 src/visu/           Schnittstelle zur Anzeige (plattformneutral), bindet libs/LUXEL ein
 src/hal/            power (Warten), display (ST7789), buttons (GPIO), wlan (WLAN-Station), system (NVS, Boot-Zähler, Reset)   - die Stellen mit FreeRTOS/IDF
 src/hal/panel.h     Panel-Geometrie (plattformneutral, nur Header)
@@ -35,8 +38,9 @@ libs/WorldTime/     Zeit-Lib (eigener Code): Kern plattformneutral, Adapter für
 h/app_config.h      Baudrate, Pins von Display, Tasten und RTC, Werte des Displays, Zeit und WLAN
 ```
 
-`src/core/sched`, `src/core/input`, `src/core/cmdline`, `src/visu`,
-`src/hal/panel.h`, `libs/LUXEL` und der Kern von `libs/WorldTime` enthalten weder
+`src/core/sched`, `src/core/input`, `src/core/cmdline`, `src/core/pet`,
+`src/core/ui`, `src/visu`, `src/hal/panel.h`, `libs/LUXEL` und der Kern von
+`libs/WorldTime` enthalten weder
 Arduino- noch IDF-Header und bauen auch als PC-Programm (Tests);
 `src/app.*`, `src/timekeeping.*`, `src/commands.*` und `src/hal/*` (außer
 `panel.h`) sowie die Adapter von `libs/WorldTime` (`:esp32`) gibt es nur für den
@@ -52,23 +56,29 @@ Linker-Symbole direkt; Aufräumen steht in [[todo]].
 | Pfad | Inhalt |
 |---|---|
 | `src/main.cpp` | Arduino-Einstieg: `setup()` ruft `app::boot()`, `loop()` ruft `app::run()` |
-| `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`; hält den einen `sched::Scheduler` und das `display::Display`; Speicherbericht, Timer, Tasten und Demo |
+| `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`; hält den einen `sched::Scheduler`, das `display::Display`, das Tier (`pet::Pet`) und die Screen-Maschine (`ui::Machine`); Speicherbericht, Timer, Tasten und Spielablauf |
 | `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit |
 | `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput` ([[arch_display]]) |
 | `src/hal/panel.h` | Größe und runde Ecken des Bildes ([[spec_visu#Panel-Geometrie]]) |
-| `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden ([[#Tasten]]) |
+| `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden und Haltezustand (`held`) liefern ([[#Tasten]]) |
 | `src/hal/wlan.h`, `wlan.cpp` | WLAN-Station auf Anfrage von `src/timekeeping`, eigene API `wlan::Link` ohne Lib-Schnittstelle ([[arch_wlan]]) |
 | `src/hal/system.h`, `system.cpp` | System-Modul `sys`: `init`, `nvsReady`, `bootId`, `resetReason`, `resetReasonName`, `restart` ([[#System-Modul]]) |
 | `src/timekeeping.h`, `timekeeping.cpp` | `timekeeping::init`, `clock`, `describe`, `logStatus`, `setRtcFromNtp`: setzt die Quellen der Zeit-Lib ein, hält für NTP die WLAN-Verbindung (anfordern, freigeben), Abgleich-Timer, Log ([[arch_worldtime]]) |
 | `src/commands.h`, `commands.cpp` | `commands::init`: Timer „serial“, Befehle ([[#Konsole]]) |
 | `src/core/cmdline/cmdline.h`, `cmdline.cpp` | `cmdline::LineReader` (Zeilenleser) und `splitWords`, `equals` |
 | `src/core/input/debounce.h` | `input::Debouncer`: Entprellung einer Taste |
+| `src/core/input/hold.h` | `input::HoldDetector`: meldet einmal je Griff, wenn eine Tastenkombination lange genug gehalten wird ([[spec_state_machine#Halte-Erkenner]]) |
+| `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet`, `Species`, `Stage`, `State`, Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
+| `src/core/ui/ring_menu.h`, `machine.h`, `machine.cpp` | `ui::RingMenu`, `ui::Machine` mit `Screen`, `Event`, `Result` ([[spec_state_machine#Screen-Maschine]]) |
+| `src/visu/image_id.h`, `image_id.cpp` | flache Bild-ID `visu::ImageId` ([[spec_state_machine#Bild-ID und Übersetzer]]) |
 | `src/core/sched/sched.h`, `sched.cpp` | Scheduler „MicroTimerLib 2“ ([[spec_sched]]) |
 | `src/visu/visu.h`, `visu.cpp` | Schnittstelle des Spiels zur Anzeige ([[arch_visu]]) |
 | `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R`, `APP_RTC_*` (Pins, Adresse, I²C-Port, Takt, Zeitlimit, Prüfintervall), `APP_TIME_SYNC_HOUR`/`_MINUTE`/`_INTERVAL_S`, `APP_TIME_JUMP_THRESHOLD_S`, `APP_NTP_*`, `APP_WLAN_*` ([[arch_worldtime]], [[arch_wlan]]) |
 
 Bauziele: `//src:app` (`cc_library`, `-std=gnu++17`) hängt an `//src/core/sched`,
-`//src/core/cmdline`, `//src/visu`, `//src/hal`, `//libs/WorldTime` (mit `:esp32`),
+`//src/core/cmdline`, `//src/core/input`, `//src/core/pet`, `//src/core/ui`,
+`//src/core/balance` (Standardwerte des Balancings), `//src/visu`, `//src/visu:image_id`,
+`//src/hal`, `//libs/WorldTime` (mit `:esp32`),
 `//h:headers`, `@local_config//:config` (WLAN-Einstellung, [[arch_wlan#Einstellung WLAN ein oder aus]]),
 dem Arduino-Core und dem Logger;
 `//src/hal` ist eine `cc_library` nur für den ESP32 und hängt an `//libs/LUXEL`
@@ -107,9 +117,10 @@ Reihenfolge in `setup()`:
    Sekunde ([[#Log-Zeilen]]).
 8. **Tasten** (`buttons::init`) und Timer **„buttons“** alle 10 ms (wachhaltend,
    [[#Tasten]]); sie laufen unabhängig davon, ob das Display bereit ist.
-9. Ist das Display bereit: `demoStart` bindet die Anzeige (`visu::init(g_display)`),
-   zeigt das Zimmer und legt den Timer **„frame“** an ([[#Zimmer-Demo]]). Sonst
-   eine Warnung `demo: display not ready, visualization not started`.
+9. **Spielablauf** (`gameStart`): Ist das Display bereit, bindet er die Anzeige
+   (`visu::init(g_display)`), zeigt die Ei-Auswahl und legt den Timer **„frame“** an;
+   sonst eine Warnung `game: display not ready, visualization not started`. Immer
+   legt er den Timer **„gametick“** an ([[#Spielablauf]]).
 10. **Boot fertig**: als letzte Zeile von `boot()` steht `boot: ready in <ms> ms`
     (Zeit seit dem Start in Millisekunden). Der Wortlaut ist ein fester Vertrag: Auf
     `boot: ready` wartet `guided_build.ps1` ([[howto_setup#Geführte Einrichtung und erster Build]]).
@@ -168,7 +179,8 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `esp_timer_get_time`
 | Name | Art | Takt | Zweck |
 |---|---|---|---|
 | `alive` | zyklisch | 1000 ms | eine Log-Zeile je Sekunde |
-| `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck an die Demo melden |
+| `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck und Halten als Ereignisse an die Screen-Maschine ([[#Spielablauf]]) |
+| `gametick` | zyklisch | 5000 ms (`kGameTickMs`) | Spieltakt: Ereignis `Tick` an die Screen-Maschine; beim Wechsel ins Zimmer neu gestartet (`restart`) |
 | `frame` | zyklisch | 50 ms | `visu::tick` mit der echten vergangenen Zeit; nur, wenn das Display bereit ist |
 | `serial` | zyklisch | 50 ms | Zeichen von der seriellen Schnittstelle lesen und fertige Befehle ausführen ([[#Konsole]]) |
 | `timesync` | einmalig, nach jedem Abgleich neu gesetzt | nächstes 02:00 `local_time` (`APP_TIME_SYNC_HOUR`/`_MINUTE`); ohne `world_time` `APP_TIME_SYNC_INTERVAL_S` (24 h) ab jetzt | Zeit abgleichen, ohne Abfrage der WLAN-Zugangsdaten ([[arch_worldtime#Termin des nächsten Abgleichs]]) |
@@ -190,11 +202,16 @@ als einfache Eingänge ohne Pull-up/-down und ohne Interrupt ein.
   übernimmt einen neuen Zustand erst nach drei gleichen Abtastungen in Folge
   (30 ms). Die erste Abtastung setzt nur den Anfangszustand: eine beim Start
   gehaltene Taste zählt nicht als Druck.
-- **Ereignis:** Gemeldet wird nur der Druck (Wechsel von losgelassen auf gedrückt,
-  nach der Entprellung) als Bitmaske der Tasten (`buttons::mask`). Kein Loslassen,
-  kein langer Druck, keine Wiederholung.
+- **Ereignis:** `buttons::poll` meldet nur den Druck (Wechsel von losgelassen auf
+  gedrückt, nach der Entprellung) als Bitmaske der Tasten (`buttons::mask`: L = 1,
+  M = 2, R = 4). Kein Loslassen, keine Wiederholung.
+- **Haltezustand:** `buttons::held()` liefert den entprellten Zustand aller Tasten
+  als Maske (gesetzt, solange die Taste gehalten wird; gültig ab dem letzten
+  `poll`). Daraus macht `input::HoldDetector` (`src/core/input/hold.h`) das
+  Ereignis „Kombination lange genug gehalten“ ([[spec_state_machine#Halte-Erkenner]]);
+  die App füttert ihn im Timer „buttons“.
 
-Die Entprellung ist Teil der Fachtests ([[#Fachtests]]).
+Entprellung und Halte-Erkenner sind Teil der Fachtests ([[#Fachtests]]).
 
 ## Konsole
 
@@ -229,29 +246,50 @@ Zeit, [[arch_worldtime]]). Ein unbekannter Befehl wird **ohne Inhalt** geloggt
 Befehl eingegebenes Passwort steht so weder im Log noch bleibt es im Speicher: Der
 Puffer wird nach jedem Befehl überschrieben.
 
-## Zimmer-Demo
+## Spielablauf
 
-Bis der Spielkern steht, zeigt die Firmware das Zimmer ([[arch_visu#Das Zimmer]])
-und lässt es über die Tasten ändern. `demoStart` zeigt direkt nach dem Display die
-Katze (Seed 1234, ruhig, nach rechts schauend) mit 2 Häufchen, Lampe an, am Tag;
-von selbst ändert sich nichts. Jede Taste (R, L, M) ändert den Zustand, reicht ihn
-an `visu` weiter und schreibt genau eine Log-Zeile:
+Die Firmware fährt die Vorführung „PoC 1“: Ei wählen, Zimmer, das Tier durchläuft
+alle Stufen und Zustände, Reset. Zustände, Ereignisse und Verhalten stehen in
+[[spec_state_machine]]; `src/app.cpp` verdrahtet nur und enthält keine Spiellogik. Es
+hält ein `pet::Pet` und darauf eine `ui::Machine`, macht aus Tasten und Timern
+`ui::Event` und ruft `handle()`. Nur bei einem `Result` mit Wirkung (`any()`)
+schreibt es genau eine `ui:`-Zeile, zeigt den Zustand über `visu` und, beim
+Wechsel ins Zimmer, startet es den Spieltakt neu.
 
-| Taste | Wirkung | `visu`-Aufruf |
-|---|---|---|
-| R | Tierart der Reihe nach: Katze → Hund → Eule → Katze | `setPet` |
-| L | Häufchen: 2 → 0 → 1 → 2 | `setPoo` |
-| M | Lampe an/aus | `setLamp` |
+| Quelle | Ereignis |
+|---|---|
+| Timer „buttons“ (10 ms): Druck | `L`, `M`, `R` (bei mehreren gleichzeitig in dieser Reihenfolge) |
+| Timer „buttons“: `HoldDetector(L \| R, 5000 ms)` über `buttons::held()` | `HoldLR` |
+| Timer „gametick“ (5 s) | `Tick` |
+
+Der erste Schritt des Tieres kommt 5 s nach der Ei-Wahl, weil „gametick“ beim Eintritt
+ins Zimmer neu startet.
+
+**Anzeige** (`showState`, nur mit Display):
+
+- Ei-Auswahl: `visu::setPet` mit der Art unter dem Cursor und `showEgg(Art, Select)`.
+- Zimmer: `visu::setPet` (Art und Seed), `setFacing(Right)`, `showPetImage(imageId(pet))`.
+  Passt die Bild-ID nicht zur gesetzten Art, loggt die App eine Warnung
+  (`game: picture … does not fit the pet`).
+- Debug-Text (`showText`): der Name des Screens in der Ei-Auswahl, im Zimmer der Name
+  der Bild-ID (`CAT_BABY_NORMAL`); so ist jeder Schritt am Gerät prüfbar.
+- Seeds der drei Tiere: Katze 1234, Hund 4321, Eule 2468.
+- Zimmer: Lampe an, keine Häufchen. Das Fenster zeigt die Sonne von
+  `schlaf.schonzeit_bis` bis vor `schlaf.schonzeit_ab` nach `local_time` (die
+  Standardwerte des Balancings aus `//src/core/balance`, ein `static_assert` prüft
+  sie), sonst den Mond; ohne gültige Weltzeit ist es Tag. Der Timer „alive“
+  prüft das Fenster einmal je Sekunde und meldet einen Wechsel
+  (`game: window -> day|night`).
 
 Der Timer „frame“ (50 ms) ruft `visu::tick` mit der echten vergangenen Zeit seit
 dem letzten Lauf; dabei misst er die Dauer jedes Takts (`max_frame_us`) und zählt
-die Takte, in denen Pixel gesendet wurden (`frames`). Die Tasten arbeiten ab dem
-Boot; der Zustand liegt in `visu`.
+die Takte, in denen Pixel gesendet wurden (`frames`). Die Tasten und der Spieltakt
+arbeiten ab dem Boot auch ohne Display; dann fehlt nur die Anzeige.
 
 ## Log-Zeilen
 
 Alle Zeilen laufen über NexLogMonitor; der debugMonitor speichert sie mit Level und
-Board-Zeitstempel (Abfrage: [[howto_build_flash#Demo am Gerät prüfen]]).
+Board-Zeitstempel (Abfrage: [[howto_build_flash#Spielablauf am Gerät prüfen]]).
 
 | Zeile | Wann |
 |---|---|
@@ -263,15 +301,22 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Demo am Gerät prüfen]]).
 | `WLAN: …` | nur während einer Verbindung oder Abfrage ([[arch_wlan]]) |
 | `command: …` | Befehle der Konsole ([[#Konsole]]) |
 | `buttons: L=GPIO35 M=GPIO34 R=GPIO39 (poll 10 ms, pressed = LOW)` | einmal beim Start |
-| `demo: room with <tier>, poo=<n>, lamp=<on\|off>, day (set up in <µs> us)` | einmal beim Start der Demo |
-| `button <L\|M\|R> (GPIO<n>): pet=<tier> (set up in <µs> us)`, `…: poo=<n>`, `…: lamp=<on\|off>` | je Tastendruck, eine Zeile |
-| `alive #<n> visu=off heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
-| `alive #<n> pet=<tier> poo=<n> lamp=<on\|off> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Demo läuft |
+| `game: PoC 1 started, screen=<screen>` | einmal beim Start des Spielablaufs |
+| `game: display not ready, visualization not started` (warn) | Display nicht bereit; der Spielablauf läuft ohne Anzeige |
+| `game: window -> day\|night` | beim Wechsel des Fensters (Tag, Nacht) |
+| `game: picture <ID> does not fit the pet` (warn) | Bild-ID und gesetzte Art passen nicht zusammen |
+| `ui: <L\|M\|R> -> <screen>` bzw. `… -> ROOM pet=<ID>` | ein Druck mit Wirkung (Ei-Auswahl: Cursor bewegt, Ei gewählt) |
+| `ui: tick pet=<ID> (<PET_…>)` | ein Schritt des Tieres |
+| `ui: L+R 5s -> <screen> (reset)` | Reset aus dem Geist (oder Engel) zurück zur Ei-Auswahl |
+| `ui: <Ereignis> ignored in <screen>` (debug) | ein Ereignis ohne Wirkung (außer dem Spieltakt in der Ei-Auswahl) |
+| `alive #<n> visu=off screen=<screen> pet=<ID\|-> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
+| `alive #<n> screen=<screen> pet=<ID\|-> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige läuft |
 
-In der Sekundenzeile zählt `frames` die Takte der letzten Sekunde, in denen
-`visu::tick` Pixel gesendet hat, und `max_frame_us` ist der längste Takt
-(Zeichnen und Senden). Danach setzt die Zeile beide Werte zurück. `set up in` bei
-einem Tierwechsel ist die Dauer, das neue Tier zu erzeugen; sie hängt von der Art ab.
+`<screen>` ist `EGG_CAT`, `EGG_DOG`, `EGG_OWL` oder `ROOM`, `<ID>` der Name der
+Bild-ID (`CAT_BABY_NORMAL`, [[spec_state_machine#Bild-ID und Übersetzer]]); ohne Tier
+steht `-`. In der Sekundenzeile zählt `frames` die Takte der letzten Sekunde, in
+denen `visu::tick` Pixel gesendet hat, und `max_frame_us` ist der längste Takt
+(Zeichnen und Senden). Danach setzt die Zeile beide Werte zurück.
 `utc`, `local` und `tq` (Qualität der Zeit: `rtc`, `ntp`, `retained`, `none`) kommen aus
 der Zeit-Lib; ohne Weltzeit stehen `-` statt der Zeiten.
 
@@ -285,9 +330,11 @@ Heap über den Betrieb stabil bleibt.
 
 ## Fachtests
 
-Der Scheduler, die Entprellung der Tasten, die Panel-Geometrie, der Zeilenleser
-der Konsole und der Kern der Zeit-Lib ([[spec_worldtime]]) haben Fachtests in
+Der Scheduler, die Entprellung und der Halte-Erkenner der Tasten, die
+Panel-Geometrie, der Zeilenleser der Konsole, der Kern der Zeit-Lib
+([[spec_worldtime]]), die Bild-ID und das Pet-Modell sowie Ring-Menü und
+Screen-Maschine ([[spec_state_machine]]) haben Fachtests in
 `//tools/fw:test` (`bz run //tools/fw:test`, [[howto_build_flash#Fachtests ausführen]]).
-`src/app.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` und `src/hal/*`
-(außer `panel.h`) sowie die ESP32-Adapter der Zeit-Lib sind nicht in Fachtests;
+`src/app.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` (außer der Bild-ID)
+und `src/hal/*` (außer `panel.h`) sowie die ESP32-Adapter der Zeit-Lib sind nicht in Fachtests;
 sie prüft der Nutzer am Gerät.

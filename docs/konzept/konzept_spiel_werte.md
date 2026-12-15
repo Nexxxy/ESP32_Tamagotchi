@@ -41,7 +41,7 @@ gelassen ist, und bei ausgeschaltetem Gerät gelten Schutzregeln für die Werte
 
 ## HP
 
-Die Lebenspunkte. Bei 0 stirbt das Tier.
+Die Lebenspunkte. Bei 0 endet das Leben als Geist ([[konzept_spiel_leben#Enden]]).
 
 | HP | Zustand | Verhalten | Was hilft |
 |---|---|---|---|
@@ -88,7 +88,7 @@ HP-Verlust-Faktor der Schwierigkeitsstufe wirkt darauf
 **Langeweile bei Müdigkeit:** Solange das Tier müde ist (Fitness unter
 `schlaf.nickerchen_unter`) oder ein Nickerchen macht, kostet Langeweile keine
 HP, in keiner Zone. Sie sperrt dann auch die Erholung nicht und zählt weder für
-die Medizin noch für die Todesursache; der Balken zeigt sie weiter an. So gibt es
+die Medizin noch für die Ursache des Geist-Endes; der Balken zeigt sie weiter an. So gibt es
 keine Sackgasse aus krank, müde und gelangweilt: Das Kind lässt das Tier
 schlafen, danach kann es wieder spielen. Hunger, Schmutz, Müdigkeit und
 Häufchen kosten weiter HP.
@@ -257,8 +257,8 @@ durch schlechte Pflege ([[#Was HP kostet]]).
 
 **Zufallskrankheit:** Sehr selten wird das Tier auch krank, obwohl es gut
 gepflegt ist. Dann verliert es auf einen Schlag einen Teil seiner aktuellen HP
-(`hp.krankheit_verlust`). So ist es danach immer krank, aber der Zufall tötet
-nie. Gewürfelt wird in festen Abständen (`hp.krankheit_intervall`), nicht in
+(`hp.krankheit_verlust`). So ist es danach immer krank, aber der Zufall
+führt nie zum Geist. Gewürfelt wird in festen Abständen (`hp.krankheit_intervall`), nicht in
 der Betreuung und nicht im Nachtschlaf der Schonzeit. Die Chance ist sehr klein
 (`hp.krankheit_chance`) und hängt von der Altersstufe ab
 (`alter.<stufe>.krankheit`), Jugendliche und alte Tiere trifft es öfter

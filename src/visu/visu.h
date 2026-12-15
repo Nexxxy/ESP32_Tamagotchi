@@ -2,8 +2,10 @@
 //
 // The game code only says WHAT is shown; the pet rendering library (libs/LUXEL, used only
 // by visu.cpp) decides how it looks. No library type appears here. What the library cannot
-// do yet is a stub that returns false and changes nothing; no drawing code of our own stands
-// in for it. When the library gains a feature, only visu.cpp has to change.
+// do yet is a stub that returns false and changes nothing. The exception are the pet pictures
+// of showPetImage(): what the library has no counterpart for (dirty, ghost) is a placeholder
+// made of library elements (text label) until the graphics developer delivers the real picture.
+// When the library gains a feature, only visu.cpp has to change.
 //
 // Use: init() once, set what is to be shown, then call tick() at a fixed rate. One screen,
 // one global state, not thread-safe (call everything from the loop task). Platform neutral,
@@ -13,6 +15,8 @@
 #pragma once
 
 #include <cstdint>
+
+#include "src/visu/image_id.h"
 
 namespace luxel {
 class SceneOutput;
@@ -81,7 +85,22 @@ bool setPet(Species species, uint32_t seed);
 bool setStage(Stage stage);
 bool setPetState(PetState state);
 bool setFacing(Facing facing);
+
+// Egg selection screen (the whole screen, not the room): the egg of the species in the middle,
+// its name below ("Kätzchen-Ei", "Hunde-Ei", "Eulen-Ei"), "<" and ">" at the sides as a hint for
+// the buttons L and R. Only EggPhase::Select is supported here (Lying and Hatching: false); the
+// egg in the room is shown by showPetImage(<ART>_EGG). The pet must have been set with setPet()
+// for this species (the egg takes its spots from the seed), otherwise nothing changes and
+// false is returned. showPetImage() leaves the screen again (back to the room).
 bool showEgg(Species species, EggPhase phase);
+
+// The room with the pet picture of the flat ID (image_id.h): stage, state, and the placeholders for
+// what the library has no picture for (dirty, ghost). Switches to the room (background, lamp,
+// window, heaps stay as set) and splits the ID into library stage and state. The species of the ID
+// must be the one set with setPet() (the ID carries no seed): a different species is a programming
+// error, nothing is drawn, false is returned. An unchanged stage or state is not restarted.
+bool showPetImage(ImageId id);
+
 bool showAngel(Species species, AngelPhase phase);
 
 // ---- Room ----------------------------------------------------------------------------------
@@ -97,6 +116,10 @@ bool setStatusBars(const StatusValues& values);
 bool showSymbol(Symbol symbol);                 // Symbol::None removes it
 bool showMenu(Menu menu, uint8_t cursor);       // cursor: selected entry; Menu::Lock: filled dots
 bool showScreen(Screen screen);                 // Screen::Room: back to the room
-bool showText(const char* utf8);                // nullptr or "" removes it
+
+// Debug text: one small line (scale 1, white on black) at a fixed place at the bottom, right of
+// the heaps and below the pet box, in the room and on the egg screen. At most 24 characters
+// are shown. nullptr or "" removes it. Stays until it is changed.
+bool showText(const char* utf8);
 
 }  // namespace visu

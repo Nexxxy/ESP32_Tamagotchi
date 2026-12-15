@@ -115,7 +115,7 @@
     background: rgba(6, 7, 9, 0.55);
   }
   .dialog {
-    width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+    width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
     padding: 18px 20px 16px; border-radius: 10px;
     background: #1c2027; border: 1px solid var(--border-2);
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
@@ -153,6 +153,30 @@
   .event-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .event-hint { flex: 1; color: var(--muted); font-size: 11.5px; }
   .legend .dash { display: inline-block; width: 18px; border-top: 2px dashed #B9C0CC; }
+  .legend .dash.hold { border-top-style: dashed; border-top-width: 3px; border-color: #D8C4F0; }
+  .legend .dash.timer { border-top-style: dotted; border-top-width: 3px; border-color: #5FD0A0; }
+  .legend .petmark {
+    display: inline-block; padding: 0 5px; border-radius: 8px; border: 1px solid #B48EF7;
+    background: #2a2336; color: #D9C6FF; font: 700 9px/14px "Segoe UI", system-ui, sans-serif; font-style: normal;
+  }
+  /* dialog: hold keys, number input, select, boxes */
+  .dialog input[type="text"].num { width: 90px; }
+  .dialog select {
+    width: 100%; font: inherit; color: var(--text);
+    background: #12151a; border: 1px solid #343a46; border-radius: 6px; padding: 7px 9px;
+  }
+  .dialog select:focus { outline: none; border-color: var(--accent); }
+  .keytogs { display: flex; gap: 8px; align-items: center; }
+  .keytog {
+    width: 38px; height: 34px; border-radius: 8px; border: 2px solid transparent;
+    font: 700 15px/1 "Segoe UI", system-ui, sans-serif; color: #111; cursor: pointer; opacity: 0.3;
+  }
+  .keytog.L { background: var(--key-L); } .keytog.M { background: var(--key-M); } .keytog.R { background: var(--key-R); }
+  .keytog[aria-pressed="true"] { opacity: 1; border-color: #fff; }
+  .keytog:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .inline-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .inline-row .grow { flex: 1; }
+  .dialog .field-hint { color: var(--muted); font-size: 11.5px; margin: 4px 0 0; }
 
   /* ---------- Toast & Drop-Hinweis ---------- */
   #toast {
@@ -183,7 +207,10 @@
     <span><i class="chip L">L</i>links</span>
     <span><i class="chip M">M</i>mitte</span>
     <span><i class="chip R">R</i>rechts</span>
+    <span><i class="dash hold"></i>Halten</span>
+    <span><i class="dash timer"></i>Timer</span>
     <span><i class="dash"></i>Ereignis</span>
+    <span><i class="petmark">PET</i>Pet-Ebene</span>
   </div>
   <div id="help"></div>
 </header>
@@ -211,19 +238,27 @@
  *
  *   ### <Name>
  *   - pos: <x>, <y>
+ *   - ebene: pet              (optional; nur bei 'pet' geschrieben, sonst gilt 'screen')
  *
  *   <Beschreibung, beliebig viele Zeilen>
  *
  *   ## Übergänge
  *
- *   | Quelle | Taste | Ziel | Beschreibung |
- *   |---|---|---|---|
- *   | <Name> | L | <Name> |  |
- *   | <Name> | - | <Name> | <Ereignistext> |
+ *   | Quelle | Auslöser | Ziel | Beschreibung | Bedingung |
+ *   |---|---|---|---|---|
+ *   | <Name> | L | <Name> |  |  |
+ *   | <Name> | L+R 5s | <Name> |  |  |
+ *   | <Name> | T 3s | <Name> |  | <Freitext-Bedingung> |
+ *   | <Name> | - | <Name> | <Ereignistext> |  |
  *
- * Taste: L, M, R oder '-' (= Ereignis-Uebergang, Beschreibung ist Pflicht).
- * Bei Tasten-Uebergaengen bleibt die Beschreibung leer (Import ignoriert sie).
- * Dreispaltige Tabellen (ohne Beschreibung) werden beim Import akzeptiert.
+ * Ausloeser: L, M, R (Druck) | <Tasten> <n>s (Halten, Tasten mit '+' verbunden,
+ * Reihenfolge L,M,R, ohne Doppelte) | T <n>s (Timer) | '-' (Ereignis,
+ * Beschreibung ist Pflicht). <n> ist eine Zahl > 0 (Dezimalpunkt erlaubt).
+ * Bedingung (Guard): optionaler Freitext, leer = immer. Je Quelle darf die
+ * Kombination (Ausloeser, Bedingung) nur einmal vorkommen; Ereignisse sind frei.
+ * Beschreibung ist fuer Druck/Halten/Timer optional.
+ * Import akzeptiert 3, 4 oder 5 Spalten; die Kopfzeile heisst "Taste" (alt) oder
+ * "Auslöser".
  *
  * Escaping:
  *   - Beschreibungszeilen, die (nach evtl. Backslashes) mit '#' beginnen,
@@ -356,25 +391,144 @@ var TastenMD = (function () {
     return 'other';
   }
 
-  /** Sortierrang eines Uebergangs innerhalb einer Quell-Node: L, M, R, dann Ereignisse. */
-  function kindRank(t) {
-    return t.kind === 'event' ? KEYS.length : KEYS.indexOf(t.button);
+  var MAX_SECONDS = 86400;   // upper bound for hold/timer durations (keeps number formatting plain)
+
+  /** Condition (guard) text: single line, trimmed. */
+  function normalizeCondition(text) {
+    return normalizeName(text);
   }
 
-  /** Gueltiger Uebergang (Tasten-Uebergang mit L/M/R oder Ereignis mit Text)? */
+  /** Layer of a node: 'pet' or (default) 'screen'. */
+  function normalizeLayer(v) {
+    return String(v == null ? '' : v).trim().toLowerCase() === 'pet' ? 'pet' : 'screen';
+  }
+
+  /**
+   * Hold keys -> canonical string ('L+R'): order L, M, R, no duplicates.
+   * Accepts a string ('R+L', 'r + l') or an array; returns '' when invalid/empty.
+   */
+  function normalizeKeys(input) {
+    var parts = Array.isArray(input) ? input : String(input == null ? '' : input).split('+');
+    var seen = {};
+    for (var i = 0; i < parts.length; i++) {
+      var k = String(parts[i]).trim().toUpperCase();
+      if (KEYS.indexOf(k) < 0 || seen[k]) return '';
+      seen[k] = true;
+    }
+    return KEYS.filter(function (k) { return seen[k]; }).join('+');
+  }
+
+  /**
+   * Duration in seconds: number or string ('5', '2.5', '2,5'); rounded to 3 decimals,
+   * must be > 0 and <= MAX_SECONDS. Returns the number or null when invalid.
+   */
+  function normalizeSeconds(v) {
+    var n;
+    if (typeof v === 'number') n = v;
+    else {
+      var s = String(v == null ? '' : v).trim().replace(',', '.');
+      if (!/^\d+(?:\.\d+)?$/.test(s)) return null;
+      n = Number(s);
+    }
+    if (!isFinite(n)) return null;
+    n = Math.round(n * 1000) / 1000;
+    return n > 0 && n <= MAX_SECONDS ? n : null;
+  }
+
+  /**
+   * Trigger cell -> { kind: 'button', button } | { kind: 'hold', keys, seconds }
+   * | { kind: 'timer', seconds } | { kind: 'event' } | null (invalid).
+   */
+  function parseTrigger(cell) {
+    var v = String(cell == null ? '' : cell).trim();
+    if (/^[-–—]?$/.test(v)) return { kind: 'event' };   // '-' (tolerant: dash/empty) = event
+    if (/^[LMR]$/i.test(v)) return { kind: 'button', button: v.toUpperCase() };
+    var m = /^t\s*(\d+(?:\.\d+)?)\s*s$/i.exec(v);
+    if (m) {
+      var ts = normalizeSeconds(m[1]);
+      return ts === null ? null : { kind: 'timer', seconds: ts };
+    }
+    m = /^([LMR](?:\s*\+\s*[LMR])*)\s*(\d+(?:\.\d+)?)\s*s$/i.exec(v);
+    if (m) {
+      var keys = normalizeKeys(m[1]), hs = normalizeSeconds(m[2]);
+      return keys && hs !== null ? { kind: 'hold', keys: keys, seconds: hs } : null;
+    }
+    return null;
+  }
+
+  /**
+   * Canonical transition ({kind, button|keys|seconds, text, condition}) or null if invalid.
+   * A missing kind means 'button'. 'text' is the description (required for events only).
+   */
+  function normalizeTransition(t) {
+    if (!t) return null;
+    var kind = t.kind || 'button';
+    var out = { kind: kind, text: normalizeEventText(t.text), condition: normalizeCondition(t.condition) };
+    if (kind === 'button') {
+      var b = String(t.button == null ? '' : t.button).toUpperCase();
+      if (KEYS.indexOf(b) < 0) return null;
+      out.button = b;
+    } else if (kind === 'hold') {
+      out.keys = normalizeKeys(t.keys);
+      out.seconds = normalizeSeconds(t.seconds);
+      if (!out.keys || out.seconds === null) return null;
+    } else if (kind === 'timer') {
+      out.seconds = normalizeSeconds(t.seconds);
+      if (out.seconds === null) return null;
+    } else if (kind === 'event') {
+      if (!out.text) return null;
+    } else {
+      return null;
+    }
+    return out;
+  }
+
+  /** Trigger as written in the table: 'L' | 'L+R 5s' | 'T 3s' | '-'. */
+  function triggerLabel(t) {
+    switch (t.kind) {
+      case 'hold': return t.keys + ' ' + t.seconds + 's';
+      case 'timer': return 'T ' + t.seconds + 's';
+      case 'event': return '-';
+      default: return t.button;
+    }
+  }
+
+  /**
+   * Identity within a source node: normalized trigger + condition; null for events
+   * (events may repeat). Expects a normalized transition.
+   */
+  function transitionKey(t) {
+    if (t.kind === 'event') return null;
+    var trig = t.kind === 'hold' ? 'H:' + t.keys + ':' + t.seconds
+      : t.kind === 'timer' ? 'T:' + t.seconds
+      : 'B:' + t.button;
+    return trig + '\u0000' + t.condition;
+  }
+
+  /** Sort rank within a source node: L, M, R, hold, timer, event. */
+  function kindRank(t) {
+    switch (t.kind) {
+      case 'hold': return KEYS.length;
+      case 'timer': return KEYS.length + 1;
+      case 'event': return KEYS.length + 2;
+      default: return KEYS.indexOf(t.button);
+    }
+  }
+
+  /** Valid transition (see normalizeTransition)? */
   function validTransition(t) {
-    if (t.kind === 'event') return normalizeEventText(t.text) !== '';
-    return KEYS.indexOf(t.button) >= 0;
+    return normalizeTransition(t) !== null;
   }
 
   /**
    * Diagramm -> Markdown.
-   * diagram = { nodes: [{id, name, description, x, y}],
-   *             transitions: [{from, to, kind: 'button'|'event', button?, text?}] }
-   * (fehlt kind, gilt 'button')
+   * diagram = { nodes: [{id, name, description, x, y, layer?: 'screen'|'pet'}],
+   *             transitions: [{from, to, kind: 'button'|'hold'|'timer'|'event',
+   *                            button? | keys?, seconds?, text?, condition?}] }
+   * (fehlt kind, gilt 'button'; fehlt layer, gilt 'screen'; fehlt condition: leer)
    * Reihenfolge: Knoten in Modell-Reihenfolge; Uebergaenge nach Quellknoten
-   * (Modell-Reihenfolge), dann L, M, R, dann Ereignisse in Modell-Reihenfolge
-   * (stabile Sortierung) -> deterministisch.
+   * (Modell-Reihenfolge), dann L, M, R, Halten, Timer, Ereignisse, jeweils in
+   * Modell-Reihenfolge (stabile Sortierung) -> deterministisch.
    */
   function serialize(diagram) {
     var nodes = (diagram && diagram.nodes) || [];
@@ -386,6 +540,7 @@ var TastenMD = (function () {
     nodes.forEach(function (n) {
       out.push('### ' + normalizeName(n.name));
       out.push('- pos: ' + fmtNum(n.x) + ', ' + fmtNum(n.y));
+      if (normalizeLayer(n.layer) === 'pet') out.push('- ebene: pet');   // 'screen' is the default: not written
       out.push('');
       var desc = normalizeDescription(n.description);
       if (desc) {
@@ -394,28 +549,34 @@ var TastenMD = (function () {
       }
     });
 
-    out.push('## Übergänge', '', '| Quelle | Taste | Ziel | Beschreibung |', '|---|---|---|---|');
-    trans
-      .map(function (t, idx) { return { t: t, idx: idx }; })
-      .filter(function (o) { return byId.has(o.t.from) && byId.has(o.t.to) && validTransition(o.t); })
+    out.push('## Übergänge', '', '| Quelle | Auslöser | Ziel | Beschreibung | Bedingung |', '|---|---|---|---|---|');
+    var rows = [];
+    trans.forEach(function (t, idx) {
+      var nt = byId.has(t.from) && byId.has(t.to) ? normalizeTransition(t) : null;
+      if (nt) rows.push({ t: nt, from: t.from, to: t.to, idx: idx });
+    });
+    rows
       .sort(function (a, b) {
-        return (order.get(a.t.from) - order.get(b.t.from)) || (kindRank(a.t) - kindRank(b.t)) || (a.idx - b.idx);
+        return (order.get(a.from) - order.get(b.from)) || (kindRank(a.t) - kindRank(b.t)) || (a.idx - b.idx);
       })
       .forEach(function (o) {
-        var t = o.t;
-        var isEvent = t.kind === 'event';
-        out.push('| ' + escapeCell(normalizeName(byId.get(t.from).name)) +
-                 ' | ' + (isEvent ? '-' : t.button) +
-                 ' | ' + escapeCell(normalizeName(byId.get(t.to).name)) +
-                 ' | ' + (isEvent ? escapeTextCell(normalizeEventText(t.text)) + ' |' : '|'));
+        var cells = [
+          escapeCell(normalizeName(byId.get(o.from).name)),
+          triggerLabel(o.t),
+          escapeCell(normalizeName(byId.get(o.to).name)),
+          escapeTextCell(o.t.text),
+          escapeCell(o.t.condition)
+        ];
+        // empty cells are written as '| |' (single space), like the former 4-column format
+        out.push('|' + cells.map(function (c) { return c === '' ? ' |' : ' ' + c + ' |'; }).join(''));
       });
     return out.join('\n') + '\n';
   }
 
   /**
    * Markdown -> Diagramm (tolerant).
-   * Rueckgabe: { nodes: [{id, name, description, x, y}],
-   *              transitions: [{id, from, to, kind, button? | text?}],
+   * Rueckgabe: { nodes: [{id, name, description, x, y, layer}],
+   *              transitions: [{id, from, to, kind, button? | keys?, seconds?, text, condition}],
    *              skipped: [{line, text, reason}],   // uebersprungene Uebergaenge
    *              warnings: [string],                // z. B. umbenannte Duplikate
    *              autoPlaced: number }               // Knoten ohne pos (Raster)
@@ -454,22 +615,37 @@ var TastenMD = (function () {
         var title = (hm[2] || '').trim();
         if (level === 2) section = classifySection(title);
         if (level === 3 && section !== 'transitions' && section !== 'other' && title) {
-          cur = { name: title, x: null, y: null, descLines: [], expectPos: true, line: lineNo };
+          cur = { name: title, x: null, y: null, layer: 'screen', descLines: [], expectPos: true, propsSeen: false, layerSeen: false,
+                  line: lineNo };
         }
         continue;
       }
 
       if (cur) {
         if (cur.expectPos) {
-          if (/^\s*$/.test(line)) continue;
-          cur.expectPos = false;
-          var pm = /^\s*[-*]\s*pos\s*:\s*(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)\s*$/i.exec(line);
+          // property lines ('- pos: x, y' and '- ebene: pet', each at most once, any order)
+          // directly after the heading; leading blank lines are skipped
+          if (!cur.propsSeen && /^\s*$/.test(line)) continue;
+          var pm = cur.x === null && /^\s*[-*]\s*pos\s*:\s*(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)\s*$/i.exec(line);
           if (pm) {
             cur.x = Math.round(parseFloat(pm[1]));
             cur.y = Math.round(parseFloat(pm[2]));
+            cur.propsSeen = true;
             continue;
           }
-          // keine pos-Zeile: diese Zeile gehoert schon zur Beschreibung
+          var lm = !cur.layerSeen && /^\s*[-*]\s*ebene\s*:\s*(\S.*?)\s*$/i.exec(line);
+          if (lm) {
+            var lv = lm[1].toLowerCase();
+            if (lv !== 'screen' && lv !== 'pet') {
+              warnings.push('Zeile ' + lineNo + ': unbekannte Ebene „' + lm[1] + '“ (erlaubt: screen, pet) – als screen gelesen');
+            }
+            cur.layer = normalizeLayer(lv);
+            cur.layerSeen = true;
+            cur.propsSeen = true;
+            continue;
+          }
+          cur.expectPos = false;
+          // no property line: this line already belongs to the description
         }
         cur.descLines.push(unescapeDescLine(line));
         continue;
@@ -481,7 +657,7 @@ var TastenMD = (function () {
         if (/^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(t)) continue;           // Trennzeile
         var raw = splitRowRaw(t);
         var cells = raw.map(function (c) { return decodeCell(c, false); });
-        if (cells.length >= 2 && cells[1].toLowerCase() === 'taste') continue;     // Kopfzeile
+        if (cells.length >= 2 && /^(taste|ausl(ö|oe|o)ser)$/i.test(cells[1])) continue;   // header row (old: Taste)
         rawTrans.push({ cells: cells, desc: raw.length >= 4 ? decodeCell(raw[3], true) : '', line: lineNo, text: t });
       }
       // alles andere wird ignoriert
@@ -500,7 +676,7 @@ var TastenMD = (function () {
         warnings.push('Zeile ' + rn.line + ': doppelter Knotenname „' + name + '“ umbenannt in „' + nn + '“');
         name = nn;
       }
-      var node = { id: nodes.length + 1, name: name, description: rn.description, x: rn.x, y: rn.y };
+      var node = { id: nodes.length + 1, name: name, description: rn.description, x: rn.x, y: rn.y, layer: rn.layer };
       nameMap.set(name, node);
       nodes.push(node);
     });
@@ -525,23 +701,29 @@ var TastenMD = (function () {
       var c = r.cells;
       function skip(reason) { skipped.push({ line: r.line, text: r.text, reason: reason }); }
       if (c.length < 3) return skip('unvollständige Zeile');
-      var key = c[1].toUpperCase();
-      var isEvent = /^[-–—]?$/.test(key);   // '-' (tolerant auch Gedankenstrich/leer) = Ereignis
-      if (!isEvent && KEYS.indexOf(key) < 0) return skip('ungültige Taste „' + c[1] + '“');
+      var trig = parseTrigger(c[1]);
+      if (!trig) return skip('ungültiger Auslöser „' + c[1] + '“');
       var from = nameMap.get(c[0]);
       if (!from) return skip('unbekannter Knoten „' + c[0] + '“');
       var to = nameMap.get(c[2]);
       if (!to) return skip('unbekannter Knoten „' + c[2] + '“');
-      if (isEvent) {
-        var text = normalizeEventText(r.desc);
-        if (!text) return skip('Ereignis ohne Beschreibung');
-        transitions.push({ id: transitions.length + 1, from: from.id, to: to.id, kind: 'event', text: text });
-        return;
+      trig.text = r.desc;
+      trig.condition = c.length >= 5 ? c[4] : '';
+      var nt = normalizeTransition(trig);
+      if (!nt) return skip('Ereignis ohne Beschreibung');   // the trigger itself is valid here: only an event can fail
+      var uk = transitionKey(nt);
+      if (uk !== null) {
+        uk = from.id + '|' + uk;
+        if (used.has(uk)) {
+          return skip('„' + from.name + '“ hat Auslöser ' + triggerLabel(nt) + (nt.condition ? ' [' + nt.condition + ']' : '') +
+                      ' bereits belegt');
+        }
+        used.add(uk);
       }
-      var uk = from.id + '|' + key;
-      if (used.has(uk)) return skip('„' + from.name + '“ hat Taste ' + key + ' bereits belegt');
-      used.add(uk);
-      transitions.push({ id: transitions.length + 1, from: from.id, to: to.id, kind: 'button', button: key });
+      nt.id = transitions.length + 1;
+      nt.from = from.id;
+      nt.to = to.id;
+      transitions.push(nt);
     });
 
     return { nodes: nodes, transitions: transitions, skipped: skipped, warnings: warnings, autoPlaced: autoPlaced };
@@ -554,6 +736,16 @@ var TastenMD = (function () {
     normalizeDescription: normalizeDescription,
     normalizeName: normalizeName,
     normalizeEventText: normalizeEventText,
+    normalizeCondition: normalizeCondition,
+    normalizeLayer: normalizeLayer,
+    normalizeKeys: normalizeKeys,
+    normalizeSeconds: normalizeSeconds,
+    normalizeTransition: normalizeTransition,
+    parseTrigger: parseTrigger,
+    triggerLabel: triggerLabel,
+    transitionKey: transitionKey,
+    kindRank: kindRank,
+    validTransition: validTransition,
     splitRow: splitRow,
     escapeCell: escapeCell,
     escapeTextCell: escapeTextCell
@@ -584,6 +776,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
   var EVENT_LABEL_MAX = 28;   // Zeichen im Badge, danach "…"
   var EVENT_FONT = '600 11px "Segoe UI", system-ui, sans-serif';
   var EVENT_BADGE_H = 18;
+  // Hold (dashed, key colour; neutral colour for key combinations) and timer (dotted, neutral)
+  var HOLD_COMBO_COLOR = '#D8C4F0';
+  var HOLD_DASH = [12, 5];
+  var TIMER_COLOR = '#5FD0A0';
+  var TIMER_DASH = [1.5, 5];
+  var COND_LABEL_MAX = 26;    // characters of a condition inside the badge label, then "…"
+  var BADGE_GAP = 6;          // px: minimum gap between badges of parallel edges
+  // Pet-layer nodes: pill shape, purple border, small "PET" tag
+  var PET_COLOR = '#B48EF7';
+  var PET_FILL = '#2a2336';
+  var PET_FILL_HOVER = '#33294a';
+  var PET_TAG_FONT = '700 9px "Segoe UI", system-ui, sans-serif';
 
   var NODE_H = 38;
   var NODE_MIN_W = 96;
@@ -615,7 +819,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
 
   var HELP_TEXT =
     'Klick auf Node: bearbeiten · Node ziehen: Übergang anlegen · Shift+Ziehen: Node verschieben · ' +
-    'Klick auf Pfeil: markieren · Rechtsklick: Menü · Rechts gedrückt ziehen / Mausrad: Ansicht verschieben';
+    'Klick auf Pfeil: markieren · Rechtsklick: Menü · Rechts gedrückt ziehen / Mausrad: Ansicht verschieben · ' +
+    'Übergangsarten: Taste (L/M/R) · Halten (z. B. L+R 5s) · Timer (T 3s) · Ereignis (ohne Taste), je optional mit Bedingung · ' +
+    'Node-Ebene: Screen oder Pet';
 
   /* ===================================================================
      DOM-Referenzen
@@ -635,11 +841,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
   /* ===================================================================
      Modell
      =================================================================== */
-  // Node: { id, name, description, x, y }   (x/y = Mittelpunkt, Weltkoordinaten)
-  // Transition: { id, from, to, kind: 'button', button: 'L'|'M'|'R' }
-  //             Invariante: je Quell-Node hoechstens 1 Tasten-Uebergang je Taste
-  //           | { id, from, to, kind: 'event', text }
-  //             Ereignis (z. B. "Tier stirbt"), Text nicht leer, beliebig viele je Node
+  // Node: { id, name, description, x, y, layer: 'screen'|'pet' }   (x/y = Mittelpunkt, Weltkoordinaten)
+  // Transition (all kinds also carry: text = description, condition = guard text, both '' when unset):
+  //   { id, from, to, kind: 'button', button: 'L'|'M'|'R' }
+  //   { id, from, to, kind: 'hold', keys: 'L'|'L+R'|..., seconds }      (keys canonical: order L, M, R)
+  //   { id, from, to, kind: 'timer', seconds }
+  //   { id, from, to, kind: 'event' }   text (the event description) is required and non-empty
+  // Invariant: per source node, the pair (trigger, condition) is unique for button/hold/timer;
+  //            events may repeat.
   var model = { nodes: [], transitions: [], nextId: 1 };
   // Ansicht: Bildschirm = Welt + Offset (kein Zoom, Pan unbegrenzt)
   var view = { ox: 0, oy: 0 };
@@ -664,16 +873,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     return null;
   }
   function isEvent(t) { return t.kind === 'event'; }
-  /** Ist die Taste an der Quell-Node schon vergeben (optional ausser Uebergang exceptId)? */
-  function keyUsed(fromId, key, exceptId) {
+  function isPet(n) { return n.layer === 'pet'; }
+  /**
+   * Is the (trigger, condition) of spec already used at the source node (optionally ignoring transition exceptId)?
+   * Events never conflict. spec: { kind, button | keys, seconds, condition } (not necessarily normalized).
+   */
+  function triggerTaken(fromId, spec, exceptId) {
+    var ns = TastenMD.normalizeTransition(spec);
+    var key = ns ? TastenMD.transitionKey(ns) : null;
+    if (key === null) return false;
     return model.transitions.some(function (t) {
-      return t.from === fromId && !isEvent(t) && t.button === key && t.id !== exceptId;
+      if (t.from !== fromId || t.id === exceptId || isEvent(t)) return false;
+      var nt = TastenMD.normalizeTransition(t);
+      return !!nt && TastenMD.transitionKey(nt) === key;
     });
   }
   function isEmpty() { return model.nodes.length === 0 && model.transitions.length === 0; }
 
-  function addNode(name, description, x, y) {
-    var n = { id: model.nextId++, name: name, description: description, x: x, y: y };
+  function addNode(name, description, x, y, layer) {
+    var n = { id: model.nextId++, name: name, description: description, x: x, y: y, layer: TastenMD.normalizeLayer(layer) };
     model.nodes.push(n);
     return n;
   }
@@ -684,40 +902,60 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     if (hoverNodeId === id) hoverNodeId = null;
     hoverTransitionId = null;
   }
-  function addTransition(from, to, key) {
-    if (keyUsed(from, key)) return null;   // Invariante schuetzen
-    var t = { id: model.nextId++, from: from, to: to, kind: 'button', button: key };
-    model.transitions.push(t);
-    return t;
-  }
-  function addEventTransition(from, to, text) {
-    text = TastenMD.normalizeEventText(text);
-    if (!text) return null;
-    var t = { id: model.nextId++, from: from, to: to, kind: 'event', text: text };
-    model.transitions.push(t);
-    return t;
+  /** Copies the normalized trigger fields of spec into transition t (replacing the old kind-specific fields). */
+  function assignTransitionFields(t, ns) {
+    delete t.button; delete t.keys; delete t.seconds;
+    t.kind = ns.kind;
+    if (ns.kind === 'button') t.button = ns.button;
+    if (ns.kind === 'hold') t.keys = ns.keys;
+    if (ns.kind === 'hold' || ns.kind === 'timer') t.seconds = ns.seconds;
+    t.text = ns.text;
+    t.condition = ns.condition;
   }
   /**
-   * Setzt die Taste eines Uebergangs (wandelt ein Ereignis ggf. in einen
-   * Tasten-Uebergang um); bei Konflikt oder gleicher Taste passiert nichts.
+   * Creates a transition from spec ({ kind, button | keys, seconds, text, condition }).
+   * Returns null when the spec is invalid or (trigger, condition) is already used at the source.
+   */
+  function addTransition(from, to, spec) {
+    var ns = TastenMD.normalizeTransition(spec);
+    if (!ns || triggerTaken(from, ns)) return null;   // protect the invariant
+    var t = { id: model.nextId++, from: from, to: to };
+    assignTransitionFields(t, ns);
+    model.transitions.push(t);
+    return t;
+  }
+  /** Replaces trigger/text/condition of a transition; false (nothing changes) when invalid or in conflict. */
+  function updateTransition(id, spec) {
+    var t = findTransition(id);
+    var ns = TastenMD.normalizeTransition(spec);
+    if (!t || !ns || triggerTaken(t.from, ns, t.id)) return false;
+    assignTransitionFields(t, ns);
+    return true;
+  }
+  /** Spec of an existing transition (as base for partial changes). */
+  function specOf(t) {
+    return { kind: t.kind, button: t.button, keys: t.keys, seconds: t.seconds, text: t.text, condition: t.condition };
+  }
+  /**
+   * Sets the key of a transition (converts other kinds to a key press; text and condition are kept);
+   * on conflict or same key nothing happens.
    */
   function setTransitionKey(id, key) {
     var t = findTransition(id);
-    if (!t || (!isEvent(t) && t.button === key) || keyUsed(t.from, key, t.id)) return false;
-    t.kind = 'button';
-    t.button = key;
-    delete t.text;
-    return true;
+    if (!t || (t.kind === 'button' && t.button === key)) return false;
+    var s = specOf(t);
+    s.kind = 'button';
+    s.button = key;
+    return updateTransition(id, s);
   }
-  /** Macht einen Uebergang zum Ereignis bzw. aendert dessen Text. */
+  /** Turns a transition into an event / changes its text (condition is kept). */
   function setTransitionEvent(id, text) {
     var t = findTransition(id);
-    text = TastenMD.normalizeEventText(text);
-    if (!t || !text) return false;
-    t.kind = 'event';
-    t.text = text;
-    delete t.button;
-    return true;
+    if (!t) return false;
+    var s = specOf(t);
+    s.kind = 'event';
+    s.text = text;
+    return updateTransition(id, s);
   }
   function removeTransition(id) {
     model.transitions = model.transitions.filter(function (t) { return t.id !== id; });
@@ -727,12 +965,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
   /** Ersetzt das Modell durch ein Parser-Ergebnis. */
   function applyParsed(res) {
     model.nodes = res.nodes.map(function (n) {
-      return { id: n.id, name: n.name, description: n.description, x: n.x, y: n.y };
+      return { id: n.id, name: n.name, description: n.description, x: n.x, y: n.y, layer: TastenMD.normalizeLayer(n.layer) };
     });
     model.transitions = res.transitions.map(function (t) {
-      return t.kind === 'event'
-        ? { id: t.id, from: t.from, to: t.to, kind: 'event', text: t.text }
-        : { id: t.id, from: t.from, to: t.to, kind: 'button', button: t.button };
+      var m = { id: t.id, from: t.from, to: t.to };
+      assignTransitionFields(m, TastenMD.normalizeTransition(t));   // missing condition -> '', missing kind -> 'button'
+      return m;
     });
     var maxId = 0;
     model.nodes.forEach(function (n) { maxId = Math.max(maxId, n.id); });
@@ -828,15 +1066,54 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
   }
 
-  /** Sortierrang innerhalb einer Gruppe: L, M, R, dann Ereignisse. */
-  function transRank(t) { return isEvent(t) ? KEYS.length : KEYS.indexOf(t.button); }
+  /** Sort rank within a group: L, M, R, hold, timer, event. */
+  function transRank(t) { return TastenMD.kindRank(t); }
 
-  /** Kurzlabel eines Ereignisses fuers Badge (einzeilig, max. EVENT_LABEL_MAX Zeichen). */
-  function eventLabel(text) {
+  /** Single-line text cut to max characters ("…" at the end when shortened). */
+  function shortText(text, max) {
     var chars = Array.from(String(text).replace(/\s*\n\s*/g, ' '));
-    return chars.length > EVENT_LABEL_MAX
-      ? chars.slice(0, EVENT_LABEL_MAX - 1).join('').replace(/\s+$/, '') + '…'
+    return chars.length > max
+      ? chars.slice(0, max - 1).join('').replace(/\s+$/, '') + '…'
       : chars.join('');
+  }
+  /** Short label of an event for the badge (single line, max. EVENT_LABEL_MAX characters). */
+  function eventLabel(text) { return shortText(text, EVENT_LABEL_MAX); }
+
+  /** Badge label of a transition: trigger plus " [condition]" when a condition is set. */
+  function transLabel(t) {
+    var base;
+    if (t.kind === 'event') base = eventLabel(t.text);
+    else if (t.kind === 'timer') base = '⏱ ' + t.seconds + 's';
+    else if (t.kind === 'hold') base = t.keys + ' ' + t.seconds + 's';
+    else base = t.button;
+    return t.condition ? base + ' [' + shortText(t.condition, COND_LABEL_MAX) + ']' : base;
+  }
+  /** Colour of a transition: key colour, neutral colour for key combinations/timers/events. */
+  function transColor(t) {
+    if (t.kind === 'event') return EVENT_COLOR;
+    if (t.kind === 'timer') return TIMER_COLOR;
+    if (t.kind === 'hold') return KEY_COLORS[t.keys] || HOLD_COMBO_COLOR;   // single key -> its colour
+    return KEY_COLORS[t.button];
+  }
+  /** Line dash pattern of a transition kind. */
+  function transDash(t) {
+    if (t.kind === 'event') return EVENT_DASH;
+    if (t.kind === 'hold') return HOLD_DASH;
+    if (t.kind === 'timer') return TIMER_DASH;
+    return [];
+  }
+  /** Tooltip text of a transition ('' = none). */
+  function transTooltip(t) {
+    var parts = [];
+    if (t.kind === 'event') parts.push('Ereignis: ' + t.text);
+    else {
+      if (t.kind === 'hold') parts.push('Halten: ' + t.keys + ' ' + t.seconds + ' s');
+      else if (t.kind === 'timer') parts.push('Timer: ' + t.seconds + ' s');
+      if (t.text) parts.push(t.text);
+    }
+    if (t.condition) parts.push('Bedingung: ' + t.condition);
+    // plain key presses without description/condition need no tooltip
+    return t.kind === 'button' && parts.length === 0 ? '' : parts.join('\n');
   }
   var labelWidthCache = new Map();
   function eventBadgeWidth(label) {
@@ -852,7 +1129,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
   /** Geometrie einer Selbstschleife (Index i = Verschachtelung oberhalb der Node). */
   function loopGeometry(n, i) {
     var top = n.y - NODE_H / 2;
-    var s = Math.min(12 + i * 9, nodeWidth(n) / 2 - 6), dx = 16 + i * 8, h = 38 + i * 26;
+    var s = Math.min(12 + i * 9, nodeWidth(n) / 2 - 6), dx = 16 + i * 8, h = 38 + i * 30;
     return {
       type: 'cubic',
       p0: { x: n.x - s, y: top },
@@ -893,9 +1170,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       });
       var nrm = unit({ x: -(B.y - A.y), y: B.x - A.x });   // Normale der kanonischen Richtung A->B
       var cnt = list.length;
+      // Badge centres lie on the normal through the midpoint of A-B. Spacing between neighbours: at least
+      // FAN_SPACING, and wide enough that the two badge rectangles (circle/pill) cannot overlap.
+      var bs = list.map(badgeFor);
+      var pos = [0];
+      for (var bi = 1; bi < cnt; bi++) {
+        var needW = Math.abs(nrm.x) > 1e-6 ? (bs[bi - 1].w + bs[bi].w) / 2 / Math.abs(nrm.x) : Infinity;
+        var needH = Math.abs(nrm.y) > 1e-6 ? (bs[bi - 1].h + bs[bi].h) / 2 / Math.abs(nrm.y) : Infinity;
+        pos.push(pos[bi - 1] + Math.max(FAN_SPACING, Math.min(needW, needH) + BADGE_GAP));
+      }
+      var posMid = (pos[0] + pos[cnt - 1]) / 2;
       list.forEach(function (t, idx) {
         var S = findNode(t.from), T = findNode(t.to);
-        var off = (idx - (cnt - 1) / 2) * FAN_SPACING;
+        var off = pos[idx] - posMid;
         // Kontrollpunkt mit doppeltem Versatz -> Kurvenmitte liegt genau 'off' neben der Geraden
         var c = { x: (S.x + T.x) / 2 + nrm.x * off * 2, y: (S.y + T.y) / 2 + nrm.y * off * 2 };
         var p0 = borderPoint(S, c.x - S.x, c.y - S.y);
@@ -926,21 +1213,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       });
     });
 
-    // Badge-Abmessungen: Kreis fuer Tasten, Text-Rechteck fuer Ereignisse
-    edges.forEach(function (e) {
-      if (isEvent(e.t)) {
-        var label = eventLabel(e.t.text);
-        e.badge = { label: label, w: eventBadgeWidth(label), h: EVENT_BADGE_H };
-      } else {
-        e.badge = { label: e.t.button, w: BADGE_R * 2, h: BADGE_R * 2 };
-      }
-    });
+    edges.forEach(function (e) { e.badge = badgeFor(e.t); });
     return edges;
+  }
+
+  /** Badge of a transition: circle for a plain key press, pill with text otherwise. */
+  function badgeFor(t) {
+    var label = transLabel(t);
+    if (t.kind === 'button' && !t.condition) return { label: label, shape: 'circle', w: BADGE_R * 2, h: BADGE_R * 2 };
+    return { label: label, shape: 'pill', w: eventBadgeWidth(label), h: EVENT_BADGE_H };
   }
 
   /** Abstand eines Punkts zum Badge (<= 0 = innerhalb). */
   function badgeDistance(e, w) {
-    if (!isEvent(e.t)) return Math.hypot(w.x - e.label.x, w.y - e.label.y) - BADGE_R;
+    if (e.badge.shape === 'circle') return Math.hypot(w.x - e.label.x, w.y - e.label.y) - BADGE_R;
     var dx = Math.max(Math.abs(w.x - e.label.x) - e.badge.w / 2, 0);
     var dy = Math.max(Math.abs(w.y - e.label.y) - e.badge.h / 2, 0);
     return Math.hypot(dx, dy);
@@ -1027,8 +1313,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     }
   }
 
-  function transColor(t) { return isEvent(t) ? EVENT_COLOR : KEY_COLORS[t.button]; }
-
   /** Linie + Pfeilspitze eines Uebergangs. mode: 'normal' | 'hover' | 'selected' */
   function drawEdgeLine(e, mode) {
     var color = transColor(e.t);
@@ -1042,7 +1326,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     ctx.lineWidth = lw;
     ctx.lineCap = 'round';
     if (mode === 'selected') { ctx.shadowColor = color; ctx.shadowBlur = 14; }
-    if (isEvent(e.t)) ctx.setLineDash(EVENT_DASH);   // Ereignis: gestrichelt
+    ctx.setLineDash(transDash(e.t));   // key press: solid, event/hold: dashed, timer: dotted
     ctx.beginPath();
     ctx.moveTo(e.p0.x, e.p0.y);
     if (e.type === 'quad') ctx.quadraticCurveTo(e.c.x, e.c.y, end.x, end.y);
@@ -1053,23 +1337,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     ctx.restore();
   }
 
-  /** Text-Badge eines Ereignis-Uebergangs. */
-  function drawEventBadge(e, mode) {
-    var b = e.badge;
+  /** Text badge (pill): event, hold, timer, or a key press that has a condition. */
+  function drawPillBadge(e, mode) {
+    var b = e.badge, t = e.t;
     var sel = mode === 'selected';
+    var color = transColor(t);
+    var keyFill = t.kind === 'button';   // key press with condition: filled with the key colour
     var w = b.w + (sel ? 4 : 0), h = b.h + (sel ? 4 : 0);
     ctx.save();
-    if (sel) { ctx.shadowColor = EVENT_COLOR; ctx.shadowBlur = 16; }
+    if (sel) { ctx.shadowColor = color; ctx.shadowBlur = 16; }
     roundRect(e.label.x - w / 2, e.label.y - h / 2, w, h, h / 2);
-    ctx.fillStyle = sel ? '#3a404c' : '#262b33';
+    ctx.fillStyle = keyFill ? color : sel ? '#3a404c' : t.kind === 'timer' ? '#1f2d29' : '#262b33';
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.lineWidth = sel ? 2 : 1.2;
-    ctx.setLineDash(sel ? [] : [3, 2]);
-    ctx.strokeStyle = sel ? '#ffffff' : EVENT_COLOR;
+    ctx.lineCap = 'round';
+    ctx.setLineDash(sel || keyFill ? [] : t.kind === 'hold' ? [6, 3] : t.kind === 'timer' ? [1.5, 2.5] : [3, 2]);
+    ctx.strokeStyle = sel ? '#ffffff' : keyFill ? COL.bg : color;
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = sel ? '#ffffff' : '#dde2ea';
+    ctx.fillStyle = keyFill ? '#111' : sel ? '#ffffff' : '#dde2ea';
     ctx.font = EVENT_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1078,7 +1365,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
   }
 
   function drawBadge(e, mode) {
-    if (isEvent(e.t)) { drawEventBadge(e, mode); return; }
+    if (e.badge.shape === 'pill') { drawPillBadge(e, mode); return; }
     var color = KEY_COLORS[e.t.button];
     var r = mode === 'selected' ? BADGE_R + 2 : BADGE_R;
     ctx.save();
@@ -1108,8 +1395,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       ctx.shadowBlur = 16;
       ctx.shadowOffsetY = 4;
     }
-    roundRect(x, y, w, NODE_H, NODE_RADIUS);
-    ctx.fillStyle = hover ? COL.nodeHover : COL.node;
+    var pet = isPet(n);
+    roundRect(x, y, w, NODE_H, pet ? NODE_H / 2 : NODE_RADIUS);   // pet layer: pill shape
+    ctx.fillStyle = pet ? (hover ? PET_FILL_HOVER : PET_FILL) : (hover ? COL.nodeHover : COL.node);
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
@@ -1119,8 +1407,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       ctx.strokeStyle = hl.color;
       ctx.lineWidth = hl.width || 2;
     } else {
-      ctx.strokeStyle = hover ? COL.nodeBorderHover : COL.nodeBorder;
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = pet ? PET_COLOR : hover ? COL.nodeBorderHover : COL.nodeBorder;
+      ctx.lineWidth = pet ? 1.6 : 1.2;
     }
     ctx.stroke();
     ctx.shadowBlur = 0;
@@ -1132,8 +1420,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     if (n.description) {   // dezenter Hinweis: es gibt einen Tooltip
       ctx.fillStyle = COL.descDot;
       ctx.beginPath();
-      ctx.arc(x + w - 7, y + 7, 2, 0, Math.PI * 2);
+      ctx.arc(pet ? x + w - 13 : x + w - 7, y + 7, 2, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (pet) {   // small "PET" tag on the bottom-left border (loops attach at the top)
+      var tw = 26, th = 12, tx = x + 12, ty = y + NODE_H - th / 2 - 1;
+      roundRect(tx, ty, tw, th, th / 2);
+      ctx.fillStyle = PET_COLOR;
+      ctx.fill();
+      ctx.fillStyle = '#1a1326';
+      ctx.font = PET_TAG_FONT;
+      ctx.fillText('PET', tx + tw / 2, ty + th / 2 + 0.5);
     }
     ctx.restore();
   }
@@ -1346,10 +1643,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       requestRender();
     }
     updateCursor();
-    // Tooltip: Node-Beschreibung bzw. voller Ereignistext
+    // Tooltip: node description, or full trigger/description/condition of a transition
     var n = hn !== null ? findNode(hn) : null;
     var t = ht !== null ? findTransition(ht) : null;
-    var tip = n ? n.description : (t && isEvent(t) ? 'Ereignis: ' + t.text : '');
+    var tip = n ? n.description : (t ? transTooltip(t) : '');
     if (tip) showTooltip(tip, input.mouseClient.x, input.mouseClient.y);
     else hideTooltip();
   }
@@ -1631,6 +1928,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       requestRender();
       var ev = isEvent(t);
       var items = [];
+      items.push({
+        label: 'Bearbeiten …',
+        title: 'Art (Taste / Halten / Timer / Ereignis), Bedingung und Beschreibung ändern',
+        onClick: function () { openTransitionEditDialog(t); }
+      });
       if (ev) {
         items.push({
           label: 'edit Text…',
@@ -1640,16 +1942,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
             });
           }
         });
-        items.push({ separator: true });
       }
+      items.push({ separator: true });
       KEYS.forEach(function (k) {
-        var current = !ev && t.button === k;
-        var taken = !current && keyUsed(t.from, k, t.id);
+        var current = t.kind === 'button' && t.button === k;
+        var taken = !current && triggerTaken(t.from, { kind: 'button', button: k, condition: t.condition }, t.id);
         items.push({
           label: 'set ' + k,
           chip: k,
           disabled: current || taken,
-          title: current ? 'bereits gesetzt' : taken ? 'bereits belegt' : 'Taste ' + k + ' (' + KEY_NAMES[k] + ')',
+          title: current ? 'bereits gesetzt' : taken ? 'bereits belegt (mit dieser Bedingung)' : 'Taste ' + k + ' (' + KEY_NAMES[k] + ')',
           onClick: function () { if (setTransitionKey(t.id, k)) changed(); }
         });
       });
@@ -1671,6 +1973,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       var n = hit.node;
       openMenu(cx, cy, [
         { label: 'Bearbeiten …', onClick: function () { openNodeDialog({ mode: 'edit', node: n }); } },
+        {
+          label: isPet(n) ? 'Ebene: auf Screen setzen' : 'Ebene: auf Pet setzen',
+          title: 'Pet = Zustand des Tiers (Pet-Ebene), Screen = Bildschirm/Menü',
+          onClick: function () { n.layer = isPet(n) ? 'screen' : 'pet'; changed(); }
+        },
         { label: 'Node löschen', danger: true, onClick: function () { confirmDeleteNode(n, null); } }
       ]);
     } else {
@@ -1781,8 +2088,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     lDesc.htmlFor = 'dlg-desc';
     inDesc.placeholder = 'optional, mehrzeilig – erscheint als Tooltip';
     inDesc.value = editing ? node.description : '';
+    var lLayer = el('label', '', 'Ebene');
+    var selLayer = document.createElement('select');
+    selLayer.id = 'dlg-layer';
+    lLayer.htmlFor = 'dlg-layer';
+    [['screen', 'Screen – Bildschirm / Menü'], ['pet', 'Pet – Zustand des Tiers']].forEach(function (o) {
+      var op = document.createElement('option');
+      op.value = o[0];
+      op.textContent = o[1];
+      selLayer.appendChild(op);
+    });
+    selLayer.value = editing && isPet(node) ? 'pet' : 'screen';
     var err = el('p', 'error', '');
     body.appendChild(lName); body.appendChild(inName);
+    body.appendChild(lLayer); body.appendChild(selLayer);
     body.appendChild(lDesc); body.appendChild(inDesc);
     body.appendChild(err);
 
@@ -1799,8 +2118,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       if (editing) {
         node.name = name;
         node.description = desc;
+        node.layer = selLayer.value;
       } else {
-        addNode(name, desc, opts.x, opts.y);
+        addNode(name, desc, opts.x, opts.y, selLayer.value);
       }
       changed();
       return true;
@@ -1892,38 +2212,167 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     ta.addEventListener('input', function () { err.textContent = ''; });
   }
 
-  /** Dialog "Welche Taste?" nach dem Verbinden (L / M / R oder Ereignis). */
+  /** Single-line input for a duration in seconds (decimal point or comma). */
+  function makeSecondsInput(value, id) {
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'num';
+    inp.inputMode = 'decimal';
+    inp.maxLength = 8;
+    inp.placeholder = '5';
+    if (id) inp.id = id;
+    inp.value = value === undefined || value === null ? '' : String(value);
+    return inp;
+  }
+
+  /** Toggle buttons L / M / R for a hold combination. Returns { el, get(): 'L+R' ('' = none), onChange }. */
+  function makeKeyToggles(initialKeys) {
+    var on = {};
+    String(initialKeys || '').split('+').forEach(function (k) { if (k) on[k] = true; });
+    var wrap = el('div', 'keytogs');
+    var api = { el: wrap, onChange: null };
+    KEYS.forEach(function (k) {
+      var b = el('button', 'keytog ' + k, k);
+      b.type = 'button';
+      b.title = 'Taste ' + k + ' (' + KEY_NAMES[k] + ') gehalten';
+      b.setAttribute('aria-pressed', on[k] ? 'true' : 'false');
+      b.addEventListener('click', function () {
+        on[k] = !on[k];
+        b.setAttribute('aria-pressed', on[k] ? 'true' : 'false');
+        if (api.onChange) api.onChange();
+      });
+      wrap.appendChild(b);
+    });
+    api.get = function () { return KEYS.filter(function (k) { return on[k]; }).join('+'); };
+    return api;
+  }
+
+  /** Text field for the condition (guard), shared by the create and edit dialogs. */
+  function makeConditionInput(value, id) {
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 160;
+    inp.placeholder = 'z. B. Stufe < GRAND';
+    if (id) inp.id = id;
+    inp.value = value || '';
+    return inp;
+  }
+
+  /** Human-readable message why a spec cannot be created at source (conflict or invalid); '' = fine. */
+  function specProblem(source, spec, exceptId) {
+    if (!TastenMD.normalizeTransition(spec)) {
+      if (spec.kind === 'event') return 'Bitte eine Beschreibung eingeben (leerer Text ist nicht erlaubt).';
+      if (spec.kind === 'hold' && !TastenMD.normalizeKeys(spec.keys)) return 'Bitte mindestens eine Taste wählen.';
+      if (spec.kind === 'hold' || spec.kind === 'timer') return 'Bitte Sekunden angeben (Zahl größer 0, höchstens 86400).';
+      return 'Ungültiger Übergang.';
+    }
+    if (triggerTaken(source.id, spec, exceptId)) {
+      return 'Dieser Auslöser ist an „' + source.name + '“ mit derselben Bedingung bereits vorhanden.';
+    }
+    return '';
+  }
+
+  /**
+   * Dialog "Welche Taste?" after connecting: key press (L / M / R), hold, timer or event.
+   * The condition field at the top applies to whichever kind is created.
+   */
   function openKeyDialog(source, target) {
     var body = el('div');
-    var row = el('div', 'keyrow');
     var handle;
-    function choose(k) {
-      if (keyUsed(source.id, k)) return;     // belegt: nichts tun
-      addTransition(source.id, target.id, k);
+    var err = el('p', 'error', '');
+
+    var lCond = el('label', '', 'Bedingung (optional, gilt für jede Art)');
+    var inCond = makeConditionInput('', 'dlg-cond');
+    lCond.htmlFor = 'dlg-cond';
+    body.appendChild(lCond);
+    body.appendChild(inCond);
+    function cond() { return TastenMD.normalizeCondition(inCond.value); }
+
+    function create(spec) {
+      var problem = specProblem(source, spec);
+      if (problem) { err.textContent = problem; return false; }
+      addTransition(source.id, target.id, spec);
       changed();
       handle.close();
+      return true;
     }
-    var firstFree = null;
+
+    // --- key press ---
+    var row = el('div', 'keyrow');
+    var keyBtns = {};
+    function choose(k) {
+      if (triggerTaken(source.id, { kind: 'button', button: k, condition: cond() })) {
+        err.textContent = 'Taste ' + k + ' ist an dieser Node mit derselben Bedingung bereits belegt.';
+        return;
+      }
+      create({ kind: 'button', button: k, condition: cond() });
+    }
     KEYS.forEach(function (k) {
       var b = el('button', 'keybtn ' + k);
       b.type = 'button';
       b.appendChild(document.createTextNode(k));
       b.appendChild(el('small', '', KEY_NAMES[k]));
-      if (keyUsed(source.id, k)) {
-        b.classList.add('disabled');
-        b.setAttribute('aria-disabled', 'true');
-        b.title = 'bereits belegt';
-      } else {
-        b.title = 'Taste ' + k + ' (' + KEY_NAMES[k] + ')';
-        if (!firstFree) firstFree = b;
-      }
       b.addEventListener('click', function () { choose(k); });
+      keyBtns[k] = b;
       row.appendChild(b);
     });
     body.appendChild(row);
-    if (!firstFree) body.appendChild(el('p', 'sub center', 'L, M und R sind an dieser Node bereits belegt.'));
+    var allTaken = el('p', 'sub center', 'L, M und R sind mit dieser Bedingung bereits belegt – andere Bedingung oder Art wählen.');
+    body.appendChild(allTaken);
+    /** Greys out keys that are already used with the current condition. */
+    function refreshKeys() {
+      var c = cond(), free = 0;
+      KEYS.forEach(function (k) {
+        var taken = triggerTaken(source.id, { kind: 'button', button: k, condition: c });
+        keyBtns[k].classList.toggle('disabled', taken);
+        if (taken) keyBtns[k].setAttribute('aria-disabled', 'true'); else keyBtns[k].removeAttribute('aria-disabled');
+        keyBtns[k].title = taken ? 'bereits belegt (mit dieser Bedingung)' : 'Taste ' + k + ' (' + KEY_NAMES[k] + ')';
+        if (!taken) free++;
+      });
+      allTaken.style.display = free ? 'none' : '';
+    }
+    refreshKeys();
 
-    // Bereich "Ereignis": Uebergang ohne Taste, nur mit Beschreibung
+    // --- hold ---
+    var holdBox = el('div', 'event-box');
+    holdBox.appendChild(el('div', 'event-title', 'Halten (Taste(n) gedrückt halten)'));
+    var holdRow = el('div', 'inline-row');
+    var togs = makeKeyToggles('');
+    var inHold = makeSecondsInput('', 'dlg-hold-sec');
+    inHold.setAttribute('aria-label', 'Sekunden');
+    holdRow.appendChild(togs.el);
+    holdRow.appendChild(inHold);
+    holdRow.appendChild(el('span', 'event-hint', 's'));
+    var holdBtn = el('button', 'btn', 'Als Halten anlegen');
+    holdBtn.type = 'button';
+    holdRow.appendChild(holdBtn);
+    holdBox.appendChild(holdRow);
+    holdBox.appendChild(el('p', 'field-hint', 'Mehrere Tasten = gleichzeitig halten (z. B. L+R 5s).'));
+    body.appendChild(holdBox);
+    function createHold() {
+      create({ kind: 'hold', keys: togs.get(), seconds: inHold.value, condition: cond() });
+    }
+    holdBtn.addEventListener('click', createHold);
+
+    // --- timer ---
+    var timerBox = el('div', 'event-box');
+    timerBox.appendChild(el('div', 'event-title', 'Timer (nach Zeit, ohne Taste)'));
+    var timerRow = el('div', 'inline-row');
+    var inTimer = makeSecondsInput('', 'dlg-timer-sec');
+    inTimer.setAttribute('aria-label', 'Sekunden');
+    timerRow.appendChild(inTimer);
+    timerRow.appendChild(el('span', 'event-hint', 's'));
+    var timerBtn = el('button', 'btn', 'Als Timer anlegen');
+    timerBtn.type = 'button';
+    timerRow.appendChild(timerBtn);
+    timerBox.appendChild(timerRow);
+    body.appendChild(timerBox);
+    function createTimer() {
+      create({ kind: 'timer', seconds: inTimer.value, condition: cond() });
+    }
+    timerBtn.addEventListener('click', createTimer);
+
+    // --- event: transition without key, description required ---
     var evBox = el('div', 'event-box');
     evBox.appendChild(el('div', 'event-title', 'Ereignis (ohne Taste)'));
     var ta = makeEventTextarea('');
@@ -1935,22 +2384,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
     evBtn.type = 'button';
     evRow.appendChild(evBtn);
     evBox.appendChild(evRow);
-    var err = el('p', 'error', '');
-    evBox.appendChild(err);
     body.appendChild(evBox);
+    body.appendChild(err);
     function createEvent() {
       var text = TastenMD.normalizeEventText(ta.value);
-      if (!text) { err.textContent = 'Bitte eine Beschreibung eingeben (leerer Text ist nicht erlaubt).'; ta.focus(); return; }
-      addEventTransition(source.id, target.id, text);
-      changed();
-      handle.close();
+      if (!create({ kind: 'event', text: text, condition: cond() })) ta.focus();
     }
     evBtn.addEventListener('click', createEvent);
-    ta.addEventListener('input', function () { err.textContent = ''; });
+
+    function clearErr() { err.textContent = ''; }
+    inCond.addEventListener('input', function () { clearErr(); refreshKeys(); });
+    ta.addEventListener('input', clearErr);
+    inHold.addEventListener('input', clearErr);
+    inTimer.addEventListener('input', clearErr);
+    togs.onChange = clearErr;
 
     var sub = source === target
       ? '„' + source.name + '“ → „' + source.name + '“ (Selbstschleife)'
       : '„' + source.name + '“ → „' + target.name + '“';
+    var firstFree = KEYS.map(function (k) { return keyBtns[k]; }).filter(function (b) { return !b.classList.contains('disabled'); })[0];
     handle = openDialog({
       title: 'Welche Taste?',
       sub: sub,
@@ -1960,12 +2412,133 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TastenMD;
       onKey: function (e) {
         if (e.target === ta) {
           if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); createEvent(); return true; }
-          return false;                          // Tippen im Textfeld waehlt keine Taste
+          return false;                          // typing in the text field does not pick a key
+        }
+        if (e.target === inHold || e.target === inTimer || e.target === inCond) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (e.target === inHold) createHold();
+            else if (e.target === inTimer) createTimer();
+            return true;
+          }
+          return false;
         }
         var k = (e.key || '').toUpperCase();
         if (KEYS.indexOf(k) >= 0 && !e.ctrlKey && !e.altKey && !e.metaKey) {
           e.preventDefault();
           choose(k);
+          return true;
+        }
+        return false;
+      }
+    });
+  }
+
+  /** Edit dialog of an existing transition: kind, trigger, condition, description. */
+  function openTransitionEditDialog(t) {
+    if (!findTransition(t.id)) return;
+    var src = findNode(t.from), dst = findNode(t.to);
+    var body = el('div');
+
+    var lKind = el('label', '', 'Art');
+    var selKind = document.createElement('select');
+    selKind.id = 'dlg-kind';
+    lKind.htmlFor = 'dlg-kind';
+    [['button', 'Taste (Druck)'], ['hold', 'Halten'], ['timer', 'Timer'], ['event', 'Ereignis (ohne Taste)']].forEach(function (o) {
+      var op = document.createElement('option');
+      op.value = o[0];
+      op.textContent = o[1];
+      selKind.appendChild(op);
+    });
+    selKind.value = t.kind;
+    body.appendChild(lKind); body.appendChild(selKind);
+
+    // key press: which key
+    var keyWrap = el('div');
+    var lKey = el('label', '', 'Taste');
+    var selKey = document.createElement('select');
+    selKey.id = 'dlg-key';
+    lKey.htmlFor = 'dlg-key';
+    KEYS.forEach(function (k) {
+      var op = document.createElement('option');
+      op.value = k;
+      op.textContent = k + ' (' + KEY_NAMES[k] + ')';
+      selKey.appendChild(op);
+    });
+    selKey.value = t.button || 'L';
+    keyWrap.appendChild(lKey); keyWrap.appendChild(selKey);
+    body.appendChild(keyWrap);
+
+    // hold: which keys
+    var holdWrap = el('div');
+    holdWrap.appendChild(el('label', '', 'Gehaltene Tasten'));
+    var togs = makeKeyToggles(t.keys || '');
+    togs.el.style.marginTop = '2px';
+    holdWrap.appendChild(togs.el);
+    body.appendChild(holdWrap);
+
+    // hold + timer: seconds
+    var secWrap = el('div');
+    var lSec = el('label', '', 'Sekunden');
+    var inSec = makeSecondsInput(t.seconds, 'dlg-sec');
+    lSec.htmlFor = 'dlg-sec';
+    secWrap.appendChild(lSec); secWrap.appendChild(inSec);
+    body.appendChild(secWrap);
+
+    var lCond = el('label', '', 'Bedingung (optional)');
+    var inCond = makeConditionInput(t.condition, 'dlg-cond');
+    lCond.htmlFor = 'dlg-cond';
+    body.appendChild(lCond); body.appendChild(inCond);
+
+    var lDesc = el('label', '', '');
+    lDesc.htmlFor = 'dlg-tdesc';
+    var taDesc = document.createElement('textarea');
+    taDesc.id = 'dlg-tdesc';
+    taDesc.className = 'event-text';
+    taDesc.rows = 2;
+    taDesc.value = t.text || '';
+    body.appendChild(lDesc); body.appendChild(taDesc);
+    var err = el('p', 'error', '');
+    body.appendChild(err);
+
+    function refresh() {
+      var k = selKind.value;
+      keyWrap.style.display = k === 'button' ? '' : 'none';
+      holdWrap.style.display = k === 'hold' ? '' : 'none';
+      secWrap.style.display = k === 'hold' || k === 'timer' ? '' : 'none';
+      lDesc.textContent = k === 'event' ? 'Ereignis-Beschreibung (Pflicht)' : 'Beschreibung (optional)';
+      taDesc.placeholder = k === 'event' ? 'z. B. Tier stirbt' : 'optional, mehrzeilig – erscheint als Tooltip';
+      err.textContent = '';
+    }
+    selKind.addEventListener('change', refresh);
+    [selKey, inSec, inCond, taDesc].forEach(function (c) { c.addEventListener('input', function () { err.textContent = ''; }); });
+    togs.onChange = function () { err.textContent = ''; };
+    refresh();
+
+    function submit() {
+      var k = selKind.value;
+      var spec = { kind: k, button: selKey.value, keys: togs.get(), seconds: inSec.value, text: taDesc.value, condition: inCond.value };
+      var problem = specProblem(src, spec, t.id);
+      if (problem) { err.textContent = problem; return false; }
+      updateTransition(t.id, spec);
+      changed();
+      return true;
+    }
+
+    var handle = openDialog({
+      title: 'Übergang bearbeiten',
+      sub: '„' + src.name + '“ → „' + dst.name + '“' + (src === dst ? ' (Selbstschleife)' : ''),
+      body: body,
+      buttons: [
+        { label: 'Übergang löschen', kind: 'danger', left: true, onClick: function () { removeTransition(t.id); changed(); } },
+        { label: 'Abbrechen' },
+        { label: 'OK', kind: 'primary', onClick: submit }
+      ],
+      focus: selKind,
+      onKey: function (e) {
+        if (e.key === 'Enter' && (e.target === inSec || e.target === inCond || (e.ctrlKey || e.metaKey))) {
+          e.preventDefault();
+          if (submit()) handle.close();
           return true;
         }
         return false;

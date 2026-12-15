@@ -5,7 +5,8 @@
 //
 // Polling, no interrupts: app calls poll() every kPollMs from a scheduler timer. The raw pin
 // level is debounced per button (src/core/input/debounce.h); poll() reports only the press
-// (edge HIGH to LOW after debouncing), no release, no long press, no auto repeat.
+// (edge HIGH to LOW after debouncing), no release, no auto repeat. The debounced hold state of all
+// buttons is available through held() (for long-press detection, src/core/input/hold.h).
 #pragma once
 
 #include <cstdint>
@@ -26,6 +27,10 @@ void init();
 // Samples all buttons once. Returns a bit mask (mask(Button)) of the buttons that were pressed
 // since the last call. Call every kPollMs.
 uint8_t poll();
+
+// Debounced hold state of all buttons as a bit mask (mask(Button)): a bit is set while the button is
+// held down. Valid as of the last poll().
+uint8_t held();
 
 // Name ("L", "M", "R") and GPIO number of a button, for log lines.
 const char* name(Button b);

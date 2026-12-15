@@ -86,8 +86,8 @@ alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
 4. **Ein Tier mit eigenem Rhythmus.** Es lebt nach der echten Uhr, macht
    Nickerchen, und der Nachtschlaf braucht Dunkelheit. Kleine Überraschungen
    (Zufallskrankheit, ausgelostes Minispiel) halten es lebendig.
-5. **Jedes Leben ist einmalig.** Der Tod ist endgültig, das Leben hat ein
-   festes Ende, und von einem Leben bleibt nichts gespeichert, bis auf den
+5. **Jedes Leben ist einmalig.** Das Ende ist endgültig (Engel oder Geist),
+   das Leben hat ein festes Ende, und von einem Leben bleibt nichts gespeichert, bis auf den
    Engel-Zähler ([[konzept_spiel_leben#Enden]]). Licht und Betreuung sind
    Rituale der Verantwortung.
 
@@ -103,7 +103,7 @@ alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
 - **Über Wochen:** Das Tier durchläuft die Altersstufen, und jede fordert
   anders: Das Baby will viel, der Jugendliche ist anstrengend, der Erwachsene
   ruhig, der Alte anfällig. Nach der Stufe „Alt“ kommt der Engel oder vorher
-  der Tod. Dann folgt ein neues Ei.
+  der Geist. Dann folgt ein neues Ei.
 
 ## Das Tier
 
@@ -120,7 +120,8 @@ kosmetisch: Alle drei haben dieselben Werte, Regeln und Aktionen.
    ändert Hunger, Spieltrieb und Krankheitsrate; ihre Dauer steht in
    `alter.<stufe>.dauer`. Das Tier altert nur, solange das Gerät an ist.
 4. **Ende:** Überlebt das Tier die Stufe „Alt“, fliegt es als Engel in den
-   Himmel (gutes Ende). Fällt HP vorher auf 0, stirbt es (schlechtes Ende).
+   Himmel (gutes Ende). Fällt HP vorher auf 0, wird es zum Geist (schlechtes
+   Ende); das Tier stirbt nicht.
    Danach geht es nur mit dem Reset weiter, der bewusst schwer auszulösen ist
    ([[konzept_spiel_bedienung#Reset]]). Er führt zu „Neu“ und damit zur
    Ei-Auswahl.
@@ -134,7 +135,7 @@ Das Tier hat fünf Werte: **HP**, **Satt**, **Fitness**, **Spaß** und
 bestimmen das Verhalten. Jeder Mangel kostet HP: Hunger, Müdigkeit,
 Langeweile, ein liegengebliebenes Häufchen, zu lange nicht gebadet. Ohne
 Mangel erholt sich HP langsam von selbst. Unter HP `hp.krank_unter` ist das
-Tier **krank**, bei HP 0 stirbt es. Details: [[konzept_spiel_werte]].
+Tier **krank**, bei HP 0 wird es zum Geist. Details: [[konzept_spiel_werte]].
 
 **Rangfolge der Bedürfnisse:** Essen vor Schlafen vor Spielen. Ein hungriges
 Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
@@ -150,7 +151,7 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 | Medizin | Pille anbieten; gibt einen Heil-Buff, der `hp.medizin_dauer` Minuten lang zusätzlich HP regeneriert (`hp.medizin_hp`); bei starkem Mangel lehnt das Tier ab und zeigt das fehlende Bedürfnis, bei Müdigkeit und Häufchen hält der Heil-Buff HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter `hp.krank_unter`) und hat keinen starken Mangel |
 | Betreuung | gibt das Tier ab, z. B. für die Schule (mit Rückfrage); später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | Abgabe jederzeit; abholen nach mindestens `betreuung.min_dauer`, spätestens nach `betreuung.max_dauer` von selbst |
 | Licht an / aus | bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | Licht an jederzeit; Licht aus von `schlaf.licht_aus_ab` bis `schlaf.taghell_ab` |
-| Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer und in der Engel- bzw. Tot-Szene, mehrstufige Tastenfolge |
+| Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer und in der Engel- bzw. Geist-Szene, mehrstufige Tastenfolge |
 
 ## Zeit und Rhythmus
 
@@ -178,11 +179,11 @@ dabei Fitness auf. Aktionen wie Füttern, Baden oder Spielen wecken es und
 kosten etwas Fitness. Details: [[konzept_spiel_tag]].
 
 Für die Schule gibt der Spieler das Tier in die **Betreuung**: Dort wird es
-versorgt und stirbt nicht, vermisst den Spieler aber und verliert Spaß
+versorgt und verliert keine HP, vermisst den Spieler aber und verliert Spaß
 ([[konzept_spiel_tag#Betreuung]]). Sieht der Spieler lange nicht nach dem
 Tier, gibt es dafür keinen Schutz ([[konzept_spiel_tag#Allein gelassen]]).
 
-Bei **ausgeschaltetem Gerät** stirbt das Tier nicht, altert nicht und wird
+Bei **ausgeschaltetem Gerät** verliert das Tier keine HP, altert nicht und wird
 nicht müder; HP bleibt unverändert. Hunger, Häufchen und Langeweile wachsen
 aber weiter ([[konzept_spiel_tag#Wenn das Gerät aus ist]]).
 
@@ -196,21 +197,20 @@ genügt ein Satz Grafiken.
 
 ## Konsequenzen
 
-Vernachlässigung kostet HP, bei HP 0 stirbt das Tier endgültig
-([[konzept_spiel_werte#HP]]): das schlechte Ende, das Tier liegt mit
-Kreuzchen-Augen da. Gute Pflege bis zum Schluss belohnt das gute Ende, den
+Vernachlässigung kostet HP, bei HP 0 endet das Leben endgültig
+([[konzept_spiel_werte#HP]]): das schlechte Ende, das Tier wird zum Geist. Gute Pflege bis zum Schluss belohnt das gute Ende, den
 Engel ([[konzept_spiel_leben#Enden]]).
 
 Unter HP `hp.krank_unter` ist das Tier krank. Sehr selten trifft es eine
 Zufallskrankheit, auch bei guter Pflege: Es verliert auf einen Schlag einen
 Teil seiner aktuellen HP (`hp.krankheit_verlust`), was es krank macht, aber nie
-tötet. Medizin heilt über die Dauer des Heil-Buffs (`hp.medizin_dauer`), nicht
+zum Geist führt. Medizin heilt über die Dauer des Heil-Buffs (`hp.medizin_dauer`), nicht
 sofort ([[konzept_spiel_werte#Krankheit]]).
 
 ## Anspruch und Schwierigkeit
 
 Das Tier ist fordernd: Es will regelmäßig etwas, wer es einen halben Tag
-allein lässt, riskiert seinen Tod; einen einmal vergessenen Schultag übersteht
+allein lässt, riskiert das Geist-Ende; einen einmal vergessenen Schultag übersteht
 es auf Normal meist ([[konzept_spiel_tag#Allein gelassen]]).
 Schutz gibt es nur im
 Nachtschlaf, in der unruhigen Nacht, in der Betreuung und bei ausgeschaltetem
@@ -250,13 +250,14 @@ Grundraten, und hat zugleich den niedrigeren HP-Verlust, damit ein einmal
 vergessener Schultag überlebbar bleibt ([[decisions]]).
 
 Die Stufen trennen deutlich. Ziel des Balancings ist für das Profil „normal
-aufmerksames Kind“: Das Tier stirbt auf Normal selten (Ziel 5 %), auf Schwer
+aufmerksames Kind“: Das Leben endet auf Normal selten als Geist (Ziel 5 %; in
+Simulator und Research heißt dieses Ende „Tod“), auf Schwer
 etwa jedes vierte Mal (25 %) und auf Ultra etwas weniger als jedes zweite Mal
 (46 %). Ein aktives Kind verliert so gut wie nie ein Tier, ein faules immer
-(gewollt: Vernachlässigung tötet). Die gemessenen Todesraten, die Pflegeminuten
+(gewollt: Vernachlässigung führt zum Geist). Die gemessenen Raten, die Pflegeminuten
 am Tag und die Schultag-Quoten stehen in
 [[research_spiel_balancing#^9-39]] ([[decisions]]). In der unruhigen Nacht
-stirbt in der Simulation kein Tier.
+wird in der Simulation kein Tier zum Geist.
 
 Der Spieler wählt den Grad nicht im normalen Menü, sondern in einem versteckten
 Menü, das es nur beim Eulen-Ei der Ei-Auswahl gibt; ohne diesen Griff gilt
@@ -333,7 +334,7 @@ Erste Simulationsbefunde dazu: [[research_spiel]].
 
 _Ideen, die noch keinen festen Platz haben oder bewusst zurückgestellt sind._
 
-- **Erinnerungsalbum:** Nach jedem Ende (Engel oder Tot) kommt das Tier ins
+- **Erinnerungsalbum:** Nach jedem Ende (Engel oder Geist) kommt das Tier ins
   Album, mit Bild, Art, erreichter Altersstufe und Ende; Ansporn für weitere
   Leben. Vorerst nicht vorgesehen, wegen des knappen Speichers
   ([[decisions]]).

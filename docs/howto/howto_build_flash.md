@@ -41,8 +41,10 @@ Braucht den MSYS2-GCC ([[howto_setup]]), aber kein Board.
 1. `.\bz.ps1 run //tools/fw:test`
 2. Jeder Fall meldet `ok` oder `FAIL` mit den ersten fehlgeschlagenen Prüfungen. Exit-Code
    0 heißt: alle Fälle grün. Das Ziel prüft den Scheduler (mit einer Testuhr), die
-   Entprellung der Tasten, die Panel-Geometrie (runde Ecken), den Zeilenleser der
-   Konsole und den Kern der Zeit-Lib ([[spec_worldtime]], mit Attrappen der Quellen).
+   Entprellung und den Halte-Erkenner der Tasten, die Panel-Geometrie (runde Ecken),
+   den Zeilenleser der Konsole, den Kern der Zeit-Lib ([[spec_worldtime]], mit
+   Attrappen der Quellen), die Bild-ID und das Pet-Modell sowie Ring-Menü und
+   Screen-Maschine ([[spec_state_machine]]).
 
 Die Tests gehören nicht zum Test-Kommando `.\bz.ps1 build //...`; das baut sie nur mit.
 Den Simulator prüft `bz run //tools/sim:test` ([[howto_pflege_sim]]).
@@ -87,23 +89,27 @@ Den Simulator prüft `bz run //tools/sim:test` ([[howto_pflege_sim]]).
 2. Erwartet: einmal pro Sekunde eine Log-Zeile `alive #<Zähler> …`; beim Start
    davor der Boot-Marker `#NEXLOG BOOT reason=… project=<id>`, der Speicherbericht,
    die Zeilen des Displays und der Tasten (Aufbau der Zeilen:
-   [[arch_firmware#Log-Zeilen]]; die Demo am Display prüfen:
-   [[#Demo am Gerät prüfen]]).
+   [[arch_firmware#Log-Zeilen]]; den Spielablauf am Display prüfen:
+   [[#Spielablauf am Gerät prüfen]]).
 3. Beenden mit Strg+C (debugMonitor) bzw. Strg+] (miniterm).
 4. Einen miniterm-Monitor schließen, bevor erneut geflasht wird.
 
-### Demo am Gerät prüfen
+### Spielablauf am Gerät prüfen
 
-Die Firmware zeigt nach dem Start das Zimmer mit einer Katze ([[arch_firmware#Zimmer-Demo]]).
+Die Firmware zeigt nach dem Start die Ei-Auswahl und führt von dort durch den
+Spielablauf ([[arch_firmware#Spielablauf]], [[spec_state_machine]]).
 Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 
 1. `.\bz.ps1 build //...` muss grün sein; `.\bz.ps1 run //src:flash '--' --dry-run`
    zeigt die Schritte, ohne etwas zu ändern.
 2. Der Nutzer flasht: `.\bz.ps1 run //src:flash` (Ablauf und Port: [[#Flashen]]).
 3. **Bild** (Querformat 280 × 240, breiter als hoch): Der Bildschirm wird schwarz, dann
-   erscheint das Zimmer: oben mittig die Lampe, links in der oberen Hälfte das Fenster
-   mit Sonne, unten links zwei Häufchen, rechts mittig die Katze. Nichts liegt in
-   den runden Ecken.
+   erscheint die Ei-Auswahl auf dunkelblauem Grund: in der Mitte das Ei, darunter sein
+   Name („Kätzchen-Ei“, „Hunde-Ei“, „Eulen-Ei“), links „<“ und rechts „>“, unten
+   klein der Name des Screens (`EGG_CAT`). Nach der Wahl (Taste M) erscheint das
+   Zimmer: oben mittig die Lampe, links in der oberen Hälfte das Fenster (Sonne am
+   Tag, Mond in der Nacht), rechts mittig das Tier; unten klein der Name der Bild-ID
+   (z. B. `CAT_BABY_NORMAL`). Nichts liegt in den runden Ecken.
    - Steht das Bild **auf dem Kopf**, `APP_DISPLAY_ROTATION` in `h/app_config.h` von
      90 auf 270 stellen (Breite und Höhe bleiben); liegt es im Hochformat oder
      seitenverkehrt, stimmen Drehung und Maße nicht zusammen
@@ -112,20 +118,27 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      (`APP_DISPLAY_BGR`; Standard 0 = RGB, die Init-Zeile im Log nennt den Wert,
      [[arch_display#Initialisierung]]); sind die Farben insgesamt invertiert, die
      Invertierung (`APP_DISPLAY_INVERT`).
-4. **Tasten:** Rechts wechselt die Tierart (Katze → Hund → Eule), links die Häufchen
-   (2 → 0 → 1), Mitte schaltet die Lampe. Jeder Druck schreibt genau eine Zeile
-   `button <L|M|R> (GPIO<n>): …` ins Log; bleibt sie aus, stimmt die Zuordnung der
-   Pins nicht ([[arch_hardware#Pinbelegung]]).
+4. **Tasten und Ablauf:**
+   - Ei-Auswahl: R blättert weiter (Kätzchen → Hund → Eule → Kätzchen), L zurück, M
+     wählt das Ei und wechselt ins Zimmer.
+   - Zimmer: Alle 5 s kommt der nächste Schritt (Ei → Baby → Kind → Jugendlicher →
+     Erwachsener, dort nacheinander alle Zustände, → Großer → Geist). L, M und R tun
+     dort nichts.
+   - Am Ende (Geist) führt L und R zusammen 5 s gehalten zurück zur Ei-Auswahl.
+   - Jeder Druck mit Wirkung und jeder Schritt schreibt genau eine Zeile `ui: …` ins
+     Log; bleibt sie aus, stimmt die Zuordnung der Pins nicht
+     ([[arch_hardware#Pinbelegung]]). Wegen der Platzhalter sieht „schmutzig“ aus wie
+     das normale Tier mit dem Wort „DIRTY“, der Geist wie der Engel mit dem Wort „GEIST“.
 5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
-   `.\tools\ps\dbgmon.ps1 lines --grep "demo:|button|alive" --last 50`. Erwartet:
-   beim Start `demo: room with cat, …`, nach jedem Tastendruck eine
-   `button …`-Zeile und jede Sekunde `alive #<n> pet=… poo=… lamp=… frames=…
+   `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|alive" --last 50`. Erwartet:
+   beim Start `game: PoC 1 started, screen=EGG_CAT`, nach jedem Druck bzw. Schritt eine
+   `ui: …`-Zeile und jede Sekunde `alive #<n> screen=… pet=… frames=…
    max_frame_us=… heap=…`; `heap` bleibt über den Betrieb stabil, `max_frame_us`
    ist der längste Bildtakt der letzten Sekunde.
    - Weitere Zeilen zum Start: `.\tools\ps\dbgmon.ps1 lines --grep "heap|display:|buttons:" --last 20`.
      Warnungen und Fehler: `.\tools\ps\dbgmon.ps1 lines --session current --level warn`.
 6. Bleibt das Display schwarz: Im Log steht `display: init failed …` (Fehler) und
-   `demo: display not ready …` (Warnung); GPIO2 (DC) ist ein Strapping-Pin und der
+   `game: display not ready …` (Warnung); GPIO2 (DC) ist ein Strapping-Pin und der
    erste Verdächtige, wenn das Flashen nicht startet ([[arch_hardware]]).
 
 ### Zeit prüfen und die RTC stellen

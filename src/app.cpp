@@ -8,11 +8,16 @@
 
 #include "app_config.h"  // APP_SERIAL_BAUD (h/app_config.h)
 #include "src/commands.h"
+#include "src/core/balance/balance_gen.h"
+#include "src/core/input/hold.h"
+#include "src/core/pet/pet.h"
+#include "src/core/ui/machine.h"
 #include "src/hal/buttons.h"
 #include "src/hal/display.h"
 #include "src/hal/power.h"
 #include "src/hal/system.h"
 #include "src/timekeeping.h"
+#include "src/visu/image_id.h"
 #include "src/visu/visu.h"
 
 // Section boundaries from the linker script (static RAM: .data incl. IRAM data, .bss).
@@ -44,139 +49,225 @@ void reportMemory() {
               << " bss=" << static_cast<unsigned long>(&_bss_end - &_bss_start) << Log::endd;
 }
 
-// ---- Visualization demo ------------------------------------------------------------------
+// ---- PoC 1: egg selection and room ---------------------------------------------------------
 //
-// Timeline: right after the display is up, the room is shown through the visualization API
-// (src/visu): cat (seed 1234), 2 heaps, lamp on, day, the pet idle. Nothing changes by itself;
-// the three buttons (timer "buttons", every buttons::kPollMs) change the room, one log line
-// per press:
-//   R  species in turn: cat -> dog -> owl -> cat
-//   L  heaps of poo: 2 -> 0 -> 1 -> 2
-//   M  lamp on/off
-// The timer "frame" (every kFrameMs) advances the picture by the real elapsed time; the timer
-// "alive" logs one line per second. The buttons work from boot on (the state is kept in visu).
+// The game logic is the screen machine ui::Machine on the pet model pet::Pet (src/core): the app
+// only turns buttons and timers into ui::Event, calls handle(), and shows the result (src/visu)
+// and logs it. The logic also runs without a display.
+//   timer "buttons"   (every buttons::kPollMs): a press becomes Event::L/M/R (in the order L, M, R);
+//                     L+R held for kResetHoldMs (input::HoldDetector) becomes Event::HoldLR
+//   timer "gametick"  (every kGameTickMs): Event::Tick; restarted when the room is entered, so the
+//                     first step of the pet comes kGameTickMs after the choice of the egg
+//   timer "frame"     (every kFrameMs, only with a display): advances the picture by the real
+//                     elapsed time
+//   timer "alive"     one log line per second (also checks the window: day or night)
+// After every handle() with an effect: the state goes to visu and exactly one "ui:" log line is
+// written (an event without effect is a debug line).
 
-constexpr uint32_t kFrameMs = 50;          // frame step, about 20 fps
-constexpr uint8_t kPooStates = 3;          // heaps of poo cycle through 0..2
+constexpr uint32_t kFrameMs = 50;        // frame step, about 20 fps
+constexpr uint32_t kGameTickMs = 5000;   // PoC 1: one step of the pet every 5 s
+constexpr uint32_t kResetHoldMs = 5000;  // L+R held this long resets the pet (at its end)
 
-struct DemoPet {
-    visu::Species species;
-    uint32_t seed;
-    const char* name;
+// Window: sun from 07:00 until before 18:00 local time, else moon. The limits are the defaults of the
+// parameters schlaf.schonzeit_bis (420) and schlaf.schonzeit_ab (1080) (tools/sim/schema/params.json),
+// minutes since midnight.
+constexpr int kDayStartMin = static_cast<int>(tama::defaultBalance().schlaf.schonzeit_bis);
+constexpr int kNightStartMin = static_cast<int>(tama::defaultBalance().schlaf.schonzeit_ab);
+static_assert(kDayStartMin == 420 && kNightStartMin == 1080, "window limits changed in the schema defaults");
+
+pet::Pet g_pet;
+ui::Machine g_ui(g_pet);
+input::HoldDetector g_hold(buttons::mask(buttons::Button::L) | buttons::mask(buttons::Button::R), kResetHoldMs);
+sched::Handle g_gameTimer = sched::kInvalidHandle;
+
+struct Visu {
+    bool on = false;                         // visu is bound to the display
+    visu::Sky sky = visu::Sky::Day;          // what the window shows
+    uint64_t lastFrameUs = 0;                // time up to which the animation was advanced
+    uint32_t frames = 0;                     // frames sent since the last stats line
+    uint32_t frameMaxUs = 0;                 // longest frame step since the last stats line
 };
 
-constexpr DemoPet kDemoPets[] = {
-    {visu::Species::Cat, 1234, "cat"},
-    {visu::Species::Dog, 4321, "dog"},
-    {visu::Species::Owl, 2468, "owl"},
-};
-constexpr uint32_t kDemoPetCount = sizeof(kDemoPets) / sizeof(kDemoPets[0]);
-
-struct DemoState {
-    bool running = false;       // the room is shown (visu started)
-    uint8_t pet = 0;            // index into kDemoPets
-    uint8_t poo = 2;            // heaps of poo shown
-    bool lamp = true;
-    uint64_t lastFrameUs = 0;   // time up to which the animation was advanced
-    uint32_t frames = 0;        // frames sent since the last stats line
-    uint32_t frameMaxUs = 0;    // longest frame step since the last stats line
-};
-
-DemoState g_demo;
+Visu g_visu;
 unsigned long g_aliveCount = 0;
 
-const DemoPet& currentPet() { return kDemoPets[g_demo.pet]; }
-
-const char* lampName() { return g_demo.lamp ? "on" : "off"; }
-
-// Hands the whole demo state to visu (start of the demo and after every change).
-void applyDemo() {
-    const DemoPet& pet = currentPet();
-    visu::setPet(pet.species, pet.seed);
-    visu::setPetState(visu::PetState::Idle);
-    visu::setFacing(visu::Facing::Right);
-    visu::setSky(visu::Sky::Day, 0);
-    visu::setLamp(g_demo.lamp);
-    visu::setPoo(g_demo.poo);
+visu::Species toVisu(pet::Species species) {
+    switch (species) {
+        case pet::Species::Cat: return visu::Species::Cat;
+        case pet::Species::Dog: return visu::Species::Dog;
+        case pet::Species::Owl: return visu::Species::Owl;
+    }
+    return visu::Species::Cat;
 }
 
-// One press: changes the state, hands it to visu, logs exactly one line.
-void onButton(buttons::Button b) {
-    const char* name = buttons::name(b);
-    const int pin = buttons::pin(b);
-    switch (b) {
-        case buttons::Button::R: {
-            g_demo.pet = static_cast<uint8_t>((g_demo.pet + 1) % kDemoPetCount);
-            const uint64_t t0 = timeNowUs();
-            visu::setPet(currentPet().species, currentPet().seed);
-            Log::info << "button " << name << " (GPIO" << pin << "): pet=" << currentPet().name << " (set up in "
-                      << ul(timeNowUs() - t0) << " us)" << Log::endd;
+// Seeds of the three individuals (the same as in the former room demo).
+uint32_t seedOf(pet::Species species) {
+    switch (species) {
+        case pet::Species::Cat: return 1234;
+        case pet::Species::Dog: return 4321;
+        case pet::Species::Owl: return 2468;
+    }
+    return 1234;
+}
+
+// Day or night by the local time; without a valid world_time it is day.
+visu::Sky skyNow() {
+    const worldtime::Now now = timekeeping::clock().now();
+    if (!now.valid()) return visu::Sky::Day;
+    const worldtime::LocalTime lt = worldtime::toLocal(worldtime::kEuropeBerlin, now.utc);
+    const int minutes = lt.time.hour * 60 + lt.time.minute;
+    return (minutes >= kDayStartMin && minutes < kNightStartMin) ? visu::Sky::Day : visu::Sky::Night;
+}
+
+const char* skyName(visu::Sky sky) { return sky == visu::Sky::Day ? "day" : "night"; }
+
+// Checks the window and hands a change to visu (also logged).
+void updateSky() {
+    const visu::Sky sky = skyNow();
+    if (sky == g_visu.sky) return;
+    g_visu.sky = sky;
+    visu::setSky(sky, 0);
+    Log::info << "game: window -> " << skyName(sky) << Log::endd;
+}
+
+// Name of the picture of the pet ("CAT_BABY_NORMAL"), "-" without a pet.
+const char* petImageName() { return g_pet.hasPet() ? visu::imageName(pet::imageId(g_pet)) : "-"; }
+
+// Hands the state of the machine to visu: the egg screen of the selected egg, or the room with the
+// picture of the pet. Debug text: the screen name or the picture name.
+void showState() {
+    if (!g_visu.on) return;
+    if (g_ui.screen() == ui::Screen::EggSelect) {
+        const pet::Species egg = g_ui.selectedEgg();
+        visu::setPet(toVisu(egg), seedOf(egg));
+        visu::showEgg(toVisu(egg), visu::EggPhase::Select);
+        visu::showText(g_ui.screenName());
+        return;
+    }
+    const pet::Species species = g_pet.species();
+    const visu::ImageId id = pet::imageId(g_pet);
+    visu::setPet(toVisu(species), seedOf(species));
+    visu::setFacing(visu::Facing::Right);
+    if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
+    visu::showText(visu::imageName(id));
+}
+
+const char* eventName(ui::Event event) {
+    switch (event) {
+        case ui::Event::L: return "L";
+        case ui::Event::M: return "M";
+        case ui::Event::R: return "R";
+        case ui::Event::HoldLR: return "L+R 5s";
+        case ui::Event::Tick: return "tick";
+    }
+    return "?";
+}
+
+// One line for an event with effect.
+void logChange(ui::Event event) {
+    switch (event) {
+        case ui::Event::Tick:
+            Log::info << "ui: tick pet=" << petImageName() << " (" << pet::stateName(g_pet.state()) << ")" << Log::endd;
             break;
-        }
-        case buttons::Button::L:
-            g_demo.poo = static_cast<uint8_t>((g_demo.poo + 1) % kPooStates);
-            visu::setPoo(g_demo.poo);
-            Log::info << "button " << name << " (GPIO" << pin << "): poo=" << static_cast<unsigned long>(g_demo.poo)
-                      << Log::endd;
+        case ui::Event::HoldLR:
+            Log::info << "ui: " << eventName(event) << " -> " << g_ui.screenName() << " (reset)" << Log::endd;
             break;
-        case buttons::Button::M:
-            g_demo.lamp = !g_demo.lamp;
-            visu::setLamp(g_demo.lamp);
-            Log::info << "button " << name << " (GPIO" << pin << "): lamp=" << lampName() << Log::endd;
+        case ui::Event::L:
+        case ui::Event::M:
+        case ui::Event::R:
+            if (g_ui.screen() == ui::Screen::Room) {
+                Log::info << "ui: " << eventName(event) << " -> " << g_ui.screenName() << " pet=" << petImageName() << Log::endd;
+            } else {
+                Log::info << "ui: " << eventName(event) << " -> " << g_ui.screenName() << Log::endd;
+            }
             break;
     }
+}
+
+// Feeds one event into the machine; on an effect: log, restart the game tick when the room is entered, show.
+void handleEvent(ui::Event event) {
+    const ui::Result result = g_ui.handle(event);
+    if (!result.any()) {
+        // The tick without effect in the egg selection is the normal case (the timer runs all the time): no line.
+        if (event != ui::Event::Tick || g_ui.screen() == ui::Screen::Room) {
+            Log::debug << "ui: " << eventName(event) << " ignored in " << g_ui.screenName() << Log::endd;
+        }
+        return;
+    }
+    logChange(event);
+    if (result.screenChanged && g_ui.screen() == ui::Screen::Room) g_sched.restart(g_gameTimer);
+    showState();
 }
 
 void buttonsTick(void*) {
     const uint8_t pressed = buttons::poll();
-    if (pressed == 0) return;
-    for (int i = 0; i < buttons::kCount; ++i) {
-        const buttons::Button b = static_cast<buttons::Button>(i);
-        if ((pressed & buttons::mask(b)) != 0) onButton(b);
+    if (pressed != 0) {
+        constexpr ui::Event kEvents[buttons::kCount] = {ui::Event::L, ui::Event::M, ui::Event::R};
+        for (int i = 0; i < buttons::kCount; ++i) {
+            if ((pressed & buttons::mask(static_cast<buttons::Button>(i))) != 0) handleEvent(kEvents[i]);
+        }
     }
+    if (g_hold.update(buttons::held(), buttons::kPollMs)) handleEvent(ui::Event::HoldLR);
 }
+
+void gameTick(void*) { handleEvent(ui::Event::Tick); }
 
 void frameTick(void*) {
     const uint64_t t0 = timeNowUs();
-    const uint32_t dtMs = static_cast<uint32_t>((t0 - g_demo.lastFrameUs) / 1000);
-    g_demo.lastFrameUs += static_cast<uint64_t>(dtMs) * 1000;  // keep the sub-millisecond rest
-    if (visu::tick(dtMs)) ++g_demo.frames;
+    const uint32_t dtMs = static_cast<uint32_t>((t0 - g_visu.lastFrameUs) / 1000);
+    g_visu.lastFrameUs += static_cast<uint64_t>(dtMs) * 1000;  // keep the sub-millisecond rest
+    if (visu::tick(dtMs)) ++g_visu.frames;
     const uint32_t us = static_cast<uint32_t>(timeNowUs() - t0);
-    if (us > g_demo.frameMaxUs) g_demo.frameMaxUs = us;
+    if (us > g_visu.frameMaxUs) g_visu.frameMaxUs = us;
 }
 
-// Binds visu to the display, sets the demo room and starts the frame timer.
-void demoStart() {
-    g_demo.running = true;
-    visu::init(g_display);
-    const uint64_t t0 = timeNowUs();
-    applyDemo();
-    Log::info << "demo: room with " << currentPet().name << ", poo=" << static_cast<unsigned long>(g_demo.poo)
-              << ", lamp=" << lampName() << ", day (set up in " << ul(timeNowUs() - t0) << " us)" << Log::endd;
-    g_demo.lastFrameUs = timeNowUs();
+// Starts the game: binds visu to the display (if it is up) with lamp on, no heaps, looking right, the
+// window by the time of day, and the first screen; starts the timers "frame" and "gametick".
+void gameStart() {
+    if (g_display.ready()) {
+        g_visu.on = true;
+        visu::init(g_display);
+        visu::setLamp(true);
+        visu::setPoo(0);
+        visu::setFacing(visu::Facing::Right);
+        g_visu.sky = skyNow();
+        visu::setSky(g_visu.sky, 0);
+        showState();
+        g_visu.lastFrameUs = timeNowUs();
 
-    sched::Options frame;
-    frame.name = "frame";
-    frame.wakes = true;
-    g_sched.every(kFrameMs, &frameTick, nullptr, frame);
+        sched::Options frame;
+        frame.name = "frame";
+        frame.wakes = true;
+        g_sched.every(kFrameMs, &frameTick, nullptr, frame);
+    } else {
+        Log::warn << "game: display not ready, visualization not started" << Log::endd;
+    }
+
+    sched::Options tick;
+    tick.name = "gametick";
+    tick.wakes = true;
+    g_gameTimer = g_sched.every(kGameTickMs, &gameTick, nullptr, tick);
+
+    Log::info << "game: PoC 1 started, screen=" << g_ui.screenName() << Log::endd;
 }
 
-// Once per second: one line with the alive counter, the room state, the frame counters of the
-// last second (then reset) and the free heap.
+// Once per second: one line with the alive counter, screen and pet picture, the frame counters of the
+// last second (then reset), the free heap and the time. Also checks the window (day or night).
 void aliveTick(void*) {
     const unsigned long heap = ul(esp_get_free_heap_size());
     timekeeping::TimeText t;
     timekeeping::describe(t);
-    if (!g_demo.running) {
-        Log::info << "alive #" << g_aliveCount++ << " visu=off heap=" << heap << " utc=" << t.utc << " local=" << t.local
-                  << " tq=" << t.quality << Log::endd;
+    if (!g_visu.on) {
+        Log::info << "alive #" << g_aliveCount++ << " visu=off screen=" << g_ui.screenName() << " pet=" << petImageName()
+                  << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
         return;
     }
-    Log::info << "alive #" << g_aliveCount++ << " pet=" << currentPet().name << " poo=" << ul(g_demo.poo)
-              << " lamp=" << lampName() << " frames=" << ul(g_demo.frames) << " max_frame_us=" << ul(g_demo.frameMaxUs)
+    updateSky();
+    Log::info << "alive #" << g_aliveCount++ << " screen=" << g_ui.screenName() << " pet=" << petImageName()
+              << " frames=" << ul(g_visu.frames) << " max_frame_us=" << ul(g_visu.frameMaxUs)
               << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
-    g_demo.frames = 0;
-    g_demo.frameMaxUs = 0;
+    g_visu.frames = 0;
+    g_visu.frameMaxUs = 0;
 }
 
 // Brings up the display (cleared to black); logs time and memory.
@@ -225,11 +316,7 @@ void boot() {
     btn.wakes = true;
     g_sched.every(buttons::kPollMs, &buttonsTick, nullptr, btn);
 
-    if (g_display.ready()) {
-        demoStart();  // starts the timer "frame"
-    } else {
-        Log::warn << "demo: display not ready, visualization not started" << Log::endd;
-    }
+    gameStart();  // starts the timers "gametick" and (with a display) "frame"
 
     // Fixed "boot finished" line: guided_build.ps1 waits for it (pattern "boot: ready"), keep the wording.
     Log::info << "boot: ready in " << ul(timeNowUs() / 1000) << " ms" << Log::endd;

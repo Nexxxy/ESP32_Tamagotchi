@@ -3,5 +3,8 @@
 #   rng/      Zufall (mulberry32, seedFor) und JS-Zahlensemantik (Math.round, log, cos)
 #   balance/  Balancing-Struktur tama::Balance, aus dem Parameter-Schema erzeugt
 #   game/     Spiellogik: Zustand, Minuten-Schritt, Aktionen
+#   input/    Tasten-Entprellung und Halte-Erkenner (L+R halten)
+#   pet/      Pet-Modell (Art, Stufe, PET_*-Zustand, PoC-1-Ablauf) und Uebersetzer auf die Bild-ID
+#   ui/       Ring-Menue und Screen-Maschine (Ei-Auswahl, Zimmer)
 #
 # Das Paket selbst enthaelt keine Ziele; core.bzl haelt die gemeinsamen Compiler-Flags.

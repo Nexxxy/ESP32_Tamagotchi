@@ -1,0 +1,80 @@
+// Flat picture ID (see image_id.h): name table, composing and splitting.
+#include "src/visu/image_id.h"
+
+namespace visu {
+
+namespace {
+
+// Layout inside one species block (the order the X-macro list generates):
+//   0 egg, 1 .. 60 living (stage * 12 + state), 61 ghost, 62 angel.
+constexpr uint8_t kEggOffset = 0;
+constexpr uint8_t kLivingOffset = 1;
+constexpr uint8_t kGhostOffset = 1 + kImageStageCount * kImageStateCount;
+constexpr uint8_t kAngelOffset = kGhostOffset + 1;
+
+constexpr uint8_t raw(ImageId id) { return static_cast<uint8_t>(id); }
+
+// Spot checks that the generated enum matches the layout above.
+static_assert(kImageCount == 189, "3 species x 63 pictures");
+static_assert(raw(ImageId::CAT_EGG) == kEggOffset, "egg first");
+static_assert(raw(ImageId::CAT_BABY_NORMAL) == kLivingOffset, "living starts after the egg");
+static_assert(raw(ImageId::CAT_BABY_EVOLUTION) == kLivingOffset + kImageStateCount - 1, "12 states per stage");
+static_assert(raw(ImageId::CAT_CHILD_NORMAL) == kLivingOffset + kImageStateCount, "stage-major order");
+static_assert(raw(ImageId::CAT_ADULT_SICK) == kLivingOffset + 3 * kImageStateCount + static_cast<uint8_t>(ImageState::Sick), "state order");
+static_assert(raw(ImageId::CAT_GRAND_EVOLUTION) == kGhostOffset - 1, "living ends before the ghost");
+static_assert(raw(ImageId::CAT_GHOST) == kGhostOffset, "ghost");
+static_assert(raw(ImageId::CAT_ANGEL) == kAngelOffset, "angel last");
+static_assert(raw(ImageId::DOG_EGG) == kImagesPerSpecies, "second species block");
+static_assert(raw(ImageId::DOG_ADULT_SICK) == kImagesPerSpecies + kLivingOffset + 3 * kImageStateCount + 3, "dog");
+static_assert(raw(ImageId::OWL_EGG) == 2 * kImagesPerSpecies, "third species block");
+static_assert(raw(ImageId::OWL_ANGEL) == kImageCount - 1, "last picture");
+static_assert(kAngelOffset == kImagesPerSpecies - 1, "block size");
+
+#define VISU_IMAGE_NAME(name) #name,
+const char* const kNames[kImageCount] = {VISU_IMAGE_LIST(VISU_IMAGE_NAME)};
+#undef VISU_IMAGE_NAME
+
+// Offset inside the species block of a valid ID (invalid IDs count as the first one).
+uint8_t offsetOf(ImageId id) { return id < ImageId::Count ? static_cast<uint8_t>(raw(id) % kImagesPerSpecies) : 0; }
+
+ImageId at(ImageSpecies species, uint8_t offset) {
+    return static_cast<ImageId>(static_cast<uint8_t>(species) * kImagesPerSpecies + offset);
+}
+
+}  // namespace
+
+ImageId eggImage(ImageSpecies species) { return at(species, kEggOffset); }
+
+ImageId livingImage(ImageSpecies species, ImageStage stage, ImageState state) {
+    return at(species, static_cast<uint8_t>(kLivingOffset + static_cast<uint8_t>(stage) * kImageStateCount + static_cast<uint8_t>(state)));
+}
+
+ImageId ghostImage(ImageSpecies species) { return at(species, kGhostOffset); }
+
+ImageId angelImage(ImageSpecies species) { return at(species, kAngelOffset); }
+
+ImageKind imageKind(ImageId id) {
+    const uint8_t offset = offsetOf(id);
+    if (offset == kEggOffset) return ImageKind::Egg;
+    if (offset == kGhostOffset) return ImageKind::Ghost;
+    if (offset == kAngelOffset) return ImageKind::Angel;
+    return ImageKind::Living;
+}
+
+ImageSpecies imageSpecies(ImageId id) {
+    return id < ImageId::Count ? static_cast<ImageSpecies>(raw(id) / kImagesPerSpecies) : ImageSpecies::Cat;
+}
+
+ImageStage imageStage(ImageId id) {
+    if (imageKind(id) != ImageKind::Living) return ImageStage::Baby;
+    return static_cast<ImageStage>((offsetOf(id) - kLivingOffset) / kImageStateCount);
+}
+
+ImageState imageState(ImageId id) {
+    if (imageKind(id) != ImageKind::Living) return ImageState::Normal;
+    return static_cast<ImageState>((offsetOf(id) - kLivingOffset) % kImageStateCount);
+}
+
+const char* imageName(ImageId id) { return id < ImageId::Count ? kNames[raw(id)] : "?"; }
+
+}  // namespace visu

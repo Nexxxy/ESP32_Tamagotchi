@@ -9,7 +9,7 @@ hub: true
 Alle Fragen, die auf eine Antwort des Nutzers warten — an einem Ort, damit
 jederzeit nachgesehen werden kann, was noch offen ist.
 
-Zuletzt vergebene Runde: V
+Zuletzt vergebene Runde: W
 
 Regeln:
 
@@ -27,7 +27,23 @@ Regeln:
 - **Interaktiv durchgehen:** `/quest` führt Frage für Frage durch und
   schreibt die Antworten zurück, s. [[howto_quest]].
 
-Derzeit sind keine Fragen offen.
+## Runde W — Game-Core-Loop (Folgefragen)
+
+### W7 Zeit ab PoC 3
+
+Mit dem echten Spielkern auf dem Gerät (PoC 3) ist eine Spielminute eine echte
+Minute; im Test passiert dann stundenlang wenig.
+
+- **A)** Echtzeit, dazu ein Konsolenbefehl für Zeitraffer (`time warp <faktor>`).
+- **B)** Fester Zeitraffer im PoC-Build.
+- **C)** Nur Echtzeit.
+
+**Empfehlung:** A: Die Regeln laufen wie im Spiel, und Prüfen geht trotzdem schnell.
+
+Zusatzinfo: Tag/Nacht, Licht-Fenster und Schonzeit hängen an `local_time`;
+der Zeitraffer muss klären, ob er auch die Uhrzeit des Spiels verschiebt.
+Bisher gilt: `time warp <dauer>` springt nur die Spielzeit vorwärts (Fragerunde
+U, U2 in [[decisions]]).
 
 ## Format einer Frage
 

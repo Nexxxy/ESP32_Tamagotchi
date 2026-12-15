@@ -56,10 +56,14 @@ wirken in jeder Variante gleich (Tabelle). Das gilt auch für das volle
 Aktionsmenü im Ei: Welche Aktion das Spiel dort ablehnt (z. B. Baden), regelt
 die Spiellogik, nicht die Tastenbelegung.
 
-Betreuung, Engel und Tot gehören nicht zum Zimmer, jede ist eine eigene Szene
+Betreuung, Engel und Geist gehören nicht zum Zimmer, jede ist eine eigene Szene
 mit eigener Belegung: In der Betreuung zählen alle drei Tasten nur für den
-Sperrcode ([[#Betreuung und Sperrcode]]), bei Engel und Tot geht nur der Reset
+Sperrcode ([[#Betreuung und Sperrcode]]), bei Engel und Geist geht nur der Reset
 ([[#Reset]]).
+
+Das Tier im Zimmer zeigt immer genau einen Zustand (hungrig, krank, schläft,
+frisst …); welcher bei mehreren Gründen zu sehen ist, regelt der Vorrang in
+[[konzept_spiel_grafik#Welcher Zustand zu sehen ist]].
 
 | Taste | Wirkung |
 |---|---|
@@ -150,7 +154,7 @@ Abgabe immer.
 Nach 2 Minuten ohne Tastendruck geht das Display aus, damit das Gerät
 Strom spart. Das Tier lebt in dieser Zeit ganz normal weiter. Jede Taste
 schaltet das Display wieder ein und zeigt das Zimmer (in der Betreuung, bei
-Engel und Tot deren eigene Szene); dieser erste Druck löst sonst nichts aus, ein offenes Menü
+Engel und Geist deren eigene Szene); dieser erste Druck löst sonst nichts aus, ein offenes Menü
 ist danach geschlossen.
 
 Das gilt in jedem Screen, auch in einem Minispiel: Es wird dann abgebrochen
@@ -159,7 +163,7 @@ und zählt nicht (kein Spaß, keine Fitness-Kosten).
 ## Reset
 
 Der Reset beendet das laufende Leben und führt zu „Neu“. Er geht nur im
-Zimmer sowie in der Engel- und der Tot-Szene und ist bewusst schwer auszulösen,
+Zimmer sowie in der Engel- und der Geist-Szene und ist bewusst schwer auszulösen,
 damit er nicht aus Versehen passiert:
 
 1. L und R zusammen 6 s halten,

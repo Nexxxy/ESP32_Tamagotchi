@@ -31,7 +31,7 @@ Verdrahtung ([[arch_firmware]]) öffnet die serielle Schnittstelle mit
 `APP_SERIAL_BAUD` aus `h/app_config.h`, übergibt sie mit
 `Log::setGlobalOutputDev(&Serial)` an NexLogMonitor (das schreibt den Boot-Marker
 `#NEXLOG BOOT reason=… project=<id>`), startet Display, Zeit (erster Abgleich), serielle
-Befehle, Timer, Tasten und die Zimmer-Demo und loggt im
+Befehle, Timer, Tasten und den Spielablauf (Ei wählen, Zimmer) und loggt im
 Sekundentakt eine Zeile `alive #<Zähler> …`. Die Firmware loggt nur über
 NexLogMonitor, nie per `Serial.print`. Firmware-Deklaration und `cc_library` sind
 getrennte Ziele (kein Makro, das beides verbindet).

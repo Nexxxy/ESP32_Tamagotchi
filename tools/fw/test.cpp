@@ -4,9 +4,12 @@
 //   test_panel.cpp  panel geometry (src/hal/panel.h): rounded corners, isVisible
 //   test_sched.cpp  scheduler (src/core/sched) with a fake clock: ordering, fixed rate,
 //                 toggle timers, changes inside callbacks, handles, pool, wake time
-//   test_input.cpp  button debouncer (src/core/input): one event per press, bounces filtered
+//   test_input.cpp  button debouncer (src/core/input): one event per press, bounces filtered;
+//                 hold detector: once per grip of an exact button combination
 //   test_worldtime.cpp  WorldTime lib (libs/WorldTime): calendar, time zones with DST, clock with fake sources
 //   test_cmdline.cpp  command line reader and word splitter (src/core/cmdline)
+//   test_pet.cpp    picture ID (src/visu/image_id.h) and pet model with the PoC 1 script (src/core/pet)
+//   test_ui.cpp     ring menu and screen machine (src/core/ui): egg selection, room, reset
 // Exit code 0 = all green, 1 = at least one failure.
 
 #include <cstdio>
@@ -60,6 +63,8 @@ int main() {
     fwtest::inputCases();
     fwtest::worldtimeCases();
     fwtest::cmdlineCases();
+    fwtest::petCases();
+    fwtest::uiCases();
 
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;

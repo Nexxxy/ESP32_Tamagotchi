@@ -22,8 +22,8 @@ Tageslicht ab `schlaf.taghell_ab`, ein ausgeschlafenes Tier. Tagsüber macht ein
 müdes Tier ein Nickerchen, wenn man es lässt. Bleibt das Licht nachts an, wird
 die Nacht unruhig: Das Tier ist am Morgen hungrig und müde, aber am Leben. Für
 die Schule gibt der Spieler es in die Betreuung; wer das Tier lange nicht
-ansieht, riskiert es, ohne Schutz. Ist das Gerät aus, stirbt und altert das
-Tier nicht.
+ansieht, riskiert es, ohne Schutz. Ist das Gerät aus, verliert das Tier keine HP
+und altert nicht.
 
 ## Tag und Nacht
 
@@ -140,7 +140,7 @@ Am Morgen findet das Kind ein hungriges, schmutziges, gelangweiltes,
 normales Kind auf Normal am Morgen noch recht viel HP, aber niedrige Werte bei
 Satt, Spaß, Fitness und Hygiene; dass der Spaß morgens niedrig ist, ist
 gewollt, denn nach dem Aufwachen ist erst Spielen dran. Die gemessenen Werte
-und dass in dieser Nacht kein Tier stirbt:
+und dass in dieser Nacht kein Tier zum Geist wird:
 [[research_spiel_balancing#^9-39]]. Ein vergessenes Licht ist damit teuer,
 aber kein Todesurteil ([[decisions]]).
 
@@ -212,7 +212,7 @@ nie helfen, auch kein HP-Boden (die Regler `allein.*` bleiben mit
 gewollt ([[decisions]]). Wer die Schule überbrücken will, gibt das Tier in die
 Betreuung ([[#Betreuung]]).
 
-Vergisst das Kind die Abgabe einmal, soll das auf Normal nicht den Tod
+Vergisst das Kind die Abgabe einmal, soll das auf Normal nicht das Geist-Ende
 bedeuten: Ein Schultag von 7:30 bis 16:00 ohne jede Aktion übersteht das Tier
 in jeder Altersstufe in der Regel, auch wenn der Morgen schlecht war. Der
 Preis ist viel Pflege danach. Ein am Morgen krankes Tier ist ausgenommen: Es
@@ -223,7 +223,7 @@ braucht vor der Schule Medizin ([[research_spiel_balancing#^9-39]]).
 Beim Einschalten rechnet das Spiel die vergangene Zeit nach, mit festen
 Schutzregeln (Firmware, ohne Parameter in `params.json`):
 
-- **Kein Tod, keine HP-Änderung:** Solange das Gerät aus ist, bleibt HP
+- **Kein Ende, keine HP-Änderung:** Solange das Gerät aus ist, bleibt HP
   unverändert; eine Zufallskrankheit wird nicht gewürfelt.
 - **Kein Altern:** Die Zeit zählt nicht fürs Alter. Der Engel braucht echte
   Laufzeit.

@@ -15,6 +15,15 @@
 // The box does not overlap the window (x 24..87) or the heaps (x 8..95); only the lamp
 // (y 0..63) reaches into its upper edge, but the pet fills the box from the bottom and only
 // covers the part it really needs.
+//
+// On top of both screens (drawn last):
+//   placeholder label  scale 2, top of the pet box, right of the lamp (x 160..271, y 44); only in the room
+//   debug text         scale 1 on black, bottom, right of the heaps, below the pet box (x 100, y 206)
+//
+// Egg selection screen (solid background, no room):
+//   "<" and ">"        scale 4, left (22, 100) and right (234, 100)
+//   egg                in a box (70, 36) 140 x 120, the largest integer scale that fits
+//   name               scale 2, centered below the egg (y 168)
 
 namespace visu {
 
@@ -47,6 +56,35 @@ constexpr int kBoxY = 40;
 constexpr int kBoxW = 176;
 constexpr int kBoxH = 160;
 
+// Placeholder label (scale 2) inside the top of the pet box, right of the lamp (x 160..271).
+constexpr int kLabelScale = 2;
+constexpr int kLabelAreaX = 160;
+constexpr int kLabelAreaW = 112;
+constexpr int kLabelY = kBoxY + 4;
+
+// Debug text (scale 1), padded by 2 pixels on a black rectangle.
+constexpr int kDebugMaxChars = 24;
+constexpr int kDebugBytes = kDebugMaxChars * 4 + 1;  // UTF-8: up to 4 bytes per character
+constexpr int kDebugX = 100;
+constexpr int kDebugY = 206;
+constexpr int kDebugPad = 2;
+constexpr int kDebugH = 8 + 2 * kDebugPad;
+constexpr int kDebugMaxW = kDebugMaxChars * 6 + 2 * kDebugPad;
+
+// Egg selection screen.
+constexpr int kEggBoxX = 70;
+constexpr int kEggBoxY = 36;
+constexpr int kEggBoxW = 140;
+constexpr int kEggBoxH = 120;
+constexpr int kArrowScale = 4;
+constexpr int kArrowW = 6 * kArrowScale;
+constexpr int kArrowH = 8 * kArrowScale;
+constexpr int kArrowY = 100;
+constexpr int kArrowLeftX = 22;
+constexpr int kArrowRightX = panel::kWidth - 22 - kArrowW;
+constexpr int kEggNameY = 168;
+constexpr int kEggNameScale = 2;
+
 // Everything stays on the visible part of the display (rounded corners, panel::isVisible).
 constexpr bool rectVisible(int x, int y, int w, int h) {
     return panel::isVisible(x, y) && panel::isVisible(x + w - 1, y) && panel::isVisible(x, y + h - 1) &&
@@ -58,6 +96,14 @@ static_assert(rectVisible(kPooX[0], kPooY, kPooSize, kPooSize), "first heap in a
 static_assert(rectVisible(kPooX[1], kPooY, kPooSize, kPooSize), "second heap in a display corner");
 static_assert(rectVisible(kBoxX, kBoxY, kBoxW, kBoxH), "pet box in a display corner");
 static_assert(kPooX[1] + kPooSize <= kBoxX && kWindowX + kWindowSize <= kBoxX, "the pet box must not overlap window and heaps");
+static_assert(rectVisible(kLabelAreaX, kLabelY, kLabelAreaW, 8 * kLabelScale), "placeholder label in a display corner");
+static_assert(kLabelAreaX >= kLampX + kLampW, "placeholder label must not cover the lamp");
+static_assert(rectVisible(kDebugX - kDebugPad, kDebugY - kDebugPad, kDebugMaxW, kDebugH), "debug text in a display corner");
+static_assert(kDebugX - kDebugPad >= kPooX[1] + kPooSize && kDebugY - kDebugPad >= kBoxY + kBoxH, "debug text must not cover heaps or pet box");
+static_assert(rectVisible(kArrowLeftX, kArrowY, kArrowW, kArrowH) && rectVisible(kArrowRightX, kArrowY, kArrowW, kArrowH), "arrow in a display corner");
+static_assert(rectVisible(kEggBoxX, kEggBoxY, kEggBoxW, kEggBoxH), "egg box in a display corner");
+
+enum class View : uint8_t { Room, EggSelect };
 
 struct State {
     luxel::Scene scene;        // ~4 KB, therefore static and never on the stack
@@ -73,6 +119,12 @@ struct State {
     uint8_t poo = 0;           // heaps shown, 0..kMaxPooShown
     Sky sky = Sky::Day;
     uint16_t stars = 0;        // stars shown at night, 0..kMaxStars
+    View view = View::Room;
+    const char* label = nullptr;                // placeholder label in the room (string literal), nullptr: none
+    luxel::Color labelBg = luxel::Color::Black;
+    const char* eggName = "";                   // egg selection: name below the egg (string literal)
+    bool hasDebug = false;
+    char debug[kDebugBytes] = {};               // debug text (UTF-8, at most kDebugMaxChars characters)
 };
 
 State g_state;
@@ -103,6 +155,111 @@ void buildRoom(State& s) {
     }
     for (int i = 0; i < s.poo; ++i) s.scene.image(ImageId::Poop, kPooX[i], kPooY);
     if (s.hasPet) s.scene.petInBox(s.pet, s.canvas, kBoxX, kBoxY, kBoxW, kBoxH);
+    if (s.label != nullptr) {  // on top of the pet: the label must stay readable
+        const int w = luxel::Scene::textWidth(s.label, kLabelScale);
+        s.scene.text(kLabelAreaX + (kLabelAreaW - w) / 2, kLabelY, s.label, kLabelScale, Color::White, s.labelBg);
+    }
+}
+
+const char* eggNameOf(Species species) {
+    switch (species) {
+        case Species::Cat: return "Kätzchen-Ei";
+        case Species::Dog: return "Hunde-Ei";
+        case Species::Owl: return "Eulen-Ei";
+    }
+    return "";
+}
+
+// Egg selection: solid background, the egg of the species in the middle, its name below, "<" and ">"
+// as a hint for the buttons L and R.
+void buildEggSelect(State& s) {
+    using luxel::Color;
+    s.scene.begin(Color::DarkBlue, s.nowMs);
+    s.scene.text(kArrowLeftX, kArrowY, "<", kArrowScale, Color::White);
+    s.scene.text(kArrowRightX, kArrowY, ">", kArrowScale, Color::White);
+    s.scene.petInBox(s.pet, s.canvas, kEggBoxX, kEggBoxY, kEggBoxW, kEggBoxH);
+    const int w = luxel::Scene::textWidth(s.eggName, kEggNameScale);
+    s.scene.text((panel::kWidth - w) / 2, kEggNameY, s.eggName, kEggNameScale, Color::White);
+}
+
+// Debug text on top of everything: black rectangle with a small white line.
+void addDebugText(State& s) {
+    if (!s.hasDebug) return;
+    using luxel::Color;
+    const int w = luxel::Scene::textWidth(s.debug, 1);
+    s.scene.rect(kDebugX - kDebugPad, kDebugY - kDebugPad, w + 2 * kDebugPad, kDebugH, Color::None, Color::Black);
+    s.scene.text(kDebugX, kDebugY, s.debug, 1, Color::White);
+}
+
+void buildScene(State& s) {
+    if (s.view == View::EggSelect) {
+        buildEggSelect(s);
+    } else {
+        buildRoom(s);
+    }
+    addDebugText(s);
+}
+
+// What a flat picture ID looks like in the library: life stage, state, and, for pictures the library has
+// no counterpart for, a placeholder label (text near the pet, shown until the graphics developer
+// delivers the real picture).
+struct Look {
+    luxel::LifeStage stage;
+    luxel::PetState state;
+    const char* label;
+    luxel::Color labelBg;
+};
+
+luxel::LifeStage toLibrary(ImageStage stage) {
+    switch (stage) {
+        case ImageStage::Baby: return luxel::LifeStage::Baby;
+        case ImageStage::Child: return luxel::LifeStage::Child;
+        case ImageStage::Teen: return luxel::LifeStage::Teen;
+        case ImageStage::Adult: return luxel::LifeStage::Adult;
+        case ImageStage::Grand: return luxel::LifeStage::Senior;
+    }
+    return luxel::LifeStage::Adult;
+}
+
+Species toSpecies(ImageSpecies species) {
+    switch (species) {
+        case ImageSpecies::Cat: return Species::Cat;
+        case ImageSpecies::Dog: return Species::Dog;
+        case ImageSpecies::Owl: return Species::Owl;
+    }
+    return Species::Cat;
+}
+
+Look lookOf(ImageId id) {
+    using luxel::Color;
+    using luxel::LifeStage;
+    using luxel::PetState;
+    switch (imageKind(id)) {
+        case ImageKind::Egg: return {LifeStage::Egg, PetState::Lying, nullptr, Color::Black};  // lies and wobbles
+        case ImageKind::Angel: return {LifeStage::Senior, PetState::Angel, nullptr, Color::Black};
+        // Placeholder: the angel pose with a label, distinct from the angel and from the library's Dead state.
+        case ImageKind::Ghost: return {LifeStage::Senior, PetState::Angel, "GEIST", Color::Purple};
+        case ImageKind::Living: break;
+    }
+    Look look{toLibrary(imageStage(id)), PetState::Normal, nullptr, Color::Black};
+    switch (imageState(id)) {
+        case ImageState::Normal: break;
+        case ImageState::Tired: look.state = PetState::Tired; break;
+        case ImageState::Hungry: look.state = PetState::Hungry; break;
+        case ImageState::Sick: look.state = PetState::Sick; break;
+        case ImageState::Bored: look.state = PetState::Bored; break;
+        case ImageState::Dirty:  // placeholder: the library has no dirty pet, the normal pet gets a label
+            look.label = "DIRTY";
+            look.labelBg = Color::Brown;
+            break;
+        case ImageState::Sleeping: look.state = PetState::Sleeping; break;
+        case ImageState::Eating: look.state = PetState::Eating; break;
+        case ImageState::Bath: look.state = PetState::Bathing; break;
+        case ImageState::Medicine: look.state = PetState::TakingPill; break;
+        case ImageState::Refuse: look.state = PetState::HeadShake; break;
+        case ImageState::Evolution: look.state = PetState::Evolving; break;
+    }
+    return look;
 }
 
 }  // namespace
@@ -119,7 +276,7 @@ bool tick(uint32_t dtMs) {
     if (s.output == nullptr) return false;
     s.nowMs += dtMs;
     if (s.hasPet) s.pet.update(dtMs);
-    buildRoom(s);
+    buildScene(s);
     return s.scene.draw(*s.output);
 }
 
@@ -172,16 +329,55 @@ bool setSky(Sky sky, uint16_t stars) {
     return true;
 }
 
+bool showEgg(Species species, EggPhase phase) {
+    State& s = g_state;
+    if (phase != EggPhase::Select || !s.hasPet || s.species != species) return false;
+    s.view = View::EggSelect;
+    s.label = nullptr;
+    s.eggName = eggNameOf(species);
+    s.pet.setStage(luxel::LifeStage::Egg);
+    if (s.pet.state() != luxel::PetState::Normal) s.pet.setState(luxel::PetState::Normal);  // the egg stands
+    return true;
+}
+
+bool showPetImage(ImageId id) {
+    State& s = g_state;
+    if (static_cast<uint16_t>(id) >= kImageCount || !s.hasPet || toSpecies(imageSpecies(id)) != s.species) return false;
+    const Look look = lookOf(id);
+    s.view = View::Room;
+    s.label = look.label;
+    s.labelBg = look.labelBg;
+    // Stage first (it rebuilds the pet), then the state; an unchanged value is not restarted.
+    s.pet.setStage(look.stage);
+    if (s.pet.state() != look.state) s.pet.setState(look.state);
+    return true;
+}
+
+// Copies at most kDebugMaxChars characters (UTF-8 aware: a character starts at every byte that is not a continuation byte).
+bool showText(const char* utf8) {
+    State& s = g_state;
+    int bytes = 0;
+    if (utf8 != nullptr) {
+        int chars = 0;
+        for (; utf8[bytes] != '\0'; ++bytes) {
+            if ((static_cast<uint8_t>(utf8[bytes]) & 0xC0) != 0x80 && ++chars > kDebugMaxChars) break;
+        }
+        if (bytes > kDebugBytes - 1) bytes = kDebugBytes - 1;
+        for (int i = 0; i < bytes; ++i) s.debug[i] = utf8[i];
+    }
+    s.debug[bytes] = '\0';
+    s.hasDebug = bytes > 0;
+    return true;
+}
+
 // ---- Not supported by the library yet ------------------------------------------------------
 
 bool setStage(Stage) { return false; }
-bool showEgg(Species, EggPhase) { return false; }
 bool showAngel(Species, AngelPhase) { return false; }
 bool setDoorNote(bool) { return false; }
 bool setStatusBars(const StatusValues&) { return false; }
 bool showSymbol(Symbol) { return false; }
 bool showMenu(Menu, uint8_t) { return false; }
 bool showScreen(Screen) { return false; }
-bool showText(const char*) { return false; }
 
 }  // namespace visu

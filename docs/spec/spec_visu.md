@@ -45,7 +45,10 @@ Alle Aufrufe der Gruppen Tier, Zimmer, Overlays und Screens liefern `bool`:
   kann oder weil sie die Grenzen des Zimmers übersteigt; der Zustand bleibt, wie
   er war, bzw. nimmt die Grenze an (s. die Tabellen). Das ist kein Fehler: Das
   Spiel darf die Aufrufe schon heute absetzen. Was `false` liefert, zeigt
-  `visu` auch nicht als eigenen Platzhalter.
+  `visu` auch nicht als eigenen Platzhalter. **Ausnahme:** die Bilder von
+  `showPetImage`, für die LUXEL kein Gegenstück hat (schmutzig, Geist), zeigt `visu`
+  als Platzhalter aus LUXEL-Elementen und liefert dafür `true`
+  ([[#Abbildung auf LUXEL]]).
 
 ## Frame
 
@@ -67,13 +70,15 @@ größere Werte laufen langsamer ([[arch_visu#Takt]]).
 | `setPetState(PetState)` | Zustand des Tieres; unterstützt sind `Idle` und `Walking` | `true` für `Idle`, `Walking`; sonst `false` |
 | `setFacing(Facing)` | Blickrichtung `Right` oder `Left` | `true` |
 | `setStage(Stage)` | Altersstufe (`Baby` … `Senior`) | `false` |
-| `showEgg(Species, EggPhase)` | Ei (`Select`, `Lying`, `Hatching`) | `false` |
+| `showEgg(Species, EggPhase)` | Ei-Auswahl (`EggPhase::Select`): der ganze Bildschirm, nicht das Zimmer; das Ei der Art in der Mitte, darunter sein Name („Kätzchen-Ei“, „Hunde-Ei“, „Eulen-Ei“), links „<“ und rechts „>“ als Hinweis auf L und R. Das Tier muss mit `setPet` für diese Art gesetzt sein. `Lying` und `Hatching` gibt es nicht (das liegende Ei im Zimmer zeigt `showPetImage` mit `<ART>_EGG`) | `true` für `Select` mit passender Art; sonst `false` |
+| `showPetImage(ImageId)` | das Zimmer mit dem Tier im Bild der flachen Bild-ID ([[spec_state_machine#Bild-ID und Übersetzer]]): schaltet vom Ei-Bildschirm zurück ins Zimmer (Hintergrund, Lampe, Fenster, Häufchen bleiben wie gesetzt) und setzt Stufe und Zustand. Die Art der ID muss die mit `setPet` gesetzte sein, sonst wird nichts gezeichnet. Eine unveränderte Stufe oder ein unveränderter Zustand startet nicht neu | `true`; `false` bei ungültiger ID, ohne `setPet` oder bei anderer Art |
 | `showAngel(Species, AngelPhase)` | Engel (`Flying`, `Floating`) | `false` |
 
 `PetState` kennt auch `Walking`, `Lying`, `Sick`, `Tired`, `Bored`, `Hungry`,
 `Sleeping`, `FallingAsleep`, `WakingUp`, `Eating`, `HeadShake`, `Happy`,
-`TakingPill`, `Bathing`, `Evolving`, `Dead`; außer `Idle` und `Walking`
-liefern sie `false`.
+`TakingPill`, `Bathing`, `Evolving`, `Dead`; über `setPetState` liefern außer
+`Idle` und `Walking` alle `false`. Das Spiel setzt Stufe und Zustand des Tieres
+über `showPetImage`, nicht über `setStage` und `setPetState`.
 
 ## Zimmer
 
@@ -88,7 +93,8 @@ Die Lage der Elemente steht in [[arch_visu#Das Zimmer]].
 
 ## Overlays und Screens
 
-Alle `false` und ohne Wirkung, solange LUXEL sie nicht zeigt:
+Alle `false` und ohne Wirkung, solange `visu` sie nicht an LUXEL anbindet; **Ausnahme**
+`showText`:
 
 | Aufruf | Bedeutung |
 |---|---|
@@ -96,7 +102,7 @@ Alle `false` und ohne Wirkung, solange LUXEL sie nicht zeigt:
 | `showSymbol(Symbol)` | Symbol für Grund oder Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`); `Symbol::None` entfernt es |
 | `showMenu(Menu, cursor)` | Menü (`Action`, `Food`, `Status`, `Difficulty`, `Confirm`, `Lock`) mit gewähltem Eintrag; bei `Lock` die gefüllten Punkte; `Menu::None` schließt es |
 | `showScreen(Screen)` | Bildschirm (`Room`, `New`, `ComingSoon`, `Reset`); `Screen::Room` kehrt ins Zimmer zurück |
-| `showText(utf8)` | Text; `nullptr` oder `""` entfernt ihn |
+| `showText(utf8)` | **Debug-Text**, `true`: eine kleine Zeile (Maßstab 1, weiß auf Schwarz, höchstens 24 Zeichen, längere werden abgeschnitten) an fester Stelle unten, rechts der Häufchen und unter dem Tierkasten, im Zimmer und auf dem Ei-Bildschirm; bleibt, bis er geändert wird; `nullptr` oder `""` entfernt ihn |
 
 Die Aufzählungen (`Species`, `Stage`, `PetState`, `Facing`, `EggPhase`,
 `AngelPhase`, `Sky`, `Symbol`, `Menu`, `Screen`) und die Konstante `kMaxPoo` stehen
@@ -113,6 +119,15 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 |---|---|
 | `Species::Cat`, `Dog`, `Owl` | `SpeciesId::Cat`, `Dog`, `Owl`; `Creature::generate(species, seed)` |
 | `PetState::Idle`, `Walking` | `AnimationId::Idle`, `Walk` |
+| Bild-ID, Art `CAT`, `DOG`, `OWL` | `SpeciesId::Cat`, `Dog`, `Owl` (muss zu `setPet` passen) |
+| Bild-ID, Stufe `BABY`, `CHILD`, `TEEN`, `ADULT`, `GRAND` | LUXEL-Stufe `Baby`, `Child`, `Teen`, `Adult`, `Senior` (`Creature::setStage`) |
+| Bild-ID, Zustand `NORMAL`, `SICK`, `BORED`, `SLEEPING`, `EATING`, `BATH`, `MEDICINE`, `EVOLUTION`, `HUNGRY`, `TIRED`, `REFUSE` | LUXEL-Zustand `Normal`, `Sick`, `Bored`, `Sleeping`, `Eating`, `Bathing`, `TakingPill`, `Evolving`, `Hungry`, `Tired`, `HeadShake` |
+| Bild-ID `<ART>_EGG` | das liegende Ei: LUXEL-Stufe `Egg`, Zustand `Lying` |
+| Bild-ID `<ART>_ANGEL` | LUXEL-Stufe `Senior`, Zustand `Angel` |
+| Bild-ID Zustand `DIRTY` | **Platzhalter:** Tier im Zustand `Normal`, dazu das Wort „DIRTY“ (weiß auf Braun) |
+| Bild-ID `<ART>_GHOST` | **Platzhalter:** Tier der Stufe `Senior` in der Pose `Angel`, dazu das Wort „GEIST“ (weiß auf Lila) |
+| Ei-Auswahl | stehendes Ei der Art (LUXEL-Stufe `Egg`, Zustand `Normal`, `Scene::petInBox`), Text auf Dunkelblau |
+| `showText` | `Scene::text` auf einem schwarzen Rechteck |
 | `Facing` | `Creature::setFacing` (`Facing::Right`, `Left`) |
 | Zimmer | `ImageId::RoomBackground` |
 | Lampe | `ImageId::LampOn`, `LampOff` |

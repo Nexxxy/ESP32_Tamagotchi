@@ -4,9 +4,21 @@
 # Platform neutral: no Arduino/IDF headers, no heap, no exceptions. Builds under //... for the
 # ESP32 (default) and, as a dependency of a host_cc_binary, for the PC. The panel geometry
 # comes from //src/hal:panel (header only, also platform neutral).
+#
+# image_id is the flat picture ID (cat/dog/owl x stage x state, 189 values) that the game core
+# hands over to visu: no LUXEL dependency, so the core and the PC tests can use it. visu splits
+# the ID into LUXEL stage and state (showPetImage).
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "image_id",
+    srcs = ["image_id.cpp"],
+    hdrs = ["image_id.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+)
 
 cc_library(
     name = "visu",
@@ -15,6 +27,7 @@ cc_library(
     copts = CORE_COPTS,
     visibility = ["//visibility:public"],
     deps = [
+        ":image_id",
         "//libs/LUXEL",
         "//src/hal:panel",
     ],

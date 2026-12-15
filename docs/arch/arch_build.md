@@ -54,7 +54,7 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 | `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
 | `tools/toolchain/` | Repo-Regeln `@xtensa_gcc` und `@host_gcc`, `cc_toolchain`-Konfigurationen, Plattform-Übergang für PC-Programme (`host_binary.bzl`) |
 | `tools/sim/` | PC-Programme (Simulator, Tests), gebaut mit dem MSYS2-GCC |
-| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests von Scheduler, Tasten-Entprellung, Panel-Geometrie, Zeilenleser der Konsole und Zeit-Lib, [[arch_firmware#Fachtests]]) |
+| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests von Scheduler, Tasten-Entprellung und Halte-Erkenner, Panel-Geometrie, Zeilenleser der Konsole, Zeit-Lib, Bild-ID, Pet-Modell, Ring-Menü und Screen-Maschine, [[arch_firmware#Fachtests]]) |
 | `tools/config/` | Repo-Regel `local_config`: macht Einstellungen je Rechner (`APP_WLAN_STATUS`) aus der Umgebung zu Defines ([[arch_build_umgebung#Lokale Einstellungen je Rechner]]) |
 | `tools/idf/` | Regeln `idf_headers` und `idf_link`, Provider `IdfLinkInfo` |
 | `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln (mit der debugMonitor-Anbindung), Repo-Regel `@esp_tools` |

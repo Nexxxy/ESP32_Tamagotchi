@@ -20,7 +20,7 @@ Stil: Pixel-Art, kleine Figuren, groß hochskaliert, mit begrenzter
 Palette und wenigen Phasen je Bewegung, prozedural aus LUXEL
 ([[konzept_spiel#Präsentation]]). Der größte Block sind die Tiere: drei Arten
 in fünf Altersstufen, jede mit einem Satz Animationen. Dazu kommen Eier,
-Engel, das Zimmer mit seinen Varianten, Symbole für Gründe und Ursachen,
+Engel, Geist, das Zimmer mit seinen Varianten, Symbole für Gründe und Ursachen,
 Menü-Icons und einfache Screens. Die Minispiele brauchen eigene Grafiken,
 sobald sie geplant sind.
 
@@ -44,8 +44,9 @@ Grafik
 ├── Tiere            3 Arten × 5 Stufen, je ein Satz Animationen
 ├── Eier             3 Arten: Auswahl, liegt da, Schlüpfen
 ├── Engel            3 Arten: Flug in den Himmel, schwebt
+├── Geist            3 Arten: das schlechte Ende
 ├── Zimmer           Hintergrund, Fenster, Lampe, Tür, Häufchen, Dunkelheit
-├── Symbole          Gründe einer Ablehnung, Todesursache, Zustände
+├── Symbole          Gründe einer Ablehnung, Ursache des Geist-Endes, Zustände
 ├── Menüs            Aktionsmenü, Futter, Status, Schwierigkeit, Rückfrage, Sperrcode
 ├── Screens          Neu, coming soon, Reset
 ├── Schrift          Pixel-Font
@@ -55,7 +56,7 @@ Grafik
 ## Tiere
 
 Je **Art** (Kätzchen `CAT`, Hund `DOG`, Eule `OWL`) und je **Stufe** (Baby
-`BABY`, Kind `CHILD`, Jugendlicher `TEEN`, Erwachsen `ADULT`, Alt `SENIOR`)
+`BABY`, Kind `CHILD`, Jugendlicher `TEEN`, Erwachsen `ADULT`, Alt `GRAND`)
 ein eigener Satz; das sind 15 Sätze. Code-Name:
 `<ART>_<STUFE>_<ANIMATION>`, z. B. `CAT_BABY_IDLE`. Die Liste unten nennt nur
 den Animations-Teil.
@@ -68,9 +69,11 @@ den Animations-Teil.
     ([[konzept_spiel#Präsentation]]).
   - `SICK` [A 2] — krankes Tier; ob es ein eigenes Symbol trägt, ist offen
     ([[konzept_spiel_werte#Krankheit]]).
-  - `TIRED` [A 2] — Vorschlag: gähnt, wenn es ein Nickerchen bräuchte.
-  - `BORED` [A 2] — Vorschlag: gelangweilt, die Langeweile ist sichtbar.
-  - `HUNGRY` [A 2] — Vorschlag: hungrig.
+  - `TIRED` [A 2] — müde; Vorschlag: gähnt, wenn es ein Nickerchen bräuchte.
+  - `BORED` [A 2] — gelangweilt, die Langeweile ist sichtbar.
+  - `HUNGRY` [A 2] — hungrig.
+  - `DIRTY` [A 2] — schmutzig (niedrige Hygiene); bis zur Lieferung ein
+    Platzhalter (das Tier normal mit dem Wort „DIRTY“).
 - **Schlaf**
   - `SLEEPING` [A 2] — Nachtschlaf und Nickerchen, mit Zzz
     ([[konzept_spiel_tag#Schlafen und Aufwachen]]). Im dunklen Zimmer
@@ -90,10 +93,21 @@ den Animations-Teil.
     Stufe: vier Übergänge je Art (Baby → Kind → Jugendlicher → Erwachsen →
     Alt). Vorschlag: ein gemeinsamer Verwandlungs-Effekt (Funkeln, Aufblitzen)
     über dem alten und dem neuen Sprite statt zwölf eigener Animationen.
-- **Tot** (schlechtes Ende, [[konzept_spiel_leben#Enden]])
-  - `DEAD` [S] — das Tier mit Kreuzchen-Augen, in jeder Stufe möglich.
-    Vorschlag: die Liege-Haltung der Stufe mit aufgesetzten Kreuzchen-Augen,
-    statt 15 eigener Bilder. Das Ursachen-Symbol kommt aus [[#Symbole]].
+
+### Welcher Zustand zu sehen ist
+
+Das Tier zeigt immer genau einen Zustand. Treffen mehrere Gründe zu, gilt der
+Vorrang (links schlägt rechts):
+
+Entwicklung (`EVOLVING`) > laufende Aktion (fressen, baden, Pille,
+Kopfschütteln) > schläft > krank > hungrig > müde > schmutzig > gelangweilt >
+normal (`IDLE`).
+
+Ei und die beiden Enden stehen außerhalb des Vorrangs. Die Betreuung ist kein
+Zustand des Tieres: Es ist dann nicht im Zimmer, an der Tür hängt ein Zettel.
+Der Vorrang folgt „Essen vor Schlafen vor Spielen“
+([[konzept_spiel#Bedürfnisse und Werte]]). Wie das Spiel daraus ein Bild
+macht (Zustand, Art und Stufe zu einer Bild-ID): [[spec_state_machine]].
 
 ## Eier
 
@@ -114,6 +128,16 @@ Das gute Ende ([[konzept_spiel_leben#Enden]]). Je Art. Code-Name:
 - `FLYING` [A 3–4] — das Tier fliegt als Engel in den Himmel.
 - `FLOATING` [A 2–4] — der Engel bleibt endlos; Schlussbild.
 - Der Stern im Nachtfenster gehört zum Zimmer (s. [[#Zimmer]]).
+
+## Geist
+
+Das schlechte Ende ([[konzept_spiel_leben#Enden]]); das Tier stirbt nicht,
+es wird zum Geist. Je Art, ohne Stufe. Code-Name: `GHOST_<ART>`, z. B.
+`GHOST_CAT`.
+
+- `FLOATING` [A 2–4] — der Geist schwebt im Zimmer; Schlussbild. Das
+  Ursachen-Symbol kommt aus [[#Symbole]]. Bestellt beim Grafik-Entwickler; bis
+  dahin ein Platzhalter (die Engel-Haltung mit dem Wort „GEIST“).
 
 ## Zimmer
 
@@ -161,7 +185,7 @@ erscheinen. Code-Name: `ICON_<NAME>`.
   - `ICON_CLOCK` mit Restzeit — Abholen vor der Mindestdauer
     ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]); die Restzeit als
     Text (s. [[#Schrift]]).
-- **Todesursache** im Tot-Bild: `ICON_HUNGER`, `ICON_DIRT`, `ICON_BOREDOM`,
+- **Ursache** im Geist-Bild: `ICON_HUNGER`, `ICON_DIRT`, `ICON_BOREDOM`,
   `ICON_DISEASE` (die ersten drei sind dieselben Bilder wie oben).
 - **Zustände**
   - `ICON_SICK` — **[offen]** ob es ein eigenes Krankheits-Symbol gibt
@@ -245,6 +269,7 @@ Bilder sparen):
 | Tier-Sätze | 15 (3 Arten × 5 Stufen), je etwa 8 bis 10 Animationen |
 | Eier | 3 × (1 Bild + 2 Animationen) |
 | Engel | 3 × 2 Animationen |
+| Geist | 3 × 1 Animation |
 | Zimmer | etwa 10 Bilder, 2 Animationen, eine Nacht-Palette |
 | Symbole | etwa 14 Bilder |
 | Menüs | etwa 20 Icons |
@@ -259,5 +284,4 @@ Menü- und Status-Icons, „Neu“ und „coming soon“.
 - Krankheits-Symbol, Reset-Anzeige, Abhol-Animation (s. oben).
 - Ob jede Stufe eigene Grafiken für die Minispiele braucht.
 - Ob die Vorschläge zum Sparen gelten: gemeinsamer Verwandlungs-Effekt,
-  Tot als Liege-Haltung mit Kreuzchen-Augen, Nacht-Palette statt dunkler
-  Bilder.
+  Nacht-Palette statt dunkler Bilder.

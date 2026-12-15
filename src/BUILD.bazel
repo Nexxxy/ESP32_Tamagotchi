@@ -5,7 +5,9 @@
 #              core (//libs/arduino_esp32, brings SDK headers, defines and link flags), the
 #              own headers (//h:headers, -Ih), the logger //libs/NexLogMonitor (<Log/Log.h>,
 #              define __ESP32__), the time library //libs/WorldTime (+ :esp32 adapters), the
-#              command parser //src/core/cmdline, the scheduler //src/core/sched, the visualization API
+#              command parser //src/core/cmdline, the scheduler //src/core/sched, the game logic of
+#              PoC 1 (//src/core/pet, //src/core/ui, //src/core/input, balance defaults
+#              //src/core/balance), the visualization API
 #              //src/visu (pet rendering library behind it) and the hardware layer //src/hal
 #              (the display there is the output of the library). Compile flags from the
 #              toolchain (reference flags), then copts.
@@ -67,10 +69,15 @@ cc_library(
         "//libs/WorldTime",
         "//libs/WorldTime:esp32",
         "//libs/arduino_esp32",
+        "//src/core/balance",
         "//src/core/cmdline",
+        "//src/core/input",
+        "//src/core/pet",
         "//src/core/sched",
+        "//src/core/ui",
         "//src/hal",
         "//src/visu",
+        "//src/visu:image_id",
     ],
 )
 

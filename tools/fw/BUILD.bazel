@@ -1,5 +1,5 @@
 # PC programs for the firmware-side platform-neutral code (src/core/sched, src/core/input,
-# src/hal/panel.h): tests. Built with the PC compiler (@host_gcc) through host_cc_binary
+# src/core/pet, src/core/ui, src/visu/image_id.h, src/hal/panel.h): tests. Built with the PC compiler (@host_gcc) through host_cc_binary
 # (//tools/toolchain:host_binary.bzl): ".\bz.ps1 build //..." builds them under the default
 # esp32 configuration too (the inner cc_binary is host-only and skipped there).
 #
@@ -10,8 +10,9 @@ load("//src/core:core.bzl", "CORE_COPTS")
 load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
 
 # Tests: panel geometry (test_panel.cpp, rounded corners), scheduler (test_sched.cpp, fake
-# clock), button debouncer (test_input.cpp), WorldTime lib core (test_worldtime.cpp, fake
-# sources) and command line reader (test_cmdline.cpp).
+# clock), button debouncer and hold detector (test_input.cpp), WorldTime lib core
+# (test_worldtime.cpp, fake sources), command line reader (test_cmdline.cpp), picture ID and pet
+# model (test_pet.cpp) and UI ring menu and screen machine (test_ui.cpp).
 host_cc_binary(
     name = "test",
     srcs = [
@@ -19,7 +20,9 @@ host_cc_binary(
         "test_cmdline.cpp",
         "test_input.cpp",
         "test_panel.cpp",
+        "test_pet.cpp",
         "test_sched.cpp",
+        "test_ui.cpp",
         "test_util.h",
         "test_worldtime.cpp",
     ],
@@ -28,7 +31,10 @@ host_cc_binary(
         "//libs/WorldTime",
         "//src/core/cmdline",
         "//src/core/input",
+        "//src/core/pet",
         "//src/core/sched",
+        "//src/core/ui",
         "//src/hal:panel",
+        "//src/visu:image_id",
     ],
 )

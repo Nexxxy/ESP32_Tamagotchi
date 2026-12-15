@@ -270,9 +270,10 @@ def parse_diagram(path: Path):
             continue
         if in_trans and ln.startswith("|") and not re.match(r"^\|\s*(Quelle|-+)", ln):
             c = [x.strip() for x in re.split(r"(?<!\\)\|", ln.strip().strip("|"))]
-            while len(c) < 4:
+            while len(c) < 5:
                 c.append("")
-            trans.append(c[:4])
+            # source, trigger, target, description, condition (older files have only 3 or 4 columns)
+            trans.append(c[:5])
     return trans
 
 
@@ -295,18 +296,31 @@ def render_figure() -> str:
     if DIAGRAM_MD.exists():
         trans = parse_diagram(DIAGRAM_MD)
         by_src = {}
-        for s, k, d, desc in trans:
-            by_src.setdefault(s, {})[k] = (d, desc)
+        for s, k, d, desc, cond in trans:
+            if k in ("", "–", "—"):
+                k = "-"
+            elif k.upper() in ("L", "M", "R"):
+                k = k.upper()
+            by_src.setdefault(s, {}).setdefault(k, []).append((d, desc, cond))
         rows = []
         for s, ks in by_src.items():
+            def target(d, cond):
+                return html.escape(d) + (f" [{html.escape(cond)}]" if cond else "")
+
             def cell(key):
                 if key not in ks:
                     return '<td class="none">–</td>'
-                return f"<td>{html.escape(ks[key][0])}</td>"
+                return "<td>" + "; ".join(target(d, cond) for d, _desc, cond in ks[key]) + "</td>"
 
-            ev = "; ".join(
-                f"{html.escape(desc or '')} → {html.escape(d)}" for d, desc in [v for k, v in ks.items() if k == "-"]
-            )
+            # events ("-") as "description → target"; hold ("L+R 5s") and timer ("T 3s") with their trigger in front
+            ev_parts = []
+            for k, entries in ks.items():
+                if k in ("L", "M", "R"):
+                    continue
+                for d, desc, cond in entries:
+                    prefix = "" if k == "-" else html.escape(k) + (": " if desc else "")
+                    ev_parts.append(f"{prefix}{html.escape(desc or '')} → {target(d, cond)}")
+            ev = "; ".join(ev_parts)
             rows.append(
                 f"<tr><th>{html.escape(s)}</th>{cell('L')}{cell('M')}{cell('R')}<td>{ev}</td></tr>"
             )

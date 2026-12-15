@@ -7,9 +7,10 @@ status: aktiv
 # Spielkonzept: Lebenszyklus
 
 Teil von [[konzept_spiel]]. Das Tier durchläuft feste Altersstufen, vom Ei bis
-zu einem von zwei Enden: dem Engel (gutes Ende) oder dem Tod (schlechtes
-Ende). Jede Stufe verändert, wie hungrig, verspielt und anfällig das Tier ist;
-die Werte selbst stehen in [[konzept_spiel_werte]]. Zahlen nennt das Konzept
+zu einem von zwei Enden: dem Engel (gutes Ende) oder dem Geist (schlechtes
+Ende). Das Tier stirbt nicht: Auch das schlechte Ende ist ein Bild, kein Tod.
+Jede Stufe verändert, wie hungrig, verspielt und anfällig das Tier ist; die
+Werte selbst stehen in [[konzept_spiel_werte]]. Zahlen nennt das Konzept
 nicht, sondern den Parameter-Pfad ([[konzept_spiel#Wo die Zahlen stehen]]).
 
 ## Zusammenfassung
@@ -18,7 +19,7 @@ Ein Leben dauert die Summe der Stufendauern (`alter.<stufe>.dauer`, dazu die
 Zeit im Ei). Gezählt wird nur die Zeit, in der das Gerät an ist; bei ausgeschaltetem Gerät altert das Tier nicht
 ([[konzept_spiel_tag#Wenn das Gerät aus ist]]). Wer das Tier durch alle Stufen
 bringt, erlebt am Ende, wie es als Engel in den Himmel fliegt. Sinkt HP vorher
-auf 0, stirbt es.
+auf 0, wird es zum Geist.
 
 ## Ei-Auswahl
 
@@ -93,7 +94,7 @@ Richtung fest (erhöht, hoch, niedrig); die Zahlen stehen in den Parametern.
 | Ende | Wann | Bild |
 |---|---|---|
 | **Engel** (gutes Ende) | Das Tier überlebt die Stufe „Alt“ | fliegt als Engel in den Himmel; der Engel bleibt endlos |
-| **Tot** (schlechtes Ende) | HP fällt auf 0, in jeder Stufe | das Tier mit Kreuzchen-Augen und einem Symbol für die Ursache (Hunger, Schmutz, Langeweile, Krankheit) |
+| **Geist** (schlechtes Ende) | HP fällt auf 0, in jeder Stufe | das Tier als Geist (je Art, ohne Stufe) mit einem Symbol für die Ursache (Hunger, Schmutz, Langeweile, Krankheit) |
 
 Nach beiden Enden geht es nur mit dem Reset weiter
 ([[konzept_spiel_bedienung#Reset]]). Er führt zu „Neu“ und damit zur
@@ -111,7 +112,7 @@ Ei-Auswahl. Von einem Leben bleibt nichts gespeichert, bis auf eine Ausnahme:
   die Animation: Ab dem Stufenwechsel gelten die Werte der neuen Stufe, und
   alles zählt weiter, als wäre die Entwicklung schon abgeschlossen. Ein
   schlafendes Tier weckt die Animation nicht.
-- **Ursachen-Symbol:** Das Tot-Bild zeigt, was schiefging.
+- **Ursachen-Symbol:** Das Geist-Bild zeigt, was schiefging.
 
 ## Offene Fragen
 

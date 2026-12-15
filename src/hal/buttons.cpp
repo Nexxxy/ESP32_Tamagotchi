@@ -42,6 +42,14 @@ uint8_t poll() {
     return pressed;
 }
 
+uint8_t held() {
+    uint8_t bits = 0;
+    for (int i = 0; i < kCount; ++i) {
+        if (g_debounce[i].pressed()) bits |= mask(static_cast<Button>(i));
+    }
+    return bits;
+}
+
 const char* name(Button b) { return kNames[static_cast<int>(b)]; }
 
 int pin(Button b) { return kPins[static_cast<int>(b)]; }

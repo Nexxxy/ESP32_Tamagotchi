@@ -23,7 +23,7 @@ keinen Zeichencode außerhalb von LUXEL und kein Spritesheet: Tiere, Zimmer,
 Symbole und Menüs entstehen prozedural.
 
 ```text
-src/app.cpp        Timer "frame" (50 ms): visu::tick(dt); Tasten: visu::set...()
+src/app.cpp        Timer "frame" (50 ms): visu::tick(dt); Zustand der Screen-Maschine: visu::set.../show...()
       |
 src/visu           Schnittstelle des Spiels (visu.h); einziger Code außer der HAL, der LUXEL einbindet
       |
@@ -87,12 +87,33 @@ Anzeige ([[spec_visu]]).
   letzten Aufruf abweichen (das dauert spürbar und blockiert den Loop; bei
   gleichen Werten tut es nichts) und startet die Animation neu, damit das neue
   Tier mit seiner eigenen Gehgeschwindigkeit läuft.
-- **Nicht unterstützt:** Was LUXEL für die Firmware noch nicht liefert
-  (Altersstufen, Eier, Engel, Türzettel, Statusbalken, Symbole, Menüs, Screens,
-  Text, die meisten Tierzustände), ist ein Stub: Der Aufruf liefert `false` und
-  ändert nichts; `visu` malt dafür nichts selbst. Sobald LUXEL es kann, ändert
-  sich nur `visu.cpp`. Die Regel, dass es außerhalb von LUXEL keinen
-  Zeichencode gibt, steht in [[decisions]].
+- **Nicht unterstützt:** Was `visu` noch nicht an LUXEL anbindet (`setStage`,
+  `showAngel`, Türzettel, Statusbalken, Symbole, Menüs, Screens, die
+  Tierzustände außer `Idle` und `Walking` über `setPetState`), ist ein Stub: Der
+  Aufruf liefert `false` und ändert nichts. Sobald es dazukommt, ändert sich nur
+  `visu.cpp`. Die Regel, dass es außerhalb von LUXEL keinen Zeichencode gibt, steht
+  in [[decisions]].
+- **Bild des Tieres (`showPetImage`):** Das Spiel übergibt eine flache Bild-ID
+  ([[spec_state_machine#Bild-ID und Übersetzer]]); `visu.cpp` zerlegt sie in die
+  LUXEL-Stufe und den LUXEL-Zustand (Zuordnung: [[spec_visu#Abbildung auf LUXEL]]) und
+  schaltet zurück ins Zimmer. Die Art der ID muss zu der mit `setPet` gesetzten
+  passen (die ID trägt keinen Seed), sonst zeichnet `visu` nichts und liefert
+  `false`. Eine unveränderte Stufe oder ein unveränderter Zustand wird nicht neu
+  gestartet, die Animation läuft weiter.
+- **Platzhalter:** Für Bilder ohne Gegenstück in LUXEL (schmutziges Tier, Geist) baut
+  `visu.cpp` einen Platzhalter **aus LUXEL-Elementen**, ohne eigenen Zeichencode:
+  das Tier in einer vorhandenen Pose, dazu ein Wort als Text in einem farbigen
+  Kasten, im Zimmer oben im Tierkasten rechts neben der Lampe. Das ist die Ausnahme
+  von „Stubs zeichnen nichts“; LUXEL bleibt dafür unverändert.
+- **Ei-Auswahl:** `showEgg(Art, Select)` ersetzt das Zimmer durch einen
+  Bildschirm auf Dunkelblau (kein Zimmer): das Ei der Art in der Mitte, sein Name
+  darunter („Kätzchen-Ei“, „Hunde-Ei“, „Eulen-Ei“), links „<“ und rechts „>“ als
+  Hinweis auf die Tasten L und R. Das Tier muss mit `setPet` für diese Art
+  gesetzt sein (das Ei übernimmt seine Merkmale aus dem Seed). `showPetImage` führt
+  wieder ins Zimmer.
+- **Debug-Text:** `showText` zeigt eine kleine Zeile (Maßstab 1, höchstens 24 Zeichen,
+  weiß auf Schwarz) unten rechts der Häufchen und unter dem Tierkasten, im Zimmer wie
+  auf dem Ei-Bildschirm. Sie dient dazu, jeden Schritt am Gerät zu prüfen.
 
 ## Das Zimmer
 
@@ -146,7 +167,8 @@ und keine Ausnahmen. Die Bauziele:
 | Ziel | Inhalt |
 |---|---|
 | `//libs/LUXEL` | `cc_library` mit allen `*.cpp` und Headern der Bibliothek, `-std=gnu++17`; baut für den ESP32 und als Abhängigkeit eines `host_cc_binary` für den PC ([[arch_build_libs#LUXEL]]) |
-| `//src/visu` | `cc_library` mit `CORE_COPTS`, hängt an `//libs/LUXEL` und `//src/hal:panel` |
+| `//src/visu` | `cc_library` mit `CORE_COPTS`, hängt an `//src/visu:image_id`, `//libs/LUXEL` und `//src/hal:panel` |
+| `//src/visu:image_id` | `cc_library` für die flache Bild-ID (`image_id.h`, `.cpp`), **ohne** LUXEL-Abhängigkeit: der Spielkern (`//src/core/pet`) und die PC-Tests nutzen sie ([[spec_state_machine#Bild-ID und Übersetzer]]) |
 | `//src/hal:panel` | nur Header (`panel.h`), plattformneutral |
 
 Weil die Display-HAL die Ausgabe von LUXEL direkt implementiert, kennt `visu` die

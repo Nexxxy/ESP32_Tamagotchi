@@ -12,7 +12,7 @@ datumsfrei. Schaltung, Pins und
 bewährte Werte: [[arch_hardware#Display]]; die Ausgabe-Schnittstelle, die die HAL
 bedient: [[spec_visu#Ausgabe über luxel::SceneOutput]]; was darauf gezeichnet wird:
 [[arch_visu]]; Verdrahtung in der Firmware: [[arch_firmware]]; Prüfung am Gerät:
-[[howto_build_flash#Demo am Gerät prüfen]]; das Warum in [[decisions]], was noch
+[[howto_build_flash#Spielablauf am Gerät prüfen]]; das Warum in [[decisions]], was noch
 kommt, in [[todo]].
 
 ## Überblick
@@ -70,7 +70,7 @@ nativen linken Rand des Panels). Die Tabelle bildet die Drehung auf die
   Zimmer ist darauf ausgelegt.
 - Steht das Bild am Gerät auf dem Kopf, genügt `APP_DISPLAY_ROTATION` 270
   (dann Breite und Höhe unverändert lassen); Abnahme am Gerät:
-  [[howto_build_flash#Demo am Gerät prüfen]].
+  [[howto_build_flash#Spielablauf am Gerät prüfen]].
 
 ## Initialisierung
 

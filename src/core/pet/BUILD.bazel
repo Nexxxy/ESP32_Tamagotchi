@@ -1,0 +1,16 @@
+# Pet model (namespace pet): species, stage, pet state (PET_*), the PoC 1 script and the
+# translator to the flat picture ID of visu (//src/visu:image_id). Platform neutral: no
+# Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32 (default) and, through
+# tools/fw (host_cc_binary), for the PC (tests).
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "pet",
+    srcs = ["pet.cpp"],
+    hdrs = ["pet.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = ["//src/visu:image_id"],
+)
