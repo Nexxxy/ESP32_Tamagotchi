@@ -123,7 +123,7 @@
   <header class="col">
     <h1>Tamagotchi-Schaltplan</h1>
     <p class="lead">Die Signalleitungen passen: Taster, Display, MP3-Modul und Uhr-Modul hängen an sinnvollen Pins. Am USB-Kabel läuft die Schaltung so, wie sie gezeichnet ist. Ein echtes Problem gibt es nur im Akkubetrieb: Der Akku kann das Gerät nicht versorgen, weil ein 5-V-Wandler fehlt.</p>
-    <p class="muted">Gelesen aus dem KiCad-Bild. Die Display-Verdrahtung ist am laufenden PV-Monitor-Projekt bestätigt. Die Taster-Zuordnung und der Lautsprecher-Anschluss waren im Bild nicht eindeutig zu erkennen; sie sind unten als „prüfen“ markiert. Das Uhr-Modul (RTC) steht nicht im KiCad-Bild; es ist hier ergänzt.</p>
+    <p class="muted">Gelesen aus dem KiCad-Bild. Die Verdrahtung von Display, Uhr und Tastern ist am Board geprüft; die Pins MOSI, SCK, DC und RES des Displays stimmen mit dem laufenden PV-Monitor-Projekt überein. Der Lautsprecher-Anschluss war im Bild nicht eindeutig zu erkennen; er ist unten als „prüfen“ markiert. Das Uhr-Modul (RTC) steht nicht im KiCad-Bild; es ist hier ergänzt.</p>
   </header>
 
   <figure>
@@ -185,10 +185,10 @@
         </div>
       </li>
       <li>
-        <span class="pill warn">Prüfen</span>
+        <span class="pill good">Passt</span>
         <div>
-          <h3>Taster-Zuordnung bitte am Original nachsehen</h3>
-          <p>Dass die drei Taster an GPIO39, 34 und 35 hängen, ist aus dem unscharfen Bild abgelesen. Welcher Taster an welchem der drei Pins sitzt und welcher davon die Taste L, M oder R ist, steht noch nicht fest. Elektrisch ist jede Verteilung in Ordnung, sie muss nur zur Firmware passen.</p>
+          <h3>Taster-Zuordnung ist am Gerät ermittelt</h3>
+          <p>Die Taste L (links) hängt an GPIO35, die Taste M (Mitte) an GPIO34 und die Taste R (rechts) an GPIO39. Die Zuordnung ist am Gerät ermittelt (jede Taste gedrückt und im Log gelesen) und steht in der Firmware (<code>APP_BUTTON_PIN_L/M/R</code>).</p>
         </div>
       </li>
       <li>
@@ -217,16 +217,17 @@
       <li>
         <span class="pill warn">Hinweis</span>
         <div>
-          <h3>GPIO2 und GPIO15 sind Start-Pins</h3>
-          <p>Der ESP32 liest beide beim Einschalten aus. Mit einem Display daran funktioniert das normalerweise. An GPIO2 hängt außerdem die blaue LED des Boards, sie flackert dann mit. Falls das Flashen einmal nicht startet, ist GPIO2 der erste Verdächtige.</p>
+          <h3>GPIO2, GPIO5 und GPIO15 sind Start-Pins</h3>
+          <p>Der ESP32 liest alle drei beim Einschalten aus. GPIO5 (Display CS) hat einen internen Pull-up und CS ruht auf HIGH, das passt. GPIO15 (Display BLK) mit LOW beim Start würde nur die ROM-Bootmeldungen unterdrücken, auch dort liegt ein interner Pull-up. Mit dem Display an diesen Pins startet und flasht das Board (am Board geprüft). An GPIO2 hängt außerdem die blaue LED des Boards, sie flackert dann mit. Falls das Flashen einmal nicht startet, ist GPIO2 der erste Verdächtige.</p>
         </div>
       </li>
       <li>
         <span class="pill good">Passt</span>
         <div>
-          <h3>Display-Verdrahtung ist bestätigt</h3>
-          <p>Genau diese Belegung läuft im PV-Monitor-Projekt: SDA an GPIO23, SCL an GPIO18, CS an GPIO15, DC an GPIO2, RES an GPIO4, BLK an GPIO22. Die Beleuchtung ist an, wenn GPIO22 auf HIGH liegt.</p>
-          <p>Das Panel dort hat 240 × 280 Pixel mit gerundeten Ecken. Es läuft mit der Bibliothek TFT_eSPI, Farbreihenfolge BGR und 40 MHz SPI-Takt. Bei eingeschaltetem WLAN kann die Beleuchtung flackern, wenn der ESP32 den WLAN-Stromsparmodus nutzt.</p>
+          <h3>Display- und Uhr-Verdrahtung sind geprüft</h3>
+          <p>Display: SDA an GPIO23, SCL an GPIO18, CS an GPIO5, DC an GPIO2, RES an GPIO4, BLK an GPIO15. Die Beleuchtung ist an, wenn GPIO15 auf HIGH liegt. Im Deep Sleep hält GPIO15 den Pegel (Beleuchtung aus), ebenso CS und RES. SDA, SCL, DC und RES stimmen mit dem PV-Monitor-Projekt überein, CS und BLK liegen dort auf anderen Pins.</p>
+          <p>Uhr: SDA an GPIO21, SCL an GPIO22 (die Arduino-Standard-Pins für I²C). Der I²C-Scan findet die Uhr (0x68) und das EEPROM des Moduls (0x57), der Oszillator läuft, das Oszillator-Stopp-Bit ist 0 (die Batterie hat gehalten).</p>
+          <p>Das Panel im PV-Monitor hat 240 × 280 Pixel mit gerundeten Ecken. Es läuft mit der Bibliothek TFT_eSPI, Farbreihenfolge BGR und 40 MHz SPI-Takt. Bei eingeschaltetem WLAN kann die Beleuchtung flackern, wenn der ESP32 den WLAN-Stromsparmodus nutzt.</p>
         </div>
       </li>
       <li>
@@ -268,19 +269,19 @@
       <table>
         <thead><tr><th>ESP32-Pin</th><th>Geht an</th><th>Aufgabe</th></tr></thead>
         <tbody>
-          <tr><td>GPIO39</td><td>Taster 1</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
-          <tr><td>GPIO34</td><td>Taster 2</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
-          <tr><td>GPIO35</td><td>Taster 3</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
+          <tr><td>GPIO39</td><td>Taste R (rechts)</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
+          <tr><td>GPIO34</td><td>Taste M (Mitte)</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
+          <tr><td>GPIO35</td><td>Taste L (links)</td><td>Eingang, 10 kΩ nach 3,3 V</td></tr>
           <tr><td>GPIO23</td><td>Display SDA</td><td>Bilddaten (SPI MOSI)</td></tr>
           <tr><td>GPIO18</td><td>Display SCL</td><td>Takt (SPI SCK)</td></tr>
-          <tr><td>GPIO22</td><td>Display BLK</td><td>Hintergrundbeleuchtung</td></tr>
+          <tr><td>GPIO15</td><td>Display BLK</td><td>Hintergrundbeleuchtung</td></tr>
           <tr><td>GPIO4</td><td>Display RES</td><td>Display zurücksetzen</td></tr>
           <tr><td>GPIO2</td><td>Display DC</td><td>Umschalten Befehl / Bilddaten</td></tr>
-          <tr><td>GPIO15</td><td>Display CS</td><td>Display auswählen</td></tr>
+          <tr><td>GPIO5</td><td>Display CS</td><td>Display auswählen</td></tr>
           <tr><td>GPIO17 (TX2)</td><td>MP3 RX</td><td>Befehle an das MP3-Modul</td></tr>
           <tr><td>GPIO16 (RX2)</td><td>MP3 TX</td><td>Antworten vom MP3-Modul</td></tr>
           <tr><td>GPIO21</td><td>RTC SDA</td><td>I²C-Daten der Uhr</td></tr>
-          <tr><td>GPIO19</td><td>RTC SCL</td><td>I²C-Takt der Uhr</td></tr>
+          <tr><td>GPIO22</td><td>RTC SCL</td><td>I²C-Takt der Uhr</td></tr>
           <tr><td>EN</td><td>3,3 µF nach GND</td><td>Automatischer Reset beim Flashen</td></tr>
           <tr><td>3V3</td><td>Display VCC, Taster-Widerstände, RTC VCC</td><td>3,3-V-Versorgung</td></tr>
           <tr><td>5V / VIN</td><td>5-V-Netz, MP3 VCC</td><td>Versorgung, Quelle fehlt bei Akkubetrieb</td></tr>
@@ -314,7 +315,7 @@
       aria: '30-poliges ESP32-DevKit',
       left: [['EN', 'EN'], ['GPIO36 · VP'], ['GPIO39 · VN', '39'], ['GPIO34', '34'], ['GPIO35', '35'], ['GPIO32'], ['GPIO33'],
              ['GPIO25'], ['GPIO26'], ['GPIO27'], ['GPIO14'], ['GPIO12'], ['GPIO13'], ['GND', 'GND'], ['VIN (5 V)', '5V']],
-      right: [['GPIO23', '23'], ['GPIO22', '22'], ['TX0'], ['RX0'], ['GPIO21', '21'], ['GPIO19', '19'], ['GPIO18', '18'], ['GPIO5'],
+      right: [['GPIO23', '23'], ['GPIO22', '22'], ['TX0'], ['RX0'], ['GPIO21', '21'], ['GPIO19'], ['GPIO18', '18'], ['GPIO5', '5'],
               ['GPIO17 · TX2', '17'], ['GPIO16 · RX2', '16'], ['GPIO4', '4'], ['GPIO2', '2'], ['GPIO15', '15'], ['GND', 'GND'], ['3V3', '3V3']]
     },
     b38: {
@@ -323,8 +324,8 @@
       left: [['3V3', '3V3'], ['EN', 'EN'], ['GPIO36 · SVP'], ['GPIO39 · SVN', '39'], ['GPIO34', '34'], ['GPIO35', '35'], ['GPIO32'],
              ['GPIO33'], ['GPIO25'], ['GPIO26'], ['GPIO27'], ['GPIO14'], ['GPIO12'], ['GND', 'GND'], ['GPIO13'],
              ['SD2'], ['SD3'], ['CMD'], ['5V', '5V']],
-      right: [['GND', 'GND'], ['GPIO23', '23'], ['GPIO22', '22'], ['TX'], ['RX'], ['GPIO21', '21'], ['GND'], ['GPIO19', '19'], ['GPIO18', '18'],
-              ['GPIO5'], ['GPIO17', '17'], ['GPIO16', '16'], ['GPIO4', '4'], ['GPIO0'], ['GPIO2', '2'], ['GPIO15', '15'],
+      right: [['GND', 'GND'], ['GPIO23', '23'], ['GPIO22', '22'], ['TX'], ['RX'], ['GPIO21', '21'], ['GND'], ['GPIO19'], ['GPIO18', '18'],
+              ['GPIO5', '5'], ['GPIO17', '17'], ['GPIO16', '16'], ['GPIO4', '4'], ['GPIO0'], ['GPIO2', '2'], ['GPIO15', '15'],
               ['SD1'], ['SD0'], ['CLK']]
     }
   };
@@ -346,7 +347,7 @@
       '<rect class="part" x="268" y="' + (U - 6) + '" width="44" height="12"/>' +
       '<text x="290" y="' + (U - 11) + '" text-anchor="middle">10 kΩ</text>' +
       '<circle class="f-key" cx="350" cy="' + R + '" r="3.5"/>' +
-      '<text class="t-sans" x="190" y="' + (R - 9) + '" text-anchor="end">Taster ' + n + '</text>';
+      '<text class="t-sans" x="190" y="' + (R - 9) + '" text-anchor="end">Taste ' + ['', 'R', 'M', 'L'][n] + '</text>';
   }
 
   function render(id) {
@@ -421,19 +422,22 @@
          '<text class="t-bad" x="346" y="' + (y5 + 50) + '" text-anchor="end">fehlt</text>';
 
     // Display
-    var d = at('right', '23'), y22 = at('right', '22'), y18 = at('right', '18'),
+    // Die Pins am Display stehen in der Reihenfolge der Board-Pins (23, 18, 5, 4, 2, 15), damit sich keine Leitung kreuzt.
+    // SCL (GPIO18) und CS (GPIO5) weichen am Board um je eine Pin-Zeile nach oben aus, damit CS nicht durch das MP3-Modul läuft.
+    var d = at('right', '23'), y18 = at('right', '18'), yCs = at('right', '5'),
         y4 = at('right', '4'), y2 = at('right', '2'), y15 = at('right', '15');
+    var ySck = y18 - PITCH, yCsUp = yCs - PITCH;
     s += '<path class="w disp" d="M680 ' + d + 'H1040"/>' +
-         '<path class="w disp" d="M680 ' + y22 + 'H1040"/>' +
-         '<polyline class="w disp" points="680,' + y18 + ' 980,' + y18 + ' 980,' + (d + 68) + ' 1040,' + (d + 68) + '"/>' +
-         '<polyline class="w disp" points="680,' + y4 + ' 995,' + y4 + ' 995,' + (d + 102) + ' 1040,' + (d + 102) + '"/>' +
-         '<polyline class="w disp" points="680,' + y2 + ' 1010,' + y2 + ' 1010,' + (d + 136) + ' 1040,' + (d + 136) + '"/>' +
-         '<polyline class="w disp" points="680,' + y15 + ' 1025,' + y15 + ' 1025,' + (d + 170) + ' 1040,' + (d + 170) + '"/>' +
+         '<polyline class="w disp" points="680,' + y18 + ' 690,' + y18 + ' 690,' + ySck + ' 980,' + ySck + ' 980,' + (d + 34) + ' 1040,' + (d + 34) + '"/>' +
+         '<polyline class="w disp" points="680,' + yCs + ' 705,' + yCs + ' 705,' + yCsUp + ' 992,' + yCsUp + ' 992,' + (d + 68) + ' 1040,' + (d + 68) + '"/>' +
+         '<polyline class="w disp" points="680,' + y4 + ' 1004,' + y4 + ' 1004,' + (d + 102) + ' 1040,' + (d + 102) + '"/>' +
+         '<polyline class="w disp" points="680,' + y2 + ' 1016,' + y2 + ' 1016,' + (d + 136) + ' 1040,' + (d + 136) + '"/>' +
+         '<polyline class="w disp" points="680,' + y15 + ' 1028,' + y15 + ' 1028,' + (d + 170) + ' 1040,' + (d + 170) + '"/>' +
          '<text class="t-mut" x="860" y="' + (d - 6) + '" text-anchor="middle">Bilddaten</text>' +
-         '<text class="t-mut" x="860" y="' + (y22 - 6) + '" text-anchor="middle">Beleuchtung</text>' +
-         '<text class="t-mut" x="830" y="' + (y18 - 6) + '" text-anchor="middle">Takt</text>' +
+         '<text class="t-mut" x="860" y="' + (y15 - 6) + '" text-anchor="middle">Beleuchtung</text>' +
+         '<text class="t-mut" x="830" y="' + (ySck - 6) + '" text-anchor="middle">Takt</text>' +
          '<rect class="part" x="1040" y="' + (d - 80) + '" width="150" height="272" rx="4"/>';
-    [['VCC', -54], ['GND', -24], ['SDA', 0], ['BLK', 34], ['SCL', 68], ['RES', 102], ['DC', 136], ['CS', 170]].forEach(function (p) {
+    [['VCC', -54], ['GND', -24], ['SDA', 0], ['SCL', 34], ['CS', 68], ['RES', 102], ['DC', 136], ['BLK', 170]].forEach(function (p) {
       s += '<text x="1048" y="' + (d + p[1] + 4) + '">' + p[0] + '</text>';
     });
     s += '<rect class="screen" x="1096" y="' + d + '" width="80" height="80" rx="3"/>' +
@@ -459,23 +463,24 @@
          '<text class="t-mut" x="924" y="' + (m - 12) + '">Lautsprecher</text>';
 
     // Uhr-Modul (RTC, DS3231 auf ZS-042) über I2C; SQW und 32K bleiben frei
-    var r = at('right', '21'), y19 = at('right', '19');
-    s += '<path class="w rtc" d="M680 ' + r + 'H852M680 ' + y19 + 'H852"/>' +
+    // SCL (GPIO22) liegt am Board über SDA (GPIO21); die Zeile SCL steht deshalb oben im Kasten.
+    var r = at('right', '21'), yScl = at('right', '22');
+    s += '<path class="w rtc" d="M680 ' + r + 'H852M680 ' + yScl + 'H852"/>' +
          '<text class="t-mut" x="740" y="' + (r - 6) + '" text-anchor="middle">I²C-Daten</text>' +
-         '<text class="t-mut" x="740" y="' + (y19 - 6) + '" text-anchor="middle">I²C-Takt</text>' +
-         '<rect class="part" x="852" y="' + (r - 84) + '" width="114" height="' + (y19 - r + 98) + '" rx="4"/>' +
+         '<text class="t-mut" x="740" y="' + (yScl - 6) + '" text-anchor="middle">I²C-Takt</text>' +
+         '<rect class="part" x="852" y="' + (yScl - 18) + '" width="114" height="' + (r - yScl + 32) + '" rx="4"/>' +
          '<text class="t-sans" x="860" y="' + (r - 66) + '">Uhr (RTC)</text>' +
          '<text class="t-mut" x="860" y="' + (r - 52) + '">DS3231 · ZS-042</text>' +
          '<text x="860" y="' + (r - 36) + '">VCC</text><text x="860" y="' + (r - 16) + '">GND</text>' +
-         '<text x="860" y="' + (r + 4) + '">SDA</text><text x="860" y="' + (y19 + 4) + '">SCL</text>' +
+         '<text x="860" y="' + (r + 4) + '">SDA</text><text x="860" y="' + (yScl + 4) + '">SCL</text>' +
          '<g text-anchor="end"><text class="t-mut" x="958" y="' + (r - 36) + '">SQW</text>' +
          '<text class="t-mut" x="958" y="' + (r - 16) + '">32K</text></g>' +
          '<path class="w p33" d="M842 ' + (r - 40) + 'H852"/>' + tag(798, r - 40, 'p33', '3V3') +
          '<path class="w pg" d="M842 ' + (r - 20) + 'H852"/>' + tag(798, r - 20, 'pg', 'GND');
 
     var h = c + 84 + 10 - 22;
-    var label = 'Verdrahtung für das ' + b.aria + ': drei Taster an GPIO39, 34 und 35, Display an GPIO23, 22, 18, 4, 2 und 15, ' +
-                'MP3-Modul an GPIO17 und 16, Uhr-Modul (RTC) an GPIO21 und 19. ' +
+    var label = 'Verdrahtung für das ' + b.aria + ': die Tasten R, M und L an GPIO39, 34 und 35, Display an GPIO23, 18, 5, 4, 2 und 15, ' +
+                'MP3-Modul an GPIO17 und 16, Uhr-Modul (RTC) an GPIO21 und 22. ' +
                 'Zwischen dem Akku-Lademodul (4,2 V) und dem 5-V-Eingang des Boards fehlt ein Wandler.';
     document.getElementById('sheet').innerHTML =
       '<svg viewBox="20 22 1180 ' + h + '" role="img" aria-label="' + label + '">' + s + '</svg>';

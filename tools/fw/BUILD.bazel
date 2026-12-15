@@ -1,0 +1,29 @@
+# PC programs for the firmware-side platform-neutral code (src/core/sched, src/core/input,
+# src/hal/panel.h): tests. Built with the PC compiler (@host_gcc) through host_cc_binary
+# (//tools/toolchain:host_binary.bzl): ".\bz.ps1 build //..." builds them under the default
+# esp32 configuration too (the inner cc_binary is host-only and skipped there).
+#
+#   bz build //tools/fw:test
+#   bz run //tools/fw:test                         tests (exit 0 = all green)
+
+load("//src/core:core.bzl", "CORE_COPTS")
+load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
+
+# Tests: panel geometry (test_panel.cpp, rounded corners), scheduler (test_sched.cpp, fake
+# clock) and button debouncer (test_input.cpp).
+host_cc_binary(
+    name = "test",
+    srcs = [
+        "test.cpp",
+        "test_input.cpp",
+        "test_panel.cpp",
+        "test_sched.cpp",
+        "test_util.h",
+    ],
+    copts = CORE_COPTS,
+    deps = [
+        "//src/core/input",
+        "//src/core/sched",
+        "//src/hal:panel",
+    ],
+)

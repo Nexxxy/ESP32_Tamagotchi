@@ -1,0 +1,15 @@
+# Partition table of the firmware (4 MB flash, no OTA).
+#
+# - No otadata partition: the bootloader starts the "factory" app directly.
+# - factory: the single app slot (3.625 MB), for code and graphics constants.
+# - log: raw data partition (custom subtype 0x40) for the persistent event ring
+#   (plan task F6); nothing uses it yet.
+# - coredump: core dump to flash (sdkconfig option is on).
+# - Offsets and sizes are listed explicitly; app offset 0x10000 is the image
+#   rule's app_offset (tools/esp/image.bzl).
+#
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000
+factory,  app,  factory,  0x10000,  0x3A0000
+log,      data, 0x40,     0x3B0000, 0x40000
+coredump, data, coredump, 0x3F0000, 0x10000

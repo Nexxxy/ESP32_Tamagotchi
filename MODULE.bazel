@@ -30,6 +30,13 @@ host_toolchain = use_repo_rule("//tools/toolchain:host_toolchain.bzl", "host_too
 
 host_toolchain(name = "host_gcc")
 
+# Project id for the NexLogMonitor boot marker: read from .dbgmon.json in the repo root
+# (libs/NexLogMonitor/dbgmon_project.bzl, local repo rule, never vendored); provides the
+# NEXLOG_PROJECT_ID define used by //libs/NexLogMonitor.
+dbgmon_project = use_repo_rule("//libs/NexLogMonitor:dbgmon_project.bzl", "dbgmon_project")
+
+dbgmon_project(name = "dbgmon_project")
+
 register_toolchains(
     "//tools/toolchain:xtensa_esp32",
     "//tools/toolchain:host_x86_64_windows",

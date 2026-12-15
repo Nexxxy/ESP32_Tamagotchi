@@ -175,7 +175,7 @@ Branch und Entwurf werden nie automatisch angelegt, sondern auf Nachfrage.
 
 **Der Entwurf** liegt als `plan/draft_<slug>.md`; es gibt **höchstens einen**
 (ein zweiter Start verweist auf den offenen). Er ist kurz (Grenze rund
-**300 Zeilen**, darüber ist das Feature zu groß geschnitten) und zeigt den
+**500 Zeilen**, darüber ist das Feature zu groß geschnitten) und zeigt den
 Stand der Idee: überschreiben statt anhängen, nur bei Ergebnissen
 aktualisieren, nicht bei Zwischenständen. Kopf: Branch (falls vorhanden) und
 `Basis <Commit>`. Abschnitte: Ziel bzw. Problem, Lösungsskizze,
@@ -221,7 +221,7 @@ Python-Standardbibliothek:
   Notes, Überschriften und Block-IDs; prüft Frontmatter gegen das Vokabular
   aus Abschnitt 2 und meldet zu große Notes. Für Entwürfe gilt: höchstens
   ein `plan/draft_*.md` (sonst Fehler), ein `draft_*.md` außerhalb von
-  `plan/` ist ein Fehler, ein Entwurf über rund 300 Zeilen ein Hinweis.
+  `plan/` ist ein Fehler, ein Entwurf über rund 500 Zeilen ein Hinweis.
   **Testzahlen** („N Tests", „Tests: N", „+N Tests", „N passed") sind in
   jeder Note ein Fehler — diese Prüfung kennt keinen Ausnahme-Marker. **Satzreste** in arch/spec —
   eine Zeile, die mit einem Komma oder mit `und**` beginnt — meldet er als

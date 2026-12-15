@@ -50,9 +50,16 @@ möglich. Das Menü ist versteckt: Es gibt keinen sichtbaren Eintrag dafür.
 
 ## Zimmer
 
-Der Hauptbildschirm ([[konzept_spiel#Präsentation]]). Ei-Phase, Schlaf,
-Nickerchen, Betreuung (leeres Zimmer), Engel und Tot sind Varianten des
-Zimmers, keine eigenen Screens.
+Der Hauptbildschirm ([[konzept_spiel#Präsentation]]). Ei-Phase, Schlaf und
+Nickerchen sind Varianten des Zimmers, keine eigenen Screens. Die Tasten
+wirken in jeder Variante gleich (Tabelle). Das gilt auch für das volle
+Aktionsmenü im Ei: Welche Aktion das Spiel dort ablehnt (z. B. Baden), regelt
+die Spiellogik, nicht die Tastenbelegung.
+
+Betreuung, Engel und Tot gehören nicht zum Zimmer, jede ist eine eigene Szene
+mit eigener Belegung: In der Betreuung zählen alle drei Tasten nur für den
+Sperrcode ([[#Betreuung und Sperrcode]]), bei Engel und Tot geht nur der Reset
+([[#Reset]]).
 
 | Taste | Wirkung |
 |---|---|
@@ -142,8 +149,8 @@ Abgabe immer.
 
 Nach 2 Minuten ohne Tastendruck geht das Display aus, damit das Gerät
 Strom spart. Das Tier lebt in dieser Zeit ganz normal weiter. Jede Taste
-schaltet das Display wieder ein und zeigt das Zimmer (in der Betreuung das
-leere Zimmer); dieser erste Druck löst sonst nichts aus, ein offenes Menü
+schaltet das Display wieder ein und zeigt das Zimmer (in der Betreuung, bei
+Engel und Tot deren eigene Szene); dieser erste Druck löst sonst nichts aus, ein offenes Menü
 ist danach geschlossen.
 
 Das gilt in jedem Screen, auch in einem Minispiel: Es wird dann abgebrochen
@@ -152,7 +159,7 @@ und zählt nicht (kein Spaß, keine Fitness-Kosten).
 ## Reset
 
 Der Reset beendet das laufende Leben und führt zu „Neu“. Er geht nur im
-Zimmer, auch im Engel- und im Tot-Bild, und ist bewusst schwer auszulösen,
+Zimmer sowie in der Engel- und der Tot-Szene und ist bewusst schwer auszulösen,
 damit er nicht aus Versehen passiert:
 
 1. L und R zusammen 6 s halten,
@@ -166,8 +173,6 @@ Loslassen passiert).
 
 - **Abholen aus der Betreuung:** Gibt es eine Abhol-Animation, bevor das Zimmer
   erscheint?
-- **Tasten in den Zimmer-Varianten:** Welche Tasten gelten in Ei-Phase,
-  Schlaf, Nickerchen und Betreuung (im Engel- und Tot-Bild nur der Reset)?
 - **Uhr stellen:** Wie sieht ein Screen zum Stellen der Uhr aus? Bis dahin
   zeigt das Gerät bei ungültiger Uhr „Uhr stellen“, gestellt wird über den PC
   ([[decisions]]).

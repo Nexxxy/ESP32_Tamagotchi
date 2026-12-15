@@ -18,21 +18,23 @@ Bedienung: [[howto_build_flash]]. Das Warum steht in [[decisions]], Messungen in
 | Ziel | Regel | Ergebnis |
 |---|---|---|
 | `//h:headers` | `idf_headers` | `h/*.h` als `-Ih`; plattformneutral |
-| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers`, `//libs/arduino_esp32` und dem Logger `//libs/NexLogMonitor` ([[arch_build_libs#Logging-Libs]]) |
+| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`, `app.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers`, `//libs/arduino_esp32`, dem Logger `//libs/NexLogMonitor` ([[arch_build_libs#Logging-Libs]]) und den eigenen Modulen `//src/core/sched`, `//src/visu` (bringt `//libs/LUXEL`, [[arch_visu]]) und `//src/hal` (mit `//src/core/input`, [[arch_firmware]]) |
 | `//src:firmware` | `esp32_link` | `bazel-bin/src/firmware.elf` und `firmware.map` |
-| `//src:image` | `esp32_image` | `bazel-bin/src/image/{bootloader,partitions,boot_app0,firmware}.bin` |
+| `//src:image` | `esp32_image` | `bazel-bin/src/image/{bootloader,partitions,firmware}.bin`, mit der eigenen Partitionstabelle `//tools/esp:partitions.csv` ohne `boot_app0.bin` ([[#Partitionstabelle]]) |
 | `//src:flash` | `esp32_flash` | Starter zum Flashen (nur mit `bz run`) |
 | `//src:monitor` | `esp32_monitor` | Starter für den seriellen Monitor (nur mit `bz run`) |
 
 Alle Ziele außer `//h:headers` tragen `target_compatible_with =
 ["//platforms:mcu_esp32"]`. `src/main.cpp` ist ein Arduino-Sketch (`setup()` und
-`loop()`), der `h/app_config.h` (`APP_SERIAL_BAUD`, `APP_GREETING`) einbindet:
-Er öffnet die serielle Schnittstelle mit `APP_SERIAL_BAUD`, übergibt sie mit
+`loop()`), der nur `app::boot()` bzw. `app::run()` aus `src/app.cpp` ruft. Die
+Verdrahtung ([[arch_firmware]]) öffnet die serielle Schnittstelle mit
+`APP_SERIAL_BAUD` aus `h/app_config.h`, übergibt sie mit
 `Log::setGlobalOutputDev(&Serial)` an NexLogMonitor (das schreibt den Boot-Marker
-`#NEXLOG BOOT reason=…`) und loggt im Sekundentakt mit `Log::info` eine Zeile
-`Hello ESP32 NodeMCU #<Zähler>`. Die Firmware loggt nur über NexLogMonitor, nie
-per `Serial.print`. Firmware-Deklaration und `cc_library` sind getrennte Ziele
-(kein Makro, das beides verbindet).
+`#NEXLOG BOOT reason=… project=<id>`), startet Display, Timer, Tasten und die
+Zimmer-Demo und loggt im
+Sekundentakt eine Zeile `alive #<Zähler> …`. Die Firmware loggt nur über
+NexLogMonitor, nie per `Serial.print`. Firmware-Deklaration und `cc_library` sind
+getrennte Ziele (kein Makro, das beides verbindet).
 
 ## Link-Regel `esp32_link`
 
@@ -65,20 +67,39 @@ entsteht nur, wenn Bazel die Zeile für zu lang hält. Ausgaben: `<name>.elf` un
 ## Image-Regel `esp32_image`
 
 `tools/esp/image.bzl` erzeugt aus dem Firmware-ELF und dem Bootloader-ELF des SDK
-vier Dateien in `<paket>/<zielname>/` (feste Namen):
+drei Dateien in `<paket>/<zielname>/` (feste Namen), mit gesetztem Attribut
+`boot_app0` eine vierte:
 
 | Datei | Entsteht durch |
 |---|---|
 | `bootloader.bin` | `esptool.py elf2image` aus `bootloader_dio_40m.elf` |
-| `partitions.bin` | `gen_esp32part.py -q` aus der Partitionstabelle (Standard: `default.csv` des Frameworks) |
-| `boot_app0.bin` | Symlink-Aktion auf die fertige Datei des Frameworks (Windows ohne `--windows_enable_symlinks`: Kopie) |
+| `partitions.bin` | `gen_esp32part.py -q` aus der Partitionstabelle (Attribut `partition_table`; Standard: `default.csv` des Frameworks) |
+| `boot_app0.bin` | nur mit Attribut `boot_app0`: Symlink-Aktion auf die fertige Datei (Inhalt der `otadata`-Partition; Windows ohne `--windows_enable_symlinks`: Kopie) |
 | `firmware.bin` | `esptool.py elf2image` mit `--elf-sha256-offset` aus dem Firmware-ELF |
 
 Die Befehlszeilen entsprechen denen von PlatformIO (gleiche Argumente in gleicher
 Reihenfolge); das Python läuft direkt als Programm der Aktion
-(`ctx.actions.run`), ohne Bash. Python, `esptool.py`, `gen_esp32part.py`,
-`default.csv` und `boot_app0.bin` kommen aus `@esp_tools`
-([[arch_build_toolchain]]).
+(`ctx.actions.run`), ohne Bash. Python, `esptool.py`, `gen_esp32part.py` und die
+Standard-`default.csv` kommen aus `@esp_tools` ([[arch_build_toolchain]]).
+
+### Partitionstabelle
+
+`//src:image` setzt `partition_table = "//tools/esp:partitions.csv"` (eigene CSV,
+von `tools/esp/BUILD.bazel` exportiert) und lässt `boot_app0` weg. Die Tabelle hat
+keine OTA-Aufteilung:
+
+| Name | Typ / Subtyp | Offset | Größe | Zweck |
+|---|---|---|---|---|
+| `nvs` | `data` / `nvs` | `0x9000` | `0x5000` (20 KB) | Spielstand und Einstellungen |
+| `factory` | `app` / `factory` | `0x10000` | `0x3A0000` (3712 KB) | die einzige App |
+| `log` | `data` / `0x40` | `0x3B0000` | `0x40000` (256 KB) | Rohpartition für den Ereignis-Ring (Vorhaben „Firmware-Architektur“ in [[todo]]), noch ungenutzt |
+| `coredump` | `data` / `coredump` | `0x3F0000` | `0x10000` (64 KB) | Coredump im Flash |
+
+Ohne `otadata` startet der Bootloader die `factory`-App; ein Rest in dem Bereich bei
+`0xe000` wird ignoriert. Das Flashen löscht nur die geschriebenen Bereiche, andere
+Partitionen behalten ihren Inhalt: `log` ist nicht als gelöscht anzunehmen (der
+Ring prüft Kopf und Magic selbst, Vorhaben „Firmware-Architektur“ in [[todo]]). `nvs` liegt wie in der
+`default.csv` des Frameworks an `0x9000`.
 
 Board-Werte und Offsets sind Attribute mit den Standardwerten des Boards
 `nodemcu-32s`; der Kopfkommentar der Regel nennt die Herkunft jedes Werts und was
@@ -87,15 +108,16 @@ bei einem anderen Board zu ändern ist:
 | Attribut | Standard |
 |---|---|
 | `chip`, `flash_mode`, `flash_freq`, `flash_size` | `esp32`, `dio`, `40m`, `4MB` |
-| `bootloader_offset`, `partitions_offset`, `boot_app0_offset`, `app_offset` | `0x1000`, `0x8000`, `0xe000`, `0x10000` |
+| `bootloader_offset`, `partitions_offset`, `boot_app0_offset`, `app_offset` | `0x1000`, `0x8000`, `0xe000`, `0x10000`; `boot_app0_offset` wirkt nur mit `boot_app0` |
 | `elf_sha256_offset` | `0xb0` |
 | `bootloader_elf`, `partition_table` | `//libs/pIO-IDF:bootloader`, `@esp_tools//:partitions/default.csv` |
+| `boot_app0` | kein Standard (optionales Label, z. B. `@esp_tools//:partitions/boot_app0.bin`); ohne Angabe gibt es keine `boot_app0.bin` |
 
 Ein anderer Flash-Modus oder -Takt braucht den passenden Bootloader-ELF (das
 SDK-Paket enthält nur `dio`/`40m`), ein anderer Chip andere Offsets, ein eigenes
 SDK und eine eigene Toolchain. Die Offsets und Flash-Parameter gehen nur in den
-Provider **`EspImageInfo`** (`bootloader`, `partitions`, `boot_app0`, `firmware`
-als Dateien, dazu die vier Offsets, `chip`, `flash_mode`, `flash_freq`,
+Provider **`EspImageInfo`** (`bootloader`, `partitions`, `boot_app0` (oder `None`),
+`firmware` als Dateien, dazu die vier Offsets, `chip`, `flash_mode`, `flash_freq`,
 `flash_size`); die Image-Dateien selbst hängen nicht von den Offsets ab.
 **`EspToolsInfo`** (aus `@esp_tools`) trägt `python` (absoluter Pfad),
 `esptool`, `esptool_files` und `gen_esp32part`.
@@ -123,10 +145,12 @@ stehen trotzdem in den Runfiles, damit `bz run` sie zuerst baut.
 <python> esptool.py --chip <chip> --port <PORT> --baud <baud>
          --before <before> --after <after> write_flash -z
          --flash_mode <mode> --flash_freq <freq> --flash_size <size>
-         <off> bootloader.bin <off> partitions.bin <off> boot_app0.bin <off> firmware.bin
+         <off> bootloader.bin <off> partitions.bin [<off> boot_app0.bin] <off> firmware.bin
 ```
 
-Chip, Flash-Parameter, Offsets und Dateien kommen aus `EspImageInfo`.
+Chip, Flash-Parameter, Offsets und Dateien kommen aus `EspImageInfo`; `boot_app0.bin`
+wird nur geschrieben, wenn das Image sie hat. Für `//src:image` sind das
+`0x1000 bootloader.bin`, `0x8000 partitions.bin`, `0x10000 firmware.bin`.
 
 **`esp32_monitor`** (Attribut `baud` 115200) startet ohne laufenden debugMonitor
 `<python> -m serial.tools.miniterm <PORT> <baud>` (pyserial aus dem
@@ -195,18 +219,21 @@ Port hält, folgt ein Hinweis darauf.
 ## Prüfung gegen die Referenz
 
 `tools/ps/verify-image.ps1` (Parameter `-BinDir`, Standard `bazel-bin\src\image`;
-`-Strict`; schreibt nichts) vergleicht die Images mit dem PlatformIO-Referenzpaket
-`tools/ref-pio/`:
+`-PartitionCsv`, Standard `tools\esp\partitions.csv`; `-Strict`; schreibt außer einer
+temporären Datei nichts) prüft die Images:
 
-- `bootloader.bin`, `partitions.bin` und `boot_app0.bin` exakt (SHA-256 und Größe)
-  gegen `tools/ref-pio/artifacts/sha256.txt`;
+- `bootloader.bin` exakt (SHA-256 und Größe) gegen das PlatformIO-Referenzpaket
+  `tools/ref-pio/artifacts/sha256.txt`;
+- `partitions.bin` byte-gleich zu einem frischen Lauf von `gen_esp32part.py` über die
+  eigene CSV (Python und Skript aus `ESP_PYTHON` und `ESP_FRAMEWORK_DIR`, also nur in
+  der aktivierten Umgebung); ein `boot_app0.bin` gibt es nicht und wird nicht geprüft;
 - `firmware.bin` mit Maske gegen den Golden-Hash in
   `tools/ref-pio/artifacts/firmware_masked_sha256.txt`: Vor dem Hashen werden die
   Bytes `[0xb0,0xd0)` (SHA-256 des ELF) und die letzten 33 Bytes (Prüfsummenbyte und
   angehängter Image-Hash) auf null gesetzt.
 
-Exit 1 bei Abweichung einer der drei exakten Dateien, einer fehlenden Datei oder
-unlesbarer Referenz; weicht nur `firmware.bin` ab, warnt das Skript mit Hinweis
+Exit 1 bei Abweichung von `bootloader.bin` oder `partitions.bin`, einer fehlenden
+Datei, unlesbarer Referenz oder fehlendem Python bzw. `gen_esp32part.py`; weicht nur `firmware.bin` ab, warnt das Skript mit Hinweis
 auf den Framework-Pfad und endet mit Exit 0, mit `-Strict` mit Exit 1. Der
 Golden-Hash gilt nur für einen Build mit dem Framework-Pfad der Referenz
 (`C:/Users/<Benutzer>/.platformio/packages/framework-arduinoespressif32`) und dem

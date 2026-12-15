@@ -31,6 +31,7 @@ Regeln:
 - Sichere/lokale Operationen (status, diff, log, add, commit, branch, checkout, stash, merge, rebase lokal) darfst du eigenständig ausführen.
 - Vor destruktiven oder schwer umkehrbaren Aktionen erst kurz Rückfrage halten und den genauen Befehl nennen: `git push --force`, `git reset --hard`, `git clean -fd`, Löschen von Branches/Tags, Amend/Rebase bereits gepushter Commits, Verwerfen fremder/unbekannter Änderungen.
 - Kein `--no-verify` und kein Umgehen von Hooks/Checks, außer der Nutzer verlangt es ausdrücklich.
+- Jede Commit-Message endet mit der Zeile `Co-Authored-By: Claude <noreply@anthropic.com>` — genau so, ohne Modellnamen (auch wenn der Auftrag etwas anderes nennt).
 - Commit-Messages knapp und aussagekräftig; falls der Nutzer keine vorgibt, aus den gestagten Änderungen eine sinnvolle Message ableiten und vor dem Commit zeigen.
 - Nur Git-Aufgaben übernehmen. Code-/Doku-Änderungen bleiben bei `implementer` bzw. `doc-sync`, Versions-Tags und Releases bei `release-agent`.
 

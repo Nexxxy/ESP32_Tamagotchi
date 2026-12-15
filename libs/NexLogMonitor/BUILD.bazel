@@ -7,10 +7,15 @@
 #                   defines __ESP32__ gilt auch fuer Abhaengige (Log.h braucht es fuer
 #                   setGlobalOutputDev(HardwareSerial*)); __LOG_LEVEL_DEBUG nur beim
 #                   Bauen der Lib (local_defines, schaltet alle vier Kanaele frei).
+#                   NEXLOG_DEFINES (NEXLOG_PROJECT_ID="<uuid>") also only applies to the lib
+#                   build (local_defines): Log.cpp appends " project=<id>" to the boot marker.
+#                   The id comes from .dbgmon.json in the repo root via the repo rule
+#                   @dbgmon_project (dbgmon_project.bzl, referenced in MODULE.bazel).
 #                   Log.h bindet <SoftwareSerial.h> ein, daher //libs/SoftwareSerial.
 #
 # Compile-Flags unveraendert aus der Toolchain (C++ mit -std=gnu++11 wie der Core).
 
+load("@dbgmon_project//:defs.bzl", "NEXLOG_DEFINES")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//tools/idf:idf.bzl", "idf_headers")
 
@@ -33,7 +38,7 @@ cc_library(
         "LogOut_ESP32.cpp",
     ],
     defines = ["__ESP32__"],
-    local_defines = ["__LOG_LEVEL_DEBUG"],
+    local_defines = ["__LOG_LEVEL_DEBUG"] + NEXLOG_DEFINES,
     target_compatible_with = _ESP32_ONLY,
     visibility = ["//visibility:public"],
     deps = [

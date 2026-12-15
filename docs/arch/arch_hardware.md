@@ -9,10 +9,12 @@ status: aktuell
 Ist-Stand der Schaltung: welche Bauteile an welchen Pins des ESP32 hängen und
 wie das Gerät mit Strom versorgt wird. Präsens, datumsfrei. Was nicht gesichert
 ist, steht gekennzeichnet in [[#Offene Punkte]] — nicht als Tatsache. Die
-Display-Verdrahtung ist am Aufbau des Schwesterprojekts „ESP32 PV-Monitor“
-(gleiches Board, gleiches Display) bestätigt. Die Tasten L, M und R aus Spielersicht beschreibt
-[[konzept_spiel_bedienung]]; das Build-Target und die Firmware-Seite stehen in
-[[arch_build_firmware]].
+Display-Pins MOSI, SCK, DC und RES sowie die Panel-Einstellungen sind am Aufbau
+des Schwesterprojekts „ESP32 PV-Monitor“ (gleiches Board, gleiches Display)
+bestätigt; CS und Backlight liegen auf anderen Pins als dort. Die gesamte
+Belegung (Display, Uhr, Tasten) ist am Board geprüft. Die Tasten L, M und R aus Spielersicht beschreibt
+[[konzept_spiel_bedienung]]; die Firmware-Seite der Tasten steht in
+[[arch_firmware#Tasten]], das Build-Target in [[arch_build_firmware]].
 
 Die interaktive Darstellung (SVG-Schaltplan mit Umschalter für beide
 Board-Layouts, Bewertung, Pinbelegung) liegt als eigenständige Seite neben
@@ -27,7 +29,7 @@ nicht im KiCad-Bild; die Schaltplan-Seite führt es zusätzlich.
 | Bauteil | Aufgabe |
 |---|---|
 | ESP32-Board (NodeMCU-32S, Modul ESP32-WROOM-32) | Liest die Taster, steuert das Display, schickt dem MP3-Modul Befehle |
-| 3 Taster | Verbinden beim Drücken den Pin mit GND; je ein 10-kΩ-Widerstand nach 3,3 V hält den Pin sonst auf HIGH |
+| 3 Taster (L, M, R) | Verbinden beim Drücken den Pin mit GND; je ein 10-kΩ-Widerstand nach 3,3 V hält den Pin sonst auf HIGH |
 | TFT-Display ST7789 | Farbbildschirm; Bilddaten über SPI (Daten und Takt) plus vier Steuerleitungen |
 | MP3-Modul | Spielt Tondateien von einer SD-Karte ab, eingebauter Verstärker für den Lautsprecher |
 | Lautsprecher | Nur an SPK+ und SPK− des MP3-Moduls; 4 bis 8 Ω, höchstens 3 W |
@@ -45,19 +47,19 @@ Gilt für beide Board-Layouts, denn die GPIO-Nummern sind gleich.
 
 | ESP32-Pin | Geht an | Aufgabe |
 |---|---|---|
-| GPIO39 | Taster (Zuordnung offen) | Eingang, 10 kΩ nach 3,3 V |
-| GPIO34 | Taster (Zuordnung offen) | Eingang, 10 kΩ nach 3,3 V |
-| GPIO35 | Taster (Zuordnung offen) | Eingang, 10 kΩ nach 3,3 V |
+| GPIO39 | Taste R (rechts) | Eingang, 10 kΩ nach 3,3 V |
+| GPIO34 | Taste M (Mitte) | Eingang, 10 kΩ nach 3,3 V |
+| GPIO35 | Taste L (links) | Eingang, 10 kΩ nach 3,3 V |
 | GPIO23 | Display SDA | Bilddaten (SPI MOSI) |
 | GPIO18 | Display SCL | Takt (SPI SCK) |
-| GPIO22 | Display BLK | Hintergrundbeleuchtung (an bei HIGH) |
+| GPIO15 | Display BLK | Hintergrundbeleuchtung (an bei HIGH) |
 | GPIO4 | Display RES | Display zurücksetzen |
 | GPIO2 | Display DC | Umschalten Befehl / Bilddaten |
-| GPIO15 | Display CS | Display auswählen |
+| GPIO5 | Display CS | Display auswählen |
 | GPIO17 (TX2) | MP3-Modul RX | Befehle an das MP3-Modul |
 | GPIO16 (RX2) | MP3-Modul TX | Antworten vom MP3-Modul |
 | GPIO21 | Uhr-Modul SDA | I²C-Daten der Uhr |
-| GPIO19 | Uhr-Modul SCL | I²C-Takt der Uhr |
+| GPIO22 | Uhr-Modul SCL | I²C-Takt der Uhr |
 | EN | 3,3 µF nach GND | Automatischer Reset beim Flashen |
 | 3V3 | Display VCC, Taster-Widerstände, Uhr-Modul VCC | 3,3-V-Versorgung |
 | 5V (beim DevKit „VIN") | 5-V-Netz, MP3-Modul VCC | Versorgung des MP3-Moduls |
@@ -68,44 +70,62 @@ Die Verdrahtung im Einzelnen:
 - **Taster:** GPIO34, 35 und 39 sind reine Eingangspins ohne internen Pull-up.
   Die drei externen 10-kΩ-Widerstände nach 3,3 V sind deshalb nötig. Ungedrückt
   liest der ESP32 HIGH, gedrückt LOW (Taster schaltet nach GND). Diese Pins
-  können den ESP32 aus dem Tiefschlaf wecken.
+  können den ESP32 aus dem Tiefschlaf wecken. Die Zuordnung L = GPIO35,
+  M = GPIO34 und R = GPIO39 ist am Gerät ermittelt (jede Taste gedrückt, die
+  Log-Zeile gelesen); sie steht in `h/app_config.h` (`APP_BUTTON_PIN_L/M/R`).
 - **Display:** SDA an GPIO23 (MOSI) und SCL an GPIO18 (SCK) sind die schnellen
   SPI-Pins des ESP32 (Port VSPI). VCC liegt an 3V3, GND an Masse. Die vier
-  Steuerleitungen: CS an GPIO15, DC an GPIO2, RES an GPIO4, BLK an GPIO22 (die
+  Steuerleitungen: CS an GPIO5, DC an GPIO2, RES an GPIO4, BLK an GPIO15 (die
   Beleuchtung ist bei HIGH an). MISO ist nicht verdrahtet, das Display wird nur
-  beschrieben, nie gelesen. Die Belegung ist am Aufbau des PV-Monitor-Projekts
-  bestätigt, Details in [[#Display]].
+  beschrieben, nie gelesen. Die Belegung ist am Board geprüft, Details in
+  [[#Display]].
 - **MP3-Modul:** hängt an der zweiten seriellen Schnittstelle (UART2). Die
   Leitungen laufen über Kreuz: TX2 (GPIO17) an RX des Moduls, RX2 (GPIO16) an
   TX. VCC liegt am 5-V-Netz. Der USB-Anschluss zum Flashen bleibt frei.
-- **Uhr-Modul (RTC):** hängt am I²C-Bus, SDA an GPIO21, SCL an GPIO19; VCC liegt
-  an 3V3, GND an Masse. GPIO22, der Arduino-Standard für SCL, bleibt dem
-  Display-BLK vorbehalten. VCC gehört an 3V3, nicht an 5V: Das Modul hat eigene
-  Pull-ups an SDA und SCL, an 3,3 V ziehen sie die Leitungen nur auf 3,3 V, das
-  verträgt der ESP32. Die Wahl der Pins und des Bausteins steht in
-  [[decisions]].
+- **Uhr-Modul (RTC):** hängt am I²C-Bus, SDA an GPIO21, SCL an GPIO22 (beides
+  die Arduino-Standard-Pins für I²C); VCC liegt an 3V3, GND an Masse. Am Board
+  geprüft: Der I²C-Scan findet die Uhr (0x68) und das EEPROM des Moduls (0x57),
+  der Oszillator läuft, das Oszillator-Stopp-Bit (OSF) ist 0 (die Batterie hat
+  gehalten), die Temperatur ist plausibel. VCC gehört an 3V3, nicht an 5V: Das
+  Modul hat eigene Pull-ups an SDA und SCL, an 3,3 V ziehen sie die Leitungen
+  nur auf 3,3 V, das verträgt der ESP32. Die Wahl der Pins und des Bausteins
+  steht in [[decisions]].
 - **Lautsprecher:** beide Drähte ausschließlich an SPK+ und SPK− des
   MP3-Moduls, keiner an GND (eine Verbindung zu GND kann den Verstärker des
   Moduls beschädigen).
-- **Start-Pins:** GPIO2 und GPIO15 liest der ESP32 beim Einschalten aus
-  (Strapping-Pins). Mit einem Display daran funktioniert das normalerweise. An
-  GPIO2 hängt zusätzlich die blaue LED des Boards, sie flackert mit. Startet
-  das Flashen einmal nicht, ist GPIO2 der erste Verdächtige.
+- **Start-Pins:** GPIO2 (DC), GPIO5 (CS) und GPIO15 (BLK) liest der ESP32 beim
+  Einschalten aus (Strapping-Pins). GPIO5 bestimmt das SDIO-Timing, hat einen
+  internen Pull-up, und CS ruht auf HIGH, das passt. GPIO15 (MTDO) mit LOW
+  beim Start würde nur die ROM-Bootmeldungen unterdrücken, auch dort liegt ein
+  interner Pull-up. Mit dem Display an diesen Pins startet und flasht das Board
+  (am Board geprüft). Im Deep Sleep hält GPIO15 den Pegel (Backlight aus),
+  ebenso CS und RES. An GPIO2 hängt zusätzlich die blaue LED des Boards, sie
+  flackert mit. Startet das Flashen einmal nicht, ist GPIO2 der erste
+  Verdächtige.
 
 ## Display
 
 Panel und Ansteuerung sind am funktionierenden Aufbau des Schwesterprojekts
 „ESP32 PV-Monitor“ bestätigt (gleiches Board, gleiches Display, dort
-`h/tft_setup.h`). Die Tamagotchi-Firmware bindet das Display noch nicht ein; die
-Software-Einstellungen unten sind **bewährte Einstellungen aus dem
-PV-Monitor-Projekt**, kein Ist-Stand dieser Firmware.
+`h/tft_setup.h`). Die Tamagotchi-Firmware steuert das Display über die
+Display-HAL mit `esp_lcd` (ohne TFT_eSPI): Aufbau, Initialisierung und Drehung
+stehen in [[arch_display]], die Werte in `h/app_config.h`. Die Software-Einstellungen
+unten sind die **im PV-Monitor-Projekt bewährten Einstellungen** (Bibliothek
+TFT_eSPI); die HAL setzt sie über `esp_lcd` um (Invertierung, Zeilen-Offset 20 als
+Gap, 40 MHz, MOSI, SCK, DC und RES an denselben Pins) und dreht das Bild ins Querformat
+([[arch_display#Drehung]]). Die Farbreihenfolge stellt die HAL über `color_space`
+selbst ein: **RGB**, am Panel geprüft (Rot und Blau stimmen,
+[[arch_display#Initialisierung]], [[decisions]]).
 
 **Panel (bestätigt):**
 
-- ST7789 mit **240 × 280 Pixel**. Es nutzt die GRAM-Zeilen 20 bis 299 der
-  üblichen 240 × 320 des Controllers.
-- Die Glasfläche hat gerundete Ecken, Radius auf rund 26 px geschätzt.
-- Display-VCC liegt an 3,3 V, die Hintergrundbeleuchtung (BLK) an GPIO22, an bei
+- ST7789 mit **240 × 280 Pixel** nativ (Hochformat). Es nutzt die GRAM-Zeilen 20
+  bis 299 der üblichen 240 × 320 des Controllers. Die Firmware betreibt es im
+  **Querformat 280 × 240**, 90° nach links gedreht, über die Drehung der
+  Display-HAL ([[arch_display#Drehung]]); die Pixelzahl des Panels bleibt 240 × 280.
+- Die Glasfläche hat gerundete Ecken, Radius auf rund 26 px geschätzt; Pixel in den
+  Ecken sind am Gerät nicht zu sehen (`panel::kCornerRadius`, [[spec_visu#Panel-Geometrie]]).
+- Display-VCC liegt an 3,3 V, die Hintergrundbeleuchtung (BLK) an GPIO15, an bei
   HIGH.
 
 **Bewährte Software-Einstellungen** (Bibliothek TFT_eSPI 2.5.43):
@@ -113,16 +133,16 @@ PV-Monitor-Projekt**, kein Ist-Stand dieser Firmware.
 | Einstellung | Wert |
 |---|---|
 | Treiber | `ST7789_DRIVER` |
-| Größe | `TFT_WIDTH 240`, `TFT_HEIGHT 280` (die Bibliothek setzt die Zeilen-Offsets daraus selbst) |
-| Farbreihenfolge | `TFT_BGR` (am Panel verifiziert, mit RGB waren Rot und Blau vertauscht) |
+| Größe | `TFT_WIDTH 240`, `TFT_HEIGHT 280` (natives Hochformat; die Bibliothek setzt die Zeilen-Offsets daraus selbst) |
+| Farbreihenfolge | `TFT_BGR` (Einstellung der Bibliothek im PV-Monitor; die Display-HAL dieses Projekts braucht RGB, s. o.) |
 | Invertierung | Standard der Bibliothek (an, `INVON`) |
 | SPI-Takt | 40 MHz |
-| Pins | MOSI 23, SCLK 18, CS 15, DC 2, RST 4, BL 22 (aktiv HIGH), MISO −1 |
+| Pins (dieses Projekt) | MOSI 23, SCLK 18, CS 5, DC 2, RST 4, BL 15 (aktiv HIGH), MISO −1 |
 
 **Befund: Backlight-Flackern bei WLAN-Modem-Sleep.** Ist beim WLAN der
 Modem-Sleep aktiv (Standard des Cores), bricht die 3,3-V-Versorgung durch die
 periodischen Aufwachspitzen ein, und das Backlight flackert sichtbar: Display-VCC
-und BLK hängen an dieser 3,3-V-Versorgung bzw. an GPIO22. Ohne Modem-Sleep
+und BLK hängen an dieser 3,3-V-Versorgung bzw. an GPIO15. Ohne Modem-Sleep
 (`WiFi.setSleep(false)`) verschwindet das Flackern. Für Firmware mit WLAN und
 diesem Display ist das relevant.
 
@@ -181,9 +201,9 @@ fett die in dieser Schaltung belegten Pins:
 | 5 | **GPIO34** | RX |
 | 6 | **GPIO35** | **GPIO21** |
 | 7 | GPIO32 | GND |
-| 8 | GPIO33 | **GPIO19** |
+| 8 | GPIO33 | GPIO19 |
 | 9 | GPIO25 | **GPIO18** |
-| 10 | GPIO26 | GPIO5 |
+| 10 | GPIO26 | **GPIO5** |
 | 11 | GPIO27 | **GPIO17** |
 | 12 | GPIO14 | **GPIO16** |
 | 13 | GPIO12 | **GPIO4** |
@@ -200,11 +220,10 @@ Diese Punkte sind **nicht gesichert**.
 
 | Punkt | Stand | Was zu prüfen ist |
 |---|---|---|
-| Taster-Zuordnung | Aus einem unscharfen Bild abgelesen: Taster 1/2/3 an GPIO39/34/35 | Welcher Taster an welchem GPIO hängt und welche Taste (L/M/R) welcher Taster ist, ist nicht gesichert |
 | Lautsprecher-Anschluss | Im Original-KiCad-Plan sah es aus, als läge Minus an GND | Richtig ist nur SPK+/SPK−, kein Draht an GND; am Original prüfen |
 | Typ des Lademoduls | Unbekannt | Es gibt Lademodule mit eingebautem 5-V-Wandler; ist das eingesetzte so eines, stimmt nur die Beschriftung „4,2 V" im Plan nicht |
 | 5-V-Wandler und Schalter | Fehlen im Plan | Für Akkubetrieb ergänzen, siehe [[#Stromversorgung]] |
-| Uhr-Modul | Im Schaltplan als Zielverdrahtung eingezeichnet, noch nicht verbaut | Welche Knopfzelle das Modul mitbringt (CR2032 oder LIR2032), ist zu prüfen; davon hängt die Ladeschaltung ab, siehe [[#Empfehlungen aus der Schaltplan-Seite]] |
+| Uhr-Modul | Am Board verdrahtet und geprüft (s. [[#Pinbelegung]]) | Welche Knopfzelle das Modul mitbringt (CR2032 oder LIR2032), ist zu prüfen; davon hängt die Ladeschaltung ab, siehe [[#Empfehlungen aus der Schaltplan-Seite]] |
 
 ## Empfehlungen aus der Schaltplan-Seite
 

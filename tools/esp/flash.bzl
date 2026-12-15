@@ -1,7 +1,8 @@
 """Flash- und Monitor-Ziele fuer die ESP32-Firmware (T9), ausfuehrbar mit "bz run".
 
 esp32_flash
-    Flasht die vier Dateien eines esp32_image-Ziels (Provider EspImageInfo) mit esptool,
+    Flasht die Dateien eines esp32_image-Ziels (Provider EspImageInfo; boot_app0.bin nur,
+    wenn das Image sie hat, d. h. bei einer Partitionstabelle mit otadata) mit esptool,
     Aufruf wie PlatformIO "pio run -t upload" (platforms/espressif32/builder/main.py,
     upload_protocol esptool; Bilder aus FLASH_EXTRA_IMAGES in
     framework-arduinoespressif32/tools/platformio-build.py):
@@ -119,9 +120,12 @@ def _esp32_flash_impl(ctx):
     images = [
         (image.bootloader_offset, "bootloader.bin", image.bootloader),
         (image.partitions_offset, "partitions.bin", image.partitions),
-        (image.boot_app0_offset, "boot_app0.bin", image.boot_app0),
-        (image.app_offset, "firmware.bin", image.firmware),
     ]
+
+    # boot_app0.bin only for tables with otadata (image.boot_app0 is None otherwise).
+    if image.boot_app0:
+        images.append((image.boot_app0_offset, "boot_app0.bin", image.boot_app0))
+    images.append((image.app_offset, "firmware.bin", image.firmware))
     script = ctx.actions.declare_file(ctx.label.name + ".py")
     _write_script(ctx, script, {
         "mode": "flash",

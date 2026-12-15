@@ -1,0 +1,21 @@
+# Visualization API of the game (namespace visu): thin wrapper around the pet rendering library
+# //libs/LUXEL, the only code besides the display HAL (//src/hal, luxel::SceneOutput) that
+# includes its headers. The output is a luxel::SceneOutput handed over by the caller (init()).
+# Platform neutral: no Arduino/IDF headers, no heap, no exceptions. Builds under //... for the
+# ESP32 (default) and, as a dependency of a host_cc_binary, for the PC. The panel geometry
+# comes from //src/hal:panel (header only, also platform neutral).
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "visu",
+    srcs = ["visu.cpp"],
+    hdrs = ["visu.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//libs/LUXEL",
+        "//src/hal:panel",
+    ],
+)

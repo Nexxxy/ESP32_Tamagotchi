@@ -41,7 +41,7 @@ from pathlib import Path
 
 VAULT = Path(__file__).resolve().parents[1]
 MAX_LINES = 600  # Richtwert 400 (doc-guide 5), gemeldet wird ab hier
-DRAFT_MAX_LINES = 300  # drafts (plan/draft_*.md) use this limit instead of MAX_LINES
+DRAFT_MAX_LINES = 500  # drafts (plan/draft_*.md) use this limit instead of MAX_LINES
 DRAFT_FOLDER = "plan"
 
 # In Markdown-Tabellen wird der Alias-Pipe als \| escaped - der Backslash

@@ -43,15 +43,17 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 
 | Pfad | Inhalt |
 |---|---|
-| `src/` | eigene Quellen (`main.cpp`) und `BUILD.bazel` mit den Firmware-Zielen |
-| `h/` | eigene Header (`app_config.h`), Ziel `//h:headers` |
+| `src/` | eigene Quellen (`main.cpp`, `app.*`, `hal/`, `core/`, `visu/`; [[arch_firmware]]) und `BUILD.bazel` mit den Firmware-Zielen |
+| `h/` | eigene Header (`app_config.h`: Baudrate, Display- und Tasten-Pins, Display-Werte), Ziel `//h:headers` |
 | `libs/pIO-IDF/` | vorkompiliertes ESP-IDF-SDK (Header, Archive, Linker-Skripte, Bootloader-ELF); Kopie aus PlatformIO, git-ignoriert, eingecheckt sind nur die Lockfiles und `BUILD.bazel` |
 | `libs/arduino_esp32/` | Arduino-Core samt Variante `nodemcu-32s`, binärgetreue Kopie, eingecheckt |
 | `libs/NexLogMonitor/`, `libs/SoftwareSerial/`, `libs/ghostl/` | Logger der Firmware und seine Fremd-Abhängigkeiten, eingecheckt ([[arch_build_libs#Logging-Libs]]) |
+| `libs/LUXEL/` | Grafik-Bibliothek, eigener Code im Repo, gehört dem Grafik-Entwickler ([[arch_visu]], [[arch_build_libs#LUXEL]]) |
 | `libs/BUILD.bazel` | Sammelziel `//libs` |
 | `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
 | `tools/toolchain/` | Repo-Regeln `@xtensa_gcc` und `@host_gcc`, `cc_toolchain`-Konfigurationen, Plattform-Übergang für PC-Programme (`host_binary.bzl`) |
 | `tools/sim/` | PC-Programme (Simulator, Tests), gebaut mit dem MSYS2-GCC |
+| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests von Scheduler, Tasten-Entprellung und Panel-Geometrie, [[arch_firmware#Fachtests]]) |
 | `tools/idf/` | Regeln `idf_headers` und `idf_link`, Provider `IdfLinkInfo` |
 | `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln (mit der debugMonitor-Anbindung), Repo-Regel `@esp_tools` |
 | `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte (u. a. `dbgmon.ps1`, der Aufruf der `dbgmon`-CLI) |

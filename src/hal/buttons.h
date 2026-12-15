@@ -1,0 +1,34 @@
+// Button driver (namespace buttons): three buttons L, M, R on GPIO35, GPIO34, GPIO39 (pins in
+// h/app_config.h, assignment verified on the device). These pins are input-only without internal
+// pull-ups; each button has an external 10 kOhm pull-up to 3.3 V, so the pin reads HIGH released
+// and LOW pressed.
+//
+// Polling, no interrupts: app calls poll() every kPollMs from a scheduler timer. The raw pin
+// level is debounced per button (src/core/input/debounce.h); poll() reports only the press
+// (edge HIGH to LOW after debouncing), no release, no long press, no auto repeat.
+#pragma once
+
+#include <cstdint>
+
+namespace buttons {
+
+enum class Button : uint8_t { L = 0, M = 1, R = 2 };
+constexpr int kCount = 3;
+
+constexpr uint32_t kPollMs = 10;  // sampling period: 3 equal samples = 30 ms debounce time
+
+// Bit of a button in the mask returned by poll(). (Not named bit(): Arduino.h defines a macro bit().)
+constexpr uint8_t mask(Button b) { return static_cast<uint8_t>(1u << static_cast<uint8_t>(b)); }
+
+// Configures the three pins as plain inputs (no pull-up/-down, no interrupt) and logs the pins.
+void init();
+
+// Samples all buttons once. Returns a bit mask (mask(Button)) of the buttons that were pressed
+// since the last call. Call every kPollMs.
+uint8_t poll();
+
+// Name ("L", "M", "R") and GPIO number of a button, for log lines.
+const char* name(Button b);
+int pin(Button b);
+
+}  // namespace buttons

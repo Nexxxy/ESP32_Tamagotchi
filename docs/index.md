@@ -34,6 +34,10 @@ als eine handgepflegte Liste es je könnte.
 - Neu im Projekt? → [[arch]] (System), dann [[spec]] (Scope); der Build:
   [[arch_build]], Bauen und Flashen: [[howto_build_flash]]
 - Schaltplan, Pinbelegung, Stromversorgung? → [[arch_hardware]]
+- Firmware am Gerät (Start, Hauptschleife, Timer, Tasten, Display, Demo)? →
+  [[arch_firmware]], [[arch_display]], Scheduler [[spec_sched]]; Visualisierung
+  (LUXEL und `visu`) [[arch_visu]], [[spec_visu]]; Demo am Gerät prüfen und
+  Fachtests [[howto_build_flash]]
 - „Warum ist das so?" → [[decisions]], bei empirischen Fragen [[research]]
 - „Woran wird gearbeitet?" → [[plan]]
 - Spielidee, Mechaniken, Spielerlebnis? → [[konzept_spiel]]

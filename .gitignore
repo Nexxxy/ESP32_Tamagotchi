@@ -45,4 +45,7 @@ __pycache__/
 # Die Analyse-Skripte selbst und helper.md werden eingecheckt.
 /helper/analysis/out/
 
+# Lieferung der Grafik-Bibliothek (tools/ps/deploy-vis.ps1), Binaerdatei, nicht einchecken.
+/vis.zip
+
 # Nicht ignoriert (Absicht): docs/ (eigene docs/.gitignore).

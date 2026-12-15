@@ -34,7 +34,7 @@
     siehe CLAUDE.md. Lesen ist erlaubt (handshake, status, tail, lines, wait, mark).
 
 .EXAMPLE
-    .\tools\ps\dbgmon.ps1 handshake --known 0.4.0
+    .\tools\ps\dbgmon.ps1 handshake --known 0.5.0
 .EXAMPLE
     .\tools\ps\dbgmon.ps1 status
 .EXAMPLE

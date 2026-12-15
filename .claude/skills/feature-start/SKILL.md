@@ -106,7 +106,7 @@ status: aktiv
 - **Doku-Impact:** Notes, die beim Abschluss betroffen sind.
 - **Tasks:** konkrete, in sich abgeschlossene Tasks für den `implementer`
   (betroffene Dateien + gewünschtes Verhalten), aber **nicht starten**.
-- Grenze **~300 Zeilen**; darüber ist das Feature zu groß geschnitten.
+- Grenze **~500 Zeilen**; darüber ist das Feature zu groß geschnitten.
 - Wikilinks statt Pfade, keine Testzahlen, kein Changelog (`docs/doc-guide.md`).
 
 ### 6. Offene Fragen im Entwurf
