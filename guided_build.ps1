@@ -8,19 +8,25 @@
       0. Vorbedingungen: PlatformIO-Home (PLATFORMIO_CORE_DIR oder ~/.platformio) mit
          penv\Scripts\python.exe und pio.exe. Fehlt es: Meldung und Abbruch.
       1. Setup: setup.ps1 als Kindprozess (gleiche PowerShell-Edition), Exit-Code wird
-         ausgewertet. -Msys2Root wird durchgereicht.
+         ausgewertet. -Msys2Root, -DbgmonRoot und -WlanStatus werden durchgereicht.
       2. Umgebung: start_env.ps1 wird in einem Kindprozess per Dot-Source geladen und
          geprueft (die Sitzung des Aufrufers bleibt unveraendert).
-      3. Build: .\bz.ps1 build //... (Dauer wird angezeigt).
+         Ist die Umgebung dieses Repos in der Sitzung schon aktiv (ESP_ENV_ACTIVE zeigt auf
+         die Repo-Wurzel), entfallen Schritt 1 und 2 (ausser mit -ForceSetup). Ist die
+         Umgebung eines anderen Repos aktiv, bricht das Skript mit Hinweis ab (deactivate-esp).
+      3. Build: .\bz.ps1 build //... (Firmware, Images und PC-Programme; Dauer wird angezeigt).
       4. Flash: Port bestimmen (-Port, sonst ESP_PORT aus .env.local.ps1, sonst ESP_PORT
          der Sitzung, sonst Erkennung per tools\ps\esp-port.ps1, die nur die
-         Windows-Geraeteliste liest). Immer zuerst der Trockenlauf
+         Windows-Geraeteliste liest). Laeuft der debugMonitor, wird sein Handshake
+         (GET /api/handshake mit der Projekt-id aus .dbgmon.json) ausgewertet: Gehoert das
+         Board einem anderen Projekt ("other"), wird nicht zum Flashen angeboten (der
+         Flash-Hook verweigert mit Exit 5). Immer zuerst der Trockenlauf
          "bz run //src:flash '--' --dry-run", danach die ausdrueckliche Frage
          "Jetzt flashen? [j/N]" (Standard: nein).
       5. Pruefung (optional, nur nach echtem Flash): Ist der debugMonitor erreichbar,
-         wartet das Skript per GET /api/wait bis zu 90 s auf "Hardware-Test beendet"
-         (fail_on_error) und zeigt bei Fehlschlag die letzten Warnungen/Fehler.
-         Sonst nur ein Hinweis auf "bz run //src:monitor".
+         wartet das Skript per GET /api/wait bis zu 90 s auf die Firmware-Zeile
+         "boot: ready" (fail_on_error, nur Zeilen nach dem Flash) und zeigt bei Fehlschlag
+         die letzten Warnungen/Fehler. Ohne Monitor nur ein Hinweis auf "bz run //src:monitor".
       6. Zusammenfassung: Schritt / Ergebnis / Dauer / Hinweis und naechste Befehle.
 
     Vor jedem Schritt zeigt das Skript die genaue Befehlszeile und fragt
@@ -29,7 +35,9 @@
     Flash nach fehlgeschlagenem Build) werden mit Begruendung uebersprungen.
 
     Das Skript startet nie den debugMonitor und ruft von dessen API nur lesende
-    Endpunkte auf (/api/status, /api/lines, /api/wait). Es oeffnet selbst keinen
+    Endpunkte auf (/api/handshake, /api/lines, /api/wait). Es ruft weder die dbgmon-CLI
+    noch den Wrapper tools\ps\dbgmon.ps1 auf (der kommt nur als Hinweistext fuer den Nutzer
+    vor, z. B. "init", "identify", "assign", "lib check"). Es oeffnet selbst keinen
     COM-Port; das tut nur das Flash-Ziel nach ausdruecklicher Bestaetigung.
     Installiert nichts global.
 
@@ -41,11 +49,29 @@
     und der automatischen Erkennung.
 
 .PARAMETER Msys2Root
-    Wird an setup.ps1 durchgereicht (Wurzel der MSYS2-Installation, nur fuer den
-    Emulator noetig).
+    Wird an setup.ps1 durchgereicht (Wurzel der MSYS2-Installation bzw. deren Umgebung, z. B.
+    C:\msys64\ucrt64). MSYS2-GCC ist die Toolchain fuer die PC-Programme (Simulator, Tests);
+    ohne sie bricht setup.ps1 ab und "bz build //..." baut nicht. Ohne Angabe sucht
+    setup.ps1 selbst (MSYS2_ROOT, Registry, PATH, <Laufwerk>:\msys64).
+
+.PARAMETER DbgmonRoot
+    Wird an setup.ps1 durchgereicht: Ordner des debugMonitors (optional; Standard ist der
+    Ordner "debugMonitor" neben diesem Repo). setup.ps1 haelt ihn als DBGMON_ROOT fest, damit
+    tools\ps\dbgmon.ps1 die CLI findet.
+
+.PARAMETER WlanStatus
+    Wird an setup.ps1 durchgereicht: WLAN-Schalter dieses Rechners (enabled, disabled, auch 1
+    oder 0; landet als APP_WLAN_STATUS in .env.local.ps1). Ohne Angabe bleibt der vorhandene
+    Wert, sonst gilt enabled. Eine Aenderung baut die Firmware neu.
 
 .PARAMETER SkipSetup
     Schritt 1 (setup.ps1) auslassen, z. B. wenn der Rechner schon eingerichtet ist.
+
+.PARAMETER ForceSetup
+    Wird das Skript aus einer bereits aktivierten Umgebung dieses Repos gestartet (start_env.ps1
+    hat ESP_ENV_ACTIVE auf die Repo-Wurzel gesetzt), entfallen Schritt 1 (Setup) und Schritt 2
+    (Umgebungspruefung). -ForceSetup fuehrt beide trotzdem aus, z. B. um setup.ps1 in der
+    aktiven Umgebung zu wiederholen (Pins, -Update-Stand). -SkipSetup gilt weiter.
 
 .PARAMETER NoFlash
     Schritte 4 und 5 (Flash und Pruefung) auslassen.
@@ -60,6 +86,8 @@
 .EXAMPLE
     pwsh -NoProfile -File .\guided_build.ps1 -Port COM3
 .EXAMPLE
+    pwsh -NoProfile -File .\guided_build.ps1 -Msys2Root D:\tools\msys64 -WlanStatus disabled
+.EXAMPLE
     .\guided_build.ps1 -Auto -SkipSetup
 #>
 [CmdletBinding()]
@@ -67,7 +95,11 @@ param(
     [ValidatePattern('^((?i)COM[0-9]+)?$')]
     [string]$Port = '',
     [string]$Msys2Root = '',
+    [string]$DbgmonRoot = '',
+    [ValidateSet('', 'enabled', 'disabled', '1', '0')]
+    [string]$WlanStatus = '',
     [switch]$SkipSetup,
+    [switch]$ForceSetup,
     [switch]$NoFlash,
     [switch]$Auto
 )
@@ -83,13 +115,22 @@ $EnvLocalFile = Join-Path $RepoRoot '.env.local.ps1'
 $DbgmonFile = Join-Path $RepoRoot '.dbgmon.json'
 . (Join-Path $RepoRoot 'tools\ps\esp-port.ps1')
 
-$HwTestDonePattern = 'Hardware-Test beendet'
-$HwTestWaitSeconds = 90
+# Fixed firmware log line "boot: ready in <n> ms" (src/app.cpp, end of boot()): the contract "boot finished".
+$BootReadyPattern = 'boot: ready'
+$BootReadyWaitSeconds = 90
+# debugMonitor version this script knows (REST contract, CLAUDE.md "Serielle Logs mitlesen"); sent as ?version= to the handshake.
+$DbgmonKnownVersion = '0.6.0'
+# Wrapper command as TEXT for hints to the user only: this script never runs dbgmon, the wrapper or uv.
+$DbgmonWrapperCmd = '.\tools\ps\dbgmon.ps1'
+$ExitDeviceOwned = 5  # exit code of the flash target (and dbgmon) for 409 device_owned
 $StepOrder = @('Setup', 'Umgebung', 'Build', 'Flash-Trockenlauf', 'Flash', 'Pruefung')
 
 $script:Results = New-Object System.Collections.Generic.List[object]
 $script:Aborted = $false
 $script:StepNote = ''
+$script:EnvActive = $false       # the environment of THIS repo is already active in the session (ESP_ENV_ACTIVE)
+$script:EnvActiveOther = $null   # ESP_ENV_ACTIVE points to another repo (path), else $null
+$script:NoRetry = $false  # set by a step action: a repeat makes no sense (e.g. flash refused with device_owned)
 $script:VerifyAfter = -1
 $script:FlashedPort = $null
 $script:SelectedPort = $null
@@ -209,6 +250,7 @@ function Invoke-GuidedStep {
     $gsWatch = [System.Diagnostics.Stopwatch]::StartNew()
     while ($true) {
         $script:StepNote = ''
+        $script:NoRetry = $false
         $gsOk = $false
         try {
             $gsOut = @(& $Action)
@@ -231,7 +273,12 @@ function Invoke-GuidedStep {
         $gsMsg = "Schritt $Name fehlgeschlagen."
         if ($script:StepNote -ne '') { $gsMsg += ' ' + $script:StepNote }
         Write-GError $gsMsg
-        $gsChoice = Read-Choice -Question '[w]iederholen / [s]ueberspringen / [A]bbrechen' -Keys @('w', 's', 'a') -Default 'a'
+        if ($script:NoRetry) {
+            $gsChoice = Read-Choice -Question '[s]ueberspringen / [A]bbrechen (ein Wiederholen waere sinnlos)' -Keys @('s', 'a') -Default 'a'
+        }
+        else {
+            $gsChoice = Read-Choice -Question '[w]iederholen / [s]ueberspringen / [A]bbrechen' -Keys @('w', 's', 'a') -Default 'a'
+        }
         if ($gsChoice -eq 'w') {
             Write-GInfo "Wiederhole: $Name"
             continue
@@ -247,6 +294,31 @@ function Invoke-GuidedStep {
 # ---------------------------------------------------------------------------
 # Prozesse
 # ---------------------------------------------------------------------------
+
+# Same normalisation as Get-EspPathKey in tools/ps/esp-env.ps1 (full path, no trailing backslash, lower case).
+function Get-RepoPathKey {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+    try {
+        return [System.IO.Path]::GetFullPath($Path.Trim()).TrimEnd('\').ToLowerInvariant()
+    }
+    catch {
+        return $Path.Trim().TrimEnd('\').ToLowerInvariant()
+    }
+}
+
+# start_env.ps1 sets ESP_ENV_ACTIVE to the repo root; a child started with "pwsh -File" inherits it.
+# Active only if it is set AND points to this repo.
+function Test-EnvironmentActive {
+    $marker = [string]$env:ESP_ENV_ACTIVE
+    if ($marker.Trim() -eq '') { return }
+    if ((Get-RepoPathKey $marker) -eq (Get-RepoPathKey $RepoRoot)) {
+        $script:EnvActive = $true
+    }
+    else {
+        $script:EnvActiveOther = $marker
+    }
+}
 
 # PowerShell der gleichen Edition wie der Aufrufer (fuer Kindprozesse).
 function Get-PowerShellExe {
@@ -359,60 +431,169 @@ function Get-DbgmonProjectFile {
     return [pscustomobject]@{ Id = $id; Name = [string](Get-JsonValue $j 'name') }
 }
 
-# Zustand des debugMonitors: erreichbar? welches Projekt (aus .dbgmon.json, sonst das
-# Projekt mit dem Flash-Port)? Ruft nur GET /api/status auf.
-function Get-DbgmonInfo {
-    param([string]$FlashPort = '')
-    $info = [pscustomobject]@{
-        Reachable   = $false
-        BaseUrl     = $null
-        ProjectId   = $null
-        ProjectName = $null
-        ProjectPort = $null
-        Message     = ''
+# HTTP status of a failed Invoke-RestMethod call (Windows PowerShell 5.1: WebException, PowerShell 7:
+# HttpResponseException); 0 = no HTTP response at all (monitor not reachable).
+function Get-HttpErrorStatus {
+    param($ErrorRecord)
+    try {
+        $resp = $ErrorRecord.Exception.Response
+        if ($null -eq $resp) { return 0 }
+        return [int]$resp.StatusCode
     }
+    catch {
+        return 0
+    }
+}
+
+# State of the debugMonitor from GET /api/handshake?version=<known>&project=<id from .dbgmon.json> (read-only).
+# Reachable, project (Project* fields, Board own/other/unknown/null, BoardOwner), version flags (SpecChanged, Breaking)
+# and Hints (yellow lines about version, project file, unknown project). Never throws.
+function Get-DbgmonInfo {
+    $info = [pscustomobject]@{
+        Reachable    = $false
+        BaseUrl      = $null
+        Version      = $null
+        SpecChanged  = $false
+        Breaking     = $false
+        DocsEntry    = $null
+        ProjectKnown = $false
+        ProjectId    = $null
+        ProjectName  = $null
+        ProjectPort  = $null
+        ProjectState = $null
+        Board        = $null
+        BoardOwner   = $null
+        Hints        = @()
+    }
+    $hints = New-Object System.Collections.Generic.List[string]
     $base = Get-DbgmonBaseUrl
     if ($null -eq $base) {
-        $info.Message = 'debugMonitor abgeschaltet (DBGMON_URL=off).'
+        $hints.Add('debugMonitor abgeschaltet (DBGMON_URL=off).')
+        $info.Hints = @($hints)
         return $info
     }
     $info.BaseUrl = $base
+    $file = Get-DbgmonProjectFile
+    $query = '?version=' + [uri]::EscapeDataString($DbgmonKnownVersion)
+    if ($null -ne $file) { $query += '&project=' + [uri]::EscapeDataString($file.Id) }
+
+    $hs = $null
+    $retryWithoutProject = $false
     try {
-        $status = Invoke-DbgmonGet -BaseUrl $base -PathAndQuery '/api/status' -TimeoutSec 2
+        $hs = Invoke-DbgmonGet -BaseUrl $base -PathAndQuery ('/api/handshake' + $query) -TimeoutSec 2
     }
     catch {
-        $info.Message = "debugMonitor unter $base nicht erreichbar."
-        return $info
+        $httpStatus = Get-HttpErrorStatus $_
+        if (($httpStatus -eq 404) -and ($null -ne $file)) {
+            $retryWithoutProject = $true  # 404 not_found: the project is unknown to the monitor
+        }
+        elseif ($httpStatus -ne 0) {
+            $info.Reachable = $true
+            $hints.Add("debugMonitor antwortet auf /api/handshake mit HTTP $httpStatus.")
+            $info.Hints = @($hints)
+            return $info
+        }
+        else {
+            $hints.Add("debugMonitor unter $base nicht erreichbar.")
+            $info.Hints = @($hints)
+            return $info
+        }
     }
+    if ($retryWithoutProject) {
+        $msg = ("Projekt '{0}' (id {1} aus .dbgmon.json) ist dem debugMonitor unbekannt. " +
+            "Einrichten (vom Nutzer auszufuehren): {2} init --port COMx") -f $file.Name, $file.Id, $DbgmonWrapperCmd
+        $hints.Add($msg)
+        try {
+            $hs = Invoke-DbgmonGet -BaseUrl $base -PathAndQuery ('/api/handshake?version=' + [uri]::EscapeDataString($DbgmonKnownVersion)) `
+                -TimeoutSec 2
+        }
+        catch {
+            $hints.Add("debugMonitor unter $base nicht mehr erreichbar.")
+            $info.Hints = @($hints)
+            return $info
+        }
+    }
+
     $info.Reachable = $true
-    $projects = @(Get-JsonValue $status 'projects' | Where-Object { $null -ne $_ })
-    $file = Get-DbgmonProjectFile
-    $match = $null
-    if ($null -ne $file) {
-        foreach ($p in $projects) {
-            if ([string](Get-JsonValue $p 'id') -eq $file.Id) { $match = $p; break }
-        }
-        if ($null -eq $match) {
-            $info.Message = ("Projekt '{0}' (id {1} aus .dbgmon.json) ist dem debugMonitor unbekannt. Einrichten (vom Nutzer auszufuehren): uv run --project D:\projekte\arduino\debugMonitor dbgmon init --port COMx" -f $file.Name, $file.Id)
-        }
+    $info.Version = [string](Get-JsonValue $hs 'version')
+    $info.SpecChanged = ((Get-JsonValue $hs 'spec_changed') -eq $true)
+    $info.Breaking = ((Get-JsonValue $hs 'breaking') -eq $true)
+    $info.DocsEntry = Get-JsonValue (Get-JsonValue $hs 'docs') 'entry'
+    if ($info.SpecChanged) {
+        $entry = ''
+        if (-not [string]::IsNullOrEmpty([string]$info.DocsEntry)) { $entry = " (docs.entry: $($info.DocsEntry))" }
+        $msg = ("debugMonitor meldet Version {0}, dieses Skript kennt {1} (spec_changed): vor weiterer Nutzung die Spec neu lesen{2} " +
+            "und CLAUDE.md/dieses Skript anpassen. Lib-Kopie pruefen (vom Nutzer auszufuehren): {3} lib check libs/NexLogMonitor") `
+            -f $info.Version, $DbgmonKnownVersion, $entry, $DbgmonWrapperCmd
+        $hints.Add($msg)
     }
-    else {
-        $info.Message = '.dbgmon.json fehlt oder ist ungueltig.'
+    if ($info.Breaking) {
+        $hints.Add('Die Versionen sind nicht kompatibel (breaking): die Pruefung per REST wird uebersprungen, bis dieses Skript angepasst ist.')
     }
-    if (($null -eq $match) -and ($FlashPort -ne '')) {
-        foreach ($p in $projects) {
-            if ([string](Get-JsonValue $p 'port') -ieq $FlashPort) { $match = $p; break }
-        }
-        if ($null -ne $match) {
-            $info.Message += (" Benutze stattdessen das debugMonitor-Projekt '{0}' am Port {1}." -f (Get-JsonValue $match 'name'), $FlashPort)
-        }
+    $proj = Get-JsonValue $hs 'project'
+    if ($null -ne $proj) {
+        $info.ProjectKnown = $true
+        $info.ProjectId = [string](Get-JsonValue $proj 'id')
+        $info.ProjectName = [string](Get-JsonValue $proj 'name')
+        $info.ProjectPort = [string](Get-JsonValue $proj 'port')
+        $info.ProjectState = [string](Get-JsonValue $proj 'state')
+        $info.Board = Get-JsonValue $proj 'board'
+        $owner = Get-JsonValue $proj 'board_owner'
+        if ($null -ne $owner) { $info.BoardOwner = [string](Get-JsonValue $owner 'name') }
     }
-    if ($null -ne $match) {
-        $info.ProjectId = [string](Get-JsonValue $match 'id')
-        $info.ProjectName = [string](Get-JsonValue $match 'name')
-        $info.ProjectPort = [string](Get-JsonValue $match 'port')
+    elseif ($null -eq $file) {
+        $hints.Add(("Keine gueltige .dbgmon.json im Repo. Anlegen (vom Nutzer auszufuehren): {0} init --port COMx" -f $DbgmonWrapperCmd))
     }
+    $info.Hints = @($hints)
     return $info
+}
+
+# Prints what the handshake said: monitor/project line, hints, and the board state (own/other/unknown/null)
+# from the project's point of view. $FlashPort (optional) is the port of the flash; if it differs from the
+# project's port in the monitor, the board statement is marked as referring to the other port.
+function Show-DbgmonInfo {
+    param($Info, [string]$FlashPort = '')
+    if (-not $Info.Reachable) {
+        foreach ($h in $Info.Hints) { Write-GHint $h }
+        return
+    }
+    $proj = 'Projekt unbekannt'
+    if ($Info.ProjectKnown) {
+        $port = $Info.ProjectPort
+        if ([string]::IsNullOrEmpty($port)) { $port = '(keiner)' }
+        $proj = ("Projekt {0}, Zustand {1}, Port {2}" -f $Info.ProjectName, $Info.ProjectState, $port)
+    }
+    Write-GInfo ("debugMonitor {0} erreichbar unter {1}; {2}." -f $Info.Version, $Info.BaseUrl, $proj)
+    foreach ($h in $Info.Hints) { Write-GHint $h }
+    if (-not $Info.ProjectKnown) { return }
+
+    $scope = ''
+    if (($FlashPort -ne '') -and (-not [string]::IsNullOrEmpty($Info.ProjectPort)) -and ($Info.ProjectPort -ine $FlashPort)) {
+        $scope = " (gilt fuer den Port {0} des Projekts im debugMonitor, nicht fuer {1})" -f $Info.ProjectPort, $FlashPort
+    }
+    switch ([string]$Info.Board) {
+        'own' { Write-GOk ("Board am Port gehoert diesem Projekt (own){0}." -f $scope) }
+        'other' {
+            $owner = $Info.BoardOwner
+            if ([string]::IsNullOrEmpty($owner)) { $owner = 'einem anderen Projekt' }
+            Write-Host ("[guided] ACHTUNG: Board gehoert Projekt {0}{1} - der Flash-Hook verweigert das Flashen (Exit {2}, device_owned)." -f
+                $owner, $scope, $ExitDeviceOwned) -ForegroundColor Red
+            Write-GHint 'Nicht flashen; die Zuordnung des Boards mit dem Nutzer klaeren. Dieses Projekt bekommt von dem Board keine Zeilen.'
+        }
+        'unknown' {
+            Write-GHint ("Board ist noch keinem Projekt zugeordnet{0}. Ein Flash ueber 'bz run //src:flash' traegt es bei diesem Projekt ein." -f $scope)
+            Write-GHint ("Alternativ (vom Nutzer auszufuehren): {0} identify, danach {0} assign." -f $DbgmonWrapperCmd)
+        }
+        default { Write-GHint 'Das Projekt hat im debugMonitor keinen Port (board: null); Port setzen oder "dbgmon init --port COMx".' }
+    }
+}
+
+# Board of the project belongs to another project AND that statement is valid for the flash port.
+function Test-BoardBlocksFlash {
+    param($Info, [string]$FlashPort)
+    if ((-not $Info.Reachable) -or ($Info.Board -ne 'other')) { return $false }
+    if (($FlashPort -eq '') -or [string]::IsNullOrEmpty($Info.ProjectPort)) { return $true }
+    return ($Info.ProjectPort -ieq $FlashPort)
 }
 
 function Get-ProjectQuery {
@@ -458,16 +639,22 @@ function Get-DbgmonLastId {
     return [long]-1
 }
 
-# Wartet per /api/wait auf "Hardware-Test beendet". Liefert $true bei match.
-function Wait-HardwareTest {
+# Path and query of the GET /api/wait call for the line "boot: ready" (project by id, only lines after the cursor).
+function Get-BootReadyWaitPath {
     param($Info)
     $q = (Get-ProjectQuery $Info) +
-    '&pattern=' + [uri]::EscapeDataString($HwTestDonePattern) +
-    '&timeout=' + $HwTestWaitSeconds + '&fail_on_error=true'
+    '&pattern=' + [uri]::EscapeDataString($BootReadyPattern) +
+    '&timeout=' + $BootReadyWaitSeconds + '&fail_on_error=true'
     if ($script:VerifyAfter -ge 0) { $q += '&after=' + $script:VerifyAfter }
-    Write-GInfo ("Warte bis zu {0} s auf '{1}' (Projekt {2}) ..." -f $HwTestWaitSeconds, $HwTestDonePattern, $Info.ProjectName)
+    return '/api/wait' + $q
+}
+
+# Waits via /api/wait for the firmware line "boot: ready". Returns $true on match.
+function Wait-BootReady {
+    param($Info)
+    Write-GInfo ("Warte bis zu {0} s auf '{1}' (Projekt {2}) ..." -f $BootReadyWaitSeconds, $BootReadyPattern, $Info.ProjectName)
     try {
-        $r = Invoke-DbgmonGet -BaseUrl $Info.BaseUrl -PathAndQuery ('/api/wait' + $q) -TimeoutSec ($HwTestWaitSeconds + 20)
+        $r = Invoke-DbgmonGet -BaseUrl $Info.BaseUrl -PathAndQuery (Get-BootReadyWaitPath $Info) -TimeoutSec ($BootReadyWaitSeconds + 20)
     }
     catch {
         $script:StepNote = "Abfrage /api/wait fehlgeschlagen: $($_.Exception.Message)"
@@ -481,7 +668,7 @@ function Wait-HardwareTest {
     switch ($result) {
         'match' {
             Write-GOk "Board meldet: $lineText"
-            $script:StepNote = 'Hardware-Test beendet'
+            $script:StepNote = $BootReadyPattern
             return $true
         }
         'fail' {
@@ -491,7 +678,7 @@ function Wait-HardwareTest {
             return $false
         }
         'timeout' {
-            $script:StepNote = "kein '$HwTestDonePattern' innerhalb $HwTestWaitSeconds s"
+            $script:StepNote = "kein '$BootReadyPattern' innerhalb $BootReadyWaitSeconds s"
             Show-DbgmonWarnLines -Info $Info
             return $false
         }
@@ -657,13 +844,14 @@ function Show-Header {
     Write-GInfo "Repo:       $RepoRoot"
     Write-GInfo ("PowerShell: {0} ({1}), Kindprozesse: {2}" -f $PSVersionTable.PSVersion, $PSVersionTable.PSEdition, $PsExe)
     Write-GInfo "Modus:      $mode"
+    if ($script:EnvActive) { Write-GInfo "Umgebung:   dieses Repos bereits aktiv (ESP_ENV_ACTIVE = $env:ESP_ENV_ACTIVE)" }
     Write-GInfo 'Schritte:'
     Write-GInfo '  0. Vorbedingungen  PlatformIO-Home mit penv (python.exe, pio.exe)'
-    Write-GInfo '  1. Setup           setup.ps1 (Bazel, Pins, SDK-Kopie, COM-Port, vendor\)'
+    Write-GInfo '  1. Setup           setup.ps1 (Bazel, Pins, MSYS2-GCC, SDK-Kopie, COM-Port, vendor\, uv)'
     Write-GInfo '  2. Umgebung        start_env.ps1 pruefen (im Kindprozess)'
-    Write-GInfo '  3. Build           .\bz.ps1 build //...'
-    Write-GInfo "  4. Flash           Trockenlauf, dann auf Nachfrage .\bz.ps1 run //src:flash"
-    Write-GInfo "  5. Pruefung        debugMonitor: warten auf '$HwTestDonePattern' (optional)"
+    Write-GInfo '  3. Build           .\bz.ps1 build //... (Firmware und PC-Programme)'
+    Write-GInfo "  4. Flash           Handshake mit dem debugMonitor, Trockenlauf, dann auf Nachfrage .\bz.ps1 run //src:flash"
+    Write-GInfo "  5. Pruefung        debugMonitor: warten auf '$BootReadyPattern' (optional)"
     Write-GInfo 'Vor jedem Schritt wird die Befehlszeile gezeigt und nachgefragt.'
 }
 
@@ -710,13 +898,21 @@ function Invoke-SetupStep {
         Add-Result -Step 'Setup' -Result 'uebersprungen' -Note '-SkipSetup'
         return 'skip'
     }
+    if ($script:EnvActive -and (-not $ForceSetup)) {
+        Write-GInfo ("Umgebung bereits aktiv ({0}) - Setup und Umgebungspruefung entfallen (erzwingen mit -ForceSetup)." -f $env:ESP_ENV_ACTIVE)
+        Add-Result -Step 'Setup' -Result 'uebersprungen' -Note 'Umgebung aktiv'
+        return 'skip'
+    }
     Write-GInfo 'setup.ps1 ist idempotent (mehrfach ausfuehrbar) und'
     Write-GInfo '  - laedt/prueft das portable Bazel nach tools\bazel (SHA-256 gepinnt),'
     Write-GInfo '  - prueft die PlatformIO-Pakete gegen tools\pio-pins.yaml, installiert fehlende nach,'
-    Write-GInfo '  - erkennt den COM-Port des Boards (ESP_PORT) und optional MSYS2 fuer den Emulator,'
-    Write-GInfo '  - schreibt .env.local.ps1, legt die SDK-Kopie libs\pIO-IDF an,'
-    Write-GInfo '  - vendort die Bazel-Abhaengigkeiten nach vendor\ (startet den Bazel-Server).'
-    Write-GInfo 'Beim ersten Lauf braucht es Netz (Bazel, ggf. pio-Pakete, ca. 80 MB fuer vendor\).'
+    Write-GInfo '  - sucht den PC-Compiler MSYS2-GCC (Pflicht: Simulator und Tests; ohne ihn baut //... nicht),'
+    Write-GInfo '  - erkennt den COM-Port des Boards (ESP_PORT) und den debugMonitor-Ordner (optional, DBGMON_ROOT),'
+    Write-GInfo '  - schreibt .env.local.ps1 (u. a. HOST_CC_*, APP_WLAN_STATUS), legt die SDK-Kopie libs\pIO-IDF an,'
+    Write-GInfo '  - vendort die Bazel-Abhaengigkeiten nach vendor\ (startet den Bazel-Server),'
+    Write-GInfo '  - laedt uv samt gepinntem Python nach tools\uv (Analyse-Skripte unter helper\analysis).'
+    Write-GInfo 'Beim ersten Lauf braucht es Netz (Bazel, ggf. pio-Pakete, uv und Python, ca. 80 MB fuer vendor\).'
+    Write-GHint 'MSYS2 (UCRT64, GCC mind. 13) muss installiert sein; liegt es nicht an einem ueblichen Ort: -Msys2Root <Ordner>.'
     $question = 'Ausfuehren? [J]a / [s]ueberspringen / [a]bbrechen'
     if (Test-Path -LiteralPath $EnvLocalFile -PathType Leaf) {
         Write-GHint 'Bereits eingerichtet (.env.local.ps1 vorhanden). Ein erneuter Lauf prueft alles noch einmal.'
@@ -726,6 +922,8 @@ function Invoke-SetupStep {
     Write-GHint 'Ohne Board laeuft setup.ps1 trotzdem; der Port wird dann beim Flashen bestimmt.'
     $setupArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $SetupScript)
     if ($Msys2Root -ne '') { $setupArgs += @('-Msys2Root', $Msys2Root) }
+    if ($DbgmonRoot -ne '') { $setupArgs += @('-DbgmonRoot', $DbgmonRoot) }
+    if ($WlanStatus -ne '') { $setupArgs += @('-WlanStatus', $WlanStatus) }
     $portBefore = Get-EnvLocalPort
     $r = Invoke-GuidedStep -Name 'Setup' -Question $question `
         -CommandLines @(Format-CommandLine $PsExe $setupArgs) `
@@ -776,7 +974,12 @@ function Test-EspEnvironmentChild {
 function Invoke-EnvStep {
     param([string]$PsExe)
     Write-GStep '2/5 Umgebung pruefen (start_env.ps1)'
-    Write-GInfo 'start_env.ps1 laedt .env.local.ps1 und prueft die Pins (gcc, Python, Bazel).'
+    if ($script:EnvActive -and (-not $ForceSetup)) {
+        Write-GInfo 'Umgebung bereits aktiv - Umgebungspruefung entfaellt.'
+        Add-Result -Step 'Umgebung' -Result 'uebersprungen' -Note 'Umgebung aktiv'
+        return 'skip'
+    }
+    Write-GInfo 'start_env.ps1 laedt .env.local.ps1 und prueft die Pins (Xtensa-gcc, Python, Bazel, PC-Compiler HOST_CC_*, uv).'
     Write-GInfo 'Die Pruefung laeuft in einem Kindprozess; diese Sitzung bleibt unveraendert.'
     $lit = "'" + $StartEnvScript.Replace("'", "''") + "'"
     $cmd = 'Remove-Item Env:ESP_ENV_ACTIVE -ErrorAction SilentlyContinue; . ' + $lit +
@@ -788,7 +991,7 @@ function Invoke-EnvStep {
 
 function Invoke-BuildStep {
     Write-GStep '3/5 Build (bz build //...)'
-    Write-GInfo 'Baut alle Ziele (Firmware und Images). Der erste Build dauert einige Minuten.'
+    Write-GInfo 'Baut alle Ziele (Firmware, Images und PC-Programme). Der erste Build dauert einige Minuten.'
     $bzArgs = @('build', '//...')
     $r = Invoke-GuidedStep -Name 'Build' -CommandLines @(Format-BzCommand $bzArgs) -Action {
         $code = Invoke-Bz -BzArgs $bzArgs
@@ -820,7 +1023,7 @@ function Invoke-FlashStep {
         Add-Result -Step 'Flash' -Result 'uebersprungen' -Note '-NoFlash'
         return 'skip'
     }
-    $mon = Get-DbgmonInfo
+    $mon = Get-DbgmonInfo  # read-only handshake; the monitor is optional
     $sel = Select-FlashPort -MonitorInfo $mon
     if ($sel.Source -eq 'skip') {
         Write-GHint 'Kein Port - Flash uebersprungen. Spaeter: .\bz.ps1 run //src:flash ''--'' --port COMn'
@@ -833,11 +1036,14 @@ function Invoke-FlashStep {
         $script:SelectedPort = $sel.Port
         $portArgs = @('--port', $sel.Port)
         Write-GInfo ("Port: {0} ({1})" -f $sel.Port, $sel.Source)
-        $mon = Get-DbgmonInfo -FlashPort $sel.Port
     }
     else {
         Write-GInfo "Port: ohne --port ($($sel.Source))"
     }
+    $flashPortText = ''
+    if ($null -ne $sel.Port) { $flashPortText = $sel.Port }
+    Show-DbgmonInfo -Info $mon -FlashPort $flashPortText
+    $boardBlocks = Test-BoardBlocksFlash -Info $mon -FlashPort $flashPortText
 
     Write-GInfo 'Zuerst der Trockenlauf: zeigt die esptool-Kommandozeile und prueft die Dateien,'
     Write-GInfo 'oeffnet keinen Port. "bz run" baut das Flash-Ziel bei Bedarf selbst.'
@@ -862,11 +1068,21 @@ function Invoke-FlashStep {
         return 'dry'
     }
 
+    if ($boardBlocks) {
+        Write-GError ("Flash nicht angeboten: Das Board gehoert Projekt {0}; der Flash-Hook wuerde mit Exit {1} (device_owned) verweigern." -f
+            $mon.BoardOwner, $ExitDeviceOwned)
+        Write-GHint 'Zuordnung zuerst mit dem Nutzer klaeren, dann dieses Skript erneut starten.'
+        Add-Result -Step 'Flash' -Result 'uebersprungen' -Note ("Board gehoert Projekt {0} (device_owned)" -f $mon.BoardOwner)
+        return 'dry'
+    }
+
     Write-GInfo 'Jetzt kann das Board geflasht werden:'
-    Write-GHint 'Ein offenes "bz run //src:monitor" vorher schliessen (es belegt den Port).'
+    Write-GHint 'Ein offenes "bz run //src:monitor" im miniterm-Modus vorher schliessen (es belegt den Port).'
     if ($mon.Reachable) {
         Write-GInfo 'debugMonitor laeuft: Der Flash-Hook gibt den Port selbst frei und holt ihn danach zurueck.'
-        if ($mon.Message -ne '') { Write-GHint $mon.Message }
+        if ($mon.Board -eq 'other') {
+            Write-GHint 'Das Board-Urteil gilt fuer einen anderen Port als den zu flashenden; der Hook entscheidet beim Flash selbst (Exit 5).'
+        }
     }
     else {
         Write-GInfo 'debugMonitor laeuft nicht (optional; ohne ihn entfaellt die automatische Pruefung).'
@@ -882,6 +1098,15 @@ function Invoke-FlashStep {
             $script:VerifyAfter = Get-DbgmonLastId -Info $mon
         }
         $code = Invoke-Bz -BzArgs $flashArgs
+        if ($code -eq $ExitDeviceOwned) {
+            # 409 device_owned: the board is registered only for other projects; nothing was flashed.
+            $script:NoRetry = $true
+            $script:StepNote = "nicht geflasht: Board gehoert einem anderen Projekt des debugMonitors (device_owned, Exit $code)"
+            Write-GHint 'Nicht wiederholen: Die Zuordnung des Boards zuerst mit dem Nutzer klaeren.'
+            Write-GHint ("Ein Flash trotzdem nur mit ausdruecklicher Zustimmung des Nutzers: " +
+                ".\bz.ps1 run //src:flash '--' --force-flash (ordnet das Board diesem Projekt zusaetzlich zu).")
+            return $false
+        }
         if ($code -ne 0) {
             $script:StepNote = "Flash endete mit Exit $code"
             return $false
@@ -900,29 +1125,39 @@ function Invoke-FlashStep {
 
 function Invoke-VerifyStep {
     Write-GStep '5/5 Pruefung (debugMonitor)'
-    $expect = "Erwartet: 'ESP32 Hardware-Test - Logger aktiv' ... '$HwTestDonePattern'."
+    $expect = "Erwartet: die Firmware-Zeile '$BootReadyPattern in <n> ms' (Ende von boot())."
     $flashPort = ''
     if ($null -ne $script:FlashedPort) { $flashPort = $script:FlashedPort }
-    $mon = Get-DbgmonInfo -FlashPort $flashPort
+    $mon = Get-DbgmonInfo
     if (-not $mon.Reachable) {
-        Write-GHint $mon.Message
-        Write-GHint 'Ausgabe selbst ansehen (der debugMonitor wird hier nie gestartet):  .\bz.ps1 run //src:monitor'
+        foreach ($h in $mon.Hints) { Write-GHint $h }
+        Write-GHint 'Ausgabe selbst ansehen (der debugMonitor wird hier nie gestartet):  .\bz.ps1 run //src:monitor (ohne Monitor: miniterm)'
         Write-GHint "$expect Beenden mit Strg+]."
         Add-Result -Step 'Pruefung' -Result 'uebersprungen' -Note 'debugMonitor nicht erreichbar'
         return 'skip'
     }
-    if ($null -eq $mon.ProjectId) {
-        Write-GHint $mon.Message
+    Show-DbgmonInfo -Info $mon -FlashPort $flashPort
+    if (-not $mon.ProjectKnown) {
         Write-GHint "Logs dann im debugMonitor (Web-UI $($mon.BaseUrl)) ansehen. $expect"
         Add-Result -Step 'Pruefung' -Result 'uebersprungen' -Note 'Projekt im debugMonitor unbekannt'
         return 'skip'
     }
-    if ($mon.Message -ne '') { Write-GHint $mon.Message }
+    if ($mon.Breaking) {
+        Add-Result -Step 'Pruefung' -Result 'uebersprungen' -Note "debugMonitor $($mon.Version) nicht kompatibel zu $DbgmonKnownVersion (breaking)"
+        return 'skip'
+    }
+    if ($mon.Board -eq 'other') {
+        Write-GHint "Die Zeilen des Boards gehen an Projekt $($mon.BoardOwner), nicht an dieses. $expect"
+        Add-Result -Step 'Pruefung' -Result 'uebersprungen' -Note "Board gehoert Projekt $($mon.BoardOwner)"
+        return 'skip'
+    }
+    if ([string]::IsNullOrEmpty([string]$mon.Board)) {
+        Add-Result -Step 'Pruefung' -Result 'uebersprungen' -Note 'Projekt hat im debugMonitor keinen Port'
+        return 'skip'
+    }
     Write-GInfo "Der debugMonitor liest den Port mit; geprueft wird nur lesend per /api/wait. $expect"
-    $q = '/api/wait?project=' + $mon.ProjectName + '&pattern=' + $HwTestDonePattern + '&timeout=' + $HwTestWaitSeconds + '&fail_on_error=true'
-    if ($script:VerifyAfter -ge 0) { $q += '&after=' + $script:VerifyAfter }
-    return (Invoke-GuidedStep -Name 'Pruefung' -CommandLines @("GET $($mon.BaseUrl)$q") `
-            -Action { Wait-HardwareTest -Info $mon })
+    return (Invoke-GuidedStep -Name 'Pruefung' -CommandLines @("GET $($mon.BaseUrl)$(Get-BootReadyWaitPath $mon)") `
+            -Action { Wait-BootReady -Info $mon })
 }
 
 function Show-Summary {
@@ -955,8 +1190,11 @@ function Show-NextSteps {
     if (($byStep['Setup'] -eq 'Fehler') -or (($byStep['Umgebung'] -eq 'Fehler') -and -not (Test-Path -LiteralPath $EnvLocalFile))) {
         Write-GCommand '.\setup.ps1' 'Einrichtung wiederholen (Meldung oben beachten)'
     }
-    Write-GCommand '. .\start_env.ps1' 'Umgebung in der Sitzung aktivieren (oder VS-Code-Terminalprofil "ESP32 env")'
-    Write-GCommand 'deactivate-esp' 'Umgebung wieder beenden'
+    # The script never ends the caller's environment; deactivate-esp is only suggested together with activating it.
+    if (-not $script:EnvActive) {
+        Write-GCommand '. .\start_env.ps1' 'Umgebung in der Sitzung aktivieren (oder VS-Code-Terminalprofil "ESP32 env")'
+        Write-GCommand 'deactivate-esp' 'Umgebung wieder beenden'
+    }
     if ($byStep['Build'] -ne 'ok') {
         Write-GCommand 'bz build //...' 'alles bauen; Images unter bazel-bin\src\image\'
     }
@@ -966,14 +1204,19 @@ function Show-NextSteps {
         elseif ($null -ne $script:SelectedPort) { $p = $script:SelectedPort }
         Write-GCommand ("bz run //src:flash '--' --port " + $p) 'Board flashen (Trockenlauf: zusaetzlich --dry-run)'
     }
-    Write-GCommand 'bz run //src:monitor' 'serieller Monitor (nicht zusammen mit dem debugMonitor)'
-    Write-GCommand ("uv run --project D:\projekte\arduino\debugMonitor dbgmon wait `"$HwTestDonePattern`" --timeout 90 --fail-on-error") ''
-    Write-GCommand '' 'Pruefung ueber den debugMonitor (im Repo ausfuehren, wenn er laeuft)'
+    Write-GCommand 'bz run //tools/fw:test' 'Fachtests: Scheduler, Tasten-Entprellung, Panel-Geometrie'
+    Write-GCommand 'bz run //tools/sim:test' 'Fachtests des Simulators'
+    Write-GCommand 'bz run //src:monitor' 'laeuft der debugMonitor: dessen Live-Zeilen (REST); sonst miniterm auf dem Port'
+    Write-GCommand ("$DbgmonWrapperCmd wait `"$BootReadyPattern`" --timeout $BootReadyWaitSeconds --fail-on-error") `
+        'Pruefung ueber den debugMonitor (wenn er laeuft)'
+    Write-GCommand "$DbgmonWrapperCmd tail -n 50" 'letzte Zeilen des Boards'
+    Write-GCommand "$DbgmonWrapperCmd lines --session current --level warn" 'Warnungen und Fehler der laufenden Sitzung'
+    Write-GCommand "$DbgmonWrapperCmd lib check libs/NexLogMonitor" 'Lib-Kern gegen die Referenz pruefen'
 }
 
 function Write-GCommand {
     param([string]$Command, [string]$Description)
-    Write-GInfo (("  {0,-38} {1}" -f $Command, $Description).TrimEnd())
+    Write-GInfo (("  {0,-64} {1}" -f $Command, $Description).TrimEnd())
 }
 
 # ---------------------------------------------------------------------------
@@ -982,10 +1225,21 @@ function Write-GCommand {
 
 function Invoke-Main {
     $psExe = Get-PowerShellExe
+    Test-EnvironmentActive
     Show-Header -PsExe $psExe
+    if ($null -ne $script:EnvActiveOther) {
+        # bz.ps1 would try to activate this repo on top of the foreign environment; stop instead.
+        Write-GError ("In dieser Sitzung ist die Umgebung eines anderen Repos aktiv (ESP_ENV_ACTIVE = {0})." -f $script:EnvActiveOther)
+        Write-GHint 'Zuerst "deactivate-esp" ausfuehren (oder eine neue Sitzung starten), dann dieses Skript erneut starten.'
+        return 1
+    }
     if (-not (Test-Preconditions)) { return 1 }
-    if ($SkipSetup -and ($Msys2Root -ne '')) {
-        Write-GHint '-Msys2Root wird ignoriert, weil -SkipSetup gesetzt ist.'
+    $setupParams = (($Msys2Root -ne '') -or ($DbgmonRoot -ne '') -or ($WlanStatus -ne ''))
+    if ($SkipSetup -and $setupParams) {
+        Write-GHint '-Msys2Root, -DbgmonRoot und -WlanStatus werden ignoriert, weil -SkipSetup gesetzt ist.'
+    }
+    elseif ($script:EnvActive -and (-not $ForceSetup) -and $setupParams) {
+        Write-GHint '-Msys2Root, -DbgmonRoot und -WlanStatus werden ignoriert, weil die Umgebung aktiv ist (Setup erzwingen: -ForceSetup).'
     }
 
     # 1 Setup

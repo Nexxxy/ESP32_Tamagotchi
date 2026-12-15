@@ -35,7 +35,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 - **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
   Windows PowerShell 5.1).
 - **Serielle Logs:** Die Firmware loggt über NexLogMonitor. Der debugMonitor
-  (eigenes Projekt, Vertrag 0.5.0) ist **optional**: Er hält den COM-Port und
+  (eigenes Projekt, Vertrag 0.6.0) ist **optional**: Er hält den COM-Port und
   speichert die Zeilen; Build und Flash funktionieren ohne ihn. Der Boot-Marker
   der Firmware trägt die Projekt-`id` (`#NEXLOG BOOT reason=… project=<id>`), damit
   der Monitor das Board nach jedem Start diesem Projekt zuordnet; die `id` kommt

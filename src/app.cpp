@@ -230,6 +230,9 @@ void boot() {
     } else {
         Log::warn << "demo: display not ready, visualization not started" << Log::endd;
     }
+
+    // Fixed "boot finished" line: guided_build.ps1 waits for it (pattern "boot: ready"), keep the wording.
+    Log::info << "boot: ready in " << ul(timeNowUs() / 1000) << " ms" << Log::endd;
 }
 
 void run() {

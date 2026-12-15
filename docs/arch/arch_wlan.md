@@ -87,7 +87,7 @@ nicht bei unbekannten Befehlen ([[arch_firmware#Konsole]]).
 Die Abfrage blockiert die Hauptschleife und wartet je Eingabe höchstens
 `APP_WLAN_PROMPT_S` (30 s) auf die serielle Schnittstelle: erst die SSID, dann das
 Passwort. Ein Log-Hinweis kündigt jede Eingabe an. Eingegeben wird über ein Terminal oder
-mit `dbgmon send` ([[howto_build_flash#WLAN-Zugangsdaten eingeben]]).
+mit `dbgmon send` (das Passwort mit `--obfuscate`, [[howto_build_flash#WLAN-Zugangsdaten eingeben]]).
 
 - Die Zeichen werden **nicht** wiederholt und nie geloggt. Die Abfrage nutzt den
   Zeilenleser `cmdline::LineReader` im Modus `kPrompt` ([[arch_firmware#Konsole]]):
@@ -103,9 +103,11 @@ mit `dbgmon send` ([[howto_build_flash#WLAN-Zugangsdaten eingeben]]).
 - Schlägt das Speichern im NVS nach erfolgreicher Verbindung fehl, warnt die Firmware;
   die Verbindung bleibt für diesen Versuch bestehen.
 
-Ein per `dbgmon send` geschicktes Passwort steht im Verlauf des debugMonitors (der
-speichert jede gesendete Zeile); der Verlauf lässt sich nur als Ganzes löschen
-(`dbgmon clear`).
+Das Passwort wird mit `dbgmon send --obfuscate` gesendet: Der Text geht unverändert ans
+Board, im Verlauf des debugMonitors steht nur `***`. Da die Firmware nichts wiederholt,
+taucht das Passwort auch nicht als Zeile des Boards auf. Ohne `--obfuscate` steht es im
+Verlauf (der speichert jede gesendete Zeile; löschen geht nur als Ganzes mit
+`dbgmon clear`). Das Argument selbst bleibt in der Shell-History.
 
 ## Verbindung und Abbau
 

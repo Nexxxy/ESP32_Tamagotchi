@@ -157,12 +157,17 @@ keine funktionierenden Zugangsdaten im NVS liegen. Die Abfrage blockiert das Ger
 ([[arch_wlan#Serielle Abfrage]]).
 
 1. Die Firmware loggt `WLAN: SSID eingeben (30 s, Enter ohne Text = abbrechen)`.
-2. Die SSID senden, z. B. mit `dbgmon send` über den Wrapper `.\tools\ps\dbgmon.ps1`
-   (oder im Terminal tippen; Aufruf und Optionen: `dbgmon send --help`). Dann kommt `WLAN: Passwort eingeben …`; das Passwort senden (leer = offenes
-   Netz). Die Firmware wiederholt die Eingabe nicht und loggt das Passwort nie.
-3. **Achtung:** Der debugMonitor speichert jede gesendete Zeile im Verlauf, also auch das
-   Passwort. Löschen geht nur für den ganzen Verlauf (`dbgmon clear`, Nutzer). Wer das
-   vermeiden will, tippt im Terminal (miniterm) statt per `dbgmon send`.
+2. Die SSID senden, z. B. mit `dbgmon send` über den Wrapper `.\tools\ps\dbgmon.ps1`:
+   `.\tools\ps\dbgmon.ps1 send "<ssid>"` (oder im Terminal tippen; Aufruf und Optionen:
+   `dbgmon send --help`). Dann kommt `WLAN: Passwort eingeben …`; das Passwort mit
+   `--obfuscate` senden: `.\tools\ps\dbgmon.ps1 send --obfuscate "<passwort>"` (leer =
+   offenes Netz: eine leere Zeile senden). Die Firmware wiederholt die Eingabe nicht und loggt
+   das Passwort nie.
+3. **Achtung:** Mit `--obfuscate` steht im Verlauf des debugMonitors nur `***`. Ohne die
+   Option speichert er jede gesendete Zeile im Klartext, also auch das Passwort; löschen
+   geht dann nur für den ganzen Verlauf (`dbgmon clear`, Nutzer). Das Argument selbst
+   bleibt in der Shell-History; wer auch das vermeiden will, tippt im Terminal
+   (miniterm) statt per `dbgmon send`.
 4. Die Firmware verbindet sich mit den Daten. Erst nach erfolgreicher Verbindung speichert
    sie sie im NVS (`WLAN: SSID '…' stored in the NVS`); sie bleiben nach dem Flashen
    erhalten (die Partition `nvs` wird nicht überschrieben). Scheitert die Verbindung

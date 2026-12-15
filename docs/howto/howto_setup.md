@@ -39,6 +39,49 @@ Quelle der Wahrheit.
 3. `vendor/` ist nicht in git. Ein frischer Klon holt es mit diesem Lauf (Netz nötig,
    der Download ist umfangreich); ist `vendor/` aktuell, braucht Schritt 10 kein Netz.
 
+### Geführte Einrichtung und erster Build
+
+`guided_build.ps1` (Repo-Wurzel) führt durch Setup, Umgebung, Build, Flash und Prüfung
+und ruft dafür die vorhandenen Skripte auf. Vor jedem Schritt zeigt es die Befehlszeile
+und fragt nach (`[J]a / [s]überspringen / [a]bbrechen`; bei einem Fehler `[w]iederholen /
+[s]überspringen / [A]bbrechen`). Aufruf: `pwsh -NoProfile -File .\guided_build.ps1` (oder
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File …`); Kopfkommentar des Skripts:
+`Get-Help .\guided_build.ps1 -Full`.
+
+1. Ablauf: 0 Vorbedingungen (PlatformIO-Home mit `penv`), 1 `setup.ps1`, 2 Umgebung
+   (`start_env.ps1` im Kindprozess prüfen), 3 `bz build //...`, 4 Flash, 5 Prüfung,
+   dann Zusammenfassung mit den nächsten Befehlen. Exit 0, wenn kein Schritt
+   fehlschlug und nicht abgebrochen wurde, sonst 1.
+2. Läuft das Skript in einer bereits aktivierten Umgebung dieses Repos
+   (`ESP_ENV_ACTIVE` zeigt auf die Repo-Wurzel), entfallen Setup und Umgebungsprüfung;
+   `-ForceSetup` führt sie trotzdem aus. Ist die Umgebung eines anderen Repos aktiv,
+   bricht das Skript mit dem Hinweis ab, zuerst `deactivate-esp` auszuführen.
+3. Flash: Das Skript bestimmt den Port (`-Port`, sonst `ESP_PORT` aus `.env.local.ps1`,
+   sonst `ESP_PORT` der Sitzung, sonst Erkennung über die Windows-Geräteliste), macht
+   immer zuerst den Trockenlauf `bz run //src:flash '--' --dry-run` und fragt dann
+   `Jetzt flashen? [j/N]` (Standard: nein). Ein Flash-Ziel mit Exit 5 (`device_owned`)
+   wird erkannt und nicht wiederholt; `--force-flash` nur auf ausdrückliche Anweisung
+   des Nutzers.
+4. debugMonitor: Das Skript startet ihn nie und ruft weder die `dbgmon`-CLI noch den
+   Wrapper auf, sondern liest nur per REST (`GET /api/handshake` mit `version=0.6.0` und
+   `project=<id aus .dbgmon.json>`, `/api/lines`, `/api/wait`). Der
+   Handshake wird ausgewertet:
+   - `board` = `own`: weiter; `unknown`: Hinweis (ein Flash über `bz run //src:flash`
+     trägt das Board bei diesem Projekt ein; alternativ `dbgmon identify`, `assign`);
+   - `board` = `other`: kein echter Flash angeboten, der Flash-Hook würde mit Exit 5
+     verweigern; `null`: das Projekt hat im Monitor keinen Port;
+   - `spec_changed`: Hinweis, die Spec neu zu lesen und `lib check` auszuführen;
+     `breaking`: die Prüfung wird übersprungen.
+5. Prüfung (nur nach echtem Flash): Das Skript wartet per `GET /api/wait` bis zu 90 s auf
+   die Firmware-Zeile `boot: ready` ([[arch_firmware|Boot-Reihenfolge der Firmware]]), mit
+   `fail_on_error` und nur auf Zeilen nach dem Flash; bei Fehlschlag zeigt es die letzten
+   Warnungen und Fehler. Ohne erreichbaren Monitor bleibt ein Hinweis auf
+   `bz run //src:monitor`.
+6. Parameter: `-Port`, `-Msys2Root`, `-DbgmonRoot` und `-WlanStatus` (die drei
+   letzten gehen an `setup.ps1`), `-SkipSetup`, `-ForceSetup`, `-NoFlash` (ohne Flash und
+   Prüfung), `-Auto` (keine Rückfragen: Standardantworten, Flash nur als Trockenlauf,
+   keine Prüfung, Abbruch bei einem Fehler).
+
 ### MSYS2 einrichten (PC-Compiler)
 
 PC-Programme (Simulator, Tests) baut der GCC aus MSYS2. Ohne geeigneten Compiler

@@ -54,6 +54,19 @@ debugMonitors, Aufruf der CLI). Unabhängig von `setup.ps1` laufen
 `vendor-arduino.ps1` (Arduino-Core kopieren und prüfen), `verify-image.ps1`
 ([[arch_build_firmware]]) und `dbgmon.ps1` ([[#debugMonitor finden]]).
 
+`guided_build.ps1` (Repo-Wurzel) ist der interaktive Rahmen darüber: Es ruft `setup.ps1`
+(als Kindprozess, mit `-Msys2Root`, `-DbgmonRoot`, `-WlanStatus`), prüft `start_env.ps1`
+in einem Kindprozess, baut mit `bz build //...` und flasht über `bz run //src:flash`
+(erst Trockenlauf, dann Rückfrage); danach wartet es auf die Firmware-Zeile `boot: ready`
+([[arch_firmware|Boot-Reihenfolge der Firmware]]). Eine Umgebung dieses Repos, die `start_env.ps1` in
+der Sitzung aktiviert hat (`ESP_ENV_ACTIVE` zeigt auf die Repo-Wurzel), überspringt Setup und
+Umgebungsprüfung; zeigt `ESP_ENV_ACTIVE` auf ein anderes Repo, bricht es ab. Den
+debugMonitor liest das Skript nur über REST (`GET /api/handshake`, `/api/lines`,
+`/api/wait`), startet ihn nie und ruft weder die `dbgmon`-CLI noch den Wrapper auf. Ein
+Board, das einem anderen Projekt gehört (`board: other`), bekommt kein Flash-Angebot; Exit 5
+des Flash-Ziels (`device_owned`) wird erkannt und nicht wiederholt. Bedienung:
+[[howto_setup#Geführte Einrichtung und erster Build]].
+
 ## Umgebung zur Laufzeit
 
 **`.env.local.ps1`** (erzeugt von `setup.ps1`, git-ignoriert, per Dot-Source

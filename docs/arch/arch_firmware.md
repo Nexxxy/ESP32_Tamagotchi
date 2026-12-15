@@ -110,6 +110,9 @@ Reihenfolge in `setup()`:
 9. Ist das Display bereit: `demoStart` bindet die Anzeige (`visu::init(g_display)`),
    zeigt das Zimmer und legt den Timer **„frame“** an ([[#Zimmer-Demo]]). Sonst
    eine Warnung `demo: display not ready, visualization not started`.
+10. **Boot fertig**: als letzte Zeile von `boot()` steht `boot: ready in <ms> ms`
+    (Zeit seit dem Start in Millisekunden). Der Wortlaut ist ein fester Vertrag: Auf
+    `boot: ready` wartet `guided_build.ps1` ([[howto_setup#Geführte Einrichtung und erster Build]]).
 
 ## System-Modul
 
@@ -253,6 +256,7 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Demo am Gerät prüfen]]).
 | Zeile | Wann |
 |---|---|
 | `heap: …`, `static ram: …` | einmal beim Start |
+| `boot: ready in <ms> ms` | einmal, als letzte Zeile des Starts (Vertrag „Boot fertig“) |
 | `sys: …` (warn) | nur bei Problemen des NVS: Speicher unbrauchbar und gelöscht, Initialisierung gescheitert, Boot-Zähler nicht verfügbar |
 | `display: …` | beim Start (Initialisierung, Heap); Fehler und Warnungen der HAL bei Bedarf |
 | `time: …` | beim Start (mit `reset=` und `boot_id=`), bei den Abgleichen samt Termin des nächsten, bei Ereignissen der Zeit-Lib und für den Befehl `time` ([[arch_worldtime#Verdrahtung im Projekt]]) |
