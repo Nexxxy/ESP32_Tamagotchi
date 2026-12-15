@@ -73,6 +73,13 @@ _(leer)_
 
 ## Aufräumen
 
+- `[Aufräumen]` `src/app.cpp` ruft noch IDF direkt (esp_timer für die Scheduler-Zeit, Heap-Abfragen und Linker-Symbole in `reportMemory`); nach `src/hal/system` verschieben, z. B. `sys::uptimeUs()` und `sys::heapInfo()` (Fragerunde V, V4 in [[decisions]]).
+
+
+
+- `[Aufräumen]` WorldTime: die Register-Logik des DS3231 (BCD, 12/24 h, Jahrhundert-Bit, OSF) als Codec in den Kern legen und auf dem Host testen; das Adapter-Ziel `:esp32` nur ans IDF statt an `//libs/arduino_esp32` hängen (`libs/WorldTime`).
+- `[Aufräumen]` Zeitzone als Define in `h/app_config.h` statt fest `kEuropeBerlin` in `src/timekeeping.cpp`; Konsolenbefehle als Tabelle in `src/core/cmdline` statt if-Kette in `src/commands.cpp`.
+
 - `[Aufräumen]` LUXEL enthält noch das Bild `ScreenSetClock` („Uhr stellen“, `libs/LUXEL/LUXEL/Assets.h`, `Art.cpp`); die Firmware braucht es nicht mehr. Mit dem Grafik-Entwickler klären, ob es entfällt.
 
 - `[Aufräumen]` `DATUM_OK` (Ausnahme für `review-<Datum>`-Referenzen) in `docs/_hooks/check_links.py` ist ohne Reviews toter Code.

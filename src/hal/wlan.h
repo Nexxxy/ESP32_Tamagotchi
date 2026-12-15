@@ -1,4 +1,4 @@
-// WLAN module (namespace wlan): the network connection the time library asks for (worldtime::NetworkLink), on the
+// WLAN module (namespace wlan): the network connection of the firmware (e.g. for NTP in src/timekeeping), on the
 // IDF WiFi driver (station mode) directly; the Arduino WiFi library is not part of the vendored core.
 //
 // APP_WLAN_STATUS (per-machine setting, see h/app_config.h): 0 = disabled, WLAN is never initialised and available() is false; 1 = enabled.
@@ -12,16 +12,19 @@
 // returns false and the firmware goes on without WLAN. An unattended (non-interactive) request never prompts.
 #pragma once
 
-#include <WorldTime/Sources.h>
-
 namespace wlan {
 
-class Link final : public worldtime::NetworkLink {
+class Link final {
 public:
-    bool available() override;
-    bool acquire(bool interactive) override;
-    void release() override;
-    bool connected() override;
+    // False if the connection can never be requested (disabled in the build); acquire() must not be called then.
+    bool available();
+    // Brings the connection up and blocks until it is usable or fails. `interactive` allows asking the user for missing
+    // credentials (blocking); it is false for unattended background use. True if connected.
+    bool acquire(bool interactive);
+    // Gives the connection back (switches the radio off). Harmless if it is not up.
+    void release();
+    // True while the connection is up.
+    bool connected();
 };
 
 // The one connection of the firmware.

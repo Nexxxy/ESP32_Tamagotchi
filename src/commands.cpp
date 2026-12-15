@@ -1,12 +1,12 @@
 #include "src/commands.h"
 
 #include <Arduino.h>
-#include <esp_system.h>
 #include <stdlib.h>
 #include <string.h>
 #include <Log/Log.h>
 
 #include "src/core/cmdline/cmdline.h"
+#include "src/hal/system.h"
 #include "src/timekeeping.h"
 
 namespace commands {
@@ -37,7 +37,7 @@ void dispatch(char* line) {
         Log::info << "command: reboot (esp_restart)" << Log::endd;
         Serial.flush();
         delay(50);
-        esp_restart();
+        sys::restart();
     } else if (cmdline::equals(w[0], "panic")) {
         Log::warn << "command: panic, calling abort() on purpose" << Log::endd;
         Serial.flush();

@@ -232,8 +232,9 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   die es lesen, hängen an `@local_config//:config` (`//src:app`, `//src/hal:hal`);
   `h/app_config.h` bricht ohne das Define mit `#error` ab. Ein geänderter Wert löst den
   Neubau der abhängigen Ziele aus; geflasht wird danach vom Nutzer.
-- **`disabled`:** Das Image enthält keinen WLAN-Code (das Image ist deutlich kleiner), der
-  Zeit-Lib wird eine Verbindung übergeben, die nie verfügbar ist, und `time ntp` meldet
+- **`disabled`:** Das Image enthält keinen WLAN-Code dieses Projekts (kein
+  Verbindungsversuch; Basisteile des WiFi-Treibers und lwIP kommen mit dem Arduino-Core,
+  SNTP mit der Zeit-Lib), `src/timekeeping` macht keine NTP-Anfrage und `time ntp` meldet
   `no_network`.
 
 Aufbau und Ablauf: [[arch_build_umgebung#Lokale Einstellungen je Rechner]].

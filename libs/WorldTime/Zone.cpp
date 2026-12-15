@@ -98,6 +98,39 @@ Seconds ruleWallSeconds(int32_t year, const TransitionRule& rule) {
     return daysFromCivil(year, rule.month, ruleDay(year, rule)) * 86400 + rule.timeS;
 }
 
+// The first instant at which the local wall clock of the zone reads `wall` (a wall time written as "seconds as if it was UTC"),
+// or, if the clock jumps over it, the first instant after the gap.
+Seconds firstInstantOfWall(const Zone& zone, Seconds wall) {
+    const int32_t offsets[2] = {zone.stdOffsetS, zone.dstOffsetS};
+    const int count = zone.hasDst ? 2 : 1;
+    bool found = false;
+    Seconds best = 0;
+    for (int i = 0; i < count; ++i) {   // a candidate counts if the zone really uses that offset at that instant
+        const Seconds u = wall - offsets[i];
+        if (toLocal(zone, u).offsetS != offsets[i]) continue;
+        if (!found || u < best) best = u;
+        found = true;
+    }
+    if (found) return best;
+
+    // In a gap: the two candidates enclose the change of the offset; search it (the first instant with the new offset).
+    Seconds lo = wall - zone.stdOffsetS;
+    Seconds hi = wall - zone.dstOffsetS;
+    if (lo > hi) {
+        const Seconds t = lo;
+        lo = hi;
+        hi = t;
+    }
+    const int32_t before = toLocal(zone, lo).offsetS;
+    if (toLocal(zone, hi).offsetS == before) return hi;   // not expected: no change between the candidates
+    while (hi - lo > 1) {
+        const Seconds mid = lo + (hi - lo) / 2;
+        if (toLocal(zone, mid).offsetS == before) lo = mid;
+        else hi = mid;
+    }
+    return hi;
+}
+
 }  // namespace
 
 bool parsePosixTz(const char* tz, Zone& out) {
@@ -164,6 +197,22 @@ LocalTime toLocal(const Zone& zone, Seconds utc) {
     lt.name = dst ? zone.dstName : zone.stdName;
     lt.time = fromSeconds(utc + lt.offsetS);
     return lt;
+}
+
+bool nextLocalTime(Seconds utcNow, const Zone& zone, int hour, int minute, Seconds& out) {
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
+    const DateTime today = toLocal(zone, utcNow).time;
+    const int64_t day0 = daysFromCivil(today.year, today.month, today.day);
+    // Today's instant may have passed already; the next local day always lies ahead. The third day only covers odd zones.
+    for (int k = 0; k < 3; ++k) {
+        const Seconds wall = (day0 + k) * 86400 + hour * 3600 + minute * 60;
+        const Seconds at = firstInstantOfWall(zone, wall);
+        if (at > utcNow) {
+            out = at;
+            return true;
+        }
+    }
+    return false;   // not reached for real zones
 }
 
 }  // namespace worldtime

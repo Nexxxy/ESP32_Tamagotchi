@@ -1,8 +1,8 @@
 #include "src/timekeeping.h"
 
-#include <esp_random.h>
-#include <esp_system.h>
 #include <Log/Log.h>
+
+#include <cstdlib>
 
 #include <WorldTime/Ds3231.h>
 #include <WorldTime/Esp32Sntp.h>
@@ -10,6 +10,7 @@
 #include <WorldTime/Esp32Timer.h>
 
 #include "app_config.h"
+#include "src/hal/system.h"
 #include "src/hal/wlan.h"
 
 namespace timekeeping {
@@ -36,25 +37,14 @@ Ds3231::Config rtcConfig() {
 Ds3231 g_rtc(rtcConfig());
 
 Clock* g_clock = nullptr;
+sched::Scheduler* g_sched = nullptr;
+sched::Handle g_syncTimer = sched::kInvalidHandle;   // one-shot timer "timesync", set again after every sync
+
+// Added to the delay of the sync timer so it fires just after the target second, never just before (world_time counts whole
+// seconds, the timer milliseconds): a sync that ran a moment early would set the next date to the same minute again.
+constexpr uint32_t kSyncMarginMs = 1000;
 
 unsigned long ul(uint64_t v) { return static_cast<unsigned long>(v); }
-
-const char* resetName(esp_reset_reason_t r) {
-    switch (r) {
-        case ESP_RST_POWERON: return "ESP_RST_POWERON";
-        case ESP_RST_EXT: return "ESP_RST_EXT";
-        case ESP_RST_SW: return "ESP_RST_SW";
-        case ESP_RST_PANIC: return "ESP_RST_PANIC";
-        case ESP_RST_INT_WDT: return "ESP_RST_INT_WDT";
-        case ESP_RST_TASK_WDT: return "ESP_RST_TASK_WDT";
-        case ESP_RST_WDT: return "ESP_RST_WDT";
-        case ESP_RST_DEEPSLEEP: return "ESP_RST_DEEPSLEEP";
-        case ESP_RST_BROWNOUT: return "ESP_RST_BROWNOUT";
-        case ESP_RST_SDIO: return "ESP_RST_SDIO";
-        case ESP_RST_UNKNOWN: return "ESP_RST_UNKNOWN";
-    }
-    return "ESP_RST_?";
-}
 
 void localText(char* buf, size_t cap, Seconds utc) {
     const LocalTime lt = toLocal(kEuropeBerlin, utc);
@@ -78,31 +68,119 @@ void onEvent(void*, const Event& e) {
     }
 }
 
-void logReport(const char* what, const SyncReport& r) {
+const char* const kNoNetwork = "no_network";
+
+// Runs fn() while the network connection is up: only if WLAN is enabled in the build and available. The connection is released
+// afterwards in every case (also when it could not be brought up). False (fn not called) if there is no connection.
+template <typename Fn>
+bool withNetwork(bool interactive, Fn fn) {
+    if (!APP_WLAN_STATUS || !wlan::link().available()) return false;
+    const bool up = wlan::link().acquire(interactive);
+    if (up) fn();
+    wlan::link().release();
+    return up;
+}
+
+void logReport(const char* what, const SyncReport& r, const char* ntp) {
     TimeText t;
     describe(t);
-    Log::info << "time: " << what << ": quality=" << qualityName(r.after) << " rtc=" << rtcStateName(r.rtc) << " ntp=" << ntpOutcomeName(r.ntp)
-              << (r.rtcWritten ? " rtc_written=yes" : "") << " utc=" << t.utc << " local=" << t.local << " reset=" << resetReasonName()
+    Log::info << "time: " << what << ": quality=" << qualityName(r.after) << " rtc=" << rtcStateName(r.rtc) << " ntp=" << ntp
+              << (r.rtcWritten ? " rtc_written=yes" : "") << " utc=" << t.utc << " local=" << t.local << " reset=" << sys::resetReasonName()
               << Log::endd;
 }
 
+// Sync as the caller sees it: the RTC step (sync() / pollRtc()), then, if it wants NTP, the NTP step over the network. `ntp` is the
+// outcome text for the log line: "not_tried" while no NTP was wanted, "no_network" if there was no connection, else the NTP result.
+struct SyncResult {
+    SyncReport report;
+    const char* ntp = "not_tried";
+};
+
+// Follows up a sync report: if it wants NTP, queries it over the network (interactive: WLAN may ask for credentials).
+void addNtp(bool interactive, SyncResult& s) {
+    if (!s.report.wantsNtp) return;
+    SyncReport n;
+    if (!withNetwork(interactive, [&] { n = g_clock->syncFromNtp(); })) {
+        s.ntp = kNoNetwork;
+        return;
+    }
+    n.before = s.report.before;   // the whole sync, not just the NTP step
+    s.report = n;
+    s.ntp = ntpOutcomeName(n.ntp);
+}
+
+void dailySync(void*);
+
+// Arms the one-shot timer "timesync" to fire in delayMs: re-arms it if it is alive, else creates it. The timer stays alive
+// while its own callback runs, so this works from inside the callback, too.
+void armSyncTimer(uint32_t delayMs) {
+    if (g_sched == nullptr) return;
+    if (g_sched->restart(g_syncTimer, delayMs)) return;
+    sched::Options opt;
+    opt.name = "timesync";
+    g_syncTimer = g_sched->after(delayMs, &dailySync, nullptr, opt);
+    if (g_syncTimer == sched::kInvalidHandle) Log::error << "time: no timer left for the next sync" << Log::endd;
+}
+
+// Works out the next sync date and arms the timer. With a world_time: the next local_time APP_TIME_SYNC_HOUR:APP_TIME_SYNC_MINUTE
+// (see nextLocalTime(): the change to daylight saving time is accounted for); without: APP_TIME_SYNC_INTERVAL_S from now. Called
+// after every sync and whenever a world_time becomes known later (RTC found, "time ntp").
+void scheduleNextSync() {
+    const Now n = g_clock->now();
+    Seconds target = 0;
+    if (n.valid() && nextLocalTime(n.utc, kEuropeBerlin, APP_TIME_SYNC_HOUR, APP_TIME_SYNC_MINUTE, target)) {
+        const Seconds inS = target - n.utc;
+        const Seconds ms = inS * 1000 + kSyncMarginMs;
+        armSyncTimer(ms > 0xFFFFFFFELL ? 0xFFFFFFFEu : static_cast<uint32_t>(ms));
+        char at[40];
+        localText(at, sizeof(at), target);
+        Log::info << "time: next sync at " << at << " (in " << ul(inS / 3600) << "h" << ul(inS % 3600 / 60) << "m)" << Log::endd;
+    } else {
+        const uint32_t s = APP_TIME_SYNC_INTERVAL_S;
+        armSyncTimer(s * 1000u);
+        auto& out = Log::info << "time: next sync in " << ul(s / 3600) << "h";
+        if (s % 3600 != 0) out << ul(s % 3600 / 60) << "m";
+        out << ", no world time" << Log::endd;
+    }
+}
+
+// Timer "timesync" (one-shot): the nightly sync; then the next date.
 void dailySync(void*) {
-    logReport("daily sync", g_clock->sync(false));
+    SyncResult s;
+    s.report = g_clock->sync();
+    addNtp(false, s);
+    logReport("daily sync", s.report, s.ntp);
+    scheduleNextSync();
 }
 
 // Once per APP_RTC_PROBE_INTERVAL_S: a missing RTC is probed (one bus transfer); nothing is logged while it stays missing.
 void rtcProbe(void*) {
-    SyncReport r;
-    if (g_clock->pollRtc(&r)) logReport("rtc found, sync", r);
+    SyncResult s;
+    if (!g_clock->pollRtc(&s.report)) return;
+    addNtp(false, s);
+    logReport("rtc found, sync", s.report, s.ntp);
+    scheduleNextSync();   // a world_time may be known now: work out the night again
 }
 
 }  // namespace
 
-Clock& clock() { return *g_clock; }
-
-const char* resetReasonName() { return resetName(esp_reset_reason()); }
+Clock& clock() {
+    if (g_clock == nullptr) {   // a programming error: used before init(); fail loudly like the other fatal cases
+        Log::error << "time: clock() called before init()" << Log::endd;
+        abort();
+    }
+    return *g_clock;
+}
 
 void describe(TimeText& out) {
+    if (g_clock == nullptr) {   // before init(): no time
+        out.quality = "none";
+        out.utc[0] = '-';
+        out.utc[1] = '\0';
+        out.local[0] = '-';
+        out.local[1] = '\0';
+        return;
+    }
     const Now n = g_clock->now();
     out.quality = qualityName(n.quality);
     if (!n.valid()) {
@@ -117,23 +195,26 @@ void describe(TimeText& out) {
 }
 
 void init(sched::Scheduler& scheduler) {
-    static Clock clockInstance(g_espTime, Sources{&g_rtc, &g_ntp, &wlan::link(), &g_systemTime}, [] {
+    static Clock clockInstance(g_espTime, Sources{&g_rtc, &g_ntp, &g_systemTime}, [] {
         Config c;
         c.ntpTimeoutMs = APP_NTP_TIMEOUT_MS;
-        c.bootId = esp_random() | 1u;   // differs from boot to boot, never 0
+        c.jumpThresholdS = APP_TIME_JUMP_THRESHOLD_S;
+        c.bootId = sys::bootId();   // counter in the NVS: differs from boot to boot, never 0
         return c;
     }());
     g_clock = &clockInstance;
+    g_sched = &scheduler;
     g_clock->setEventHandler(&onEvent, nullptr);
 
     if (!g_rtc.begin()) Log::warn << "time: RTC bus setup failed, no RTC" << Log::endd;
     Log::info << "time: wlan=" << wlanSetting() << " rtc=I2C" << APP_RTC_I2C_PORT << " sda=" << APP_RTC_SDA << " scl=" << APP_RTC_SCL
-              << " reset=" << resetReasonName() << Log::endd;
-    logReport("boot sync", g_clock->sync(true));
+              << " reset=" << sys::resetReasonName() << " boot_id=" << ul(sys::bootId()) << Log::endd;
+    SyncResult boot;
+    boot.report = g_clock->sync();
+    addNtp(true, boot);   // interactive: the WLAN module may ask for credentials on the serial port
+    logReport("boot sync", boot.report, boot.ntp);
 
-    sched::Options opt;
-    opt.name = "timesync";
-    scheduler.every(static_cast<uint32_t>(APP_TIME_SYNC_INTERVAL_S) * 1000u, &dailySync, nullptr, opt);
+    scheduleNextSync();   // timer "timesync": the next night, or the fallback interval without a world_time
 
     sched::Options probeOpt;
     probeOpt.name = "rtcpoll";
@@ -141,6 +222,10 @@ void init(sched::Scheduler& scheduler) {
 }
 
 void logStatus() {
+    if (g_clock == nullptr) {   // before init()
+        Log::info << "time: not initialised" << Log::endd;
+        return;
+    }
     TimeText t;
     describe(t);
     const Status st = g_clock->status();
@@ -163,8 +248,16 @@ void logStatus() {
 
 void setRtcFromNtp() {
     Log::info << "time: setting the RTC from NTP ..." << Log::endd;
-    const SetRtcResult r = g_clock->setRtcFromNtp(true);
-    Log::info << "time: set RTC from NTP: " << setRtcResultName(r) << Log::endd;
+    const char* result = kNoNetwork;
+    Seconds ignored = 0;
+    if (g_rtc.read(ignored) == RtcState::Absent) {   // no point in bringing the network up for a missing RTC
+        result = setRtcResultName(SetRtcResult::NoRtc);
+    } else {
+        SetRtcResult r = SetRtcResult::Error;
+        if (withNetwork(true, [&] { r = clock().setRtcFromNtp(); })) result = setRtcResultName(r);
+    }
+    Log::info << "time: set RTC from NTP: " << result << Log::endd;
+    scheduleNextSync();   // world_time may be known (or have moved) now
     logStatus();
 }
 

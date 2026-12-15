@@ -15,12 +15,14 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
 #include <nvs.h>
-#include <nvs_flash.h>
 #include <Log/Log.h>
 
+#include <atomic>
+#include <cctype>
 #include <cstring>
 
 #include "src/core/cmdline/cmdline.h"
+#include "src/hal/system.h"
 
 namespace wlan {
 
@@ -30,9 +32,10 @@ constexpr const char* kNvsNamespace = "wlan";
 constexpr const char* kKeySsid = "ssid";
 constexpr const char* kKeyPass = "pass";
 constexpr size_t kSsidMax = 32;   // 802.11 limit
-constexpr size_t kPassMax = 63;   // WPA2 passphrase limit
+constexpr size_t kPassMax = 64;   // 8..63 characters: WPA2 passphrase; exactly 64 hex digits: raw PSK
+constexpr size_t kPassPhraseMax = 63;
 constexpr int kMaxRetries = 3;    // attempts to the access point before the connect is given up
-constexpr EventBits_t kBitGotIp = BIT0;
+constexpr EventBits_t kBitGotIp = BIT0;    // set on an IP address, cleared again on a disconnect (= "connected")
 constexpr EventBits_t kBitFailed = BIT1;
 
 struct Credentials {
@@ -40,22 +43,43 @@ struct Credentials {
     char pass[kPassMax + 1];
 };
 
+// State of the main task only: the event handler never touches it.
 struct State {
     bool up = false;                // WiFi initialised and started, handlers registered
-    bool connected = false;         // IP address obtained
     bool netifInited = false;       // esp_netif_init() done (cannot be undone)
     bool ownEventLoop = false;      // we created the default event loop
-    volatile bool connecting = false;
-    volatile int retries = 0;
-    volatile int lastReason = 0;    // wifi_err_reason_t of the last STA_DISCONNECTED event (0 = none yet)
-    EventGroupHandle_t events = nullptr;
+    EventGroupHandle_t events = nullptr;   // the handler gets the handle as its argument
     esp_netif_t* netif = nullptr;
     esp_event_handler_instance_t wifiHandler = nullptr;
     esp_event_handler_instance_t ipHandler = nullptr;
-    uint8_t ip[4] = {0, 0, 0, 0};
+};
+
+// The only state shared with the event handler (runs in the event loop task), besides the bits of the event group.
+// The main task sets `connecting`, the handler counts `retries` and reports `lastReason` and `ipAddr`; the main task reads
+// the latter two only after the event bits (kBitGotIp / kBitFailed) signalled the end of the attempt.
+struct Shared {
+    std::atomic<bool> connecting{false};
+    std::atomic<int> retries{0};
+    std::atomic<int> lastReason{0};     // wifi_err_reason_t of the last STA_DISCONNECTED event (0 = none yet)
+    std::atomic<uint32_t> ipAddr{0};    // network byte order = first octet in the lowest byte
 };
 
 State g;
+Shared sh;
+
+// IP address obtained and still held (the handler clears the bit on a disconnect).
+bool isConnected() { return g.events != nullptr && (xEventGroupGetBits(g.events) & kBitGotIp) != 0; }
+
+// Passphrase of 0 (open network) to 63 characters, or a raw PSK of exactly 64 hex digits.
+bool passValid(const char* pass) {
+    const size_t len = strlen(pass);
+    if (len <= kPassPhraseMax) return true;
+    if (len != kPassMax) return false;
+    for (size_t i = 0; i < len; ++i) {
+        if (!isxdigit(static_cast<unsigned char>(pass[i]))) return false;
+    }
+    return true;
+}
 
 unsigned long ul(size_t v) { return static_cast<unsigned long>(v); }
 
@@ -97,33 +121,34 @@ const char* reasonName(int reason) {
     }
 }
 
-void onEvent(void*, esp_event_base_t base, int32_t id, void* data) {
+// Event handler (event loop task). `arg` is the event group of the attempt; the handler talks to the main task only through
+// its bits and the atomics in `sh`, never through `g`.
+void onEvent(void* arg, esp_event_base_t base, int32_t id, void* data) {
+    EventGroupHandle_t events = static_cast<EventGroupHandle_t>(arg);
     if (base == WIFI_EVENT) {
         if (id == WIFI_EVENT_STA_START) {
             esp_wifi_connect();
         } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
-            g.connected = false;
-            if (!g.connecting) return;
-            if (data != nullptr) g.lastReason = static_cast<const wifi_event_sta_disconnected_t*>(data)->reason;
-            if (++g.retries < kMaxRetries) {
+            xEventGroupClearBits(events, kBitGotIp);
+            if (!sh.connecting.load()) return;
+            if (data != nullptr) sh.lastReason.store(static_cast<const wifi_event_sta_disconnected_t*>(data)->reason);
+            if (sh.retries.fetch_add(1) + 1 < kMaxRetries) {
                 esp_wifi_connect();
-            } else if (g.events != nullptr) {
-                xEventGroupSetBits(g.events, kBitFailed);
+            } else {
+                xEventGroupSetBits(events, kBitFailed);
             }
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t* ev = static_cast<const ip_event_got_ip_t*>(data);
-        const uint32_t addr = ev->ip_info.ip.addr;   // network byte order = first octet in the lowest byte
-        for (int i = 0; i < 4; ++i) g.ip[i] = static_cast<uint8_t>((addr >> (8 * i)) & 0xFF);
-        g.connected = true;
-        if (g.events != nullptr) xEventGroupSetBits(g.events, kBitGotIp);
+        sh.ipAddr.store(ev->ip_info.ip.addr);
+        xEventGroupSetBits(events, kBitGotIp);
     }
 }
 
 // ---- credentials in the NVS -----------------------------------------------------------------------------------------
 
 bool loadCredentials(Credentials& c) {
-    nvs_flash_init();   // already done by the Arduino core; returns ESP_OK then
+    if (!sys::nvsReady()) return false;   // the NVS is initialised once by the system module
     nvs_handle_t h;
     if (nvs_open(kNvsNamespace, NVS_READONLY, &h) != ESP_OK) return false;
     size_t ssidLen = sizeof(c.ssid);
@@ -135,6 +160,7 @@ bool loadCredentials(Credentials& c) {
 }
 
 bool storeCredentials(const Credentials& c) {
+    if (!sys::nvsReady()) return false;
     nvs_handle_t h;
     if (nvs_open(kNvsNamespace, NVS_READWRITE, &h) != ESP_OK) return false;
     const bool ok = nvs_set_str(h, kKeySsid, c.ssid) == ESP_OK && nvs_set_str(h, kKeyPass, c.pass) == ESP_OK && nvs_commit(h) == ESP_OK;
@@ -199,8 +225,9 @@ bool promptCredentials(Credentials& c) {
         memset(pass, 0, sizeof(pass));
         return false;
     }
-    if (tooLong || strlen(pass) > kPassMax) {
-        Log::warn << "WLAN: Passwort zu lang (max. " << ul(kPassMax) << "), abgebrochen" << Log::endd;
+    if (tooLong || !passValid(pass)) {
+        Log::warn << "WLAN: Passwort zu lang (max. " << ul(kPassPhraseMax) << " Zeichen, oder genau " << ul(kPassMax)
+                  << " Hex-Ziffern als PSK), abgebrochen" << Log::endd;
         memset(pass, 0, sizeof(pass));
         return false;
     }
@@ -213,7 +240,7 @@ bool promptCredentials(Credentials& c) {
 // ---- WiFi up and down -----------------------------------------------------------------------------------------------
 
 void stopWifi() {
-    g.connecting = false;
+    sh.connecting.store(false);
     if (g.up) {
         esp_wifi_disconnect();
         esp_wifi_stop();
@@ -234,7 +261,6 @@ void stopWifi() {
         vEventGroupDelete(g.events);
         g.events = nullptr;
     }
-    g.connected = false;
 }
 
 // Brings WiFi up as station and waits for an IP address. False (everything stopped again) on any failure or timeout.
@@ -244,9 +270,9 @@ bool connectTo(const Credentials& c) {
     esp_log_level_set("esp_netif_handlers", ESP_LOG_WARN);
 
     Log::info << "WLAN: connecting to '" << c.ssid << "' ..." << Log::endd;
-    g.retries = 0;
-    g.lastReason = 0;
-    g.connected = false;
+    sh.retries.store(0);
+    sh.lastReason.store(0);
+    sh.ipAddr.store(0);
     g.events = xEventGroupCreate();
     if (g.events == nullptr) return false;
 
@@ -266,6 +292,7 @@ bool connectTo(const Credentials& c) {
 
     g.netif = esp_netif_create_default_wifi_sta();
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    cfg.nvs_enable = 0;   // the driver keeps its configuration in RAM only (the credentials live in our own NVS namespace)
     if (g.netif == nullptr || esp_wifi_init(&cfg) != ESP_OK) {
         if (g.netif != nullptr) esp_netif_destroy_default_wifi(g.netif);
         g.netif = nullptr;
@@ -275,17 +302,17 @@ bool connectTo(const Credentials& c) {
     g.up = true;
 
     wifi_config_t wc = {};
-    strncpy(reinterpret_cast<char*>(wc.sta.ssid), c.ssid, sizeof(wc.sta.ssid) - 1);
-    strncpy(reinterpret_cast<char*>(wc.sta.password), c.pass, sizeof(wc.sta.password) - 1);
+    // ssid[32] / password[64] need no terminating NUL: a 32 character SSID and a 64 digit raw PSK fit completely.
+    memcpy(wc.sta.ssid, c.ssid, strnlen(c.ssid, sizeof(wc.sta.ssid)));
+    memcpy(wc.sta.password, c.pass, strnlen(c.pass, sizeof(wc.sta.password)));
     wc.sta.threshold.authmode = c.pass[0] == '\0' ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA_PSK;   // minimum: WPA, WPA2/WPA3 accepted
     wc.sta.pmf_cfg.capable = true;
     wc.sta.pmf_cfg.required = false;
 
-    g.connecting = true;
-    const bool ok = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &onEvent, nullptr, &g.wifiHandler) == ESP_OK &&
-                    esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &onEvent, nullptr, &g.ipHandler) == ESP_OK &&
-                    esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK && esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK &&
-                    esp_wifi_set_config(WIFI_IF_STA, &wc) == ESP_OK && esp_wifi_start() == ESP_OK;
+    sh.connecting.store(true);
+    const bool ok = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &onEvent, g.events, &g.wifiHandler) == ESP_OK &&
+                    esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &onEvent, g.events, &g.ipHandler) == ESP_OK &&
+                    esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK && esp_wifi_set_config(WIFI_IF_STA, &wc) == ESP_OK && esp_wifi_start() == ESP_OK;
     if (!ok) {
         stopWifi();
         return false;
@@ -293,17 +320,18 @@ bool connectTo(const Credentials& c) {
 
     const EventBits_t bits = xEventGroupWaitBits(g.events, kBitGotIp | kBitFailed, pdFALSE, pdFALSE,
                                                  pdMS_TO_TICKS(static_cast<uint32_t>(APP_WLAN_CONNECT_TIMEOUT_S) * 1000));
-    g.connecting = false;
+    sh.connecting.store(false);
     if ((bits & kBitGotIp) == 0) {
-        const int reason = g.lastReason;
+        const int reason = sh.lastReason.load();
         auto& out = Log::warn << "WLAN: connecting to '" << c.ssid << "' failed" << ((bits & kBitFailed) ? " (refused" : " (timeout");
         if (reason != 0) out << ", reason " << reason << " " << reasonName(reason);
         out << ")" << Log::endd;
         stopWifi();
         return false;
     }
-    Log::info << "WLAN: connected, ip=" << static_cast<unsigned int>(g.ip[0]) << "." << static_cast<unsigned int>(g.ip[1]) << "."
-              << static_cast<unsigned int>(g.ip[2]) << "." << static_cast<unsigned int>(g.ip[3]) << " heap=" << freeHeap() << Log::endd;
+    const uint32_t addr = sh.ipAddr.load();   // network byte order = first octet in the lowest byte
+    Log::info << "WLAN: connected, ip=" << ((addr >> 0) & 0xFFu) << "." << ((addr >> 8) & 0xFFu) << "." << ((addr >> 16) & 0xFFu) << "."
+              << ((addr >> 24) & 0xFFu) << " heap=" << freeHeap() << Log::endd;
     return true;
 }
 
@@ -311,10 +339,10 @@ bool connectTo(const Credentials& c) {
 
 bool Link::available() { return true; }
 
-bool Link::connected() { return g.connected; }
+bool Link::connected() { return isConnected(); }
 
 bool Link::acquire(bool interactive) {
-    if (g.connected) return true;
+    if (isConnected()) return true;
     stopWifi();   // clean start (a half-open earlier attempt)
     Log::info << "WLAN: on, heap=" << freeHeap() << Log::endd;
 
@@ -327,9 +355,14 @@ bool Link::acquire(bool interactive) {
     if (!interactive) return false;
 
     if (!promptCredentials(c)) return false;
-    if (!storeCredentials(c)) Log::warn << "WLAN: storing the credentials in the NVS failed" << Log::endd;
-    else Log::info << "WLAN: SSID '" << c.ssid << "' stored in the NVS" << Log::endd;
     const bool ok = connectTo(c);
+    if (!ok) {
+        Log::info << "WLAN: connecting to '" << c.ssid << "' failed, the entered credentials are not stored" << Log::endd;
+    } else if (!storeCredentials(c)) {
+        Log::warn << "WLAN: storing the credentials in the NVS failed" << Log::endd;
+    } else {
+        Log::info << "WLAN: SSID '" << c.ssid << "' stored in the NVS" << Log::endd;
+    }
     memset(&c, 0, sizeof(c));
     return ok;
 }

@@ -220,7 +220,8 @@ function Resolve-WlanStatus {
             $raw = $m.Groups[1].Value + $m.Groups[2].Value + $m.Groups[3].Value
             $status = ConvertTo-WlanStatus -Value $raw
             if ($null -ne $status) { return $status }
-            Write-Host "[setup] WARNING: APP_WLAN_STATUS '$raw' in .env.local.ps1 is invalid (allowed: enabled, disabled, 1, 0); using 'enabled'." -ForegroundColor Yellow
+            $msg = "[setup] WARNING: APP_WLAN_STATUS '$raw' in .env.local.ps1 is invalid (allowed: enabled, disabled, 1, 0); using 'enabled'."
+            Write-Host $msg -ForegroundColor Yellow
         }
     }
     return 'enabled'
@@ -667,8 +668,9 @@ function Invoke-Setup {
     $envFile = Join-Path $RepoRoot '.env.local.ps1'
     $wlanStatus = Resolve-WlanStatus -Explicit $WlanStatus -EnvFile $envFile
     Write-Step "WLAN switch: APP_WLAN_STATUS = $wlanStatus"
-    $lines.Add('# WLAN switch of this machine: enabled or disabled (also 1/0). WLAN is only used to fetch the NTP time when the RTC is missing or invalid,')
-    $lines.Add('# and for "time ntp". Read by tools/config/local_config.bzl; a changed value rebuilds the firmware. Unset = enabled.')
+    $lines.Add('# WLAN switch of this machine: enabled or disabled (also 1/0). WLAN is only used to fetch the NTP time')
+    $lines.Add('# when the RTC is missing or invalid, and for "time ntp". Read by tools/config/local_config.bzl;')
+    $lines.Add('# a changed value rebuilds the firmware. Unset = enabled.')
     $lines.Add(('$env:APP_WLAN_STATUS = {0}' -f (ConvertTo-PsLiteral $wlanStatus)))
     $content = ($lines -join "`n") + "`n"
     $written = Write-FileIfChanged -Path $envFile -Content $content

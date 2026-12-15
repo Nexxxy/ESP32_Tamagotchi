@@ -1,10 +1,11 @@
-// Interfaces of WorldTime: where time comes from and how the network is reached. The core (Clock) knows only
-// these abstract classes; the user injects the implementations (ESP32 adapters: Ds3231.h, Esp32Sntp.h,
-// Esp32SystemTime.h, Esp32Timer.h; fakes in the host tests). No Arduino/IDF includes here.
+// Interfaces of WorldTime: where time comes from. The core (Clock) knows only these abstract classes; the user injects
+// the implementations (ESP32 adapters: Ds3231.h, Esp32Sntp.h, Esp32SystemTime.h, Esp32Timer.h; fakes in the host
+// tests). No Arduino/IDF includes here. The library knows no network management: whoever calls an NTP function holds
+// the connection.
 //
 // Terms
 //   rtc_time    time of a battery-backed RTC chip (RtcSource)
-//   ntp_time    time from NTP over a network connection (NtpSource + NetworkLink)
+//   ntp_time    time from NTP (NtpSource); needs a network connection that the caller provides
 //   esp_time    monotonic microseconds since boot (MonotonicClock), never jumps, restarts at 0 after a reset
 //   world_time  UTC seconds delivered by Clock
 //   retained    the system time of the platform if it survived a reset (SystemTime)
@@ -59,28 +60,13 @@ public:
 
 enum class NtpResult : uint8_t { Ok, Timeout, Error };
 
-// NTP client. The network connection is already up when fetch() is called (Clock requests it from the NetworkLink).
+// NTP client. The network connection must be up when fetch() is called: the caller of the Clock function that uses the
+// NtpSource (Clock::syncFromNtp, Clock::setRtcFromNtp) is responsible for it; neither Clock nor the library brings it up.
 class NtpSource {
 public:
     virtual ~NtpSource() = default;
     // Queries the time and waits at most timeoutMs. On Ok, utc is the current UTC time in whole seconds.
     virtual NtpResult fetch(uint32_t timeoutMs, Seconds& utc) = 0;
-};
-
-// Network connection provided by the user of the library (WLAN, Ethernet, ...). It is only up while somebody has
-// requested it, so the radio can stay off the rest of the time. The library never touches credentials.
-class NetworkLink {
-public:
-    virtual ~NetworkLink() = default;
-    // False if the connection can never be requested (e.g. disabled in the build); acquire() is then not called.
-    virtual bool available() = 0;
-    // Brings the connection up and blocks until it is usable or fails. `interactive` allows the provider to ask
-    // the user for missing data (blocking); it is false for unattended background syncs. True if connected.
-    virtual bool acquire(bool interactive) = 0;
-    // Gives the connection back (may switch the radio off). Harmless if it is not up.
-    virtual void release() = 0;
-    // True while the connection is up.
-    virtual bool connected() = 0;
 };
 
 // The system time of the platform (gettimeofday/settimeofday). Used for the retained time over resets.

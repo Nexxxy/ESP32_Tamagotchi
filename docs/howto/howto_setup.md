@@ -104,7 +104,7 @@ einbaut, ist eine Einstellung dieses Rechners (`APP_WLAN_STATUS`, Vorgabe `enabl
    neu öffnen), damit der Wert gilt.
 3. Neu bauen (`.\bz.ps1 build //...`; Bazel baut von selbst neu, wenn sich der Wert ändert)
    und flashen (der Nutzer, [[howto_build_flash#Flashen]]).
-4. Mit `disabled` ist das Image deutlich kleiner, WLAN wird nie
+4. Mit `disabled` enthält das Image keinen WLAN-Code dieses Projekts, WLAN wird nie
    benutzt; `time ntp` meldet `no_network`. Die RTC muss dann gestellt sein (z. B. in einer
    Firmware mit `enabled` einmal `time ntp`, [[howto_build_flash#Zeit prüfen und die RTC stellen]]).
 5. Ein ungültiger Wert bricht den Build mit einer Meldung ab (`APP_WLAN_STATUS has the

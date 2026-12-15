@@ -64,4 +64,13 @@ Seconds dstEndUtc(const Zone& zone, int32_t year);
 // Local time of world seconds in a zone.
 LocalTime toLocal(const Zone& zone, Seconds utc);
 
+// The next instant (world seconds, STRICTLY after utcNow) at which the local wall clock of the zone shows hour:minute
+// (second 0): "the next 02:00". Daylight saving time is taken into account:
+//  - if hour:minute does not exist on that local day (the clock jumps over it), the result is the first instant that does
+//    exist afterwards (the moment of the change, e.g. 03:00 for 02:00 .. 02:59 at the start of the daylight saving time);
+//  - if it exists twice (the clock is set back), only the first occurrence counts: once it has passed, the next result
+//    is the following local day (never the repetition an hour later).
+// Returns false (out untouched) for hour outside 0..23 or minute outside 0..59.
+bool nextLocalTime(Seconds utcNow, const Zone& zone, int hour, int minute, Seconds& out);
+
 }  // namespace worldtime

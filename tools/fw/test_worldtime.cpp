@@ -75,27 +75,6 @@ struct FakeNtp : NtpSource {
     }
 };
 
-struct FakeNet : NetworkLink {
-    bool isAvailable = true;
-    bool acquireOk = true;
-    bool up = false;
-    int acquires = 0;
-    int releases = 0;
-    bool lastInteractive = false;
-    bool available() override { return isAvailable; }
-    bool acquire(bool interactive) override {
-        ++acquires;
-        lastInteractive = interactive;
-        up = acquireOk;
-        return acquireOk;
-    }
-    void release() override {
-        ++releases;
-        up = false;
-    }
-    bool connected() override { return up; }
-};
-
 struct FakeSys : SystemTime {
     bool ok = false;
     Seconds time = 0;
@@ -116,23 +95,21 @@ struct Rig {
     FakeEsp esp;
     FakeRtc rtc;
     FakeNtp ntp;
-    FakeNet net;
     FakeSys sys;
     std::vector<Event> events;
     Config cfg;
     Clock* clock = nullptr;
 
-    explicit Rig(bool withRtc = true, bool withNet = true, bool withSys = true) : cfg() { build(withRtc, withNet, withSys); }
+    explicit Rig(bool withRtc = true, bool withNtp = true, bool withSys = true) : cfg() { build(withRtc, withNtp, withSys); }
     ~Rig() { delete clock; }
     Rig(const Rig&) = delete;
     Rig& operator=(const Rig&) = delete;
 
-    void build(bool withRtc, bool withNet, bool withSys) {
+    void build(bool withRtc, bool withNtp, bool withSys) {
         delete clock;
         Sources s;
         s.rtc = withRtc ? &rtc : nullptr;
-        s.ntp = withNet ? &ntp : nullptr;
-        s.net = withNet ? &net : nullptr;
+        s.ntp = withNtp ? &ntp : nullptr;
         s.system = withSys ? &sys : nullptr;
         clock = new Clock(esp, s, cfg);
         clock->setEventHandler(&Rig::onEvent, this);
@@ -255,7 +232,9 @@ void worldtimeCases() {
         check(z.dstEnd.month == 10 && z.dstEnd.week == 5 && z.dstEnd.weekday == 0 && z.dstEnd.timeS == 10800, "end rule");
         check(std::string(z.stdName) == "CET" && std::string(z.dstName) == "CEST", "names");
         bool same = true;
-        for (int y = 2026; y <= 2030; ++y) same = same && dstStartUtc(z, y) == dstStartUtc(kEuropeBerlin, y) && dstEndUtc(z, y) == dstEndUtc(kEuropeBerlin, y);
+        for (int y = 2026; y <= 2030; ++y) {
+            same = same && dstStartUtc(z, y) == dstStartUtc(kEuropeBerlin, y) && dstEndUtc(z, y) == dstEndUtc(kEuropeBerlin, y);
+        }
         check(same, "same transitions as the preset");
 
         Zone us;
@@ -273,7 +252,8 @@ void worldtimeCases() {
         check(parsePosixTz("UTC0", plain) && !plain.hasDst && plain.stdOffsetS == 0, "no DST");
         check(parsePosixTz("<+0530>-5:30", plain) && plain.stdOffsetS == 19800 && std::string(plain.stdName) == "+0530", "quoted name, minutes");
         check(parsePosixTz("EST5EDT", us) && us.hasDst && us.dstStart.month == 3, "DST without rules gets the US default");
-        check(parsePosixTz("XXX-1YYY-2,M3.5.0/2:30,M10.5.0/3", z) && z.dstOffsetS == 7200 && z.dstStart.timeS == 9000, "explicit dst offset, rule time with minutes");
+        check(parsePosixTz("XXX-1YYY-2,M3.5.0/2:30,M10.5.0/3", z) && z.dstOffsetS == 7200 && z.dstStart.timeS == 9000,
+              "explicit dst offset, rule time with minutes");
 
         Zone keep = kEuropeBerlin;
         check(!parsePosixTz("", keep) && !parsePosixTz("CET", keep) && !parsePosixTz("CET-1CEST,J60,J300", keep) &&
@@ -283,13 +263,99 @@ void worldtimeCases() {
         check(keep.stdOffsetS == 3600 && keep.hasDst, "zone untouched on failure");
     });
 
+    runCase("worldtime: nextLocalTime, normal days and the edges of 02:00", [] {
+        Seconds r = 0;
+        // Winter (CET = UTC+1): 02:00 local is 01:00 UTC.
+        check(nextLocalTime(utc(2026, 12, 15, 12), kEuropeBerlin, 2, 0, r) && r == utc(2026, 12, 16, 1), "noon: tomorrow 02:00");
+        check(nextLocalTime(utc(2026, 12, 16, 0, 59, 59), kEuropeBerlin, 2, 0, r) && r == utc(2026, 12, 16, 1), "01:59:59 local: in one second");
+        check(nextLocalTime(utc(2026, 12, 16, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 12, 17, 1), "exactly 02:00 local: tomorrow");
+        check(nextLocalTime(utc(2026, 12, 16, 1, 0, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 12, 17, 1), "02:00:01 local: tomorrow");
+        check(nextLocalTime(utc(2026, 12, 16, 22, 59, 59), kEuropeBerlin, 2, 0, r) && r == utc(2026, 12, 17, 1), "23:59:59 local: in 2 h");
+        check(nextLocalTime(utc(2026, 12, 16, 23, 0), kEuropeBerlin, 2, 0, r) && r == utc(2026, 12, 17, 1), "00:00 local: in 2 h");
+        // Summer (CEST = UTC+2): 02:00 local is 00:00 UTC.
+        check(nextLocalTime(utc(2026, 7, 15, 12), kEuropeBerlin, 2, 0, r) && r == utc(2026, 7, 16, 0), "summer: 02:00 CEST = 00:00 UTC");
+        check(nextLocalTime(utc(2026, 7, 15, 23, 59, 59), kEuropeBerlin, 2, 0, r) && r == utc(2026, 7, 16, 0), "summer 01:59:59 local");
+        // Other minute, other hour.
+        check(nextLocalTime(utc(2026, 12, 15, 12, 45), kEuropeBerlin, 13, 30, r) && r == utc(2026, 12, 16, 12, 30), "13:30 local, tomorrow");
+        check(nextLocalTime(utc(2026, 12, 15, 11), kEuropeBerlin, 13, 30, r) && r == utc(2026, 12, 15, 12, 30), "13:30 local, still today");
+        // Invalid arguments.
+        r = 77;
+        check(!nextLocalTime(0, kEuropeBerlin, 24, 0, r) && !nextLocalTime(0, kEuropeBerlin, 2, 60, r) &&
+                  !nextLocalTime(0, kEuropeBerlin, -1, 0, r) && !nextLocalTime(0, kEuropeBerlin, 2, -1, r) && r == 77,
+              "invalid hour or minute: false, out untouched");
+        // A zone without DST.
+        Zone plain;
+        check(parsePosixTz("<+0530>-5:30", plain), "plain zone parses");
+        check(nextLocalTime(utc(2026, 6, 1, 20, 0), plain, 2, 0, r) && r == utc(2026, 6, 1, 20, 30), "no DST: 02:00 +05:30 = 20:30 UTC");
+        check(nextLocalTime(utc(2026, 6, 1, 20, 30), plain, 2, 0, r) && r == utc(2026, 6, 2, 20, 30), "no DST: strictly after");
+    });
+
+    runCase("worldtime: nextLocalTime, daylight saving time starts (02:00 does not exist)", [] {
+        Seconds r = 0;
+        // 2026-03-29: 02:00 CET -> 03:00 CEST at 01:00 UTC.
+        check(nextLocalTime(utc(2026, 3, 28, 12), kEuropeBerlin, 2, 0, r) && r == utc(2026, 3, 29, 1), "day before: 03:00 CEST (= 01:00 UTC)");
+        check(toLocal(kEuropeBerlin, r).time.hour == 3 && toLocal(kEuropeBerlin, r).dst, "that instant reads 03:00 local");
+        check(nextLocalTime(utc(2026, 3, 28, 23, 0), kEuropeBerlin, 2, 0, r) && r == utc(2026, 3, 29, 1), "00:00 local on the day of the change");
+        check(nextLocalTime(utc(2026, 3, 29, 0, 59, 59), kEuropeBerlin, 2, 0, r) && r == utc(2026, 3, 29, 1), "01:59:59 CET: in one second");
+        check(nextLocalTime(utc(2026, 3, 29, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 3, 30, 0), "at 03:00 CEST: next day 02:00 CEST");
+        check(nextLocalTime(utc(2026, 3, 29, 1, 0, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 3, 30, 0), "after the change: next day");
+        // 02:30 does not exist either: same moment.
+        check(nextLocalTime(utc(2026, 3, 28, 12), kEuropeBerlin, 2, 30, r) && r == utc(2026, 3, 29, 1), "02:30 on that day: the change, too");
+        // 03:00 exists (once), 01:30 exists (once).
+        check(nextLocalTime(utc(2026, 3, 28, 12), kEuropeBerlin, 3, 0, r) && r == utc(2026, 3, 29, 1), "03:00 CEST = 01:00 UTC");
+        check(nextLocalTime(utc(2026, 3, 28, 12), kEuropeBerlin, 1, 30, r) && r == utc(2026, 3, 29, 0, 30), "01:30 CET = 00:30 UTC");
+        // The day after the change is a normal summer day.
+        check(nextLocalTime(utc(2026, 3, 30, 0, 0, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 3, 31, 0), "summer 02:00 afterwards");
+        // US: 2026-03-08, 02:00 EST -> 03:00 EDT at 07:00 UTC.
+        Zone us;
+        check(parsePosixTz("EST5EDT,M3.2.0,M11.1.0", us), "US string parses");
+        check(nextLocalTime(utc(2026, 3, 7, 12), us, 2, 0, r) && r == utc(2026, 3, 8, 7), "US: 02:00 does not exist, runs at 03:00 EDT");
+        // Southern hemisphere: 2026-10-04, 02:00 AEST -> 03:00 AEDT at 2026-10-03 16:00 UTC.
+        Zone au;
+        check(parsePosixTz("AEST-10AEDT,M10.1.0,M4.1.0/3", au), "southern string parses");
+        check(nextLocalTime(utc(2026, 10, 3, 10), au, 2, 0, r) && r == utc(2026, 10, 3, 16), "AU: 02:00 does not exist, runs at 03:00 AEDT");
+    });
+
+    runCase("worldtime: nextLocalTime, daylight saving time ends (02:00 exists twice)", [] {
+        Seconds r = 0;
+        // 2026-10-25: 03:00 CEST -> 02:00 CET at 01:00 UTC. 02:00 CEST = 00:00 UTC (first), 02:00 CET = 01:00 UTC (second).
+        check(nextLocalTime(utc(2026, 10, 24, 12), kEuropeBerlin, 2, 0, r) && r == utc(2026, 10, 25, 0), "day before: the first 02:00 (CEST)");
+        check(toLocal(kEuropeBerlin, r).dst && toLocal(kEuropeBerlin, r).time.hour == 2, "that instant is 02:00 CEST");
+        check(nextLocalTime(utc(2026, 10, 24, 23, 59, 59), kEuropeBerlin, 2, 0, r) && r == utc(2026, 10, 25, 0), "01:59:59 CEST: in one second");
+        // After the first occurrence the repetition is skipped: next is 02:00 CET of the next day = 01:00 UTC.
+        check(nextLocalTime(utc(2026, 10, 25, 0), kEuropeBerlin, 2, 0, r) && r == utc(2026, 10, 26, 1), "at the first 02:00: next day");
+        check(nextLocalTime(utc(2026, 10, 25, 0, 30), kEuropeBerlin, 2, 0, r) && r == utc(2026, 10, 26, 1), "between the two 02:00: next day");
+        check(nextLocalTime(utc(2026, 10, 25, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 10, 26, 1), "at the second 02:00: next day");
+        check(nextLocalTime(utc(2026, 10, 25, 1, 0, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 10, 26, 1), "after it: next day");
+        // 02:30 exists twice, too: first occurrence.
+        check(nextLocalTime(utc(2026, 10, 24, 12), kEuropeBerlin, 2, 30, r) && r == utc(2026, 10, 25, 0, 30), "02:30: the first one");
+        // 03:00 exists once (CET, after the change), 01:30 once (CEST).
+        check(nextLocalTime(utc(2026, 10, 24, 12), kEuropeBerlin, 3, 0, r) && r == utc(2026, 10, 25, 2), "03:00 CET = 02:00 UTC");
+        check(nextLocalTime(utc(2026, 10, 24, 12), kEuropeBerlin, 1, 30, r) && r == utc(2026, 10, 24, 23, 30), "01:30 CEST = 23:30 UTC before");
+        // A normal winter night afterwards.
+        check(nextLocalTime(utc(2026, 10, 26, 1, 0, 1), kEuropeBerlin, 2, 0, r) && r == utc(2026, 10, 27, 1), "winter 02:00 afterwards");
+    });
+
+    runCase("worldtime: nextLocalTime, New Year and leap day", [] {
+        Seconds r = 0;
+        check(nextLocalTime(utc(2026, 12, 31, 12), kEuropeBerlin, 2, 0, r) && r == utc(2027, 1, 1, 1), "evening of New Year's Eve");
+        check(nextLocalTime(utc(2026, 12, 31, 23, 30), kEuropeBerlin, 2, 0, r) && r == utc(2027, 1, 1, 1), "00:30 local on January 1st");
+        check(nextLocalTime(utc(2027, 1, 1, 1), kEuropeBerlin, 2, 0, r) && r == utc(2027, 1, 2, 1), "after it: January 2nd");
+        check(nextLocalTime(utc(2028, 2, 28, 12), kEuropeBerlin, 2, 0, r) && r == utc(2028, 2, 29, 1), "leap day 2028");
+        check(nextLocalTime(utc(2028, 2, 29, 12), kEuropeBerlin, 2, 0, r) && r == utc(2028, 3, 1, 1), "after the leap day: March 1st");
+        check(nextLocalTime(utc(2026, 1, 31, 12), kEuropeBerlin, 2, 0, r) && r == utc(2026, 2, 1, 1), "month end");
+        // Midnight, the day boundary itself.
+        check(nextLocalTime(utc(2026, 12, 31, 12), kEuropeBerlin, 0, 0, r) && r == utc(2026, 12, 31, 23), "00:00 local at New Year");
+    });
+
     // ---- clock: sources -----------------------------------------------------------------------------------------
 
     runCase("clock: without any source world_time is unknown, esp_time counts", [] {
         Rig r(false, false, false);
         r.esp.advanceMs(1500);
-        const SyncReport rep = r.clock->sync(true);
+        const SyncReport rep = r.clock->sync();
         check(rep.after == Quality::None && rep.rtc == RtcState::Absent && rep.ntp == NtpOutcome::NotTried, "nothing found");
+        check(!rep.wantsNtp, "no NTP source: NTP is not wanted");
         check(!r.clock->now().valid() && r.clock->now().quality == Quality::None, "quality none");
         check(r.clock->uptimeMs() == 1500, "esp_time counts");
         check(r.events.empty(), "no events");
@@ -300,9 +366,9 @@ void worldtimeCases() {
     runCase("clock: valid RTC wins, now() counts on esp_time without touching the RTC", [] {
         Rig r;
         r.esp.advanceMs(3300);
-        const SyncReport rep = r.clock->sync(true);
+        const SyncReport rep = r.clock->sync();
         check(rep.after == Quality::Rtc && rep.rtc == RtcState::Valid && rep.ntp == NtpOutcome::NotTried, "rtc");
-        check(r.net.acquires == 0 && r.ntp.calls == 0, "no network when the RTC is fine");
+        check(!rep.wantsNtp && r.ntp.calls == 0, "NTP is not wanted and not used when the RTC is fine");
         check(r.clock->now().utc == kT0 && r.clock->now().quality == Quality::Rtc, "now = rtc time");
         r.esp.advanceMs(999);
         check(r.clock->now().utc == kT0, "999 ms later: same second");
@@ -321,68 +387,83 @@ void worldtimeCases() {
     runCase("clock: anchor arithmetic across a long uptime", [] {
         Rig r;
         r.esp.advanceS(1000000);          // 11.5 days of uptime before the first sync
-        r.clock->sync(false);
+        r.clock->sync();
         r.esp.advanceS(86400 * 400);      // 400 days later
         check(r.clock->now().utc == kT0 + 86400 * 400, "400 days");
         check(r.clock->status().uptimeS == 1000000u + 86400u * 400u, "status uptime in seconds");
         check(r.clock->status().lastSyncAgoS == 86400u * 400u, "last sync 400 days ago");
     });
 
-    runCase("clock: invalid RTC (OSF) -> NTP, the RTC is written and fixed", [] {
+    runCase("clock: invalid RTC (OSF) -> sync wants NTP, syncFromNtp writes and fixes the RTC", [] {
         Rig r;
         r.rtc.state = RtcState::Invalid;
         r.rtc.time = utc(2000, 1, 1);
         r.ntp.time = kT0 + 5;
         r.esp.advanceMs(100);
-        const SyncReport rep = r.clock->sync(true);
-        check(rep.rtc == RtcState::Invalid && rep.ntp == NtpOutcome::Ok && rep.after == Quality::Ntp, "ntp used");
-        check(rep.rtcWritten && r.rtc.writes == 1 && r.rtc.lastWritten == kT0 + 5, "RTC written with the NTP time");
+        const SyncReport rep = r.clock->sync();
+        check(rep.rtc == RtcState::Invalid && rep.wantsNtp && rep.ntp == NtpOutcome::NotTried && rep.after == Quality::None,
+              "sync alone: no time, NTP wanted");
+        check(r.ntp.calls == 0 && r.rtc.writes == 0, "sync() makes no NTP query and does not write the RTC");
+
+        const SyncReport n = r.clock->syncFromNtp();
+        check(n.rtc == RtcState::Invalid && n.ntp == NtpOutcome::Ok && n.before == Quality::None && n.after == Quality::Ntp, "ntp used");
+        check(!n.wantsNtp, "the NTP report does not ask for more");
+        check(n.rtcWritten && r.rtc.writes == 1 && r.rtc.lastWritten == kT0 + 5, "RTC written with the NTP time");
         check(r.clock->status().rtc == RtcState::Valid, "RTC valid afterwards");
-        check(r.net.acquires == 1 && r.net.releases == 1 && r.net.lastInteractive && r.ntp.lastTimeout == r.cfg.ntpTimeoutMs,
-              "network requested and released, NTP timeout from the config");
+        check(r.ntp.calls == 1 && r.ntp.lastTimeout == r.cfg.ntpTimeoutMs, "NTP timeout from the config");
         check(r.clock->now().utc == kT0 + 5 && r.clock->now().quality == Quality::Ntp, "world_time from NTP");
         check(r.sys.lastSet == kT0 + 5, "system time set");
+        check(r.count(Event::Kind::SourceChanged) == 1 && r.events[0].to == Quality::Ntp, "SourceChanged none -> ntp");
+        check(r.clock->status().syncCount == 1, "syncFromNtp is not counted as a sync()");
 
-        // next sync (e.g. the daily one): the RTC is valid now and wins; no network
+        // next sync (e.g. the daily one): the RTC is valid now and wins; NTP is not wanted
         r.esp.advanceS(86400);
-        const SyncReport rep2 = r.clock->sync(false);
-        check(rep2.after == Quality::Rtc && r.net.acquires == 1, "next sync reads the RTC, no network");
+        const SyncReport rep2 = r.clock->sync();
+        check(rep2.after == Quality::Rtc && !rep2.wantsNtp && r.ntp.calls == 1, "next sync reads the RTC, no NTP");
     });
 
     runCase("clock: implausible RTC time (2000) counts as invalid", [] {
         Rig r;
         r.rtc.state = RtcState::Valid;
         r.rtc.time = utc(2000, 1, 1);
-        const SyncReport rep = r.clock->sync(true);
-        check(rep.rtc == RtcState::Invalid && rep.after == Quality::Ntp && rep.rtcWritten, "treated like OSF");
+        const SyncReport rep = r.clock->sync();
+        check(rep.rtc == RtcState::Invalid && rep.after == Quality::None && rep.wantsNtp, "treated like OSF");
+        const SyncReport n = r.clock->syncFromNtp();
+        check(n.after == Quality::Ntp && n.rtcWritten, "fixed from NTP");
     });
 
     runCase("clock: no RTC -> NTP, daily retry, RTC appears later and is adopted", [] {
         Rig r;
         r.rtc.state = RtcState::Absent;
-        const SyncReport a = r.clock->sync(true);
-        check(a.after == Quality::Ntp && !a.rtcWritten && r.rtc.writes == 0 && r.net.lastInteractive, "boot: ntp, interactive allowed");
+        const SyncReport a = r.clock->sync();
+        check(a.rtc == RtcState::Absent && a.wantsNtp && a.after == Quality::None, "boot: no time, NTP wanted");
+        const SyncReport an = r.clock->syncFromNtp();
+        check(an.after == Quality::Ntp && !an.rtcWritten && r.rtc.writes == 0, "boot: ntp, no RTC to write");
         check(r.clock->status().rtc == RtcState::Absent && !r.clock->status().rtcPresent(), "no RTC");
 
         r.esp.advanceS(86400);
         r.ntp.time = kT0 + 86400;
-        const SyncReport b = r.clock->sync(false);
-        check(b.after == Quality::Ntp && r.ntp.calls == 2 && !r.net.lastInteractive, "daily sync retries NTP without prompting");
+        const SyncReport b = r.clock->sync();
+        check(b.after == Quality::Ntp && b.wantsNtp, "daily sync: quality ntp kept, NTP still wanted (no RTC)");
+        const SyncReport bn = r.clock->syncFromNtp();
+        check(bn.after == Quality::Ntp && r.ntp.calls == 2, "daily sync retries NTP");
         check(r.events.size() == 1, "no further events (same source, no jump)");
 
         r.esp.advanceS(86400);
         r.rtc.state = RtcState::Valid;
         r.rtc.time = kT0 + 2 * 86400;
-        const SyncReport c = r.clock->sync(false);
-        check(c.after == Quality::Rtc && r.ntp.calls == 2 && r.clock->status().rtcPresent(), "RTC appeared: adopted, no more NTP");
-        check(r.count(Event::Kind::SourceChanged) == 2 && r.events.back().from == Quality::Ntp && r.events.back().to == Quality::Rtc, "SourceChanged ntp -> rtc");
+        const SyncReport c = r.clock->sync();
+        check(c.after == Quality::Rtc && !c.wantsNtp && r.ntp.calls == 2 && r.clock->status().rtcPresent(), "RTC appeared: adopted, no more NTP");
+        check(r.count(Event::Kind::SourceChanged) == 2 && r.events.back().from == Quality::Ntp && r.events.back().to == Quality::Rtc,
+              "SourceChanged ntp -> rtc");
 
         r.esp.advanceS(86400);
         r.rtc.state = RtcState::Absent;
         r.ntp.time = kT0 + 3 * 86400;
-        r.net.isAvailable = false;
-        const SyncReport d = r.clock->sync(false);
-        check(d.rtc == RtcState::Absent && d.after == Quality::Rtc && d.ntp == NtpOutcome::NoNetwork, "RTC vanished, no network: the clock keeps counting");
+        const SyncReport d = r.clock->sync();
+        check(d.rtc == RtcState::Absent && d.after == Quality::Rtc && d.wantsNtp && d.ntp == NtpOutcome::NotTried,
+              "RTC vanished: the clock keeps counting, NTP is wanted (the caller decides)");
+        check(r.ntp.calls == 2, "sync() itself made no NTP query");
         check(r.clock->now().utc == kT0 + 3 * 86400 && r.clock->now().quality == Quality::Rtc, "world_time still right (anchor)");
     });
 
@@ -392,7 +473,8 @@ void worldtimeCases() {
         check(!r.clock->pollRtc(), "no sync yet: nothing to do");
         check(r.rtc.reads == 0, "no bus access before the first sync");
 
-        r.clock->sync(true);   // boot: no RTC -> NTP
+        r.clock->sync();   // boot: no RTC -> NTP
+        r.clock->syncFromNtp();
         check(r.clock->now().quality == Quality::Ntp && r.rtc.reads == 1 && r.ntp.calls == 1, "boot without RTC: ntp");
 
         for (int i = 0; i < 3; ++i) {
@@ -409,11 +491,13 @@ void worldtimeCases() {
         SyncReport rep;
         check(r.clock->pollRtc(&rep), "RTC appeared: sync ran");
         check(rep.rtc == RtcState::Valid && rep.after == Quality::Rtc && rep.before == Quality::Ntp, "report: adopted as rtc");
+        check(!rep.wantsNtp, "NTP is not wanted any more");
         check(r.clock->now().quality == Quality::Rtc && r.clock->now().utc == kT0 + 300, "quality rtc, time from the RTC");
         check(r.clock->status().rtcPresent() && r.clock->status().syncCount == 2 && r.ntp.calls == 1, "present, no NTP");
-        check(r.count(Event::Kind::SourceChanged) == 2 && r.events[1].from == Quality::Ntp && r.events[1].to == Quality::Rtc, "SourceChanged ntp -> rtc");
-        check(r.count(Event::Kind::Jump) == 1 && r.events.back().deltaS == 60, "Jump of the difference (RTC 300 s ahead of the start, 240 s elapsed)");
-        check(r.net.acquires == 1, "the network was not touched by the poll");
+        check(r.count(Event::Kind::SourceChanged) == 2 && r.events[1].from == Quality::Ntp && r.events[1].to == Quality::Rtc,
+              "SourceChanged ntp -> rtc");
+        check(r.count(Event::Kind::Jump) == 1 && r.events.back().deltaS == 60,
+              "Jump of the difference (RTC 300 s ahead of the start, 240 s elapsed)");
 
         // present: polls make no bus access at all
         const int reads = r.rtc.reads;
@@ -426,17 +510,18 @@ void worldtimeCases() {
         // a vanished RTC is not noticed by the poll, only by the next sync
         r.rtc.state = RtcState::Absent;
         check(!r.clock->pollRtc() && r.rtc.reads == reads && r.clock->status().rtcPresent(), "poll does not look for a vanished RTC");
-        r.clock->sync(false);
+        r.clock->sync();
         check(!r.clock->status().rtcPresent(), "sync notices it");
         const int afterSync = r.rtc.reads;
         check(!r.clock->pollRtc() && r.rtc.reads == afterSync + 1, "and the poll probes again");
     });
 
     runCase("clock: pollRtc with an RTC that appears invalid", [] {
-        {   // with network: NTP, the RTC is written
+        {   // with network: the caller runs syncFromNtp(), the RTC is written
             Rig r;
             r.rtc.state = RtcState::Absent;
-            r.clock->sync(true);
+            r.clock->sync();
+            r.clock->syncFromNtp();
             check(r.ntp.calls == 1 && r.clock->now().quality == Quality::Ntp, "boot: ntp");
             r.esp.advanceS(60);
             r.rtc.state = RtcState::Invalid;
@@ -444,25 +529,27 @@ void worldtimeCases() {
             r.ntp.time = kT0 + 60;
             SyncReport rep;
             check(r.clock->pollRtc(&rep), "sync ran");
-            check(rep.rtc == RtcState::Invalid && rep.ntp == NtpOutcome::Ok && rep.rtcWritten && r.ntp.calls == 2, "NTP asked, RTC written");
+            check(rep.rtc == RtcState::Invalid && rep.wantsNtp && !rep.rtcWritten && r.ntp.calls == 1 && r.rtc.writes == 0,
+                  "RTC appeared invalid: NTP wanted, but the poll made no NTP query");
+            const SyncReport n = r.clock->syncFromNtp();
+            check(n.ntp == NtpOutcome::Ok && n.rtcWritten && r.ntp.calls == 2, "NTP asked, RTC written");
             check(r.rtc.writes == 1 && r.rtc.lastWritten == kT0 + 60 && r.rtc.state == RtcState::Valid, "RTC fixed");
             check(r.clock->status().rtcPresent(), "now present");
             const int reads = r.rtc.reads;
             r.esp.advanceS(60);
             check(!r.clock->pollRtc() && r.rtc.reads == reads && r.ntp.calls == 2, "later polls do nothing");
         }
-        {   // without network: nothing to fix with; the RTC is present, the poll stays quiet from now on (daily sync handles it)
+        {   // no network: the caller does not call syncFromNtp(); the RTC is present, the poll stays quiet from now on (daily sync)
             Rig r;
             r.rtc.state = RtcState::Absent;
-            r.net.isAvailable = false;
-            r.clock->sync(true);
+            r.clock->sync();
             check(r.clock->now().quality == Quality::None, "boot: nothing known");
             r.esp.advanceS(60);
             r.rtc.state = RtcState::Invalid;
             r.rtc.time = utc(2000, 1, 1);
             SyncReport rep;
             check(r.clock->pollRtc(&rep), "sync ran");
-            check(rep.rtc == RtcState::Invalid && rep.ntp == NtpOutcome::NoNetwork && !rep.rtcWritten && r.rtc.writes == 0, "no network: not fixed");
+            check(rep.rtc == RtcState::Invalid && rep.wantsNtp && !rep.rtcWritten && r.rtc.writes == 0, "not fixed");
             check(r.clock->now().quality == Quality::None && r.clock->status().rtcPresent(), "still no time, RTC present");
             const int reads = r.rtc.reads;
             const uint32_t syncs = r.clock->status().syncCount;
@@ -471,63 +558,82 @@ void worldtimeCases() {
                 check(!r.clock->pollRtc(), "present but invalid: left to the daily sync");
             }
             check(r.rtc.reads == reads && r.clock->status().syncCount == syncs, "no bus access, no sync");
-            r.net.isAvailable = true;
             r.esp.advanceS(86400);
-            const SyncReport daily = r.clock->sync(false);
-            check(daily.after == Quality::Ntp && daily.rtcWritten, "the daily sync fixes it");
+            const SyncReport daily = r.clock->sync();
+            check(daily.wantsNtp && daily.after == Quality::None, "the daily sync wants NTP");
+            const SyncReport fix = r.clock->syncFromNtp();
+            check(fix.after == Quality::Ntp && fix.rtcWritten, "and syncFromNtp fixes it");
         }
     });
 
     runCase("clock: pollRtc without an RTC source does nothing", [] {
         Rig r(false, true, true);
-        r.clock->sync(true);
+        const SyncReport rep = r.clock->sync();
+        check(rep.wantsNtp, "no RTC: NTP wanted");
         check(!r.clock->pollRtc() && r.rtc.reads == 0, "no RTC source");
     });
 
-    runCase("clock: no RTC, no network available -> retained, then none", [] {
+    runCase("clock: no RTC -> retained, then none (sync uses no network)", [] {
         Rig r;
         r.rtc.state = RtcState::Absent;
-        r.net.isAvailable = false;
         r.sys.ok = true;
         r.sys.time = kT0 - 40;
         r.esp.advanceMs(2000);
-        const SyncReport a = r.clock->sync(true);
-        check(a.ntp == NtpOutcome::NoNetwork && r.net.acquires == 0, "unavailable network is not even requested");
+        const SyncReport a = r.clock->sync();
+        check(a.ntp == NtpOutcome::NotTried && r.ntp.calls == 0, "sync() does not query NTP");
         check(a.after == Quality::Retained && r.clock->now().utc == kT0 - 40, "retained system time");
+        check(a.wantsNtp, "retained is a fallback: NTP still wanted");
         check(r.sys.sets == 0, "the retained time is not written back");
         r.esp.advanceS(10);
         check(r.clock->now().utc == kT0 - 30, "counts on");
 
         Rig n;
         n.rtc.state = RtcState::Absent;
-        n.net.isAvailable = false;
         n.sys.ok = false;   // after a power-on reset
-        check(n.clock->sync(true).after == Quality::None && !n.clock->now().valid(), "system time not trusted: none");
+        check(n.clock->sync().after == Quality::None && !n.clock->now().valid(), "system time not trusted: none");
         Rig p;
         p.rtc.state = RtcState::Absent;
-        p.net.isAvailable = false;
         p.sys.ok = true;
         p.sys.time = 12345;   // unset system time reads 1970
-        check(p.clock->sync(true).after == Quality::None, "implausible system time is rejected");
+        check(p.clock->sync().after == Quality::None, "implausible system time is rejected");
+        Rig q(true, false, true);   // no NTP source at all
+        q.rtc.state = RtcState::Absent;
+        check(!q.clock->sync().wantsNtp, "no NtpSource: NTP is not wanted");
     });
 
-    runCase("clock: NTP failures fall through to retained", [] {
+    runCase("clock: syncFromNtp failures leave the state unchanged", [] {
         Rig r;
         r.rtc.state = RtcState::Absent;
         r.sys.ok = true;
         r.sys.time = kT0;
-        r.net.acquireOk = false;
-        const SyncReport a = r.clock->sync(true);
-        check(a.ntp == NtpOutcome::NoNetwork && r.net.releases == 1 && a.after == Quality::Retained, "connect failed: released anyway");
-        r.net.acquireOk = true;
+        check(r.clock->sync().after == Quality::Retained, "retained first");
+        const size_t events = r.events.size();
         r.ntp.result = NtpResult::Timeout;
-        const SyncReport b = r.clock->sync(false);
-        check(b.ntp == NtpOutcome::Timeout && b.after == Quality::Retained && r.net.releases == 2, "timeout: released, retained stays");
+        const SyncReport b = r.clock->syncFromNtp();
+        check(b.ntp == NtpOutcome::Timeout && b.after == Quality::Retained && b.before == Quality::Retained, "timeout: retained stays");
         r.ntp.result = NtpResult::Error;
-        check(r.clock->sync(false).ntp == NtpOutcome::Error, "error");
+        check(r.clock->syncFromNtp().ntp == NtpOutcome::Error, "error");
         r.ntp.result = NtpResult::Ok;
         r.ntp.time = 1000;   // implausible answer
-        check(r.clock->sync(false).ntp == NtpOutcome::Error, "implausible NTP time is an error");
+        const SyncReport c = r.clock->syncFromNtp();
+        check(c.ntp == NtpOutcome::Error && c.after == Quality::Retained, "implausible NTP time is an error");
+        check(r.events.size() == events && r.sys.sets == 0 && r.clock->now().utc == kT0, "no event, no system time set, time unchanged");
+
+        Rig none(true, false, true);   // no NtpSource
+        none.rtc.state = RtcState::Invalid;
+        const SyncReport d = none.clock->syncFromNtp();
+        check(d.ntp == NtpOutcome::NoSource && d.after == Quality::None && !d.rtcWritten && none.rtc.writes == 0,
+              "no NtpSource: error, nothing happens");
+        check(none.events.empty(), "no event");
+
+        // a good answer replaces the retained time: SourceChanged and, beyond the threshold, a Jump
+        r.ntp.time = kT0 + 100;
+        const SyncReport e = r.clock->syncFromNtp();
+        check(e.ntp == NtpOutcome::Ok && e.before == Quality::Retained && e.after == Quality::Ntp && e.jumped && e.jumpS == 100,
+              "ntp replaces retained");
+        check(r.events.size() == events + 2 && r.events[events].kind == Event::Kind::SourceChanged && r.events[events + 1].kind == Event::Kind::Jump,
+              "SourceChanged retained -> ntp, then Jump");
+        check(r.sys.lastSet == kT0 + 100, "system time set");
     });
 
     runCase("clock: retained is only taken while nothing is known", [] {
@@ -535,11 +641,10 @@ void worldtimeCases() {
         r.sys.ok = true;
         r.sys.time = kT0 + 500;
         r.rtc.state = RtcState::Valid;
-        check(r.clock->sync(true).after == Quality::Rtc && r.clock->now().utc == kT0, "RTC beats retained");
+        check(r.clock->sync().after == Quality::Rtc && r.clock->now().utc == kT0, "RTC beats retained");
         r.rtc.state = RtcState::Absent;
-        r.net.isAvailable = false;
         r.esp.advanceS(86400);
-        check(r.clock->sync(false).after == Quality::Rtc, "RTC gone later: quality stays rtc, system time not re-read");
+        check(r.clock->sync().after == Quality::Rtc, "RTC gone later: quality stays rtc, system time not re-read");
     });
 
     runCase("clock: retained first, then a real source corrects it (SourceChanged + Jump)", [] {
@@ -547,13 +652,12 @@ void worldtimeCases() {
         r.sys.ok = true;
         r.sys.time = kT0 - 100;
         r.rtc.state = RtcState::Absent;
-        r.net.isAvailable = false;
-        r.clock->sync(true);
+        r.clock->sync();
         check(r.clock->now().quality == Quality::Retained && r.events.size() == 1, "retained, first event");
         r.esp.advanceS(60);
         r.rtc.state = RtcState::Valid;
         r.rtc.time = kT0;   // 40 s ahead of the retained time + 60 s
-        const SyncReport rep = r.clock->sync(false);
+        const SyncReport rep = r.clock->sync();
         check(rep.after == Quality::Rtc && rep.jumped && rep.jumpS == 40, "jump of +40 s");
         check(r.events.size() == 3 && r.events[1].kind == Event::Kind::SourceChanged && r.events[2].kind == Event::Kind::Jump &&
                   r.events[2].deltaS == 40,
@@ -562,27 +666,27 @@ void worldtimeCases() {
 
     runCase("clock: jump detection with the 2 s threshold, both directions", [] {
         Rig r;
-        r.clock->sync(true);
+        r.clock->sync();
         check(r.events.size() == 1, "first sync: only SourceChanged");
 
         r.esp.advanceS(86400);   // the esp clock ran exactly one day; the RTC says the same
         r.rtc.time = kT0 + 86400;
-        SyncReport a = r.clock->sync(false);
+        SyncReport a = r.clock->sync();
         check(!a.jumped && r.events.size() == 1, "no deviation: no jump");
 
         r.esp.advanceS(86400);
         r.rtc.time = kT0 + 2 * 86400 + 2;   // exactly 2 s: not beyond the threshold
-        a = r.clock->sync(false);
+        a = r.clock->sync();
         check(!a.jumped && r.clock->now().utc == kT0 + 2 * 86400 + 2, "+2 s: no jump, but re-anchored to the RTC");
 
         r.esp.advanceS(86400);
         r.rtc.time = kT0 + 3 * 86400 + 2 + 3;   // 3 s
-        a = r.clock->sync(false);
+        a = r.clock->sync();
         check(a.jumped && a.jumpS == 3 && r.events.back().kind == Event::Kind::Jump && r.events.back().deltaS == 3, "+3 s: jump");
 
         r.esp.advanceS(86400);
         r.rtc.time = kT0 + 4 * 86400 + 5 - 600;   // 10 minutes back
-        a = r.clock->sync(false);
+        a = r.clock->sync();
         check(a.jumped && a.jumpS == -600 && r.events.back().deltaS == -600, "-600 s: negative jump");
         check(r.clock->now().utc == r.rtc.time, "world_time follows the source");
         check(r.clock->uptimeMs() == 4ull * 86400 * 1000, "esp_time never jumps");
@@ -592,20 +696,20 @@ void worldtimeCases() {
         Rig r;
         r.cfg.jumpThresholdS = 10;
         r.build(true, true, true);
-        r.clock->sync(true);
+        r.clock->sync();
         r.rtc.time = kT0 + 8;
-        check(!r.clock->sync(false).jumped, "8 s < 10 s");
+        check(!r.clock->sync().jumped, "8 s < 10 s");
         r.rtc.time = kT0 + 8 + 11;
-        check(r.clock->sync(false).jumped, "11 s > 10 s");
+        check(r.clock->sync().jumped, "11 s > 10 s");
     });
 
     runCase("clock: daily sync corrects the crystal drift without a jump report", [] {
         Rig r;
-        r.clock->sync(true);
+        r.clock->sync();
         for (int day = 1; day <= 5; ++day) {
             r.esp.advanceS(86400);
             r.rtc.time = kT0 + day * 86400 - day;   // esp runs 1 s per day fast against the RTC
-            r.clock->sync(false);
+            r.clock->sync();
             check(r.clock->now().utc == r.rtc.time, "re-anchored on day " + str(day));
         }
         check(r.count(Event::Kind::Jump) == 0, "no jumps for 1 s/day drift");
@@ -614,9 +718,9 @@ void worldtimeCases() {
 
     runCase("clock: same quality again gives no SourceChanged", [] {
         Rig r;
-        r.clock->sync(true);
-        r.clock->sync(false);
-        r.clock->sync(false);
+        r.clock->sync();
+        r.clock->sync();
+        r.clock->sync();
         check(r.count(Event::Kind::SourceChanged) == 1, "only the first one");
     });
 
@@ -628,64 +732,54 @@ void worldtimeCases() {
         r.rtc.time = kT0;
         r.ntp.time = kT0 + 30;
         r.esp.advanceS(5);
-        check(r.clock->setRtcFromNtp(true) == SetRtcResult::Ok, "ok");
-        check(r.rtc.writes == 1 && r.rtc.lastWritten == kT0 + 30, "RTC written");
-        check(r.net.acquires == 1 && r.net.releases == 1 && r.net.lastInteractive, "network requested interactively, released");
+        check(r.clock->setRtcFromNtp() == SetRtcResult::Ok, "ok");
+        check(r.rtc.writes == 1 && r.rtc.lastWritten == kT0 + 30 && r.ntp.calls == 1, "RTC written");
         check(r.clock->now().utc == kT0 + 30 && r.clock->now().quality == Quality::Ntp, "adopted as ntp");
         check(r.clock->status().rtc == RtcState::Valid, "RTC valid");
         check(r.sys.lastSet == kT0 + 30, "system time set");
         check(r.count(Event::Kind::SourceChanged) == 1, "SourceChanged none -> ntp");
         r.ntp.time = kT0 + 100;
         r.esp.advanceS(2);
-        check(r.clock->setRtcFromNtp(false) == SetRtcResult::Ok && r.count(Event::Kind::Jump) == 1, "second call corrects 68 s: Jump");
+        check(r.clock->setRtcFromNtp() == SetRtcResult::Ok && r.count(Event::Kind::Jump) == 1, "second call corrects 68 s: Jump");
     });
 
     runCase("clock: setRtcFromNtp error cases", [] {
         {
             Rig r(false, true, true);
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::NoRtc && r.net.acquires == 0, "no RTC source: no_rtc, network untouched");
+            check(r.clock->setRtcFromNtp() == SetRtcResult::NoRtc && r.ntp.calls == 0, "no RTC source: no_rtc, no NTP query");
         }
         {
             Rig r;
             r.rtc.state = RtcState::Absent;
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::NoRtc && r.net.acquires == 0, "RTC not answering: no_rtc");
-        }
-        {
-            Rig r;
-            r.net.isAvailable = false;
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::NoNetwork && r.net.acquires == 0, "network not available");
-        }
-        {
-            Rig r;
-            r.net.acquireOk = false;
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::NoNetwork && r.net.releases == 1, "connect failed");
+            check(r.clock->setRtcFromNtp() == SetRtcResult::NoRtc && r.ntp.calls == 0, "RTC not answering: no_rtc");
         }
         {
             Rig r(true, false, true);
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::NoNetwork, "no NTP source");
+            check(r.clock->setRtcFromNtp() == SetRtcResult::NoNtpSource && r.rtc.writes == 0, "no NTP source");
         }
         {
             Rig r;
             r.ntp.result = NtpResult::Timeout;
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::Timeout && r.rtc.writes == 0 && r.net.releases == 1, "timeout, network released");
+            check(r.clock->setRtcFromNtp() == SetRtcResult::Timeout && r.rtc.writes == 0 && !r.clock->now().valid(), "timeout: nothing changes");
         }
         {
             Rig r;
             r.ntp.result = NtpResult::Error;
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::Error && r.rtc.writes == 0, "ntp error");
+            check(r.clock->setRtcFromNtp() == SetRtcResult::Error && r.rtc.writes == 0, "ntp error");
         }
         {
             Rig r;
             r.rtc.writeOk = false;
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::Error, "RTC write failed");
+            check(r.clock->setRtcFromNtp() == SetRtcResult::Error, "RTC write failed");
             check(r.clock->now().quality == Quality::Ntp, "the NTP time is still adopted");
         }
         {
             Rig r;
             r.ntp.time = 5;
-            check(r.clock->setRtcFromNtp(true) == SetRtcResult::Error && r.rtc.writes == 0, "implausible answer");
+            check(r.clock->setRtcFromNtp() == SetRtcResult::Error && r.rtc.writes == 0, "implausible answer");
         }
-        check(std::string(setRtcResultName(SetRtcResult::NoNetwork)) == "no_network" && std::string(setRtcResultName(SetRtcResult::Ok)) == "ok", "names");
+        check(std::string(setRtcResultName(SetRtcResult::NoNtpSource)) == "no_ntp_source" && std::string(setRtcResultName(SetRtcResult::Ok)) == "ok",
+              "names");
     });
 
     // ---- stamps and durations -----------------------------------------------------------------------------------
@@ -708,7 +802,7 @@ void worldtimeCases() {
         Rig r1;
         r1.cfg.bootId = 1;
         r1.build(true, true, true);
-        r1.clock->sync(true);
+        r1.clock->sync();
         r1.esp.advanceS(100);
         const Stamp early = r1.clock->stamp();
         check(early.quality == static_cast<uint8_t>(Quality::Rtc) && early.world == kT0 + 100, "stamp: world and quality");
@@ -717,7 +811,7 @@ void worldtimeCases() {
         r2.cfg.bootId = 2;
         r2.build(true, true, true);
         r2.rtc.time = kT0 + 7200;
-        r2.clock->sync(true);
+        r2.clock->sync();
         const Stamp late = r2.clock->stamp();
         Seconds d = 0;
         check(elapsedSeconds(early, late, d) && d == 7100, "rtc -> rtc across boots: 7100 s");
@@ -727,10 +821,9 @@ void worldtimeCases() {
         r3.cfg.bootId = 3;
         r3.build(true, true, true);
         r3.rtc.state = RtcState::Absent;
-        r3.net.isAvailable = false;
         r3.sys.ok = true;
         r3.sys.time = kT0 + 9000;
-        r3.clock->sync(true);
+        r3.clock->sync();
         const Stamp ret = r3.clock->stamp();
         check(ret.quality == static_cast<uint8_t>(Quality::Retained) && elapsedSeconds(early, ret, d) && d == 8900, "retained counts");
 
@@ -757,7 +850,7 @@ void worldtimeCases() {
         check(!elapsedSeconds(a, b, d), "unknown without a boot id and without world time");
 
         Rig w;   // bootId 0, but world time
-        w.clock->sync(true);
+        w.clock->sync();
         const Stamp c = w.clock->stamp();
         w.esp.advanceS(5);
         const Stamp e = w.clock->stamp();
@@ -774,7 +867,8 @@ void worldtimeCases() {
                   std::string(qualityName(Quality::Retained)) == "retained" && std::string(qualityName(Quality::None)) == "none",
               "names");
         check(!isReal(Quality::None) && isReal(Quality::Retained) && isReal(Quality::Ntp) && isReal(Quality::Rtc), "isReal");
-        check(std::string(rtcStateName(RtcState::Invalid)) == "invalid" && std::string(ntpOutcomeName(NtpOutcome::Timeout)) == "timeout", "state names");
+        check(std::string(rtcStateName(RtcState::Invalid)) == "invalid" && std::string(ntpOutcomeName(NtpOutcome::Timeout)) == "timeout",
+              "state names");
     });
 }
 

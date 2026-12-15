@@ -28,7 +28,7 @@ src/core/sched/     Scheduler (plattformneutral, Zeitquelle von außen)
 src/core/input/     Entprellung einer Taste (plattformneutral, nur Header)
 src/core/cmdline/   Zeilenleser und Wort-Zerleger für Befehle (plattformneutral)
 src/visu/           Schnittstelle zur Anzeige (plattformneutral), bindet libs/LUXEL ein
-src/hal/            power (Warten), display (ST7789), buttons (GPIO), wlan (WLAN-Station)   - die einzigen Stellen mit FreeRTOS/IDF
+src/hal/            power (Warten), display (ST7789), buttons (GPIO), wlan (WLAN-Station), system (NVS, Boot-Zähler, Reset)   - die Stellen mit FreeRTOS/IDF
 src/hal/panel.h     Panel-Geometrie (plattformneutral, nur Header)
 libs/LUXEL/         Grafik-Bibliothek (eigener Code, Grafik-Entwickler)
 libs/WorldTime/     Zeit-Lib (eigener Code): Kern plattformneutral, Adapter für den ESP32
@@ -42,6 +42,13 @@ Arduino- noch IDF-Header und bauen auch als PC-Programm (Tests);
 `panel.h`) sowie die Adapter von `libs/WorldTime` (`:esp32`) gibt es nur für den
 ESP32 (`target_compatible_with`).
 
+**Schichtungsregel:** FreeRTOS und IDF ruft nur `src/hal` (und die ESP32-Adapter der
+Libs). `src/timekeeping.*` und `src/commands.*` halten sich daran: Reset-Grund, Boot-Zähler,
+NVS und Neustart kommen vom Modul `sys` ([[#System-Modul]]). Bekannte Ausnahme ist
+`src/app.cpp`: Es ruft für die Zeit des Scheduler `esp_timer_get_time` und in
+`reportMemory` die Heap-Abfragen (`esp_get_free_heap_size`, `heap_caps_*`) und die
+Linker-Symbole direkt; Aufräumen steht in [[todo]].
+
 | Pfad | Inhalt |
 |---|---|
 | `src/main.cpp` | Arduino-Einstieg: `setup()` ruft `app::boot()`, `loop()` ruft `app::run()` |
@@ -50,22 +57,24 @@ ESP32 (`target_compatible_with`).
 | `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput` ([[arch_display]]) |
 | `src/hal/panel.h` | Größe und runde Ecken des Bildes ([[spec_visu#Panel-Geometrie]]) |
 | `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden ([[#Tasten]]) |
-| `src/hal/wlan.h`, `wlan.cpp` | WLAN-Station auf Anfrage der Zeit-Lib, `worldtime::NetworkLink` ([[arch_wlan]]) |
-| `src/timekeeping.h`, `timekeeping.cpp` | `timekeeping::init`, `clock`, `describe`, `logStatus`, `setRtcFromNtp`: setzt die Quellen der Zeit-Lib ein, Abgleich-Timer, Log ([[arch_worldtime]]) |
+| `src/hal/wlan.h`, `wlan.cpp` | WLAN-Station auf Anfrage von `src/timekeeping`, eigene API `wlan::Link` ohne Lib-Schnittstelle ([[arch_wlan]]) |
+| `src/hal/system.h`, `system.cpp` | System-Modul `sys`: `init`, `nvsReady`, `bootId`, `resetReason`, `resetReasonName`, `restart` ([[#System-Modul]]) |
+| `src/timekeeping.h`, `timekeeping.cpp` | `timekeeping::init`, `clock`, `describe`, `logStatus`, `setRtcFromNtp`: setzt die Quellen der Zeit-Lib ein, hält für NTP die WLAN-Verbindung (anfordern, freigeben), Abgleich-Timer, Log ([[arch_worldtime]]) |
 | `src/commands.h`, `commands.cpp` | `commands::init`: Timer „serial“, Befehle ([[#Konsole]]) |
 | `src/core/cmdline/cmdline.h`, `cmdline.cpp` | `cmdline::LineReader` (Zeilenleser) und `splitWords`, `equals` |
 | `src/core/input/debounce.h` | `input::Debouncer`: Entprellung einer Taste |
 | `src/core/sched/sched.h`, `sched.cpp` | Scheduler „MicroTimerLib 2“ ([[spec_sched]]) |
 | `src/visu/visu.h`, `visu.cpp` | Schnittstelle des Spiels zur Anzeige ([[arch_visu]]) |
-| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R`, `APP_RTC_*` (Pins, Adresse, I²C-Port, Takt, Zeitlimit, Prüfintervall), `APP_TIME_SYNC_INTERVAL_S`, `APP_NTP_*`, `APP_WLAN_*` ([[arch_worldtime]], [[arch_wlan]]) |
+| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R`, `APP_RTC_*` (Pins, Adresse, I²C-Port, Takt, Zeitlimit, Prüfintervall), `APP_TIME_SYNC_HOUR`/`_MINUTE`/`_INTERVAL_S`, `APP_TIME_JUMP_THRESHOLD_S`, `APP_NTP_*`, `APP_WLAN_*` ([[arch_worldtime]], [[arch_wlan]]) |
 
 Bauziele: `//src:app` (`cc_library`, `-std=gnu++17`) hängt an `//src/core/sched`,
 `//src/core/cmdline`, `//src/visu`, `//src/hal`, `//libs/WorldTime` (mit `:esp32`),
 `//h:headers`, `@local_config//:config` (WLAN-Einstellung, [[arch_wlan#Einstellung WLAN ein oder aus]]),
 dem Arduino-Core und dem Logger;
 `//src/hal` ist eine `cc_library` nur für den ESP32 und hängt an `//libs/LUXEL`
-(wegen `luxel::SceneOutput`), `//libs/WorldTime`, `//src/core/cmdline` (für die
-Abfrage der WLAN-Zugangsdaten), `//src/core/input`, `@local_config//:config` und `:panel`.
+(wegen `luxel::SceneOutput`), `//src/core/cmdline` (für die Abfrage der
+WLAN-Zugangsdaten), `//src/core/input`, `@local_config//:config` und `:panel`; an der
+Zeit-Lib hängt es nicht.
 
 ## Start (`app::boot`)
 
@@ -75,28 +84,57 @@ Reihenfolge in `setup()`:
    schreibt den Boot-Marker, an dem der debugMonitor den Boot erkennt (mit der
    Projekt-`id`, [[spec_build]]). Geloggt wird nur über NexLogMonitor, nie per
    `Serial.print`.
-2. **Speicherbericht** (zwei Zeilen): `heap: free=… min_free=… largest_block=…
+2. **System** (`sys::init`): NVS bereit machen und den Boot-Zähler erhöhen
+   ([[#System-Modul]]).
+3. **Speicherbericht** (zwei Zeilen): `heap: free=… min_free=… largest_block=…
    free_dma=…` (freier Heap, kleinster freier Heap seit dem Start, größter freier
    Block, freier DMA-fähiger Speicher) und `static ram: data=… bss=…` (Größe der
    Abschnitte aus dem Linker-Skript).
-3. **Display** (`bootDisplay`): `Display::init()` räumt den Bildschirm schwarz und
+4. **Display** (`bootDisplay`): `Display::init()` räumt den Bildschirm schwarz und
    schaltet das Licht an; die Zeilen `display: init ok in … ms (280x240, rot 90,
    RGB, 40 MHz)` und `display: heap free=… free_dma=…`. Scheitert die
    Initialisierung, steht `display: init failed after … ms` als Fehler im Log und
    das Gerät läuft ohne Anzeige weiter.
-4. **Zeit** (`timekeeping::init`): richtet die Zeit-Lib ein, macht den ersten
-   Abgleich und legt die Timer **„timesync“** und **„rtcpoll“** an
+5. **Zeit** (`timekeeping::init`): richtet die Zeit-Lib ein, macht den ersten
+   Abgleich (`sync()`; ohne gültigen RTC folgt der NTP-Schritt, für den die Firmware
+   das WLAN anfordert) und legt die Timer **„timesync“** (einmalig, auf den nächsten
+   Abgleich um 02:00 `local_time` gesetzt) und **„rtcpoll“** an
    ([[arch_worldtime#Verdrahtung im Projekt]]). Der Abgleich kann blockieren (RTC-Zugriff;
    ohne gültigen RTC und mit WLAN auch Verbinden, Abfrage der Zugangsdaten und NTP,
    [[arch_wlan#Blockieren]]); das Display bleibt bis dahin schwarz.
-5. **Befehle** (`commands::init`): Timer **„serial“** alle 50 ms ([[#Konsole]]).
-6. **Timer „alive“**: zyklisch alle 1000 ms (wachhaltend), eine Log-Zeile je
+6. **Befehle** (`commands::init`): Timer **„serial“** alle 50 ms ([[#Konsole]]).
+7. **Timer „alive“**: zyklisch alle 1000 ms (wachhaltend), eine Log-Zeile je
    Sekunde ([[#Log-Zeilen]]).
-7. **Tasten** (`buttons::init`) und Timer **„buttons“** alle 10 ms (wachhaltend,
+8. **Tasten** (`buttons::init`) und Timer **„buttons“** alle 10 ms (wachhaltend,
    [[#Tasten]]); sie laufen unabhängig davon, ob das Display bereit ist.
-8. Ist das Display bereit: `demoStart` bindet die Anzeige (`visu::init(g_display)`),
+9. Ist das Display bereit: `demoStart` bindet die Anzeige (`visu::init(g_display)`),
    zeigt das Zimmer und legt den Timer **„frame“** an ([[#Zimmer-Demo]]). Sonst
    eine Warnung `demo: display not ready, visualization not started`.
+
+## System-Modul
+
+`src/hal/system.*` (Namespace `sys`) bündelt die Plattformdienste, die weder Display,
+Tasten, Energie noch Netz sind; andere Module rufen sie statt der IDF:
+
+- **`init()`** läuft einmal (weitere Aufrufe tun nichts), früh in `app::boot` nach dem
+  Logger; jede andere Funktion des Moduls ruft es selbst, falls es noch nicht lief. Es
+  initialisiert das NVS (`nvs_flash_init`) und zählt den Boot. Das ist die einzige
+  Stelle im Projekt, die das NVS initialisiert; der Arduino-Core tut es vor `setup()`
+  ohnehin, dann bestätigt `init` nur. Ist der Speicher unbrauchbar (keine freien Seiten,
+  neue Version), wird er gelöscht und neu angelegt.
+- **`nvsReady()`**: das NVS ist initialisiert und benutzbar. Wer einen Namespace öffnet,
+  fragt zuerst danach; in Gebrauch sind `system` (Schlüssel `boot`) und `wlan`
+  ([[arch_wlan#Zugangsdaten]]).
+- **`bootId()`**: Kennung dieses Starts, ein Zähler im NVS (Namespace `system`,
+  Schlüssel `boot`), der pro Boot erhöht und geschrieben wird und nie 0 ist (0 heißt
+  „unbekannt“; beim Überlauf wird 0 übersprungen). Funktioniert das NVS nicht, nimmt das
+  Modul `esp_random()` (nie 0) und warnt einmal im Log; `bootIdFromNvs()` sagt, welcher
+  Fall gilt. Die Zeit-Lib bekommt sie als `Config::bootId` ([[arch_worldtime#Zeiträume über einen Reset]]).
+- **`resetReason()`, `resetReasonName()`**: Grund des letzten Resets als IDF-Wert und als
+  Name (`ESP_RST_POWERON`, `ESP_RST_SW`, `ESP_RST_PANIC`, …; `ESP_RST_?` für einen
+  unbekannten Wert); `time: …`-Zeilen tragen ihn als `reset=…`.
+- **`restart()`**: Software-Reset (`esp_restart`), kehrt nicht zurück; der Aufrufer leert
+  die Ausgabe zuerst (Befehl `reboot`, [[#Konsole]]).
 
 ## Hauptschleife
 
@@ -130,7 +168,7 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `esp_timer_get_time`
 | `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck an die Demo melden |
 | `frame` | zyklisch | 50 ms | `visu::tick` mit der echten vergangenen Zeit; nur, wenn das Display bereit ist |
 | `serial` | zyklisch | 50 ms | Zeichen von der seriellen Schnittstelle lesen und fertige Befehle ausführen ([[#Konsole]]) |
-| `timesync` | zyklisch | `APP_TIME_SYNC_INTERVAL_S` (24 h) | Zeit abgleichen, ohne Abfrage der WLAN-Zugangsdaten ([[arch_worldtime#Abgleich im Betrieb]]) |
+| `timesync` | einmalig, nach jedem Abgleich neu gesetzt | nächstes 02:00 `local_time` (`APP_TIME_SYNC_HOUR`/`_MINUTE`); ohne `world_time` `APP_TIME_SYNC_INTERVAL_S` (24 h) ab jetzt | Zeit abgleichen, ohne Abfrage der WLAN-Zugangsdaten ([[arch_worldtime#Termin des nächsten Abgleichs]]) |
 | `rtcpoll` | zyklisch | `APP_RTC_PROBE_INTERVAL_S` (60 s) | einen fehlenden RTC prüfen, bei Antwort sofort abgleichen |
 
 Alle außer `timesync` und `rtcpoll` sind wachhaltend (`wakes`). Der Scheduler läuft auf
@@ -215,8 +253,9 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Demo am Gerät prüfen]]).
 | Zeile | Wann |
 |---|---|
 | `heap: …`, `static ram: …` | einmal beim Start |
+| `sys: …` (warn) | nur bei Problemen des NVS: Speicher unbrauchbar und gelöscht, Initialisierung gescheitert, Boot-Zähler nicht verfügbar |
 | `display: …` | beim Start (Initialisierung, Heap); Fehler und Warnungen der HAL bei Bedarf |
-| `time: …` | beim Start, bei den Abgleichen, bei Ereignissen der Zeit-Lib und für den Befehl `time` ([[arch_worldtime#Verdrahtung im Projekt]]) |
+| `time: …` | beim Start (mit `reset=` und `boot_id=`), bei den Abgleichen samt Termin des nächsten, bei Ereignissen der Zeit-Lib und für den Befehl `time` ([[arch_worldtime#Verdrahtung im Projekt]]) |
 | `WLAN: …` | nur während einer Verbindung oder Abfrage ([[arch_wlan]]) |
 | `command: …` | Befehle der Konsole ([[#Konsole]]) |
 | `buttons: L=GPIO35 M=GPIO34 R=GPIO39 (poll 10 ms, pressed = LOW)` | einmal beim Start |

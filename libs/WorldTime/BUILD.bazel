@@ -12,10 +12,16 @@
 #                           Esp32Timer (esp_timer_get_time). ESP32 only; the SDK headers and link flags come
 #                           with //libs/arduino_esp32.
 #
-# Compile flags: CORE_COPTS (-std=gnu++17, no FMA contraction) like the other own code.
+# Compile flags (own constants, the lib does not depend on the project): C++17 and no FMA contraction, so the
+# same input gives the same numbers on the PC and on the ESP32 (the PC toolchain sets both already, the ESP32
+# toolchain does not).
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
-load("//src/core:core.bzl", "CORE_COPTS")
+
+_COPTS = [
+    "-std=gnu++17",
+    "-ffp-contract=off",
+]
 
 _ESP32_ONLY = ["//platforms:mcu_esp32"]
 
@@ -33,7 +39,7 @@ cc_library(
         "WorldTime/WorldTime.h",
         "WorldTime/Zone.h",
     ],
-    copts = CORE_COPTS,
+    copts = _COPTS,
     includes = ["."],
     visibility = ["//visibility:public"],
 )

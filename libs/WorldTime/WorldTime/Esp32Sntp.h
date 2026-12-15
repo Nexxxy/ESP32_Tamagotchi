@@ -1,5 +1,5 @@
-// ESP32 adapter: NtpSource over the SNTP client of the IDF (lwip, esp_sntp.h). The network connection must be up (the
-// Clock requests it from the NetworkLink before calling fetch()). Note: SNTP also sets the system time of the IDF.
+// ESP32 adapter: NtpSource over the SNTP client of the IDF (lwip, esp_sntp.h). The caller must hold a network connection
+// when fetch() is called (also when it runs inside Clock::syncFromNtp()). Note: SNTP also sets the system time of the IDF.
 //
 // fetch() blocks the calling task until the answer arrives or the timeout is over (polls every 100 ms with
 // vTaskDelay). The SNTP client is started for the query and stopped again afterwards.

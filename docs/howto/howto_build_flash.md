@@ -163,10 +163,15 @@ keine funktionierenden Zugangsdaten im NVS liegen. Die Abfrage blockiert das Ger
 3. **Achtung:** Der debugMonitor speichert jede gesendete Zeile im Verlauf, also auch das
    Passwort. Löschen geht nur für den ganzen Verlauf (`dbgmon clear`, Nutzer). Wer das
    vermeiden will, tippt im Terminal (miniterm) statt per `dbgmon send`.
-4. Die Firmware speichert die Daten im NVS (`WLAN: SSID '…' stored in the NVS`) und
-   verbindet sich; sie bleiben nach dem Flashen erhalten (die Partition `nvs` wird nicht
-   überschrieben). Falsche Daten ersetzt die nächste Abfrage.
+4. Die Firmware verbindet sich mit den Daten. Erst nach erfolgreicher Verbindung speichert
+   sie sie im NVS (`WLAN: SSID '…' stored in the NVS`); sie bleiben nach dem Flashen
+   erhalten (die Partition `nvs` wird nicht überschrieben). Scheitert die Verbindung
+   (`WLAN: … the entered credentials are not stored`), bleibt der alte Stand im NVS und
+   die nächste Abfrage fragt erneut.
 5. Ohne Eingabe oder bei leerer SSID läuft die Firmware ohne WLAN weiter.
+
+Grenzen der Eingabe: SSID bis 32 Zeichen; Passwort bis 63 Zeichen (Passphrase) oder genau
+64 Hex-Ziffern (rohe PSK); eine längere Eingabe bricht die Abfrage ab.
 
 `dbgmon send` berührt den Port und startet der Nutzer ([[#Voraussetzungen]]).
 

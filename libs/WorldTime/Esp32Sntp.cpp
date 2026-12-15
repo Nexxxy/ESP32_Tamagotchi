@@ -10,7 +10,7 @@
 namespace worldtime {
 
 NtpResult Esp32Sntp::fetch(uint32_t timeoutMs, Seconds& utc) {
-    if (sntp_enabled()) esp_sntp_stop();
+    if (esp_sntp_enabled()) esp_sntp_stop();
     esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
     esp_sntp_setservername(0, server0_);
     if (server1_ != nullptr) esp_sntp_setservername(1, server1_);

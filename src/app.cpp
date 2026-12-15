@@ -11,6 +11,7 @@
 #include "src/hal/buttons.h"
 #include "src/hal/display.h"
 #include "src/hal/power.h"
+#include "src/hal/system.h"
 #include "src/timekeeping.h"
 #include "src/visu/visu.h"
 
@@ -207,6 +208,7 @@ bool displayReady() { return g_display.ready(); }
 void boot() {
     Serial.begin(APP_SERIAL_BAUD);
     Log::setGlobalOutputDev(&Serial);  // writes the boot marker
+    sys::init();                       // NVS ready, boot counter (used by timekeeping and wlan)
     reportMemory();
     bootDisplay();
     timekeeping::init(g_sched);  // first sync (may block, see timekeeping.h), then the timer "timesync" once a day

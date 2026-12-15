@@ -181,13 +181,14 @@ Sammelziel `//libs`:
 
 | Ziel | Inhalt |
 |---|---|
-| `//libs/WorldTime` | Kern (`Civil`, `Zone`, `Clock`, `Sources.h`), `CORE_COPTS`; **plattformneutral** (kein Arduino, kein IDF, kein Heap, kein Logging), kein `target_compatible_with`: baut für den ESP32 und als Abhängigkeit der PC-Fachtests `//tools/fw:test` |
+| `//libs/WorldTime` | Kern (`Civil`, `Zone`, `Clock`, `Sources.h`), eigene Compiler-Flags (`-std=gnu++17`, `-ffp-contract=off`; die Lib lädt nichts aus `//src/core`); **plattformneutral** (kein Arduino, kein IDF, kein Heap, kein Logging), kein `target_compatible_with`: baut für den ESP32 und als Abhängigkeit der PC-Fachtests `//tools/fw:test` |
 | `//libs/WorldTime:esp32` | Adapter auf den IDF-Treibern (`Ds3231` mit `driver/i2c.h`, `Esp32Sntp` mit `esp_sntp`, `Esp32SystemTime`, `Esp32Timer`); nur ESP32 (`target_compatible_with`), `-std=gnu++17`, hängt an `:WorldTime` und `//libs/arduino_esp32` (SDK-Header und Link-Flags) |
 
 Die Lib bringt keine Arduino-Libs mit (kein `Wire`, kein `WiFi`, kein
 `Preferences`): Der Treiber `driver/i2c`, die WLAN- und NVS-APIs sind IDF und im SDK
-schon gelinkt. Die Firmware hängt über `//src:app` an beiden Zielen; das WLAN-Modul
-`//src/hal` nur am Kern (für `worldtime::NetworkLink`).
+schon gelinkt. Die Lib ist projektfrei: Sie lädt keine Regeln aus dem Projekt (kein
+`//src/core:core.bzl`) und kennt weder `//src/hal` noch das WLAN-Modul. Die Firmware
+hängt über `//src:app` an beiden Zielen; `//src/hal` hängt nicht an der Lib.
 
 ## Vertrag zwischen SDK, Core und Firmware
 

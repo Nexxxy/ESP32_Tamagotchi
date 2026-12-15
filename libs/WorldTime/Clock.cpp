@@ -24,7 +24,7 @@ const char* rtcStateName(RtcState s) {
 const char* setRtcResultName(SetRtcResult r) {
     switch (r) {
         case SetRtcResult::Ok: return "ok";
-        case SetRtcResult::NoNetwork: return "no_network";
+        case SetRtcResult::NoNtpSource: return "no_ntp_source";
         case SetRtcResult::NoRtc: return "no_rtc";
         case SetRtcResult::Timeout: return "timeout";
         case SetRtcResult::Error: return "error";
@@ -35,7 +35,7 @@ const char* setRtcResultName(SetRtcResult r) {
 const char* ntpOutcomeName(NtpOutcome o) {
     switch (o) {
         case NtpOutcome::NotTried: return "not_tried";
-        case NtpOutcome::NoNetwork: return "no_network";
+        case NtpOutcome::NoSource: return "no_source";
         case NtpOutcome::Ok: return "ok";
         case NtpOutcome::Timeout: return "timeout";
         case NtpOutcome::Error: return "error";
@@ -136,21 +136,15 @@ void Clock::adopt(Seconds utc, Quality q, uint64_t atUs, SyncReport* report) {
     }
 }
 
-Clock::NtpTry Clock::fetchNtp(bool interactive) {
+Clock::NtpTry Clock::fetchNtp() {
     NtpTry t;
-    if (src_.ntp == nullptr || src_.net == nullptr || !src_.net->available()) {
-        t.outcome = NtpOutcome::NoNetwork;
-        return t;
-    }
-    if (!src_.net->acquire(interactive)) {
-        src_.net->release();
-        t.outcome = NtpOutcome::NoNetwork;
+    if (src_.ntp == nullptr) {
+        t.outcome = NtpOutcome::NoSource;
         return t;
     }
     Seconds utc = 0;
     const NtpResult res = src_.ntp->fetch(cfg_.ntpTimeoutMs, utc);
-    t.atUs = esp_.nowUs();  // before the connection is released (switching the radio off takes a while)
-    src_.net->release();
+    t.atUs = esp_.nowUs();
     switch (res) {
         case NtpResult::Ok:
             if (plausible(utc)) {
@@ -166,11 +160,11 @@ Clock::NtpTry Clock::fetchNtp(bool interactive) {
     return t;
 }
 
-SyncReport Clock::sync(bool interactive) {
+SyncReport Clock::sync() {
     SyncReport r;
     r.before = quality_;
     ++syncCount_;
-    bool done = false;
+    bool rtcValid = false;
 
     // 1. rtc_time
     rtcState_ = RtcState::Absent;
@@ -182,34 +176,35 @@ SyncReport Clock::sync(bool interactive) {
         rtcState_ = st;
         if (st == RtcState::Valid) {
             adopt(t, Quality::Rtc, at, &r);
-            done = true;
+            rtcValid = true;
         }
     }
     r.rtc = rtcState_;
 
-    // 2. ntp_time (also fixes a present but invalid RTC)
-    if (!done && src_.ntp != nullptr && src_.net != nullptr) {
-        const NtpTry n = fetchNtp(interactive);
-        r.ntp = n.outcome;
-        if (n.outcome == NtpOutcome::Ok) {
-            adopt(n.utc, Quality::Ntp, n.atUs, &r);
-            done = true;
-            if (rtcState_ == RtcState::Invalid && src_.rtc != nullptr && src_.rtc->write(n.utc)) {
-                r.rtcWritten = true;
-                rtcState_ = RtcState::Valid;
-            }
-        }
-    }
-
-    // 3. retained system time, only while there is no world time at all
-    if (!done && quality_ == Quality::None && src_.system != nullptr) {
+    // 2. retained system time, only while there is no world time at all
+    if (!rtcValid && quality_ == Quality::None && src_.system != nullptr) {
         Seconds t = 0;
-        if (src_.system->get(t) && plausible(t)) {
-            adopt(t, Quality::Retained, esp_.nowUs(), &r);
-            done = true;
-        }
+        if (src_.system->get(t) && plausible(t)) adopt(t, Quality::Retained, esp_.nowUs(), &r);
     }
 
+    r.wantsNtp = !rtcValid && src_.ntp != nullptr;
+    r.after = quality_;
+    return r;
+}
+
+SyncReport Clock::syncFromNtp() {
+    SyncReport r;
+    r.before = quality_;
+    r.rtc = rtcState_;   // as seen by the last sync()
+    const NtpTry n = fetchNtp();
+    r.ntp = n.outcome;
+    if (n.outcome == NtpOutcome::Ok) {
+        adopt(n.utc, Quality::Ntp, n.atUs, &r);
+        if (rtcState_ == RtcState::Invalid && src_.rtc != nullptr && src_.rtc->write(n.utc)) {
+            r.rtcWritten = true;
+            rtcState_ = RtcState::Valid;
+        }
+    }
     r.after = quality_;
     return r;
 }
@@ -218,23 +213,23 @@ bool Clock::pollRtc(SyncReport* report) {
     if (src_.rtc == nullptr || syncCount_ == 0 || rtcState_ != RtcState::Absent) return false;
     Seconds ignored = 0;
     if (src_.rtc->read(ignored) == RtcState::Absent) return false;
-    const SyncReport r = sync(false);
+    const SyncReport r = sync();
     if (report != nullptr) *report = r;
     return true;
 }
 
-SetRtcResult Clock::setRtcFromNtp(bool interactive) {
+SetRtcResult Clock::setRtcFromNtp() {
     if (src_.rtc == nullptr) return SetRtcResult::NoRtc;
     Seconds ignored = 0;
     rtcState_ = src_.rtc->read(ignored);
     if (rtcState_ == RtcState::Absent) return SetRtcResult::NoRtc;
 
-    const NtpTry n = fetchNtp(interactive);
+    const NtpTry n = fetchNtp();
     switch (n.outcome) {
         case NtpOutcome::Ok: break;
         case NtpOutcome::Timeout: return SetRtcResult::Timeout;
         case NtpOutcome::Error: return SetRtcResult::Error;
-        default: return SetRtcResult::NoNetwork;
+        default: return SetRtcResult::NoNtpSource;
     }
     adopt(n.utc, Quality::Ntp, n.atUs, nullptr);  // the NTP time is good whatever happens to the RTC
     if (!src_.rtc->write(n.utc)) return SetRtcResult::Error;
