@@ -18,7 +18,7 @@ Bedienung: [[howto_build_flash]]. Das Warum steht in [[decisions]], Messungen in
 | Ziel | Regel | Ergebnis |
 |---|---|---|
 | `//h:headers` | `idf_headers` | `h/*.h` als `-Ih`; plattformneutral |
-| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`, `app.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers`, `//libs/arduino_esp32`, dem Logger `//libs/NexLogMonitor` ([[arch_build_libs#Logging-Libs]]) und den eigenen Modulen `//src/core/sched`, `//src/gfx`, `//src/ui:demo` und `//src/hal` ([[arch_firmware]]) |
+| `//src:app` | `cc_library` | eigene Quellen (`main.cpp`, `app.cpp`), `copts = -std=gnu++17`, hängt an `//h:headers`, `//libs/arduino_esp32`, dem Logger `//libs/NexLogMonitor` ([[arch_build_libs#Logging-Libs]]) und den eigenen Modulen `//src/core/sched`, `//src/visu` (bringt `//libs/LUXEL`, [[arch_visu]]) und `//src/hal` (mit `//src/core/input`, [[arch_firmware]]) |
 | `//src:firmware` | `esp32_link` | `bazel-bin/src/firmware.elf` und `firmware.map` |
 | `//src:image` | `esp32_image` | `bazel-bin/src/image/{bootloader,partitions,firmware}.bin`, mit der eigenen Partitionstabelle `//tools/esp:partitions.csv` ohne `boot_app0.bin` ([[#Partitionstabelle]]) |
 | `//src:flash` | `esp32_flash` | Starter zum Flashen (nur mit `bz run`) |
@@ -30,7 +30,8 @@ Alle Ziele außer `//h:headers` tragen `target_compatible_with =
 Verdrahtung ([[arch_firmware]]) öffnet die serielle Schnittstelle mit
 `APP_SERIAL_BAUD` aus `h/app_config.h`, übergibt sie mit
 `Log::setGlobalOutputDev(&Serial)` an NexLogMonitor (das schreibt den Boot-Marker
-`#NEXLOG BOOT reason=…`), startet Display, Timer und Demo und loggt im
+`#NEXLOG BOOT reason=… project=<id>`), startet Display, Timer, Tasten und die
+Zimmer-Demo und loggt im
 Sekundentakt eine Zeile `alive #<Zähler> …`. Die Firmware loggt nur über
 NexLogMonitor, nie per `Serial.print`. Firmware-Deklaration und `cc_library` sind
 getrennte Ziele (kein Makro, das beides verbindet).

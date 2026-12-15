@@ -1,18 +1,22 @@
 // Visualization API of the game: everything visible on the screen, described in game terms.
 //
-// The game code only says WHAT is shown; the pet rendering library (libs/NexPetVM, used only
+// The game code only says WHAT is shown; the pet rendering library (libs/LUXEL, used only
 // by visu.cpp) decides how it looks. No library type appears here. What the library cannot
 // do yet is a stub that returns false and changes nothing; no drawing code of our own stands
 // in for it. When the library gains a feature, only visu.cpp has to change.
 //
 // Use: init() once, set what is to be shown, then call tick() at a fixed rate. One screen,
 // one global state, not thread-safe (call everything from the loop task). Platform neutral,
-// no heap; the output goes into a gfx::PixelSink (src/gfx/sink.h).
+// no heap; the output goes into a luxel::SceneOutput (LUXEL/Scene.h, implemented by the display
+// HAL), only forward declared here. The picture is composed by the library's scene (room,
+// lamp, window, heaps, pet); it sends only what changed since the last tick().
 #pragma once
 
 #include <cstdint>
 
-#include "src/gfx/sink.h"
+namespace luxel {
+class SceneOutput;
+}
 
 namespace visu {
 
@@ -59,13 +63,13 @@ constexpr uint8_t kMaxPoo = 3;
 // ---- Frame ---------------------------------------------------------------------------------
 
 // Binds the output (must outlive all later calls). The next tick() draws the whole screen.
-void init(gfx::PixelSink& sink);
+void init(luxel::SceneOutput& output);
 
 // Forces the next tick() to draw the whole screen again (something else wrote to the display).
 void invalidate();
 
 // Advances the animations by dtMs and sends what changed to the sink. Returns true if pixels
-// were sent (false: nothing changed, not initialized, or the sink had no buffer).
+// were sent (false: nothing changed, not initialized, or the output had no buffer).
 bool tick(uint32_t dtMs);
 
 // ---- Pet -----------------------------------------------------------------------------------
@@ -82,9 +86,9 @@ bool showAngel(Species species, AngelPhase phase);
 
 // ---- Room ----------------------------------------------------------------------------------
 
-bool setSky(Sky sky, uint16_t stars);  // stars: one per angel, visible at night
+bool setSky(Sky sky, uint16_t stars);  // stars: one per angel, visible at night (the room shows at most 4)
 bool setLamp(bool on);
-bool setPoo(uint8_t count);            // 0..kMaxPoo heaps
+bool setPoo(uint8_t count);            // 0..kMaxPoo heaps; the room has space for 2: more shows 2 and returns false
 bool setDoorNote(bool shown);          // note on the door (pet is in day care)
 
 // ---- Overlays and screens ------------------------------------------------------------------

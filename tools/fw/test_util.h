@@ -17,8 +17,8 @@ void runCase(const std::string& name, const std::function<void()>& fn);
 void totals(long& passed, long& failed, int& cases, int& failedCases);
 
 // Test cases per area
-void gfxCases();    // test_gfx.cpp: graphics engine
-void gfxTickCases();  // test_gfx_tick.cpp: graphics engine, partial redraw and clock
+void panelCases();  // test_panel.cpp: panel geometry
 void schedCases();  // test_sched.cpp: scheduler
+void inputCases();  // test_input.cpp: button debouncer
 
 }  // namespace fwtest

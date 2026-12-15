@@ -1,12 +1,10 @@
 // Tests of the firmware-side platform-neutral code (PC only): bz run //tools/fw:test
 //
 // Areas:
-//   test_gfx.cpp  graphics engine (src/gfx): draw order, clipping, boxes, text, bars,
-//                 placeholders, strips, animation phases, scene limits, palette
-//   test_gfx_tick.cpp  graphics engine partial redraw: tick(), nextDueUs(), rectangle
-//                 merging, full-redraw fallback, counters, scheduler timer
+//   test_panel.cpp  panel geometry (src/hal/panel.h): rounded corners, isVisible
 //   test_sched.cpp  scheduler (src/core/sched) with a fake clock: ordering, fixed rate,
 //                 toggle timers, changes inside callbacks, handles, pool, wake time
+//   test_input.cpp  button debouncer (src/core/input): one event per press, bounces filtered
 // Exit code 0 = all green, 1 = at least one failure.
 
 #include <cstdio>
@@ -55,9 +53,9 @@ void totals(long& passed, long& failed, int& cases, int& failedCases) {
 }  // namespace fwtest
 
 int main() {
-    fwtest::gfxCases();
-    fwtest::gfxTickCases();
+    fwtest::panelCases();
     fwtest::schedCases();
+    fwtest::inputCases();
 
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;

@@ -8,16 +8,16 @@ status: aktiv
 
 Teil von [[konzept_spiel]]. Welche Bilder das Spiel braucht, als Baum: jedes
 stehende Bild (Sprite) und jede Animation, die das Konzept verlangt, mit der
-Stelle, an der es sie verlangt. Die Liste ist die Bestellung für die
-Grafiken; wie sie entstehen und gespeichert werden, ist offen
-([[konzept_spiel#Präsentation]]) und wird mit den echten Grafiken geklärt.
-Bis dahin zeichnet die Grafik-Engine für jeden Code-Namen einen beschrifteten
-Platzhalter-Kasten ([[arch_gfx]]).
+Stelle, an der es sie verlangt. Alle Bilder entstehen in der
+Grafik-Bibliothek LUXEL, prozedural und ohne gespeicherte Bitmaps; die Liste
+ist die Bestellung beim Grafik-Entwickler ([[konzept_spiel#Präsentation]]).
+Was LUXEL noch nicht kann, zeigt die Firmware als Platzhalter aus
+LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]).
 
 ## Zusammenfassung
 
-Stil: Pixel-Art, kleine Sprites in der Größenordnung 32×32, groß
-hochskaliert, mit begrenzter Palette und wenigen Phasen je Bewegung
+Stil: Pixel-Art, kleine Figuren, groß hochskaliert, mit begrenzter
+Palette und wenigen Phasen je Bewegung, prozedural aus LUXEL
 ([[konzept_spiel#Präsentation]]). Der größte Block sind die Tiere: drei Arten
 in fünf Altersstufen, jede mit einem Satz Animationen. Dazu kommen Eier,
 Engel, das Zimmer mit seinen Varianten, Symbole für Gründe und Ursachen,
@@ -32,9 +32,10 @@ sobald sie geplant sind.
   mit den echten Grafiken.
 - **[offen]** Gestaltung oder Bedarf noch nicht entschieden; **Vorschlag:**
   nicht im Konzept gefordert, aber naheliegend.
-- Der Name in `Code-Schrift` ist der Code-Name (`SpriteId::<NAME>` in der
-  Firmware), englisch; Liste, Grafiken und Code benutzen denselben Namen. Die
-  Schrift `font` ist eine Ressource und keine Sprite-ID.
+- Der Name in `Code-Schrift` ist der Code-Name dieser Liste, englisch. LUXEL
+  benennt seine Bilder selbst (Bildkennung `ImageId`, Tierzustände); welches
+  LUXEL-Bild zu welchem Code-Namen gehört, legt `visu` fest ([[spec_visu]]).
+  Die Schrift `font` ist eine Ressource und kein Bild.
 
 ## Überblick
 
@@ -189,8 +190,8 @@ Auswahlrahmen gehören allen Menüs gemeinsam und heißen ohne Menü-Teil.
     `MENU_STATUS_FUN`, `MENU_STATUS_HYGIENE` [S] [P].
   - Die Balken und ihre Marken an den Grenzen für starken und leichten
     Mangel ([[konzept_spiel_werte]]) sind gezeichnete Formen, keine Bilder.
-  - In der Ei-Phase nur die verbleibende Brutzeit als Balken (Vorschlag in
-    [[open-questions]] M3).
+  - **[offen]** Was die Status-Ansicht in der Ei-Phase zeigt. Vorschlag: nur
+    die verbleibende Brutzeit als Balken.
 - **Schwierigkeit** (verstecktes Menü am Eulen-Ei,
   [[konzept_spiel_bedienung]]): `MENU_DIFFICULTY_NORMAL`,
   `MENU_DIFFICULTY_HARD`, `MENU_DIFFICULTY_ULTRA` [S] — Vorschlag: ein, zwei,
@@ -217,7 +218,7 @@ Code-Name: `SCREEN_<NAME>`.
 
 ## Schrift
 
-- `font` [P] — Ressource, keine Sprite-ID; ein Pixel-Font für alle Texte (Menü-Texte, „Wirklich
+- `font` [P] — Ressource, kein Bild; ein Pixel-Font für alle Texte (Menü-Texte, „Wirklich
   abgeben?“, „coming soon“, „Uhr stellen“, Restzeit, Punkte). Umfang:
   Buchstaben mit Umlauten, Ziffern, wenige Satzzeichen.
 
@@ -256,8 +257,6 @@ Menü- und Status-Icons, „Neu“ und „coming soon“.
 
 ## Offene Fragen
 
-- Wie die Grafiken entstehen ([[konzept_spiel#Präsentation]]) und in
-  welchem Format sie gespeichert werden (mit den echten Grafiken zu klären).
 - Krankheits-Symbol, Reset-Anzeige, Abhol-Animation (s. oben).
 - Ob jede Stufe eigene Grafiken für die Minispiele braucht.
 - Ob die Vorschläge zum Sparen gelten: gemeinsamer Verwandlungs-Effekt,

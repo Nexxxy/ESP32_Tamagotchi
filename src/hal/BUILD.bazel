@@ -1,24 +1,39 @@
-# Hardware abstraction (namespaces power and display): the only code besides src/app.*
-# that talks to FreeRTOS/IDF. ESP32 only; the platform-neutral code lives in src/core,
-# src/gfx and src/ui.
+# Hardware abstraction (namespaces power, display and buttons): the only code besides src/app.*
+# that talks to FreeRTOS/IDF. ESP32 only; the platform-neutral code lives in src/core and
+# src/visu. The panel geometry (:panel) is the exception: header only, usable on the PC.
 #
+#   panel.h   panel size and rounded corners (constexpr, no Arduino includes): :panel, also for
+#             host code
+#   buttons.* three buttons L/M/R (GPIO35/34/39) polled by the app, debounced through
+#             //src/core/input, reports presses only
 #   power.*   waiting until the next scheduler due time (vTaskDelay, capped); no sleep yet
-#   display.* ST7789 on VSPI through esp_lcd with DMA; display::Display is the gfx::PixelSink
-#             (two DMA strip buffers), plus a test pattern (display::drawTestPattern)
+#   display.* ST7789 on VSPI through esp_lcd with DMA; display::Display is the
+#             luxel::SceneOutput of the library (two DMA strip buffers)
 #
 # Compile flags come from the toolchain; copts -std=gnu++17 like //src:app.
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
 
 _ESP32_ONLY = ["//platforms:mcu_esp32"]
+
+# Panel geometry: platform neutral, header only.
+cc_library(
+    name = "panel",
+    hdrs = ["panel.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+)
 
 cc_library(
     name = "hal",
     srcs = [
+        "buttons.cpp",
         "display.cpp",
         "power.cpp",
     ],
     hdrs = [
+        "buttons.h",
         "display.h",
         "power.h",
     ],
@@ -26,9 +41,11 @@ cc_library(
     target_compatible_with = _ESP32_ONLY,
     visibility = ["//visibility:public"],
     deps = [
+        ":panel",
         "//h:headers",
+        "//libs/LUXEL",
         "//libs/NexLogMonitor",
         "//libs/arduino_esp32",
-        "//src/gfx",
+        "//src/core/input",
     ],
 )

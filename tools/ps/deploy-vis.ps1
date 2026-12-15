@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-    Deploys a delivery of the pet rendering library (vis.zip) to libs/NexPetVM.
+    Deploys a delivery of the pet rendering library (vis.zip) to libs/LUXEL.
 
 .DESCRIPTION
     Extracts the zip into a temporary folder, locates the package root (the folder that holds
     API.md, exactly one) and inside it the library folder (the one with library.json), checks
-    everything and only then replaces libs/NexPetVM completely (files removed upstream
+    everything and only then replaces libs/LUXEL completely (files removed upstream
     disappear):
 
-        libs/NexPetVM/*.cpp, library.json, NexPetVM/*.h    library, unchanged
-        libs/NexPetVM/examples/, API.md, VERSION.txt       from the package root
-        libs/NexPetVM/BUILD.bazel                          from tools/ps/vis-build.bazel.tpl
+        libs/LUXEL/*.cpp, library.json, LUXEL/*.h    library, unchanged
+        libs/LUXEL/examples/, API.md, VERSION.txt       from the package root
+        libs/LUXEL/BUILD.bazel                          from tools/ps/vis-build.bazel.tpl
 
     The package's own BUILD.bazel is not used (it loads rules this repo does not have).
     Runs under Windows PowerShell 5.1 and PowerShell 7.
@@ -32,7 +32,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-$targetDir = Join-Path $repoRoot 'libs\NexPetVM'
+$targetDir = Join-Path $repoRoot 'libs\LUXEL'
 $templateFile = Join-Path $PSScriptRoot 'vis-build.bazel.tpl'
 if (-not $Zip) { $Zip = Join-Path $repoRoot 'vis.zip' }
 
@@ -107,8 +107,8 @@ try {
 
     $sources = @(Get-ChildItem -LiteralPath $libDir -File -Filter '*.cpp')
     if ($sources.Count -eq 0) { throw "no *.cpp files in the library folder" }
-    $headerDir = Join-Path $libDir 'NexPetVM'
-    if (-not (Test-Path -LiteralPath (Join-Path $headerDir 'Creature.h') -PathType Leaf)) { throw "header NexPetVM/Creature.h missing" }
+    $headerDir = Join-Path $libDir 'LUXEL'
+    if (-not (Test-Path -LiteralPath (Join-Path $headerDir 'Creature.h') -PathType Leaf)) { throw "header LUXEL/Creature.h missing" }
     $headers = @(Get-ChildItem -LiteralPath $headerDir -File -Filter '*.h')
     foreach ($relative in @('VERSION.txt', 'examples\pet_blit.h')) {
         if (-not (Test-Path -LiteralPath (Join-Path $packageRoot $relative) -PathType Leaf)) { throw "package file missing: $relative" }
@@ -117,7 +117,7 @@ try {
     # ---- Assemble the new folder ----------------------------------------------------------
     foreach ($file in $sources) { Copy-Item -LiteralPath $file.FullName -Destination $staging }
     Copy-Item -LiteralPath $libraryFiles[0].FullName -Destination $staging
-    $stagingHeaders = Join-Path $staging 'NexPetVM'
+    $stagingHeaders = Join-Path $staging 'LUXEL'
     [void][System.IO.Directory]::CreateDirectory($stagingHeaders)
     foreach ($file in $headers) { Copy-Item -LiteralPath $file.FullName -Destination $stagingHeaders }
     Copy-Item -LiteralPath (Join-Path $packageRoot 'examples') -Destination (Join-Path $staging 'examples') -Recurse

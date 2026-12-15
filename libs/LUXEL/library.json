@@ -1,0 +1,13 @@
+{
+  "name": "LUXEL",
+  "version": "2026.12.14",
+  "description": "Procedural pixel-art pets for ESP32",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": ".",
+    "includeDir": ".",
+    "srcFilter": ["+<*.cpp>"],
+    "flags": ["-I."]
+  }
+}

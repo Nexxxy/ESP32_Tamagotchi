@@ -35,10 +35,14 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 - **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
   Windows PowerShell 5.1).
 - **Serielle Logs:** Die Firmware loggt über NexLogMonitor. Der debugMonitor
-  (eigenes Projekt, Vertrag 0.4.0) ist **optional**: Er hält den COM-Port und
-  speichert die Zeilen; Build und Flash funktionieren ohne ihn.
+  (eigenes Projekt, Vertrag 0.5.0) ist **optional**: Er hält den COM-Port und
+  speichert die Zeilen; Build und Flash funktionieren ohne ihn. Der Boot-Marker
+  der Firmware trägt die Projekt-`id` (`#NEXLOG BOOT reason=… project=<id>`), damit
+  der Monitor das Board nach jedem Start diesem Projekt zuordnet; die `id` kommt
+  beim Bauen aus `.dbgmon.json` (Repo-Regel `dbgmon_project`, s. u.).
 - **Nicht Teil des Scopes:** OTA-Update, weitere Arduino-Libs außer dem Core und
-  den Logging-Libs (NexLogMonitor, SoftwareSerial, ghostl), Lint. Sie stehen als Ideen in [[todo]]. Andere
+  den Logging-Libs (NexLogMonitor, SoftwareSerial, ghostl) und der eigenen
+  Grafik-Bibliothek LUXEL, Lint. Sie stehen als Ideen in [[todo]]. Andere
   Boards oder Chips sind nicht unterstützt (Attribute der Image-Regel erlauben
   Anpassungen, s. [[arch_build_firmware]]).
 
@@ -51,7 +55,8 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `libs/<name>/` | je Lib ein Ordner mit eigenem `BUILD.bazel`; eigene Libs haben `src/` und `h/`, Include ohne Pfadpräfix als `-I` (nicht `-isystem`); jede Lib ist als Abhängigkeit anziehbar und steht in `//libs` |
 | `libs/<name>/` (PlatformIO-Libs) | vollständig kopiert, Original-Struktur, byte-getreu; nur `BUILD.bazel` und `VENDOR.md` stammen von uns; je Lib eine `VENDOR.md` (Herkunft, Version oder Commit, Lizenz) |
 | `libs/arduino_esp32/` | wird nie von Hand geändert, nur mit `tools/ps/vendor-arduino.ps1 -Update` |
-| `libs/NexLogMonitor/` | Logger; die Kern-Dateien (`Log/Log.h`, `Log/LogTypes.h`, `Log/LogOutInterface.h`, `LogOutInterface.cpp`, `Log.cpp`) sind byte-identisch zur Referenz im debugMonitor-Repo (Prüfung: `tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`), Änderungen am Kern nur dort, eigene Anpassungen in eigenen Dateien |
+| `libs/NexLogMonitor/` | Logger; die Kern-Dateien (`Log/Log.h`, `Log/LogTypes.h`, `Log/LogOutInterface.h`, `LogOutInterface.cpp`, `Log.cpp`) sind byte-identisch zur Referenz im debugMonitor-Repo (Prüfung: `tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`), Änderungen am Kern nur dort, eigene Anpassungen in eigenen Dateien. `dbgmon_project.bzl` (Repo-Regel, `MODULE.bazel` bindet sie per `use_repo_rule`) ist byte-gleich zur Vorlage aus dem debugMonitor-Repo und liefert die Projekt-`id` aus `.dbgmon.json` als `NEXLOG_PROJECT_ID`; bei einem neuen Vertrag des Monitors mit der Vorlage vergleichen |
+| `libs/LUXEL/` | Grafik-Bibliothek, eigener Code des Grafik-Entwicklers (nicht vendort, keine Fremdkopie); Änderungen am Kern nur mit seiner Freigabe; die `BUILD.bazel` ist erzeugt (`tools/ps/deploy-vis.ps1` aus `tools/ps/vis-build.bazel.tpl`); eingebunden wird sie nur über `src/visu` und die Display-HAL ([[arch_visu#Zuständigkeit]]) |
 | `libs/SoftwareSerial/`, `libs/ghostl/` | unveränderte Fremdkopien (EspSoftwareSerial 8.2.0, ghostl 1.0.1, beide LGPL-2.1+) mit `VERSION.md` und `SHA256SUMS`; werden nie von Hand geändert |
 | `tools/` | Werkzeuge, Regeln, Pins, PC-spezifisches (portables Bazel) |
 | `tools/sim/` | PC-Programme; deklariert mit `host_cc_binary` aus `//tools/toolchain:host_binary.bzl`, damit sie per Plattform-Übergang mit dem PC-Compiler bauen |
@@ -107,7 +112,8 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `helper/analysis/pyproject.toml`, `.python-version`, `uv.lock` | eingecheckt | git |
 | `.env.local.ps1` | ignoriert (rechnerspezifisch) | `setup.ps1` |
 | `.dbgmon.json` | eingecheckt (Projekt-`id` und -Name im debugMonitor) | git |
-| `libs/NexLogMonitor/`, `libs/SoftwareSerial/`, `libs/ghostl/` | eingecheckt | git |
+| `libs/NexLogMonitor/` (mit `dbgmon_project.bzl`), `libs/SoftwareSerial/`, `libs/ghostl/`, `libs/LUXEL/` | eingecheckt | git |
+| `vis.zip` (Lieferung der Grafik-Bibliothek für `deploy-vis.ps1`) | ignoriert | — |
 | `_build/`, `bazel-*` an der Wurzel | ignoriert | entstehen beim Bauen |
 | `.vscode/settings.json` | eingecheckt (`.gitignore` gibt `.vscode/` frei) | git |
 | `.claude/settings.local.json` | ignoriert (rechnerspezifisch) | — |

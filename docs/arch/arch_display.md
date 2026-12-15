@@ -7,41 +7,45 @@ status: aktuell
 # Architektur: Display-HAL
 
 Wie das Display am Gerät angesteuert wird: ST7789 über `esp_lcd` am SPI-Bus mit
-DMA, zwei Streifenpuffer, Drehung ins Querformat, das Testbild. Ist-Stand,
+DMA, zwei Streifenpuffer, Drehung ins Querformat, Panel-Geometrie. Ist-Stand,
 datumsfrei. Schaltung, Pins und
 bewährte Werte: [[arch_hardware#Display]]; die Ausgabe-Schnittstelle, die die HAL
-bedient: [[spec_gfx#Ausgabe über PixelSink]]; Verdrahtung in der Firmware:
-[[arch_firmware]]; Prüfung am Gerät: [[howto_gfx_preview#Demo am Gerät prüfen]];
-das Warum in [[decisions]], was noch kommt, in [[todo]].
+bedient: [[spec_visu#Ausgabe über luxel::SceneOutput]]; was darauf gezeichnet wird:
+[[arch_visu]]; Verdrahtung in der Firmware: [[arch_firmware]]; Prüfung am Gerät:
+[[howto_build_flash#Demo am Gerät prüfen]]; das Warum in [[decisions]], was noch
+kommt, in [[todo]].
 
 ## Überblick
 
-`display::Display` (`src/hal/display.h`, `display.cpp`) ist die `gfx::PixelSink`
-der Firmware: Die Grafik-Engine holt einen Puffer, füllt ihn mit einem Streifen
-RGB565-Pixel (Bytes vertauscht, wie das SPI sie braucht), setzt das Fenster und
-schiebt den Puffer in die HAL. Die HAL schickt die Pixel unverändert an das
-Panel, ohne zweiten Byte-Tausch. Zwei DMA-Puffer wechseln sich ab: Während
-der eine auf dem Bus ist, rendert die Engine den nächsten Streifen.
+`display::Display` (`src/hal/display.h`, `display.cpp`) ist die
+`luxel::SceneOutput` der Firmware, ohne Zwischenschicht: Die Szene von LUXEL
+([[arch_visu]]) holt einen Puffer, füllt ihn mit einem Streifen RGB565-Pixel
+(Bytes vertauscht, wie das SPI sie braucht), setzt das Fenster und schiebt den
+Puffer in die HAL. Die HAL schickt die Pixel unverändert an das Panel, ohne
+zweiten Byte-Tausch. Zwei DMA-Puffer wechseln sich ab (Doppelpufferung): Während
+der eine auf dem Bus ist, rendert die Szene den nächsten Streifen.
 
 ```text
-gfx::Engine -> acquireBuffer() -> füllt Puffer -> setWindow() -> push()
-                                                                   |
-                           esp_lcd_panel_draw_bitmap  --DMA-->  ST7789 (SPI3_HOST, 40 MHz)
-                                                                   |
+luxel::Scene -> acquire() -> füllt Puffer -> window() -> send()
+                                                          |
+             esp_lcd_panel_draw_bitmap  --DMA-->  ST7789 (SPI3_HOST, 40 MHz)
+                                                          |
         Fertig-Meldung (on_color_trans_done, ISR) -> Zählsemaphore -> Puffer wieder frei
 ```
 
 Alles läuft im Arduino-Loop-Task; nur die Fertig-Meldung läuft im Interrupt. Die
 HAL ist nur für den ESP32 gebaut (`//src/hal`, [[arch_firmware]]). Konstanten
 (Pins, Takt, Größe, Drehung, Zeilen-Offset, Farbreihenfolge, Invertierung) stehen in
-`h/app_config.h`; `static_assert`s binden Breite und Höhe an die Engine
-(`gfx::kScreenW`, `kScreenH`), verlangen, dass die Höhe ein Vielfaches der
-Streifenhöhe ist, und dass Breite und Höhe zur Drehung passen.
+`h/app_config.h`; `static_assert`s binden Breite und Höhe an die Panel-Geometrie
+(`panel::kWidth`, `panel::kHeight`, [[#Panel-Geometrie]]), verlangen, dass die
+Höhe ein Vielfaches der Streifenhöhe von LUXEL (`luxel::kStripRows`) und die
+Streifengröße gleich Bildbreite mal Streifenhöhe ist, und dass Breite und Höhe zur
+Drehung passen.
 
 ## Drehung
 
 Das Panel ist nativ ein Hochformat (240 × 280). Das Gerät nutzt es im **Querformat
-280 × 240**: Die Engine sieht ein Bild mit `kScreenW` 280 und `kScreenH` 240
+280 × 240**: Die Szene sieht ein Bild mit `panel::kWidth` 280 und `panel::kHeight` 240
 (`APP_DISPLAY_WIDTH`, `APP_DISPLAY_HEIGHT`), die HAL dreht es über die
 MADCTL-Bits des ST7789. `APP_DISPLAY_ROTATION` gibt die Drehung des Bildes relativ
 zum nativen Hochformat in Grad **gegen den Uhrzeigersinn** an (0, 90, 180 oder
@@ -62,18 +66,18 @@ nativen linken Rand des Panels). Die Tabelle bildet die Drehung auf die
   getauschten Achsen (90, 270) ist er (20, 0), ohne (0, 180) ist er (0, 20).
 - **Breite und Höhe:** Bei 0 und 180 müssen `APP_DISPLAY_WIDTH` 240 und
   `APP_DISPLAY_HEIGHT` 280 sein, bei 90 und 270 umgekehrt; ein `static_assert`
-  prüft das. Die Engine selbst kennt nur das Querformat (`screen.h`), die Szenen
-  und Sprites sind darauf ausgelegt.
+  prüft das. LUXEL kennt nur das Querformat 280 × 240 (Streifen 280 × 20), das
+  Zimmer ist darauf ausgelegt.
 - Steht das Bild am Gerät auf dem Kopf, genügt `APP_DISPLAY_ROTATION` 270
   (dann Breite und Höhe unverändert lassen); Abnahme am Gerät:
-  [[howto_gfx_preview#Demo am Gerät prüfen]].
+  [[howto_build_flash#Demo am Gerät prüfen]].
 
 ## Initialisierung
 
 `Display::init()` bringt alles in dieser Reihenfolge hoch und räumt bei einem
 Fehler alles Erreichte wieder ab (`release`); jeder fehlgeschlagene IDF-Aufruf
 steht als `display: <Aufruf> failed: <Fehlername>` im Log, die Funktion liefert
-`false`, `acquireBuffer()` liefert danach `nullptr`. Ein zweiter Aufruf nach
+`false`, `acquire()` liefert danach `nullptr`. Ein zweiter Aufruf nach
 Erfolg tut nichts.
 
 1. **Zählsemaphore** (Obergrenze 2, Start 2): Anzahl der Puffer, die nicht auf dem
@@ -82,7 +86,7 @@ Erfolg tut nichts.
    RAM (`heap_caps_malloc` mit `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL`).
 3. **SPI-Bus** `SPI3_HOST` (VSPI) nur schreibend (kein MISO), MOSI 23, SCLK 18,
    DMA-Kanal automatisch, größte Übertragung ein Streifen.
-4. **Panel-IO** auf dem Bus: CS 15, DC 2, SPI-Modus 0, 40 MHz, Übertragungsschlange
+4. **Panel-IO** auf dem Bus: CS 5, DC 2, SPI-Modus 0, 40 MHz, Übertragungsschlange
    der Tiefe 2, Rückruf `on_color_trans_done`, 8-Bit-Befehle und -Parameter. In
    IDF 4.4 ist der Bus-Handle die Host-Nummer als Zeiger.
 5. **Panel ST7789** (`esp_lcd_new_panel_st7789`): Reset-Pin 4, 16 Bit je Pixel,
@@ -93,7 +97,7 @@ Erfolg tut nichts.
    Farbreihenfolge-Bit im gespeicherten MADCTL-Wert; Achsentausch und Spiegeln
    ändern nur ihre eigenen Bits. Die Init-Zeile im Log nennt die Farbreihenfolge:
    `display: init ok in … ms (280x240, rot 90, RGB, 40 MHz)`.
-6. **Backlight** (GPIO22, an bei HIGH): Ausgang, zunächst aus; der Bildschirm wird
+6. **Backlight** (GPIO15, an bei HIGH): Ausgang, zunächst aus; der Bildschirm wird
    mit Schwarz gelöscht (Streifen für Streifen durch die eigene Ausgabe), erst danach
    geht das Licht an, damit kein Inhalt des Panel-RAM aufblitzt.
 
@@ -101,23 +105,24 @@ Erfolg tut nichts.
 
 ## DMA-Puffer
 
-Der Vertrag der Ausgabe ([[spec_gfx#Ausgabe über PixelSink]]) gilt hier streng:
-Auf jedes `acquireBuffer()` folgt genau ein `push()`, bevor das nächste
-`acquireBuffer()` kommt; `setWindow()` steht dazwischen.
+Der Vertrag der Ausgabe ([[spec_visu#Ausgabe über luxel::SceneOutput]]) gilt hier
+streng: Auf jedes `acquire()` folgt genau ein `send()`, bevor das nächste
+`acquire()` kommt; `window()` steht dazwischen.
 
-- **`acquireBuffer()`** nimmt ein Token der Zählsemaphore (bis zu 200 ms; ein
+- **`acquire()`** nimmt ein Token der Zählsemaphore (bis zu 200 ms; ein
   Streifen braucht rund 2 ms) und liefert den nächsten Puffer. Die DMA-Übertragungen
   enden in der Reihenfolge, in der sie eingereiht wurden; deshalb ist der freie
   Puffer immer der am längsten zurückliegende, und die Puffer wechseln sich ab.
   Bleibt die Fertig-Meldung aus (Zeitüberschreitung), steht `display: timeout
   waiting for a free DMA buffer` als Fehler im Log und die HAL fährt mit dem
   nächsten Puffer fort: ein zerrissener Streifen ist besser als ein Absturz des
-  Renderers. Ohne Initialisierung liefert der Aufruf `nullptr`.
-- **`setWindow(x, y, w, h)`** merkt das Zielfenster der folgenden Pixel.
-- **`push(buffer, count)`** prüft, dass ein Fenster gesetzt ist, `count` genau
-  `w * h` und höchstens ein Streifen ist und dass der Puffer der zuletzt
-  geholte ist. Bei einem Verstoß steht `display: push rejected (count=… window=…)`
-  im Log, der Puffer geht zurück (`giveBackLast`) und nichts wird gesendet. Sonst
+  Renderers. Ohne Initialisierung liefert der Aufruf `nullptr`; die Szene bricht
+  dann ab und sendet beim nächsten Zeichnen alles.
+- **`window(x, y, w, h)`** merkt das Zielfenster der folgenden Pixel.
+- **`send(buffer, pixels)`** prüft, dass ein Fenster gesetzt ist, `pixels` genau
+  `w * h` und höchstens ein Streifen (`luxel::kStripPixels`) ist und dass der
+  Puffer der zuletzt geholte ist. Bei einem Verstoß steht
+  `display: send rejected (count=… window=…)` im Log, der Puffer geht zurück (`giveBackLast`) und nichts wird gesendet. Sonst
   ruft die HAL `esp_lcd_panel_draw_bitmap` (Endkoordinaten exklusiv): Der Aufruf
   sendet erst das Adressfenster als kurze Befehle (und wartet dafür, bis die
   vorige Farbübertragung fertig ist), reiht dann die Pixel als DMA-Übertragung ein
@@ -126,31 +131,12 @@ Auf jedes `acquireBuffer()` folgt genau ein `push()`, bevor das nächste
 - Die Fertig-Meldung kommt nur für Farbübertragungen, nicht für die kurzen
   Befehle; sie liegt im IRAM (`IRAM_ATTR`).
 
-## Testbild
+## Panel-Geometrie
 
-`display::drawTestPattern(sink)` sendet ein Bild aus 280 × 240 Pixeln (Querformat)
-Streifen für Streifen durch die Ausgabe, ohne die Engine; es dient dazu, Farben,
-Orientierung, Drehung und Offset zu prüfen. Liefert die Ausgabe keinen Puffer
-(Display nicht bereit), ist das Ergebnis `false`. Aufbau, Ursprung links oben des
-gedrehten Bildes:
-
-- **Rahmen:** 1 Pixel Weiß auf den äußersten Zeilen und Spalten. Alle vier Kanten
-  müssen sichtbar sein; ein Zeilen-Offset-Fehler schneidet die obere oder untere
-  Linie ab oder verdoppelt sie.
-- **Eckbögen:** gelbe Viertelkreise mit dem Radius der runden Ecken
-  (`gfx::kCornerRadius`, 26 Pixel) in allen vier Ecken; dort endet der sichere
-  Bereich.
-- **Orientierungsblock:** weißer Block 30 × 10 Pixel oben links bei x 30 bis 59,
-  y 8 bis 17; er muss bei aufrecht gelesenem Bild oben links stehen.
-- **Farbbalken:** 16 senkrechte Balken zu je 17 Pixeln (x = 4 + 17·i bis 4 + 17·i + 16,
-  also x 4 bis 275, mittig im Bild) in den Zeilen 40 bis 199, Balken i in der Farbe i
-  der Grundpalette
-  ([[spec_gfx#Palette]]), von links: 1 Schwarz, 2 Weiß, 3 Dunkelgrau, 4 Hellgrau,
-  **5 Rot** (x 72 bis 88), 6 Dunkelrot, 7 Orange, 8 Gelb, 9 Grün, 10 Dunkelgrün,
-  **11 Blau** (x 174 bis 190), 12 Dunkelblau, 13 Hellblau, 14 Lila, 15 Braun, 16 Rosa.
-- Alles andere ist schwarz.
-
-Vertauschte Farbkanäle zeigen sich an Rot und Blau (5. und 11. Balken); eine
-falsche Byte-Reihenfolge ergibt Farben, die zu keiner Palettenfarbe passen.
-Die Firmware zeigt das Testbild beim Start einige Sekunden, bevor die Engine
-übernimmt ([[arch_firmware#Demo]]).
+Größe und runde Ecken des Bildes stehen an einer Stelle: `src/hal/panel.h`
+(Namespace `panel`: `kWidth` 280, `kHeight` 240, `kCornerRadius` 26,
+`isVisible(x, y)`), plattformneutral und im PC-Programm nutzbar (Ziel
+`//src/hal:panel`). `display.cpp` und `visu.cpp` binden ihre Größen per
+`static_assert` daran; der Vertrag steht in [[spec_visu#Panel-Geometrie]]. Die HAL
+selbst zeichnet nichts außer dem schwarzen Löschen in der Initialisierung
+([[#Initialisierung]], Schritt 6); alles Weitere kommt von `visu`.

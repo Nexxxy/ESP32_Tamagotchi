@@ -1,6 +1,6 @@
 # Code style of this repo (C/C++). Used by the VS Code C/C++ extension ("Format Document")
 # and by clang-format. Lines may be up to 150 characters.
-# Vendored code under libs/ is never reformatted (see CLAUDE.md).
+# Vendored code under libs/ is never reformatted (see CLAUDE.md); libs/LUXEL is own code and follows this format.
 BasedOnStyle: Google
 IndentWidth: 4
 ContinuationIndentWidth: 4

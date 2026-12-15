@@ -1,135 +1,126 @@
 #include "src/visu/visu.h"
 
-#include <NexPetVM/Creature.h>
-#include <pet_blit.h>  // libs/NexPetVM/examples
+#include <LUXEL/Scene.h>
 
-#include <cstddef>
+#include "src/hal/panel.h"
 
-#include "src/gfx/screen.h"
+// Layout of the room on the 280 x 240 screen (drawing order = covering order):
+//
+//   room background    (0, 0)
+//   lamp  32 x 64      top center, (124, 0)
+//   window 64 x 64     left, upper half, (24, 56); stars inside at night
+//   heaps of poo 40x40 bottom left, (8, 192) and (56, 192)
+//   pet box            (96, 40) 176 x 160 = right of the window and the heaps, 2/3 of the screen height
+//
+// The box does not overlap the window (x 24..87) or the heaps (x 8..95); only the lamp
+// (y 0..63) reaches into its upper edge, but the pet fills the box from the bottom and only
+// covers the part it really needs.
 
 namespace visu {
 
 namespace {
 
-constexpr int kScale = petvm::kPetDefaultScale;
-constexpr int kPetW = petvm::PetCanvas::kWidth * kScale;
-constexpr int kPetH = petvm::PetCanvas::kHeight * kScale;
-constexpr int kPetX = (gfx::kScreenW - kPetW) / 2;
-constexpr int kPetY = 40;
-constexpr int kPetStripRows = static_cast<int>(gfx::kStripPixels) / kPetW;  // output rows per strip of the pet rectangle
-static_assert(kPetX >= 0 && kPetY + kPetH <= gfx::kScreenH, "the scaled pet must fit on the screen");
-static_assert(kPetStripRows > 0, "a strip must hold at least one row of the pet");
+static_assert(luxel::kStripPixels == panel::kWidth * luxel::kStripRows, "strip size of the library and the panel width differ");
+static_assert(panel::kHeight % luxel::kStripRows == 0, "panel height must be a multiple of the strip rows of the library");
 
-// Plain background and the matching ground shadow below the pet (RGB565, CPU byte order).
-constexpr uint16_t kBackground = petvm::toRgb565(petvm::Rgb{196, 214, 232});
-constexpr uint16_t kGroundShadow = petvm::toRgb565(petvm::Rgb{146, 164, 186});
+constexpr int kLampW = 32;
+constexpr int kLampH = 64;
+constexpr int kLampX = (panel::kWidth - kLampW) / 2;
+constexpr int kLampY = 0;
 
-// The sink takes byte-swapped RGB565.
-constexpr uint16_t swapBytes(uint16_t v) { return static_cast<uint16_t>((v >> 8) | (v << 8)); }
+constexpr int kWindowX = 24;
+constexpr int kWindowY = 56;
+constexpr int kWindowSize = 64;
+
+constexpr int kStarSize = 8;
+constexpr int kMaxStars = 4;
+// Star positions relative to the window, one per pane; the moon sits in the top right pane.
+constexpr int16_t kStarOffsets[kMaxStars][2] = {{6, 8}, {10, 44}, {46, 46}, {22, 16}};
+
+constexpr int kPooSize = 40;
+constexpr int kPooY = 192;
+constexpr int kMaxPooShown = 2;
+constexpr int kPooX[kMaxPooShown] = {8, 56};
+
+constexpr int kBoxX = 96;
+constexpr int kBoxY = 40;
+constexpr int kBoxW = 176;
+constexpr int kBoxH = 160;
+
+// Everything stays on the visible part of the display (rounded corners, panel::isVisible).
+constexpr bool rectVisible(int x, int y, int w, int h) {
+    return panel::isVisible(x, y) && panel::isVisible(x + w - 1, y) && panel::isVisible(x, y + h - 1) &&
+           panel::isVisible(x + w - 1, y + h - 1);
+}
+static_assert(rectVisible(kLampX, kLampY, kLampW, kLampH), "lamp in a display corner");
+static_assert(rectVisible(kWindowX, kWindowY, kWindowSize, kWindowSize), "window in a display corner");
+static_assert(rectVisible(kPooX[0], kPooY, kPooSize, kPooSize), "first heap in a display corner");
+static_assert(rectVisible(kPooX[1], kPooY, kPooSize, kPooSize), "second heap in a display corner");
+static_assert(rectVisible(kBoxX, kBoxY, kBoxW, kBoxH), "pet box in a display corner");
+static_assert(kPooX[1] + kPooSize <= kBoxX && kWindowX + kWindowSize <= kBoxX, "the pet box must not overlap window and heaps");
 
 struct State {
-    gfx::PixelSink* sink = nullptr;
-    petvm::Creature pet;       // ~3 KB, therefore static and never on the stack
-    petvm::PetCanvas canvas;
-    uint16_t line[kPetW];      // one scaled output row
+    luxel::Scene scene;        // ~4 KB, therefore static and never on the stack
+    luxel::Creature pet;       // ~3 KB
+    luxel::PetCanvas canvas;
+    luxel::SceneOutput* output = nullptr;  // set by init(), the strips go there
+    uint32_t nowMs = 0;        // own clock: sum of all dtMs, drives the image animations
     Species species = Species::Cat;
     uint32_t seed = 0;
     bool hasPet = false;       // setPet() was called
     bool walking = false;
-    bool screenDirty = true;   // the whole screen must be filled with the background
-    bool petDirty = true;      // the pet rectangle must be sent even if the canvas is unchanged
-    uint32_t shownHash = 0;    // canvas hash of what is on the screen
+    bool lampOn = true;
+    uint8_t poo = 0;           // heaps shown, 0..kMaxPooShown
+    Sky sky = Sky::Day;
+    uint16_t stars = 0;        // stars shown at night, 0..kMaxStars
 };
 
 State g_state;
 
-petvm::SpeciesId toLibrary(Species species) {
+luxel::SpeciesId toLibrary(Species species) {
     switch (species) {
-        case Species::Cat: return petvm::SpeciesId::Cat;
-        case Species::Dog: return petvm::SpeciesId::Dog;
-        case Species::Owl: return petvm::SpeciesId::Owl;
+        case Species::Cat: return luxel::SpeciesId::Cat;
+        case Species::Dog: return luxel::SpeciesId::Dog;
+        case Species::Owl: return luxel::SpeciesId::Owl;
     }
-    return petvm::SpeciesId::Cat;
+    return luxel::SpeciesId::Cat;
 }
 
-bool fillScreen(gfx::PixelSink& sink) {
-    const uint16_t color = swapBytes(kBackground);
-    for (int y = 0; y < gfx::kScreenH; y += gfx::kStripRows) {
-        const int rows = (gfx::kScreenH - y < gfx::kStripRows) ? gfx::kScreenH - y : gfx::kStripRows;
-        const size_t count = static_cast<size_t>(gfx::kScreenW) * rows;
-        uint16_t* buffer = sink.acquireBuffer();
-        if (buffer == nullptr) return false;
-        for (size_t i = 0; i < count; ++i) buffer[i] = color;
-        sink.setWindow(0, y, gfx::kScreenW, rows);
-        sink.push(buffer, count);
+// Describes the whole room anew (the scene compares it with the last picture itself).
+void buildRoom(State& s) {
+    using luxel::Color;
+    using luxel::ImageId;
+    s.scene.begin(Color::Black, s.nowMs);
+    s.scene.image(ImageId::RoomBackground, 0, 0);
+    s.scene.image(s.lampOn ? ImageId::LampOn : ImageId::LampOff, kLampX, kLampY);
+    if (s.sky == Sky::Night) {
+        s.scene.image(ImageId::WindowMoon, kWindowX, kWindowY);
+        for (int i = 0; i < s.stars; ++i) {
+            s.scene.image(ImageId::Star, kWindowX + kStarOffsets[i][0], kWindowY + kStarOffsets[i][1]);
+        }
+    } else {
+        s.scene.image(ImageId::WindowSun, kWindowX, kWindowY);
     }
-    return true;
-}
-
-// Sends the scaled canvas, collecting the rows of pet_blit into strips.
-bool sendPet(State& s) {
-    uint16_t* strip = nullptr;
-    int rows = 0;     // rows collected in the current strip
-    int sent = 0;     // rows collected in total
-    bool failed = false;
-    const petvm::PetRect full{0, 0, petvm::PetCanvas::kWidth, petvm::PetCanvas::kHeight};
-    petblit::blit(
-        s.canvas, full, kScale, s.line, [](int, int) -> uint16_t { return kBackground; },
-        [&](uint16_t* line, int n) {
-            if (failed) return;
-            if (rows == 0) {
-                strip = s.sink->acquireBuffer();
-                if (strip == nullptr) {
-                    failed = true;
-                    return;
-                }
-            }
-            uint16_t* out = strip + static_cast<size_t>(rows) * kPetW;
-            for (int i = 0; i < n; ++i) out[i] = swapBytes(line[i]);
-            ++rows;
-            ++sent;
-            if (rows == kPetStripRows || sent == kPetH) {
-                s.sink->setWindow(kPetX, kPetY + sent - rows, kPetW, rows);
-                s.sink->push(strip, static_cast<size_t>(rows) * kPetW);
-                rows = 0;
-            }
-        });
-    return !failed;
+    for (int i = 0; i < s.poo; ++i) s.scene.image(ImageId::Poop, kPooX[i], kPooY);
+    if (s.hasPet) s.scene.petInBox(s.pet, s.canvas, kBoxX, kBoxY, kBoxW, kBoxH);
 }
 
 }  // namespace
 
-void init(gfx::PixelSink& sink) {
-    g_state.sink = &sink;
+void init(luxel::SceneOutput& output) {
+    g_state.output = &output;
     invalidate();
 }
 
-void invalidate() { g_state.screenDirty = true; }
+void invalidate() { g_state.scene.invalidate(); }
 
 bool tick(uint32_t dtMs) {
     State& s = g_state;
-    if (s.sink == nullptr) return false;
-    bool sent = false;
-    if (s.screenDirty) {
-        if (!fillScreen(*s.sink)) return false;
-        s.screenDirty = false;
-        s.petDirty = true;
-        sent = true;
-    }
-    if (!s.hasPet) return sent;
-
-    s.pet.update(dtMs);
-    s.pet.render(s.canvas);
-    s.canvas.palette[petvm::kPalGroundShadow] = kGroundShadow;
-    const uint32_t hash = petvm::canvasHash(s.canvas);
-    if (!s.petDirty && hash == s.shownHash) return sent;
-    if (!sendPet(s)) {
-        s.petDirty = true;
-        return sent;
-    }
-    s.shownHash = hash;
-    s.petDirty = false;
-    return true;
+    if (s.output == nullptr) return false;
+    s.nowMs += dtMs;
+    if (s.hasPet) s.pet.update(dtMs);
+    buildRoom(s);
+    return s.scene.draw(*s.output);
 }
 
 bool setPet(Species species, uint32_t seed) {
@@ -137,8 +128,8 @@ bool setPet(Species species, uint32_t seed) {
     if (s.hasPet && s.species == species && s.seed == seed) return true;
     s.pet.generate(toLibrary(species), seed);
     // Restart the animation so that the new pet uses its own walking speed.
-    s.pet.setAnimation(petvm::AnimationId::Idle, 0);
-    if (s.walking) s.pet.setAnimation(petvm::AnimationId::Walk, 0);
+    s.pet.setAnimation(luxel::AnimationId::Idle, 0);
+    if (s.walking) s.pet.setAnimation(luxel::AnimationId::Walk, 0);
     s.species = species;
     s.seed = seed;
     s.hasPet = true;
@@ -151,13 +142,33 @@ bool setPetState(PetState state) {
     const bool walking = state == PetState::Walking;
     if (walking != s.walking) {
         s.walking = walking;
-        s.pet.setAnimation(walking ? petvm::AnimationId::Walk : petvm::AnimationId::Idle);
+        s.pet.setAnimation(walking ? luxel::AnimationId::Walk : luxel::AnimationId::Idle);
     }
     return true;
 }
 
 bool setFacing(Facing facing) {
-    g_state.pet.setFacing(facing == Facing::Left ? petvm::Facing::Left : petvm::Facing::Right);
+    g_state.pet.setFacing(facing == Facing::Left ? luxel::Facing::Left : luxel::Facing::Right);
+    return true;
+}
+
+bool setLamp(bool on) {
+    g_state.lampOn = on;
+    return true;
+}
+
+// The room has space for two heaps. With more, two are shown and the request is reported as
+// not (fully) shown (false).
+bool setPoo(uint8_t count) {
+    g_state.poo = count < kMaxPooShown ? count : kMaxPooShown;
+    return count <= kMaxPooShown;
+}
+
+// At night the window shows the moon and up to kMaxStars stars; more stars are not shown (the
+// request still counts as shown).
+bool setSky(Sky sky, uint16_t stars) {
+    g_state.sky = sky;
+    g_state.stars = stars < kMaxStars ? stars : kMaxStars;
     return true;
 }
 
@@ -166,9 +177,6 @@ bool setFacing(Facing facing) {
 bool setStage(Stage) { return false; }
 bool showEgg(Species, EggPhase) { return false; }
 bool showAngel(Species, AngelPhase) { return false; }
-bool setSky(Sky, uint16_t) { return false; }
-bool setLamp(bool) { return false; }
-bool setPoo(uint8_t) { return false; }
 bool setDoorNote(bool) { return false; }
 bool setStatusBars(const StatusValues&) { return false; }
 bool showSymbol(Symbol) { return false; }

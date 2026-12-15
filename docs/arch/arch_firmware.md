@@ -7,64 +7,75 @@ status: aktuell
 # Architektur: Firmware-Gerüst
 
 Wie die Firmware am Gerät verdrahtet ist: Einstieg, Hauptschleife, Scheduler,
-Warten, Speicherbericht und die Grafik-Demo samt ihrem Log. Ist-Stand,
-datumsfrei. Das Display steht in [[arch_display]], die Grafik-Engine in
-[[arch_gfx]]; der Vertrag des Scheduler in [[spec_sched]], das Bauen und Flashen
-in [[arch_build_firmware]] und [[howto_build_flash]], die Prüfung der Demo am
-Gerät in [[howto_gfx_preview#Demo am Gerät prüfen]]; das Warum in [[decisions]],
-was noch kommt, in [[todo]].
+Warten, Speicherbericht, Tasten und die Zimmer-Demo samt ihrem Log. Ist-Stand,
+datumsfrei. Das Display steht in [[arch_display]], die Visualisierung in
+[[arch_visu]] (Vertrag [[spec_visu]]); der Vertrag des Scheduler in
+[[spec_sched]], das Bauen und Flashen in [[arch_build_firmware]] und
+[[howto_build_flash]], die Prüfung der Demo am Gerät in
+[[howto_build_flash#Demo am Gerät prüfen]]; das Warum in [[decisions]], was noch
+kommt, in [[todo]].
 
 ## Schichten
 
 ```text
 src/main.cpp        setup(): app::boot();  loop(): app::run()
-src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Timer, Demo
+src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Timer, Tasten, Demo
 src/core/sched/     Scheduler (plattformneutral, Zeitquelle von außen)
-src/gfx, src/ui     Grafik-Engine und Demo-Szenen (plattformneutral)
-src/hal/            power (Warten), display (ST7789)   - die einzigen Stellen mit FreeRTOS/IDF
-h/app_config.h      Baudrate, Pins und Werte des Displays
+src/core/input/     Entprellung einer Taste (plattformneutral, nur Header)
+src/visu/           Schnittstelle zur Anzeige (plattformneutral), bindet libs/LUXEL ein
+src/hal/            power (Warten), display (ST7789), buttons (GPIO)   - die einzigen Stellen mit FreeRTOS/IDF
+src/hal/panel.h     Panel-Geometrie (plattformneutral, nur Header)
+libs/LUXEL/         Grafik-Bibliothek (eigener Code, Grafik-Entwickler)
+h/app_config.h      Baudrate, Pins von Display und Tasten, Werte des Displays
 ```
 
-`src/core/sched`, `src/gfx` und `src/ui` enthalten weder Arduino- noch
-IDF-Header und bauen auch als PC-Programm (Tests, Vorschau); `src/app.*` und
-`src/hal/*` gibt es nur für den ESP32 (`target_compatible_with`).
+`src/core/sched`, `src/core/input`, `src/visu`, `src/hal/panel.h` und `libs/LUXEL`
+enthalten weder Arduino- noch IDF-Header und bauen auch als PC-Programm (Tests);
+`src/app.*` und `src/hal/*` (außer `panel.h`) gibt es nur für den ESP32
+(`target_compatible_with`).
 
 | Pfad | Inhalt |
 |---|---|
 | `src/main.cpp` | Arduino-Einstieg: `setup()` ruft `app::boot()`, `loop()` ruft `app::run()` |
-| `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displaySink()`, `displayReady()`; hält den einen `sched::Scheduler`, das `display::Display` und die `gfx::Engine`; Speicherbericht, Timer und Demo |
+| `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`; hält den einen `sched::Scheduler` und das `display::Display`; Speicherbericht, Timer, Tasten und Demo |
 | `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit |
-| `src/hal/display.h`, `display.cpp` | Display-HAL und Testbild ([[arch_display]]) |
+| `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput` ([[arch_display]]) |
+| `src/hal/panel.h` | Größe und runde Ecken des Bildes ([[spec_visu#Panel-Geometrie]]) |
+| `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden ([[#Tasten]]) |
+| `src/core/input/debounce.h` | `input::Debouncer`: Entprellung einer Taste |
 | `src/core/sched/sched.h`, `sched.cpp` | Scheduler „MicroTimerLib 2“ ([[spec_sched]]) |
-| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung) |
+| `src/visu/visu.h`, `visu.cpp` | Schnittstelle des Spiels zur Anzeige ([[arch_visu]]) |
+| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R` |
 
 Bauziele: `//src:app` (`cc_library`, `-std=gnu++17`) hängt an `//src/core/sched`,
-`//src/gfx`, `//src/ui:demo`, `//src/hal`, `//h:headers`, dem Arduino-Core und
-dem Logger; `//src/hal` ist eine `cc_library` nur für den ESP32 und hängt an
-`//src/gfx` (wegen `PixelSink`).
+`//src/visu`, `//src/hal`, `//h:headers`, dem Arduino-Core und dem Logger;
+`//src/hal` ist eine `cc_library` nur für den ESP32 und hängt an `//libs/LUXEL`
+(wegen `luxel::SceneOutput`), `//src/core/input` und `:panel`.
 
 ## Start (`app::boot`)
 
 Reihenfolge in `setup()`:
 
 1. `Serial.begin(APP_SERIAL_BAUD)`, dann `Log::setGlobalOutputDev(&Serial)`; das
-   schreibt den Boot-Marker, an dem der debugMonitor den Boot erkennt. Geloggt
-   wird nur über NexLogMonitor, nie per `Serial.print`.
+   schreibt den Boot-Marker, an dem der debugMonitor den Boot erkennt (mit der
+   Projekt-`id`, [[spec_build]]). Geloggt wird nur über NexLogMonitor, nie per
+   `Serial.print`.
 2. **Speicherbericht** (zwei Zeilen): `heap: free=… min_free=… largest_block=…
    free_dma=…` (freier Heap, kleinster freier Heap seit dem Start, größter freier
    Block, freier DMA-fähiger Speicher) und `static ram: data=… bss=…` (Größe der
    Abschnitte aus dem Linker-Skript).
-3. **Display** (`bootDisplay`): `Display::init()` und das HAL-Testbild; die Zeilen
-   `display: init ok in … ms (280x240, rot 90, RGB, 40 MHz)`, `display: test pattern sent in …
-   ms` und `display: heap free=… free_dma=…`. Scheitert die Initialisierung,
-   steht `display: init failed after … ms` als Fehler im Log und das Gerät läuft
-   ohne Grafik weiter.
+3. **Display** (`bootDisplay`): `Display::init()` räumt den Bildschirm schwarz und
+   schaltet das Licht an; die Zeilen `display: init ok in … ms (280x240, rot 90,
+   RGB, 40 MHz)` und `display: heap free=… free_dma=…`. Scheitert die
+   Initialisierung, steht `display: init failed after … ms` als Fehler im Log und
+   das Gerät läuft ohne Anzeige weiter.
 4. **Timer „alive“**: zyklisch alle 1000 ms (wachhaltend), eine Log-Zeile je
    Sekunde ([[#Log-Zeilen]]).
-5. Ist das Display bereit: einmaliger Timer **„demo-start“** nach 3000 ms
-   (wachhaltend) und die Zeile `demo: test pattern for 3000 ms, then 4 scenes of
-   8000 ms`. Sonst eine Warnung `demo: display not ready, graphics engine not
-   started`.
+5. **Tasten** (`buttons::init`) und Timer **„buttons“** alle 10 ms (wachhaltend,
+   [[#Tasten]]); sie laufen unabhängig davon, ob das Display bereit ist.
+6. Ist das Display bereit: `demoStart` bindet die Anzeige (`visu::init(g_display)`),
+   zeigt das Zimmer und legt den Timer **„frame“** an ([[#Zimmer-Demo]]). Sonst
+   eine Warnung `demo: display not ready, visualization not started`.
 
 ## Hauptschleife
 
@@ -83,9 +94,9 @@ ist nicht eingebaut. Der Parameter `wakes` der Timer ist für den Schlaf
 vorgesehen und ohne Wirkung auf die Schleife: `app::run` fragt `nextWakeMs()` ohne
 Filter ab.
 
-Eine Bildausgabe in `main` gibt es nicht. Die Grafik-Engine hängt ihren eigenen
-Timer in den Scheduler ([[arch_gfx#Abspielen und Teilbilder]]); so gibt es die
-eine nächste Weckzeit für alles.
+Eine Bildausgabe in `main` gibt es nicht; gezeichnet wird im Timer „frame“. Die
+Anbindung der Bibliothek an den Scheduler nach ihrer nächsten Änderung ist noch
+nicht gebaut ([[arch_visu#Takt]]).
 
 ## Timer
 
@@ -95,72 +106,80 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `esp_timer_get_time`
 | Name | Art | Takt | Zweck |
 |---|---|---|---|
 | `alive` | zyklisch | 1000 ms | eine Log-Zeile je Sekunde |
-| `demo-start` | einmalig | 3000 ms nach dem Start | beendet das Testbild, startet Engine und Demo |
-| `demo` | zyklisch | 500 ms | zählt die Zeit der Szene, schaltet Schritte und Szenen weiter |
-| `gfx` | einmalig, von der Engine neu gestellt | zum nächsten Phasenwechsel | spielt die Animationen ab ([[arch_gfx#Abspielen und Teilbilder]]) |
+| `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck an die Demo melden |
+| `frame` | zyklisch | 50 ms | `visu::tick` mit der echten vergangenen Zeit; nur, wenn das Display bereit ist |
 
-Alle sind wachhaltend (`wakes`). Der Scheduler und die Engine nutzen dieselbe
-Uhr, wie es die Engine verlangt ([[spec_gfx#Abspielen]]).
+Alle sind wachhaltend (`wakes`).
 
-## Demo
+## Tasten
 
-Die Demo zeigt die Szenen aus `src/ui/demo` ([[spec_gfx#Demo-Szenen]]) der Reihe
-nach und läuft endlos. Ablauf:
+`src/hal/buttons.*` liest die drei Tasten L, M und R an GPIO35, GPIO34 und GPIO39
+(`APP_BUTTON_PIN_L/M/R` in `h/app_config.h`; Schaltung: [[arch_hardware]]). Die
+Pins sind reine Eingänge ohne internen Pull-up; ein externer 10-kΩ-Widerstand nach
+3,3 V hält sie ungedrückt auf HIGH, gedrückt liegt LOW. `buttons::init` stellt sie
+als einfache Eingänge ohne Pull-up/-down und ohne Interrupt ein.
 
-1. Nach dem Start steht das **HAL-Testbild** 3000 ms ([[arch_display#Testbild]]).
-2. `demo-start` hängt die Engine an den Scheduler (`attach`), baut die erste
-   Szene auf und legt den Timer `demo` an.
-3. Jede Szene steht 8000 ms (`kSceneSlotMs`). `demo` zählt in 500-ms-Schritten
-   die Zeit in der Szene; am Ende des Fensters folgt die nächste Szene
-   (nach der letzten wieder die erste).
-4. Hat die Szene ein Schritt-Intervall (`ui::sceneStepMs`, ungleich 0), erhöht
-   `demo` bei jedem vollen Intervall den Schritt der Szene und baut sie neu auf
-   (`ui::buildScene`, also ein Vollbild). Die Schritte bleiben über die Runden
-   erhalten; kommt eine Szene mit Schritt-Intervall erneut an die Reihe, geht sie
-   einen Schritt weiter (die Galerie zeigt die nächste Seite, die Status-Werte
-   laufen weiter).
-5. Der Szenenaufbau misst seine Dauer (`build_max_us` je Sekunde).
+- **Abfrage, keine Interrupts:** Der Timer „buttons“ ruft alle 10 ms `buttons::poll`.
+- **Entprellung:** `input::Debouncer` (`src/core/input/debounce.h`, plattformneutral)
+  übernimmt einen neuen Zustand erst nach drei gleichen Abtastungen in Folge
+  (30 ms). Die erste Abtastung setzt nur den Anfangszustand: eine beim Start
+  gehaltene Taste zählt nicht als Druck.
+- **Ereignis:** Gemeldet wird nur der Druck (Wechsel von losgelassen auf gedrückt,
+  nach der Entprellung) als Bitmaske der Tasten (`buttons::mask`). Kein Loslassen,
+  kein langer Druck, keine Wiederholung.
 
-**Grenze der Demo:** Jedes `endScene()` startet alle Animationen der Szene wieder
-bei Phase 1 ([[spec_gfx#Szene und Aufrufe]]). Baut die Demo die Status-Szene neu
-auf, damit sich ein Balken ändert, beginnen die Animationen der Szene von vorn.
-Die Status-Szene baut deshalb nur alle 1000 ms neu auf, ein Vielfaches der 500 ms
-Phasenzeit ihrer Animation (2 fps); die Phasen laufen so einmal durch, bevor
-der Umbau sie wieder auf 1 setzt.
+Die Entprellung ist Teil der Fachtests ([[#Fachtests]]).
+
+## Zimmer-Demo
+
+Bis der Spielkern steht, zeigt die Firmware das Zimmer ([[arch_visu#Das Zimmer]])
+und lässt es über die Tasten ändern. `demoStart` zeigt direkt nach dem Display die
+Katze (Seed 1234, ruhig, nach rechts schauend) mit 2 Häufchen, Lampe an, am Tag;
+von selbst ändert sich nichts. Jede Taste (R, L, M) ändert den Zustand, reicht ihn
+an `visu` weiter und schreibt genau eine Log-Zeile:
+
+| Taste | Wirkung | `visu`-Aufruf |
+|---|---|---|
+| R | Tierart der Reihe nach: Katze → Hund → Eule → Katze | `setPet` |
+| L | Häufchen: 2 → 0 → 1 → 2 | `setPoo` |
+| M | Lampe an/aus | `setLamp` |
+
+Der Timer „frame“ (50 ms) ruft `visu::tick` mit der echten vergangenen Zeit seit
+dem letzten Lauf; dabei misst er die Dauer jedes Takts (`max_frame_us`) und zählt
+die Takte, in denen Pixel gesendet wurden (`frames`). Die Tasten arbeiten ab dem
+Boot; der Zustand liegt in `visu`.
 
 ## Log-Zeilen
 
 Alle Zeilen laufen über NexLogMonitor; der debugMonitor speichert sie mit Level und
-Board-Zeitstempel (Abfrage: [[howto_gfx_preview#Demo am Gerät prüfen]]).
+Board-Zeitstempel (Abfrage: [[howto_build_flash#Demo am Gerät prüfen]]).
 
 | Zeile | Wann |
 |---|---|
 | `heap: …`, `static ram: …` | einmal beim Start |
-| `display: …` | beim Start (Initialisierung, Testbild, Heap); Fehler und Warnungen der HAL bei Bedarf |
-| `demo: test pattern for … ms, then … scenes of … ms` | einmal beim Start |
-| `demo: scene -> <name> (step <n>) built in <µs> us` | bei jedem Szenenwechsel |
-| `alive #<n> gfx=off heap=<frei>` | jede Sekunde, solange die Engine nicht läuft (Testbild-Phase oder Display ausgefallen) |
-| `alive #<n> scene=<name> step=<s> ticks=… rendered=… full=… rects=… px=… max_tick_us=… scene_redraws=… build_max_us=… heap=<frei>` | jede Sekunde, solange die Demo läuft |
+| `display: …` | beim Start (Initialisierung, Heap); Fehler und Warnungen der HAL bei Bedarf |
+| `buttons: L=GPIO35 M=GPIO34 R=GPIO39 (poll 10 ms, pressed = LOW)` | einmal beim Start |
+| `demo: room with <tier>, poo=<n>, lamp=<on\|off>, day (set up in <µs> us)` | einmal beim Start der Demo |
+| `button <L\|M\|R> (GPIO<n>): pet=<tier> (set up in <µs> us)`, `…: poo=<n>`, `…: lamp=<on\|off>` | je Tastendruck, eine Zeile |
+| `alive #<n> visu=off heap=<frei>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
+| `alive #<n> pet=<tier> poo=<n> lamp=<on\|off> frames=<n> max_frame_us=<µs> heap=<frei>` | jede Sekunde, solange die Demo läuft |
 
-Die Zähler der Sekundenzeile stammen aus `gfx::Engine::stats()`
-([[spec_gfx#Zähler]]) und gelten für die letzte Sekunde: `ticks` Aufrufe von
-`tick`, `rendered` davon mit Ausgabe, `full` Rückfälle auf das Vollbild, `rects`
-gezeichnete Teilrechtecke, `px` gezeichnete Fläche in Pixeln (Teilbilder und
-Szenen-Vollbilder), `max_tick_us` längster Tick (Renderzeit), `scene_redraws`
-Vollbilder durch `endScene`, `build_max_us` längster Szenenaufbau der Demo
-(Vollbild eingeschlossen). Danach setzt die Zeile die Zähler (`resetStats`) und
-`build_max_us` zurück.
+In der Sekundenzeile zählt `frames` die Takte der letzten Sekunde, in denen
+`visu::tick` Pixel gesendet hat, und `max_frame_us` ist der längste Takt
+(Zeichnen und Senden). Danach setzt die Zeile beide Werte zurück. `set up in` bei
+einem Tierwechsel ist die Dauer, das neue Tier zu erzeugen; sie hängt von der Art ab.
 
 ## Speicher
 
-Die Engine (`g_engine`) liegt als globales Objekt im statischen RAM (Szene mit bis
-zu 128 Elementen, Text-Speicher 1 KB, Index-Streifen 5,6 KB); die beiden
-RGB565-Streifenpuffer des Displays (je 11200 Byte) kommen aus dem DMA-fähigen
-Heap ([[arch_display#DMA-Puffer]]). Der Speicherbericht und die `heap=`-Werte der
-Sekundenzeile machen sichtbar, ob der Heap über die Demo stabil bleibt.
+Die Visualisierung liegt im statischen RAM (`visu`-Zustand mit Szene und Tier,
+[[arch_visu#Speicher]]); die beiden RGB565-Streifenpuffer des Displays (je
+11200 Byte) kommen aus dem DMA-fähigen Heap ([[arch_display#DMA-Puffer]]). Der
+Speicherbericht und die `heap=`-Werte der Sekundenzeile machen sichtbar, ob der
+Heap über den Betrieb stabil bleibt.
 
 ## Fachtests
 
-Der Scheduler hat Fachtests mit einer Testuhr in `//tools/fw:test`
-(`bz run //tools/fw:test`, [[howto_gfx_preview#Fachtests ausführen]]). `src/app.*`
-und `src/hal/*` sind nicht in Fachtests; sie prüft der Nutzer am Gerät.
+Der Scheduler, die Entprellung der Tasten und die Panel-Geometrie haben Fachtests
+in `//tools/fw:test` (`bz run //tools/fw:test`, [[howto_build_flash#Fachtests ausführen]]).
+`src/app.*`, `src/visu` und `src/hal/*` (außer `panel.h`) sind nicht in Fachtests;
+sie prüft der Nutzer am Gerät.

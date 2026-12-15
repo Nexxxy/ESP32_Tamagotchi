@@ -34,6 +34,18 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
    Dateien `bootloader.bin`, `partitions.bin` und `firmware.bin` (Partitionstabelle
    `tools/esp/partitions.csv`, ohne OTA und ohne `boot_app0.bin`).
 
+### Fachtests ausführen
+
+Braucht den MSYS2-GCC ([[howto_setup]]), aber kein Board.
+
+1. `.\bz.ps1 run //tools/fw:test`
+2. Jeder Fall meldet `ok` oder `FAIL` mit den ersten fehlgeschlagenen Prüfungen. Exit-Code
+   0 heißt: alle Fälle grün. Das Ziel prüft den Scheduler (mit einer Testuhr), die
+   Entprellung der Tasten und die Panel-Geometrie (runde Ecken).
+
+Die Tests gehören nicht zum Test-Kommando `.\bz.ps1 build //...`; das baut sie nur mit.
+Den Simulator prüft `bz run //tools/sim:test` ([[howto_pflege_sim]]).
+
 ### Images prüfen
 
 1. `bz build //src:image` ausführen.
@@ -72,11 +84,48 @@ verbindlichen Regeln in [[spec_build]]. Die Einrichtung des Rechners steht in
    debugMonitor, `--port` und `--baud` haben keine Wirkung); sonst die serielle
    Ausgabe über miniterm (115200 Baud, Port aus `ESP_PORT`, oder `'--' --port COM5`).
 2. Erwartet: einmal pro Sekunde eine Log-Zeile `alive #<Zähler> …`; beim Start
-   davor der Boot-Marker `#NEXLOG BOOT reason=…`, der Speicherbericht und die
-   Zeilen des Displays (Aufbau der Zeilen: [[arch_firmware#Log-Zeilen]]; die Demo am
-   Display prüfen: [[howto_gfx_preview#Demo am Gerät prüfen]]).
+   davor der Boot-Marker `#NEXLOG BOOT reason=… project=<id>`, der Speicherbericht,
+   die Zeilen des Displays und der Tasten (Aufbau der Zeilen:
+   [[arch_firmware#Log-Zeilen]]; die Demo am Display prüfen:
+   [[#Demo am Gerät prüfen]]).
 3. Beenden mit Strg+C (debugMonitor) bzw. Strg+] (miniterm).
 4. Einen miniterm-Monitor schließen, bevor erneut geflasht wird.
+
+### Demo am Gerät prüfen
+
+Die Firmware zeigt nach dem Start das Zimmer mit einer Katze ([[arch_firmware#Zimmer-Demo]]).
+Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
+
+1. `.\bz.ps1 build //...` muss grün sein; `.\bz.ps1 run //src:flash '--' --dry-run`
+   zeigt die Schritte, ohne etwas zu ändern.
+2. Der Nutzer flasht: `.\bz.ps1 run //src:flash` (Ablauf und Port: [[#Flashen]]).
+3. **Bild** (Querformat 280 × 240, breiter als hoch): Der Bildschirm wird schwarz, dann
+   erscheint das Zimmer: oben mittig die Lampe, links in der oberen Hälfte das Fenster
+   mit Sonne, unten links zwei Häufchen, rechts mittig die Katze. Nichts liegt in
+   den runden Ecken.
+   - Steht das Bild **auf dem Kopf**, `APP_DISPLAY_ROTATION` in `h/app_config.h` von
+     90 auf 270 stellen (Breite und Höhe bleiben); liegt es im Hochformat oder
+     seitenverkehrt, stimmen Drehung und Maße nicht zusammen
+     ([[arch_display#Drehung]]).
+   - Sind Rot und Blau vertauscht, stimmt die Farbreihenfolge nicht
+     (`APP_DISPLAY_BGR`; Standard 0 = RGB, die Init-Zeile im Log nennt den Wert,
+     [[arch_display#Initialisierung]]); sind die Farben insgesamt invertiert, die
+     Invertierung (`APP_DISPLAY_INVERT`).
+4. **Tasten:** Rechts wechselt die Tierart (Katze → Hund → Eule), links die Häufchen
+   (2 → 0 → 1), Mitte schaltet die Lampe. Jeder Druck schreibt genau eine Zeile
+   `button <L|M|R> (GPIO<n>): …` ins Log; bleibt sie aus, stimmt die Zuordnung der
+   Pins nicht ([[arch_hardware#Pinbelegung]]).
+5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
+   `.\tools\ps\dbgmon.ps1 lines --grep "demo:|button|alive" --last 50`. Erwartet:
+   beim Start `demo: room with cat, …`, nach jedem Tastendruck eine
+   `button …`-Zeile und jede Sekunde `alive #<n> pet=… poo=… lamp=… frames=…
+   max_frame_us=… heap=…`; `heap` bleibt über den Betrieb stabil, `max_frame_us`
+   ist der längste Bildtakt der letzten Sekunde.
+   - Weitere Zeilen zum Start: `.\tools\ps\dbgmon.ps1 lines --grep "heap|display:|buttons:" --last 20`.
+     Warnungen und Fehler: `.\tools\ps\dbgmon.ps1 lines --session current --level warn`.
+6. Bleibt das Display schwarz: Im Log steht `display: init failed …` (Fehler) und
+   `demo: display not ready …` (Warnung); GPIO2 (DC) ist ein Strapping-Pin und der
+   erste Verdächtige, wenn das Flashen nicht startet ([[arch_hardware]]).
 
 ### debugMonitor
 

@@ -150,7 +150,7 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 | Medizin | Pille anbieten; gibt einen Heil-Buff, der `hp.medizin_dauer` Minuten lang zusätzlich HP regeneriert (`hp.medizin_hp`); bei starkem Mangel lehnt das Tier ab und zeigt das fehlende Bedürfnis, bei Müdigkeit und Häufchen hält der Heil-Buff HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter `hp.krank_unter`) und hat keinen starken Mangel |
 | Betreuung | gibt das Tier ab, z. B. für die Schule (mit Rückfrage); später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | Abgabe jederzeit; abholen nach mindestens `betreuung.min_dauer`, spätestens nach `betreuung.max_dauer` von selbst |
 | Licht an / aus | bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | Licht an jederzeit; Licht aus von `schlaf.licht_aus_ab` bis `schlaf.taghell_ab` |
-| Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer, mehrstufige Tastenfolge |
+| Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer und in der Engel- bzw. Tot-Szene, mehrstufige Tastenfolge |
 
 ## Zeit und Rhythmus
 
@@ -286,13 +286,14 @@ und sein Verhalten. Töne gibt es ausschließlich als Rückmeldung auf das, was
 der Spieler gerade tut, z. B. beim Fressen, im Minispiel, beim Schlüpfen oder
 beim Reset.
 
-**Stil: Pixel-Art, retro.** Kleine Sprites (Größenordnung 32×32 Pixel), groß
-hochskaliert, mit begrenzter Farbpalette und wenigen Animationsphasen (etwa
-2 bis 4 je Bewegung). Das hält den Speicherbedarf klein, ist auf dem kleinen
-Display gut lesbar und passt zum Genre: Die Speichergrenze wird zum Stil.
+**Stil: Pixel-Art, retro.** Kleine Figuren, groß hochskaliert, mit
+begrenzter Farbpalette und wenigen Animationsphasen (etwa 2 bis 4 je
+Bewegung). Das hält den Speicherbedarf klein, ist auf dem kleinen Display gut
+lesbar und passt zum Genre: Die Speichergrenze wird zum Stil.
 
-**[offen]** Wie die Grafiken entstehen (selbst zeichnen, freie Grafiken mit
-passender Lizenz, generieren und nachbearbeiten, beauftragen).
+Die Grafiken entstehen prozedural in der Grafik-Bibliothek **LUXEL** des
+Grafik-Entwicklers: Tiere aus Art und Seed, dazu Zimmer, Symbole, Menüs und
+Screens, ohne gespeicherte Bitmaps ([[konzept_spiel_grafik]], [[arch_visu]]).
 
 ## Rahmenbedingungen
 
@@ -324,7 +325,7 @@ Erste Simulationsbefunde dazu: [[research_spiel]].
 - Pflege-Minispiele (Sauber machen, Baden): Ablauf und Dauer
   ([[konzept_spiel_minispiele#Pflege-Minispiele]]).
 - Engel-Ende: [[konzept_spiel_leben#Offene Fragen]].
-- Tasten in den Zimmer-Varianten, Uhr stellen, Reset-Ablauf:
+- Uhr stellen, Reset-Ablauf:
   [[konzept_spiel_bedienung#Offene Fragen]].
 - Spannungsbogen: Die letzten Stufen (Erwachsen, Alt) sind die ruhigsten.
   Reicht das, oder braucht das Alter mehr Gefahr?

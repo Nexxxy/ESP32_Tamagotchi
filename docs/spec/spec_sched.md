@@ -8,8 +8,9 @@ status: aktuell
 
 Der verbindliche Vertrag des Scheduler (`src/core/sched`, Namespace `sched`):
 Timer-Arten, Reihenfolge, Taktung, Handles, Grenzen und Diagnose. Präsens,
-datumsfrei. Einbindung in die Firmware: [[arch_firmware]]; der Nutzer im Moment
-ist die Grafik-Engine ([[arch_gfx#Abspielen und Teilbilder]]); das Warum steht in
+datumsfrei. Einbindung in die Firmware: [[arch_firmware]]; die Timer der Firmware
+sind `alive`, `buttons` und `frame` ([[arch_firmware#Timer]]), die Grafik hängt
+keinen eigenen Timer in den Scheduler ([[arch_visu#Takt]]); das Warum steht in
 [[decisions]], was noch kommt, in [[todo]] (Vorhaben „Firmware-Architektur“).
 
 ## Überblick
@@ -119,4 +120,4 @@ zusammengefasste Läufe und sehr große Zeitsprünge, 64-Bit-Zeit,
 Wechsel-Timer, Löschen und Neustarten im eigenen und in fremden Rückrufen,
 Anlegen im Rückruf, Platzwiederverwendung, veraltete Handles und Generationsüberlauf,
 voller Pool, fehlender Rückruf, Gruppen, `nextWakeMs` (Aufrunden, nur
-wachhaltende Timer), Startversatz und Diagnose. Bedienung: [[howto_gfx_preview]].
+wachhaltende Timer), Startversatz und Diagnose. Bedienung: [[howto_build_flash#Fachtests ausführen]].

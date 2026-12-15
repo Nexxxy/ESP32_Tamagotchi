@@ -19,7 +19,7 @@ Einstieg über den jeweiligen Subsystem-Hub; jeder verlinkt seine Teil-Notes.
 | Hub | Zuständig für |
 |---|---|
 | [[arch_build]] | Bazel-Build der ESP32-Firmware: Einrichtung und Umgebung, Toolchain, Libs, Images, Flash und Monitor |
-| [[arch_firmware]] | Firmware am Gerät: Start, Hauptschleife, Scheduler, Timer, Demo und Log; dazu [[arch_display]] (Display-HAL) und [[arch_gfx]] (Grafik-Engine) |
+| [[arch_firmware]] | Firmware am Gerät: Start, Hauptschleife, Scheduler, Timer, Tasten, Demo und Log; dazu [[arch_display]] (Display-HAL) und [[arch_visu]] (Visualisierung: LUXEL und `visu`) |
 
 ## Bestand
 

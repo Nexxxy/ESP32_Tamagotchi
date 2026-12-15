@@ -9,7 +9,7 @@ hub: true
 Alle Fragen, die auf eine Antwort des Nutzers warten — an einem Ort, damit
 jederzeit nachgesehen werden kann, was noch offen ist.
 
-Zuletzt vergebene Runde: Q
+Zuletzt vergebene Runde: S
 
 Regeln:
 
@@ -27,26 +27,7 @@ Regeln:
 - **Interaktiv durchgehen:** `/quest` führt Frage für Frage durch und
   schreibt die Antworten zurück, s. [[howto_quest]].
 
-## Runde M — Anzeige und Bedienung des Spiels (Vorhaben „Spielkern auf dem Gerät“ in [[todo]], [[konzept_spiel_bedienung]])
-
-### M3 Tasten in den Zimmer-Varianten
-
-Vorschlag für die Varianten, die das Konzept offen lässt:
-
-| Variante | L | M | R |
-|---|---|---|---|
-| Ei | Status (nur die verbleibende Brutzeit als Balken) | nichts | Licht |
-| Nachtschlaf, Nickerchen | Status | Aktionsmenü (jede Aktion weckt) | Licht |
-| Betreuung | Sperrcode | Sperrcode | Sperrcode |
-| Engel, Tot | nur Reset | nur Reset | nur Reset |
-
-- **A)** So wie in der Tabelle.
-- **B)** Wie A, aber in der Ei-Phase führt M ins Aktionsmenü mit nur
-  „Zurück“, damit die Taste nicht tot wirkt.
-
-**Empfehlung:** A. Das Ei braucht keine Pflege, eine stumme M-Taste ist dort
-ehrlicher als ein leeres Menü. Nachts darf das Kind alles tun (Runde J), also
-gibt es dort das volle Menü.
+Derzeit sind keine Fragen offen.
 
 ## Format einer Frage
 

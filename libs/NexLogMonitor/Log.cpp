@@ -620,7 +620,21 @@ void Log::setGlobalOutputDev(HardwareSerial *hwsHandle)
     if (hwsHandle != nullptr && !bootMarkerWritten)
     {
         bootMarkerWritten = true;
-        info << "#NEXLOG BOOT reason=" << resetReasonName(esp_reset_reason()) << endd;
+    #if defined(__LOG_LEVEL_INFO)
+        // line break before the marker (no color, no time stamp): output before it
+        // without a line end (e.g. ROM boot text at another baud rate) must not
+        // swallow the marker - it has to start at the beginning of a line.
+        // An open lib line counts as ended by this break.
+        hwsHandle->print("\r\n");
+        Log::lastLogOutput = nullptr;
+    #endif
+        info << "#NEXLOG BOOT reason=" << resetReasonName(esp_reset_reason());
+    #if defined(NEXLOG_PROJECT_ID)
+        // project id of the firmware: string literal from the build, e.g. the "id"
+        // of the project's .dbgmon.json; the debugMonitor maps the board by it
+        info << " project=" << NEXLOG_PROJECT_ID;
+    #endif
+        info << endd;
     }
 #endif
 }

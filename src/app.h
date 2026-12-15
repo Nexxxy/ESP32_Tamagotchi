@@ -2,14 +2,14 @@
 #pragma once
 
 #include "src/core/sched/sched.h"
-#include "src/gfx/sink.h"
 
 namespace app {
 
-// Once from setup(): serial port, logger (boot marker), memory report, display (with test
-// pattern), timers: "alive" (one log line per second with the frame counters), and after a
-// few seconds the visualization demo on src/visu ("demo-start", "frame", "demo"; skipped with
-// a warning if the display failed).
+// Once from setup(): serial port, logger (boot marker), memory report, display (cleared to
+// black), buttons (timer "buttons", polled every 10 ms), timers: "alive" (one log line per
+// second with the frame counters), and right away the visualization demo on src/visu
+// ("frame"; skipped with a warning if the display failed): the room with a cat, no automatic
+// changes; button R changes the species, L the heaps of poo, M the lamp.
 void boot();
 
 // One pass of loop(): runs the due timers, then waits until the next one is due.
@@ -17,10 +17,6 @@ void run();
 
 // The one scheduler of the firmware (time source: esp_timer_get_time).
 sched::Scheduler& scheduler();
-
-// The display as pixel sink for the renderer. Only usable if displayReady() is true;
-// otherwise acquireBuffer() returns nullptr.
-gfx::PixelSink& displaySink();
 
 // True once the display was brought up successfully in boot().
 bool displayReady();

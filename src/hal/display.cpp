@@ -1,5 +1,7 @@
 #include "src/hal/display.h"
 
+#include <cstring>
+
 #include <driver/gpio.h>
 #include <driver/spi_master.h>
 #include <esp_attr.h>
@@ -9,63 +11,20 @@
 #include <Log/Log.h>
 
 #include "app_config.h"  // APP_DISPLAY_* (h/app_config.h)
-#include "src/gfx/palette.h"
-#include "src/gfx/screen.h"
-#include "src/gfx/types.h"
+#include "src/hal/panel.h"
 
-static_assert(APP_DISPLAY_WIDTH == gfx::kScreenW, "display width differs from gfx::kScreenW");
-static_assert(APP_DISPLAY_HEIGHT == gfx::kScreenH, "display height differs from gfx::kScreenH");
-static_assert(gfx::kScreenH % gfx::kStripRows == 0, "screen height must be a multiple of the strip");
+static_assert(APP_DISPLAY_WIDTH == panel::kWidth, "display width differs from panel::kWidth");
+static_assert(APP_DISPLAY_HEIGHT == panel::kHeight, "display height differs from panel::kHeight");
+static_assert(panel::kHeight % luxel::kStripRows == 0, "screen height must be a multiple of the strip");
+static_assert(luxel::kStripPixels == panel::kWidth * luxel::kStripRows, "a strip of the library must be full screen width");
 
 namespace display {
 
 namespace {
 
 constexpr spi_host_device_t kSpiHost = SPI3_HOST;  // VSPI
-constexpr size_t kStripBytes = gfx::kStripPixels * sizeof(uint16_t);
+constexpr size_t kStripBytes = static_cast<size_t>(luxel::kStripPixels) * sizeof(uint16_t);
 constexpr TickType_t kAcquireTimeoutTicks = pdMS_TO_TICKS(200);  // a strip takes ~2 ms
-
-// One pixel of a full-screen image: color (already byte-swapped RGB565) at x, y.
-using PixelFn = uint16_t (*)(int x, int y);
-
-// Sends a whole screen, strip by strip, through the sink. Returns false if the sink gave no
-// buffer (display not initialized).
-bool drawStrips(gfx::PixelSink& sink, PixelFn pixel) {
-    for (int y0 = 0; y0 < gfx::kScreenH; y0 += gfx::kStripRows) {
-        uint16_t* buf = sink.acquireBuffer();
-        if (buf == nullptr) return false;
-        uint16_t* out = buf;
-        for (int row = 0; row < gfx::kStripRows; ++row) {
-            for (int x = 0; x < gfx::kScreenW; ++x) *out++ = pixel(x, y0 + row);
-        }
-        sink.setWindow(0, y0, gfx::kScreenW, gfx::kStripRows);
-        sink.push(buf, gfx::kStripPixels);
-    }
-    return true;
-}
-
-uint16_t pal(gfx::Color c) { return gfx::paletteSwapped(c); }
-
-uint16_t blackPixel(int, int) { return pal(gfx::Color::Black); }
-
-// Test pattern layout (280 x 240 landscape, origin top left of the rotated image):
-//   - 1 px white frame on the outermost pixel rows/columns (all four edges must be visible
-//     on the panel; an offset error cuts off or doubles a line);
-//   - yellow quarter circles of radius gfx::kCornerRadius in the four corners (the rounded
-//     corner of the housing: the safe area ends there);
-//   - white block 30 x 10 at x 30..59, y 8..17 (top left, marks the orientation: it must
-//     appear at the top left when the image is read upright);
-//   - 16 vertical bars of 17 px (x = 4 + 17 * i ... 4 + 17 * i + 16, i.e. x 4..275) in the
-//     rows 40..199, color i of the base palette (gfx::Color 0..15): 0 black, 1 white,
-//     2 dark gray, 3 light gray, 4 red (x 72..88), 5 dark red, 6 orange, 7 yellow, 8 green,
-//     9 dark green, 10 blue (x 174..190), 11 dark blue, 12 light blue, 13 purple, 14 brown,
-//     15 pink;
-//   - everything else black.
-constexpr int kBarW = 17;
-constexpr int kBarLeft = 4;
-constexpr int kBarTop = 40;
-constexpr int kBarBottom = 200;  // exclusive
-static_assert(kBarLeft * 2 + 16 * kBarW == gfx::kScreenW, "bars must be centered in the width");
 
 // Rotation of the image on the panel: maps APP_DISPLAY_ROTATION (degrees counter-clockwise,
 // relative to the native portrait orientation) to the esp_lcd calls, which set the MADCTL bits
@@ -115,32 +74,6 @@ static_assert(APP_DISPLAY_NATIVE_ROW_OFFSET * 2 + 280 == 320, "the glass must be
 static_assert(((APP_DISPLAY_ROTATION % 180) == 0) == (APP_DISPLAY_WIDTH == 240) &&
                   ((APP_DISPLAY_ROTATION % 180) != 0) == (APP_DISPLAY_WIDTH == 280),
               "APP_DISPLAY_WIDTH/HEIGHT must match APP_DISPLAY_ROTATION (swapped for 90/270)");
-
-bool onCornerArc(int x, int y) {
-    constexpr int r = gfx::kCornerRadius;
-    // Mirror the pixel into the top left corner square; -1 = not in a corner square.
-    const int mx = x < r ? x : (x >= gfx::kScreenW - r ? gfx::kScreenW - 1 - x : -1);
-    const int my = y < r ? y : (y >= gfx::kScreenH - r ? gfx::kScreenH - 1 - y : -1);
-    if (mx < 0 || my < 0) return false;
-    // Distance of the pixel center to the circle center (r, r), all doubled to stay integer.
-    const int dx = 2 * (r - mx) - 1;
-    const int dy = 2 * (r - my) - 1;
-    const int d2 = dx * dx + dy * dy;
-    return d2 >= (2 * r - 1) * (2 * r - 1) && d2 < (2 * r + 1) * (2 * r + 1);
-}
-
-uint16_t testPixel(int x, int y) {
-    using gfx::Color;
-    if (x == 0 || y == 0 || x == gfx::kScreenW - 1 || y == gfx::kScreenH - 1) {
-        return pal(Color::White);
-    }
-    if (onCornerArc(x, y)) return pal(Color::Yellow);
-    if (x >= 30 && x < 60 && y >= 8 && y < 18) return pal(Color::White);
-    if (y >= kBarTop && y < kBarBottom && x >= kBarLeft && x < kBarLeft + 16 * kBarW) {
-        return pal(static_cast<Color>((x - kBarLeft) / kBarW));
-    }
-    return pal(Color::Black);
-}
 
 const char* errName(esp_err_t err) { return esp_err_to_name(err); }
 
@@ -237,8 +170,20 @@ bool Display::init() {
     setBacklight(false);
 
     ready_ = true;
-    drawStrips(*this, &blackPixel);
+    clearScreen();
     setBacklight(true);
+    return true;
+}
+
+// Black is 0x0000 in RGB565, byte order does not matter. Needs ready_ (acquire() checks it).
+bool Display::clearScreen() {
+    for (int y0 = 0; y0 < panel::kHeight; y0 += luxel::kStripRows) {
+        uint16_t* buf = acquire();
+        if (buf == nullptr) return false;
+        std::memset(buf, 0, kStripBytes);
+        window(0, y0, panel::kWidth, luxel::kStripRows);
+        send(buf, luxel::kStripPixels);
+    }
     return true;
 }
 
@@ -272,14 +217,14 @@ void Display::setBacklight(bool on) {
     gpio_set_level(static_cast<gpio_num_t>(APP_DISPLAY_PIN_BL), on ? 1 : 0);
 }
 
-void Display::setWindow(int x, int y, int w, int h) {
+void Display::window(int x, int y, int w, int h) {
     win_x_ = x;
     win_y_ = y;
     win_w_ = w;
     win_h_ = h;
 }
 
-uint16_t* Display::acquireBuffer() {
+uint16_t* Display::acquire() {
     if (!ready_) return nullptr;
     // A token means "one buffer is not in flight". The DMA transfers finish in the order they
     // were queued, so the free buffer is always the one that was queued earliest: alternate.
@@ -298,12 +243,12 @@ void Display::giveBackLast() {
     xSemaphoreGive(free_);
 }
 
-void Display::push(const uint16_t* buffer, size_t count) {
+void Display::send(uint16_t* buffer, int pixels) {
     if (!ready_) return;
-    const size_t expected = static_cast<size_t>(win_w_) * static_cast<size_t>(win_h_);
-    if (win_w_ <= 0 || win_h_ <= 0 || count != expected || count > gfx::kStripPixels ||
+    const int expected = win_w_ * win_h_;
+    if (win_w_ <= 0 || win_h_ <= 0 || pixels != expected || pixels > luxel::kStripPixels ||
         buffer != buffers_[next_ ^ 1]) {
-        Log::error << "display: push rejected (count=" << static_cast<unsigned long>(count)
+        Log::error << "display: send rejected (count=" << pixels
                    << " window=" << win_w_ << "x" << win_h_ << ")" << Log::endd;
         giveBackLast();
         return;
@@ -317,7 +262,5 @@ void Display::push(const uint16_t* buffer, size_t count) {
         giveBackLast();
     }
 }
-
-bool drawTestPattern(gfx::PixelSink& sink) { return drawStrips(sink, &testPixel); }
 
 }  // namespace display

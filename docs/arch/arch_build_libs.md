@@ -8,8 +8,9 @@ status: aktuell
 
 Wie `libs/` aufgebaut ist: das vorkompilierte ESP-IDF-SDK (`libs/pIO-IDF`), der
 Arduino-Core (`libs/arduino_esp32`), die Logging-Libs (`libs/NexLogMonitor`,
-`libs/SoftwareSerial`, `libs/ghostl`), die Regeln `idf_headers` und `idf_link`
-(`tools/idf/idf.bzl`) und der Vertrag zwischen SDK, Core und Firmware. Hub:
+`libs/SoftwareSerial`, `libs/ghostl`), die Grafik-Bibliothek `libs/LUXEL`, die
+Regeln `idf_headers` und `idf_link` (`tools/idf/idf.bzl`) und der Vertrag zwischen
+SDK, Core und Firmware. Hub:
 [[arch_build]]. Verbindliche Regeln: [[spec_build]]. Das Warum steht in
 [[decisions]], Messungen in [[research_build_sdk]] (SDK) und
 [[research_build_core]] (Core).
@@ -21,7 +22,7 @@ Abhängigkeit anziehbar. Eigene Libs haben `src/` und `h/` und werden ohne
 Pfadpräfix eingebunden (`-I`, nicht `-isystem`). Libs aus PlatformIO liegen
 vollständig und mit Original-Struktur im Repo; von uns stammen nur `BUILD.bazel`
 und `VENDOR.md`. Das Sammelziel `//libs` (`filegroup` `:libs`, ESP32-only) fasst
-alle Libs zusammen (SDK, Core und die [[#Logging-Libs]]); `//libs:all` ist Bazels Platzhalter für alle Regeln im Paket
+alle Libs zusammen (SDK, Core, die [[#Logging-Libs]] und [[#LUXEL]]); `//libs:all` ist Bazels Platzhalter für alle Regeln im Paket
 und baut dasselbe. Ein Ziel namens `all` gibt es bewusst nicht (sonst meldet
 Bazel das Muster als mehrdeutig). Neue Libs werden in `libs/BUILD.bazel` in die
 `srcs` eingetragen. Die [[#Logging-Libs]] weichen vom Layout ab: NexLogMonitor und SoftwareSerial
@@ -133,12 +134,42 @@ nur für die eigenen Compiles: Die Log-Stufe ist eine Compile-Zeit-Einstellung d
 Lib und schaltet hier alle vier Kanäle frei. Das Ziel hängt an `:headers`,
 `//libs/SoftwareSerial` und `//libs/arduino_esp32`.
 
+**Projekt-`id` im Boot-Marker:** Der Boot-Marker der Lib trägt die Projekt-`id`
+(`#NEXLOG BOOT reason=… project=<id>`), damit der debugMonitor das Board nach jedem
+Start diesem Projekt zuordnet ([[spec_build]]). Die `id` liefert die Repo-Regel
+`dbgmon_project` (`libs/NexLogMonitor/dbgmon_project.bzl`, byte-gleich zur Vorlage
+im debugMonitor-Repo, `local = True`, nie vendort): `MODULE.bazel` bindet sie per
+`use_repo_rule`; sie liest `id` aus `.dbgmon.json` im Repo-Wurzelordner, prüft die
+UUID-Form und erzeugt ein Repo `@dbgmon_project` mit `NEXLOG_DEFINES`
+(`NEXLOG_PROJECT_ID="<id>"`). `libs/NexLogMonitor/BUILD.bazel` hängt die Liste an
+`local_defines`, sie wirkt also nur beim Bauen der Lib: Eine andere `id` baut nur
+sie (und was linkt) neu. Das Wurzelpaket braucht dafür eine `BUILD.bazel`.
+
 **SoftwareSerial** exportiert seinen Header über `idf_headers` (Abhängigkeit
 `//libs/ghostl`, dessen `-I` stehen vor dem eigenen) und kompiliert
 `SoftwareSerial.cpp` gegen den Core. **ghostl** ist ein reines Header-Ziel
 (`idf_headers` mit Include-Pfad `src/`, ohne `target_compatible_with`): Genutzt
 werden nur die Header-only-Teile `circular_queue.h`, `Delegate.h` und `ghostl.h`;
 die Quelle `FastScheduler.cpp` wird nicht kompiliert.
+
+## LUXEL
+
+`libs/LUXEL` ist die Grafik-Bibliothek ([[arch_visu]]): **eigener Code im Repo**,
+nicht vendort, im Besitz des Grafik-Entwicklers; Änderungen am Kern nur mit seiner
+Freigabe. Das Layout ist das der Bibliothek selbst (`*.cpp` im Lib-Root, Header in
+`LUXEL/`, `examples/`, `API.md`, `VERSION.txt`), nicht das Muster mit `src/` und `h/`.
+
+- `//libs/LUXEL` ist eine `cc_library` mit allen `*.cpp` und den Headern
+  (`LUXEL/*.h`, `examples/pet_blit.h`), `-std=gnu++17`, `includes` auf die Lib-Wurzel
+  und `examples`; der Include lautet `#include <LUXEL/Scene.h>`.
+- **Plattformneutral** (reines C++17): Das Ziel hat kein `target_compatible_with`,
+  baut für den ESP32 und als Abhängigkeit eines `host_cc_binary` für den PC; es steht
+  im Sammelziel `//libs`.
+- Die `BUILD.bazel` ist **erzeugt**: `tools/ps/deploy-vis.ps1` schreibt sie aus der
+  Vorlage `tools/ps/vis-build.bazel.tpl` (Änderungen gehören in die Vorlage, solange
+  das Skript besteht); die `BUILD.bazel` der Lieferung selbst nutzt das Repo nicht,
+  weil sie Regeln lädt, die hier fehlen.
+- Einbinden dürfen die Header nur `//src/visu` und `//src/hal` ([[arch_visu#Zuständigkeit]]).
 
 ## Vertrag zwischen SDK, Core und Firmware
 

@@ -268,8 +268,9 @@ Regel `@host_gcc` prüft nur Maschine und Mindestversion ([[arch_build_host]]).
 `.bazelignore` enthält `_build`, damit Bazel den Output-Root nicht als Paket
 liest. `BUILD.bazel` an der Wurzel exportiert nur `tools/pio-pins.yaml`, damit
 das Label `//:tools/pio-pins.yaml` auflöst. `MODULE.bazel` bindet `platforms` und
-`rules_cc` in festen Versionen ein, die Repo-Regeln `esp_toolchain`, `esp_tools`
-und `host_toolchain` per `use_repo_rule` und registriert die Toolchains
+`rules_cc` in festen Versionen ein, die Repo-Regeln `esp_toolchain`, `esp_tools`,
+`host_toolchain` und `dbgmon_project` (Projekt-`id` für den Boot-Marker,
+[[arch_build_libs#Logging-Libs]]) per `use_repo_rule` und registriert die Toolchains
 `//tools/toolchain:xtensa_esp32` und `//tools/toolchain:host_x86_64_windows`.
 
 ## `vendor/`
