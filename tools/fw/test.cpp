@@ -5,7 +5,8 @@
 //   test_sched.cpp  scheduler (src/core/sched) with a fake clock: ordering, fixed rate,
 //                 toggle timers, changes inside callbacks, handles, pool, wake time
 //   test_input.cpp  button debouncer (src/core/input): one event per press, bounces filtered;
-//                 hold detector: once per grip of an exact button combination
+//                 hold detector: once per grip of an exact button combination; virtual buttons and the
+//                 serial button command (>L, >M, >R, >L+R 5s)
 //   test_worldtime.cpp  WorldTime lib (libs/WorldTime): calendar, time zones with DST, clock with fake sources
 //   test_cmdline.cpp  command line reader and word splitter (src/core/cmdline)
 //   test_pet.cpp    picture ID (src/visu/image_id.h) and pet model with the PoC 1 script (src/core/pet)

@@ -41,7 +41,8 @@ Braucht den MSYS2-GCC ([[howto_setup]]), aber kein Board.
 1. `.\bz.ps1 run //tools/fw:test`
 2. Jeder Fall meldet `ok` oder `FAIL` mit den ersten fehlgeschlagenen Prüfungen. Exit-Code
    0 heißt: alle Fälle grün. Das Ziel prüft den Scheduler (mit einer Testuhr), die
-   Entprellung und den Halte-Erkenner der Tasten, die Panel-Geometrie (runde Ecken),
+   Entprellung, den Halte-Erkenner und die virtuellen Tasten samt Tastenbefehl-Parser,
+   die Panel-Geometrie (runde Ecken),
    den Zeilenleser der Konsole, den Kern der Zeit-Lib ([[spec_worldtime]], mit
    Attrappen der Quellen), die Bild-ID und das Pet-Modell sowie Ring-Menü und
    Screen-Maschine ([[spec_state_machine]]).
@@ -140,6 +141,45 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 6. Bleibt das Display schwarz: Im Log steht `display: init failed …` (Fehler) und
    `game: display not ready …` (Warnung); GPIO2 (DC) ist ein Strapping-Pin und der
    erste Verdächtige, wenn das Flashen nicht startet ([[arch_hardware]]).
+
+#### Tasten per Befehl drücken
+
+Statt der echten Tasten drückt die serielle Konsole virtuelle (gleicher Weg, die App
+sieht keinen Unterschied; Syntax und Grenzen: [[spec_state_machine#Virtuelle Tasten]]).
+Der Nutzer sendet sie über ein Terminal oder `dbgmon send` ([[arch_firmware#Konsole]]):
+
+- Druck: `.\tools\ps\dbgmon.ps1 send ">R"` (ebenso `">L"`, `">M"`); das Zeichen `>`
+  in Anführungszeichen setzen, sonst deutet es die Shell als Umleitung.
+- Halten: `.\tools\ps\dbgmon.ps1 send ">L+R 5s"` (Reset im Geist-Zustand), `">M 6s"`.
+- Im Log antworten `command: press R` bzw. `command: hold L+R 5000 ms` und danach die
+  `ui:`-Zeile; ein Syntaxfehler gibt die Warnung `command: usage: …`.
+
+#### Automatischer Test des Spielablaufs
+
+`.\tools\ps\test-poc1.ps1` fährt den Ablauf selbst durch und prüft jeden Schritt am
+Log des Boards (nur über den Wrapper `tools/ps/dbgmon.ps1`, es öffnet keinen COM-Port).
+Es **sendet ans Board**, deshalb startet es der Nutzer.
+
+Voraussetzungen: debugMonitor läuft, die Firmware ist geflasht, das Board gehört dem
+Projekt (`board: own`) und ist verbunden.
+
+Geprüft wird, in dieser Reihenfolge: Neustart (`reboot`, Startzeile
+`game: PoC 1 started, screen=EGG_CAT`), einmal durch alle Eier (`>R` dreimal), das Kätzchen-Ei
+wählen (`>M`, `ROOM pet=CAT_EGG`), alle Schritte des Tieres bis `CAT_GHOST` (Text exakt,
+Abstand der Board-Zeitstempel 5000 ms mit Toleranz), Reset (`>L+R 5s`, 5 s nach dem Befehl),
+wieder einmal durch alle Eier, keine Warnungen oder Fehler des Boards seit dem Start. Die
+Laufzeit bestimmt der 5-s-Takt des Tieres.
+
+| Parameter | Bedeutung |
+|---|---|
+| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
+| `-TickTimeoutS` | Wartezeit je Schritt des Tieres (Standard 8 s) |
+| `-BootTimeoutS` | Wartezeit auf die Startzeile nach dem Neustart (Standard 20 s) |
+| `-StepTimeoutS` | Wartezeit auf die Antwort eines Tastenbefehls (Standard 3 s) |
+| `-ToleranceMs` | erlaubte Abweichung der Zeitstempel von 5000 ms (Standard 100) |
+
+Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen (die Ausgabe nennt ihn), 2 =
+debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts gesendet).
 
 ### Zeit prüfen und die RTC stellen
 

@@ -1,5 +1,5 @@
 # Button debouncing (debounce.h) and hold detection for a button combination (hold.h), namespace
-# input: platform neutral, header only. Used by //src/hal (buttons) and by the PC tests in //tools/fw.
+# input: platform neutral, header only; virtual buttons for the serial console (virtual_buttons.h). Used by //src/hal (buttons) and by the PC tests in //tools/fw.
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//src/core:core.bzl", "CORE_COPTS")
@@ -9,6 +9,7 @@ cc_library(
     hdrs = [
         "debounce.h",
         "hold.h",
+        "virtual_buttons.h",
     ],
     copts = CORE_COPTS,
     visibility = ["//visibility:public"],

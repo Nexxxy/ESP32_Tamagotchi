@@ -1,7 +1,8 @@
 // Tests of the button debouncer (src/core/input/debounce.h): one event per press, noise and
 // bounces are filtered, no events on release or while held, initial state without an event.
 // And of the hold detector (src/core/input/hold.h): fires once per grip of an exact button
-// combination, restart after interruption, again only after release.
+// combination, restart after interruption, again only after release. And of the virtual buttons
+// (src/core/input/virtual_buttons.h): the serial button commands and their hold timing.
 
 #include <cstdint>
 #include <string>
@@ -9,6 +10,7 @@
 
 #include "src/core/input/debounce.h"
 #include "src/core/input/hold.h"
+#include "src/core/input/virtual_buttons.h"
 #include "tools/fw/test_util.h"
 
 namespace fwtest {
@@ -143,6 +145,111 @@ void inputCases() {
         check(h.update(L | R, 100), "1 s");
         h.reset();
         check(h.update(L | R, 1000), "reset also re-arms a fired grip");
+    });
+
+    // ---- virtual buttons (virtual_buttons.h) ----
+
+    runCase("virtual: a press is returned once", [] {
+        input::VirtualButtons v(10);
+        check(v.takePresses() == 0, "nothing at start");
+        v.press(R);
+        check(v.takePresses() == R, "press returned");
+        check(v.takePresses() == 0, "and only once");
+        v.press(L);
+        v.press(M);
+        check(v.takePresses() == (L | M), "two presses before a poll are merged");
+        check(v.step() == 0, "a press is no hold");
+    });
+
+    runCase("virtual: a hold lasts exactly ceil(ms / pollMs) polls and gives no presses", [] {
+        input::VirtualButtons v(10);
+        v.hold(L | R, 100);
+        check(v.takePresses() == 0, "no press events from a hold");
+        int polls = 0;
+        while (v.step() == (L | R)) ++polls;
+        check(polls == 10, "100 ms at 10 ms = 10 polls");
+        check(!v.holding(), "over");
+        v.hold(M, 101);
+        polls = 0;
+        while (v.step() == M) ++polls;
+        check(polls == 11, "101 ms rounds up to 11 polls");
+        v.hold(M, 1);
+        check(v.step() == M && v.step() == 0, "1 ms is one poll");
+        v.hold(M, 0);
+        check(v.step() == 0, "0 ms holds nothing");
+        v.hold(0, 1000);
+        check(v.step() == 0, "an empty mask holds nothing");
+        v.hold(L, 1000);
+        v.hold(0, 0);
+        check(v.step() == 0, "a hold of nothing ends a running hold");
+    });
+
+    runCase("virtual: with the hold detector L+R 5 s fires once, 4.99 s does not", [] {
+        input::VirtualButtons v(10);
+        input::HoldDetector h(L | R, 5000);
+        v.hold(L | R, 5000);
+        int fired = 0, polls = 0;
+        for (int i = 0; i < 700; ++i) {
+            const uint8_t held = v.step();
+            if (held != 0) ++polls;
+            if (h.update(held, 10)) ++fired;
+        }
+        check(polls == 500, "exactly 500 polls with the buttons set");
+        check(fired == 1, "fires once");
+
+        input::VirtualButtons v2(10);
+        input::HoldDetector h2(L | R, 5000);
+        v2.hold(L | R, 4990);
+        fired = 0;
+        for (int i = 0; i < 700; ++i) {
+            if (h2.update(v2.step(), 10)) ++fired;
+        }
+        check(fired == 0, "4.99 s does not fire");
+
+        v2.hold(L | R, 5000);
+        for (int i = 0; i < 700; ++i) {
+            if (h2.update(v2.step(), 10)) ++fired;
+        }
+        check(fired == 1, "a second 5 s hold fires again (the release in between re-arms)");
+    });
+
+    runCase("virtual: parser, presses", [] {
+        input::ButtonCommand c;
+        check(input::parseButtonCommand(">L", c) && !c.isHold && c.mask == L, ">L");
+        check(input::parseButtonCommand(">M", c) && !c.isHold && c.mask == M, ">M");
+        check(input::parseButtonCommand(">R", c) && !c.isHold && c.mask == R, ">R");
+        check(input::parseButtonCommand(">r", c) && !c.isHold && c.mask == R, "lower case");
+        check(input::parseButtonCommand(">R  ", c) && !c.isHold && c.mask == R, "trailing blanks");
+    });
+
+    runCase("virtual: parser, holds", [] {
+        input::ButtonCommand c;
+        check(input::parseButtonCommand(">L+R 5s", c) && c.isHold && c.mask == (L | R) && c.holdMs == 5000, ">L+R 5s");
+        check(input::parseButtonCommand(">R+L 5s", c) && c.isHold && c.mask == (L | R) && c.holdMs == 5000, "order does not matter");
+        check(input::parseButtonCommand(">l+r 5S", c) && c.isHold && c.mask == (L | R) && c.holdMs == 5000, "case insensitive");
+        check(input::parseButtonCommand(">L+R", c) && c.isHold && c.mask == (L | R) && c.holdMs == 5000, "combination without duration = 5 s");
+        check(input::parseButtonCommand(">L+M+R", c) && c.isHold && c.mask == (L | M | R) && c.holdMs == 5000, "three keys");
+        check(input::parseButtonCommand(">M 6s", c) && c.isHold && c.mask == M && c.holdMs == 6000, ">M 6s");
+        check(input::parseButtonCommand(">M 6", c) && c.isHold && c.holdMs == 6000, "unit is optional");
+        check(input::parseButtonCommand(">R 0.5s", c) && c.isHold && c.mask == R && c.holdMs == 500, "decimal point");
+        check(input::parseButtonCommand(">R 4.99s", c) && c.holdMs == 4990, "4.99 s");
+        check(input::parseButtonCommand(">R 0.001s", c) && c.holdMs == 1, "3 decimals");
+        check(input::parseButtonCommand(">R 600s", c) && c.holdMs == 600000, "600 s is the maximum");
+        check(input::parseButtonCommand(">R 12.5", c) && c.holdMs == 12500, "12.5");
+    });
+
+    runCase("virtual: parser, errors leave the result untouched", [] {
+        input::ButtonCommand c;
+        c.mask = 7;
+        c.holdMs = 123;
+        const char* bad[] = {"", ">", "L", "R", ">X", ">LL", ">L+L", ">L+", ">+L", ">L++R", ">L R", "> L", ">L+X", ">L,R", ">LR",
+                             ">L 0s", ">L 0", ">L -1s", ">L 601s", ">L 600.001s", ">L 1.2345s", ">L 1.s", ">L .5s", ">L abc", ">L 5ss",
+                             ">L 5 s", ">L 5s 6s", ">L 999999999999s", ">L 5m"};
+        for (const char* text : bad) {
+            check(!input::parseButtonCommand(text, c), std::string("rejected: '") + text + "'");
+        }
+        check(!input::parseButtonCommand(nullptr, c), "null");
+        check(c.mask == 7 && c.holdMs == 123, "untouched after errors");
     });
 }
 

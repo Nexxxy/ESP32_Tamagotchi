@@ -5,6 +5,7 @@
 
 #include "app_config.h"  // APP_BUTTON_PIN_* (h/app_config.h)
 #include "src/core/input/debounce.h"
+#include "src/core/input/virtual_buttons.h"
 
 namespace buttons {
 
@@ -14,6 +15,8 @@ constexpr int kPins[kCount] = {APP_BUTTON_PIN_L, APP_BUTTON_PIN_M, APP_BUTTON_PI
 constexpr const char* kNames[kCount] = {"L", "M", "R"};
 
 input::Debouncer g_debounce[kCount];
+input::VirtualButtons g_virtual(kPollMs);  // presses and holds injected by the serial console
+uint8_t g_virtualHeld = 0;                 // virtual hold of the last poll()
 
 }  // namespace
 
@@ -39,16 +42,22 @@ uint8_t poll() {
         const bool low = gpio_get_level(static_cast<gpio_num_t>(kPins[i])) == 0;
         if (g_debounce[i].update(low)) pressed |= mask(static_cast<Button>(i));
     }
+    pressed |= g_virtual.takePresses();
+    g_virtualHeld = g_virtual.step();
     return pressed;
 }
 
 uint8_t held() {
-    uint8_t bits = 0;
+    uint8_t bits = g_virtualHeld;
     for (int i = 0; i < kCount; ++i) {
         if (g_debounce[i].pressed()) bits |= mask(static_cast<Button>(i));
     }
     return bits;
 }
+
+void injectPress(uint8_t buttonMask) { g_virtual.press(buttonMask); }
+
+void injectHold(uint8_t buttonMask, uint32_t ms) { g_virtual.hold(buttonMask, ms); }
 
 const char* name(Button b) { return kNames[static_cast<int>(b)]; }
 

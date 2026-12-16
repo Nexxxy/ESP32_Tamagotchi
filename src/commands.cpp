@@ -6,6 +6,8 @@
 #include <Log/Log.h>
 
 #include "src/core/cmdline/cmdline.h"
+#include "src/core/input/virtual_buttons.h"
+#include "src/hal/buttons.h"
 #include "src/hal/system.h"
 #include "src/timekeeping.h"
 
@@ -16,10 +18,44 @@ namespace {
 cmdline::LineReader g_reader;
 
 void help() {
-    Log::info << "commands: time | time ntp | reboot | panic | help" << Log::endd;
+    Log::info << "commands: time | time ntp | reboot | panic | >L >M >R | >L+R 5s | help" << Log::endd;
+}
+
+// Buttons of a mask as text ("L", "L+R", "L+M+R").
+void maskText(uint8_t mask, char* out, size_t size) {
+    size_t n = 0;
+    const struct { uint8_t bit; char name; } kKeys[] = {{input::kBtnL, 'L'}, {input::kBtnM, 'M'}, {input::kBtnR, 'R'}};
+    for (const auto& key : kKeys) {
+        if ((mask & key.bit) == 0) continue;
+        if (n > 0 && n + 1 < size) out[n++] = '+';
+        if (n + 1 < size) out[n++] = key.name;
+    }
+    out[n] = '\0';
+}
+
+// ">R", ">L+R 5s": virtual buttons (same path as the real ones: buttons::poll() / held()).
+void buttonCommand(const char* line) {
+    input::ButtonCommand cmd;
+    if (!input::parseButtonCommand(line, cmd)) {
+        Log::warn << "command: usage: >L | >M | >R | >L+R 5s" << Log::endd;
+        return;
+    }
+    char keys[8];
+    maskText(cmd.mask, keys, sizeof(keys));
+    if (cmd.isHold) {
+        Log::info << "command: hold " << keys << " " << static_cast<unsigned long>(cmd.holdMs) << " ms" << Log::endd;
+        buttons::injectHold(cmd.mask, cmd.holdMs);
+    } else {
+        Log::info << "command: press " << keys << Log::endd;
+        buttons::injectPress(cmd.mask);
+    }
 }
 
 void dispatch(char* line) {
+    if (line[0] == '>') {   // before splitWords(), which cuts the line into words
+        buttonCommand(line);
+        return;
+    }
     const size_t lineLen = strlen(line);   // splitWords() shortens the string
     const char* w[cmdline::kMaxWords];
     const int n = cmdline::splitWords(line, w, cmdline::kMaxWords);

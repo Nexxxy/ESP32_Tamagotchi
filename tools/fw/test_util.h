@@ -19,7 +19,7 @@ void totals(long& passed, long& failed, int& cases, int& failedCases);
 // Test cases per area
 void panelCases();  // test_panel.cpp: panel geometry
 void schedCases();  // test_sched.cpp: scheduler
-void inputCases();  // test_input.cpp: button debouncer, hold detector
+void inputCases();  // test_input.cpp: button debouncer, hold detector, virtual buttons
 void worldtimeCases();  // test_worldtime.cpp: WorldTime lib (calendar, time zones, clock)
 void cmdlineCases();    // test_cmdline.cpp: command line reader
 void petCases();        // test_pet.cpp: picture ID, pet model, PoC 1 script

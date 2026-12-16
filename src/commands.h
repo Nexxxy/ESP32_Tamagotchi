@@ -6,6 +6,9 @@
 //   time ntp    set the RTC from NTP (may block: WLAN connect, prompt for SSID and password if needed)
 //   reboot      esp_restart() (software reset), for the proof of concept: does the system time survive?
 //   panic       deliberate abort() (panic reset), same purpose
+//   >L >M >R    press a button virtually (same path as the real buttons: buttons::poll() -> events -> ui::Machine)
+//   >L+R 5s     hold buttons virtually for n seconds (">M 6s", ">L+R" alone = 5 s; 0 < n <= 600, up to 3 decimals);
+//               keys case insensitive, any order; syntax in src/core/input/virtual_buttons.h
 //   help        list of the commands
 #pragma once
 

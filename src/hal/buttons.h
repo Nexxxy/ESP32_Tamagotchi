@@ -7,6 +7,10 @@
 // level is debounced per button (src/core/input/debounce.h); poll() reports only the press
 // (edge HIGH to LOW after debouncing), no release, no auto repeat. The debounced hold state of all
 // buttons is available through held() (for long-press detection, src/core/input/hold.h).
+//
+// Virtual buttons: the serial console (src/commands.cpp, ">R", ">L+R 5s") injects presses and holds with
+// injectPress()/injectHold(). poll() ORs them into its result and held() into the hold state, so the app
+// sees them exactly like the real buttons (src/core/input/virtual_buttons.h).
 #pragma once
 
 #include <cstdint>
@@ -25,12 +29,18 @@ constexpr uint8_t mask(Button b) { return static_cast<uint8_t>(1u << static_cast
 void init();
 
 // Samples all buttons once. Returns a bit mask (mask(Button)) of the buttons that were pressed
-// since the last call. Call every kPollMs.
+// since the last call (real presses and presses injected by injectPress()). Call every kPollMs.
 uint8_t poll();
 
 // Debounced hold state of all buttons as a bit mask (mask(Button)): a bit is set while the button is
-// held down. Valid as of the last poll().
+// held down (really or by injectHold()). Valid as of the last poll().
 uint8_t held();
+
+// Virtual buttons (serial console). injectPress(): the buttons in the mask count as pressed in the next poll().
+// injectHold(): the buttons in the mask count as held for ms (ceil(ms / kPollMs) polls); a virtual hold gives no
+// press events. Call from the scheduler task only (the same one that calls poll()).
+void injectPress(uint8_t buttonMask);
+void injectHold(uint8_t buttonMask, uint32_t ms);
 
 // Name ("L", "M", "R") and GPIO number of a button, for log lines.
 const char* name(Button b);

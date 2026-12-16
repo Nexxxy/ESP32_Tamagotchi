@@ -116,7 +116,7 @@ kommen die Bibliothek `simlib` und die Programme `pflege_sim` und `test`
 ([[arch_sim]]); `bz run //tools/sim:test` startet die Tests,
 `bz run //tools/sim:pflege_sim '--' <Optionen>` den Simulator.
 `tools/fw/BUILD.bazel` baut mit `host_cc_binary` die Fachtests `//tools/fw:test`
-(Scheduler, Tasten-Entprellung und Halte-Erkenner, Panel-Geometrie, Zeilenleser der
+(Scheduler, Tasten-Entprellung, Halte-Erkenner und virtuelle Tasten, Panel-Geometrie, Zeilenleser der
 Konsole, Kern der Zeit-Lib, Bild-ID und Pet-Modell, Ring-Menü und Screen-Maschine:
 `test_sched.cpp`, `test_input.cpp`, `test_panel.cpp`, `test_cmdline.cpp`,
 `test_worldtime.cpp`, `test_pet.cpp`, `test_ui.cpp`; [[arch_firmware#Fachtests]]). Die

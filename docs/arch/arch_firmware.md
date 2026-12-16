@@ -26,7 +26,7 @@ src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Zeit,
 src/timekeeping.*   Verdrahtung der Zeit-Lib: Quellen, Abgleich-Timer, Log (ESP32)
 src/commands.*      serielle Befehle (ESP32)
 src/core/sched/     Scheduler (plattformneutral, Zeitquelle von außen)
-src/core/input/     Entprellung einer Taste, Halte-Erkenner für eine Tastenkombination (plattformneutral, nur Header)
+src/core/input/     Entprellung einer Taste, Halte-Erkenner für eine Tastenkombination, virtuelle Tasten und Tastenbefehl-Parser (plattformneutral, nur Header)
 src/core/cmdline/   Zeilenleser und Wort-Zerleger für Befehle (plattformneutral)
 src/core/pet/       Pet-Modell: Art, Stufe, Zustand, Übersetzer auf die Bild-ID (plattformneutral)
 src/core/ui/        Ring-Menü und Screen-Maschine (plattformneutral)
@@ -60,14 +60,15 @@ Linker-Symbole direkt; Aufräumen steht in [[todo]].
 | `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit |
 | `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput` ([[arch_display]]) |
 | `src/hal/panel.h` | Größe und runde Ecken des Bildes ([[spec_visu#Panel-Geometrie]]) |
-| `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden und Haltezustand (`held`) liefern ([[#Tasten]]) |
+| `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden und Haltezustand (`held`) liefern; `injectPress`/`injectHold` für virtuelle Tasten ([[#Tasten]]) |
 | `src/hal/wlan.h`, `wlan.cpp` | WLAN-Station auf Anfrage von `src/timekeeping`, eigene API `wlan::Link` ohne Lib-Schnittstelle ([[arch_wlan]]) |
 | `src/hal/system.h`, `system.cpp` | System-Modul `sys`: `init`, `nvsReady`, `bootId`, `resetReason`, `resetReasonName`, `restart` ([[#System-Modul]]) |
 | `src/timekeeping.h`, `timekeeping.cpp` | `timekeeping::init`, `clock`, `describe`, `logStatus`, `setRtcFromNtp`: setzt die Quellen der Zeit-Lib ein, hält für NTP die WLAN-Verbindung (anfordern, freigeben), Abgleich-Timer, Log ([[arch_worldtime]]) |
-| `src/commands.h`, `commands.cpp` | `commands::init`: Timer „serial“, Befehle ([[#Konsole]]) |
+| `src/commands.h`, `commands.cpp` | `commands::init`: Timer „serial“, Befehle samt Tastenbefehlen ([[#Konsole]]) |
 | `src/core/cmdline/cmdline.h`, `cmdline.cpp` | `cmdline::LineReader` (Zeilenleser) und `splitWords`, `equals` |
 | `src/core/input/debounce.h` | `input::Debouncer`: Entprellung einer Taste |
 | `src/core/input/hold.h` | `input::HoldDetector`: meldet einmal je Griff, wenn eine Tastenkombination lange genug gehalten wird ([[spec_state_machine#Halte-Erkenner]]) |
+| `src/core/input/virtual_buttons.h` | `input::VirtualButtons` (Druck und Halten, die die Konsole einspeist) und `input::parseButtonCommand` (Tastenbefehl-Parser, [[spec_state_machine#Virtuelle Tasten]]) |
 | `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet`, `Species`, `Stage`, `State`, Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
 | `src/core/ui/ring_menu.h`, `machine.h`, `machine.cpp` | `ui::RingMenu`, `ui::Machine` mit `Screen`, `Event`, `Result` ([[spec_state_machine#Screen-Maschine]]) |
 | `src/visu/image_id.h`, `image_id.cpp` | flache Bild-ID `visu::ImageId` ([[spec_state_machine#Bild-ID und Übersetzer]]) |
@@ -210,8 +211,16 @@ als einfache Eingänge ohne Pull-up/-down und ohne Interrupt ein.
   `poll`). Daraus macht `input::HoldDetector` (`src/core/input/hold.h`) das
   Ereignis „Kombination lange genug gehalten“ ([[spec_state_machine#Halte-Erkenner]]);
   die App füttert ihn im Timer „buttons“.
+- **Virtuelle Tasten:** Die Konsole kann Tasten drücken und halten ([[#Konsole]]).
+  `buttons::injectPress(mask)` und `buttons::injectHold(mask, ms)` füttern ein
+  `input::VirtualButtons` (`src/core/input/virtual_buttons.h`); `buttons::poll` ODERt
+  die gemerkten Drücke in sein Ergebnis, `buttons::held()` die virtuell gehaltenen
+  Tasten in den Haltezustand. Ein virtuelles Halten dauert genau `ceil(ms / kPollMs)`
+  Abfragen und erzeugt keine Drücke. Die App sieht sie auf demselben Weg wie echte Tasten
+  und ist unverändert. Aufruf nur aus dem Scheduler-Task, der auch `poll` ruft.
 
-Entprellung und Halte-Erkenner sind Teil der Fachtests ([[#Fachtests]]).
+Entprellung, Halte-Erkenner, virtuelle Tasten und der Tastenbefehl-Parser sind Teil der
+Fachtests ([[#Fachtests]]).
 
 ## Konsole
 
@@ -238,7 +247,13 @@ vorliegenden Zeichen und füttert damit den Zeilenleser `cmdline::LineReader`
 | `time ntp` | stellt den RTC per NTP, mit Abfrage der WLAN-Zugangsdaten, wenn nötig ([[spec_worldtime#Konsolenbefehle]]) |
 | `reboot` | Software-Reset (`esp_restart`) nach dem Leeren der seriellen Ausgabe |
 | `panic` | absichtlicher Absturz (`abort()`), mit Warnung im Log |
-| `help` | `commands: time \| time ntp \| reboot \| panic \| help` |
+| `>L`, `>M`, `>R` | virtueller Tastendruck (`command: press R`), derselbe Weg wie eine echte Taste ([[#Tasten]]) |
+| `>L+R 5s`, `>M 6s` | virtuelles Halten (`command: hold L+R 5000 ms`); Syntax: [[spec_state_machine#Virtuelle Tasten]] |
+| `help` | `commands: time \| time ntp \| reboot \| panic \| >L >M >R \| >L+R 5s \| help` |
+
+Zeilen, die mit `>` beginnen, gehen vor der Zerlegung in Wörter an den Tastenbefehl-Parser
+(`input::parseButtonCommand`); ein Syntaxfehler gibt `command: usage: >L | >M | >R | >L+R 5s`
+als Warnung aus.
 
 `reboot` und `panic` lösen Resets aus, um zu prüfen, was sie überstehen (z. B. die
 Zeit, [[arch_worldtime]]). Ein unbekannter Befehl wird **ohne Inhalt** geloggt
@@ -261,6 +276,9 @@ Wechsel ins Zimmer, startet es den Spieltakt neu.
 | Timer „buttons“ (10 ms): Druck | `L`, `M`, `R` (bei mehreren gleichzeitig in dieser Reihenfolge) |
 | Timer „buttons“: `HoldDetector(L \| R, 5000 ms)` über `buttons::held()` | `HoldLR` |
 | Timer „gametick“ (5 s) | `Tick` |
+
+Druck und Halten kommen aus echten oder virtuellen Tasten ([[#Tasten]]); die App unterscheidet
+sie nicht.
 
 Der erste Schritt des Tieres kommt 5 s nach der Ei-Wahl, weil „gametick“ beim Eintritt
 ins Zimmer neu startet.
@@ -330,11 +348,12 @@ Heap über den Betrieb stabil bleibt.
 
 ## Fachtests
 
-Der Scheduler, die Entprellung und der Halte-Erkenner der Tasten, die
-Panel-Geometrie, der Zeilenleser der Konsole, der Kern der Zeit-Lib
+Der Scheduler, die Entprellung, der Halte-Erkenner, die virtuellen Tasten samt
+Tastenbefehl-Parser, die Panel-Geometrie, der Zeilenleser der Konsole, der Kern der Zeit-Lib
 ([[spec_worldtime]]), die Bild-ID und das Pet-Modell sowie Ring-Menü und
 Screen-Maschine ([[spec_state_machine]]) haben Fachtests in
 `//tools/fw:test` (`bz run //tools/fw:test`, [[howto_build_flash#Fachtests ausführen]]).
 `src/app.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` (außer der Bild-ID)
 und `src/hal/*` (außer `panel.h`) sowie die ESP32-Adapter der Zeit-Lib sind nicht in Fachtests;
-sie prüft der Nutzer am Gerät.
+sie prüft der Nutzer am Gerät, den Spielablauf auch automatisch mit `tools/ps/test-poc1.ps1`
+([[howto_build_flash#Spielablauf am Gerät prüfen]]).

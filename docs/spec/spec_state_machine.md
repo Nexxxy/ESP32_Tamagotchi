@@ -199,3 +199,28 @@ Die Firmware nutzt ihn für L+R mit 5000 ms (`HoldLR`). **Grenze:** Beim Greifen
 von L und R entstehen auch die einzelnen Drücke `L` und `R` (der Treiber meldet
 den Druck sofort). Wo die Tasten belegt sind, müsste der einzelne Druck erst beim
 Loslassen zählen; im Zimmer tun L, M und R nichts, dort ist das folgenlos.
+
+## Virtuelle Tasten
+
+Die serielle Konsole drückt und hält Tasten über denselben Weg wie die echten
+(`buttons::injectPress`/`injectHold`, [[arch_firmware#Tasten]]); die Screen-Maschine
+und der Halte-Erkenner sehen keinen Unterschied. Die Befehle haben die Schreibweise der
+Auslöser im [[spec_tasten_diagramm|Tasten-Diagramm]] mit einem führenden `>`
+(Parser `input::parseButtonCommand`, `src/core/input/virtual_buttons.h`):
+
+| Befehl | Wirkung |
+|---|---|
+| `>L`, `>M`, `>R` | Druck der Taste |
+| `>L+R 5s`, `>M 6s` | Halten der Taste bzw. Kombination für n Sekunden |
+| `>L+R` | Kombination ohne Dauer: Halten für 5 s |
+
+- **Dauer:** größer 0 und höchstens 600 s; Dezimalpunkt erlaubt, höchstens drei
+  Nachkommastellen; das `s` ist optional. Eine einzelne Taste mit Dauer ist ein Halten,
+  ohne Dauer ein Druck.
+- **Schreibweise:** Tasten ohne Groß-/Kleinschreibung, Reihenfolge egal (`>R+L` ist `>L+R`);
+  eine wiederholte oder unbekannte Taste ist ein Fehler. Kein Leerzeichen zwischen `>` und den
+  Tasten; die Dauer ist das zweite Wort.
+- **Halten:** dauert genau `ceil(ms / Abfrageperiode)` Abfragen und erzeugt **keine** Drücke
+  (anders als das Greifen echter Tasten, [[#Halte-Erkenner]]). Ein neues Halten ersetzt ein
+  laufendes.
+- **Fehler:** ungültige Eingabe gibt die Warnung `command: usage: >L | >M | >R | >L+R 5s`.
