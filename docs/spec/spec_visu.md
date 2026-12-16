@@ -88,15 +88,16 @@ Die Lage der Elemente steht in [[arch_visu#Das Zimmer]].
 
 ## Overlays und Screens
 
-Alle `false` und ohne Wirkung, solange LUXEL sie nicht zeigt:
+Gezeigt werden die Status-Ansicht und die Rückkehr ins Zimmer; alles andere
+liefert `false` und bleibt ohne Wirkung, solange LUXEL es nicht zeigt:
 
-| Aufruf | Bedeutung |
-|---|---|
-| `setStatusBars(StatusValues)` | fünf Statusbalken in Prozent (`hp`, `satiety`, `fitness`, `fun`, `hygiene`, je 0 bis 100) |
-| `showSymbol(Symbol)` | Symbol für Grund oder Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`); `Symbol::None` entfernt es |
-| `showMenu(Menu, cursor)` | Menü (`Action`, `Food`, `Status`, `Difficulty`, `Confirm`, `Lock`) mit gewähltem Eintrag; bei `Lock` die gefüllten Punkte; `Menu::None` schließt es |
-| `showScreen(Screen)` | Bildschirm (`Room`, `New`, `ComingSoon`, `Reset`); `Screen::Room` kehrt ins Zimmer zurück |
-| `showText(utf8)` | Text; `nullptr` oder `""` entfernt ihn |
+| Aufruf | Bedeutung | Rückgabe |
+|---|---|---|
+| `setStatusBars(StatusValues)` | wechselt in die Status-Ansicht: je Wert Icon und Balken in Prozent (`hp`, `satiety`, `fitness`, `fun`, `hygiene`, je 0 bis 100, größere Werte zeigt sie als 100), bei `sick` ein Fieberthermometer; keine Zonen-Marken. Erneuter Aufruf: neue Werte | `true` |
+| `showSymbol(Symbol)` | Symbol für Grund oder Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`); `Symbol::None` entfernt es | `false` |
+| `showMenu(Menu, cursor)` | Menü (`Action`, `Food`, `Status`, `Difficulty`, `Confirm`, `Lock`) mit gewähltem Eintrag; bei `Lock` die gefüllten Punkte; `Menu::None` schließt es | `false` |
+| `showScreen(Screen)` | Bildschirm (`Room`, `New`, `ComingSoon`, `Reset`); `Screen::Room` kehrt aus der Status-Ansicht ins Zimmer zurück | `true` für `Room`; sonst `false` |
+| `showText(utf8)` | Text; `nullptr` oder `""` entfernt ihn | `false` |
 
 Die Aufzählungen (`Species`, `Stage`, `PetState`, `Facing`, `EggPhase`,
 `AngelPhase`, `Sky`, `Symbol`, `Menu`, `Screen`) und die Konstante `kMaxPoo` stehen
@@ -119,6 +120,7 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Fenster | `ImageId::WindowSun` (Tag), `WindowMoon` (Nacht), `Star` |
 | Häufchen | `ImageId::Poop` |
 | Tier | `Scene::petInBox` mit Schatten in der Standardfarbe |
+| Status-Ansicht | `ImageId::StatHp`, `StatSatiety`, `StatFitness`, `StatFun`, `StatHygiene`, `Scene::bar`; bei `sick` `ImageId::SymSick` ([[arch_visu#Die Status-Ansicht]]) |
 
 ## Ausgabe über `luxel::SceneOutput`
 
@@ -178,6 +180,6 @@ Stelle für die Größe des Bildes, wie das Spiel es sieht. Es ist plattformneut
   `u = 2·dx + 1`, `v = 2·dy + 1` (`dx`, `dy`: Abstand in ganzen Pixeln vom
   Kreismittelpunkt).
 - LUXEL zeichnet auch in die Ecken; was sichtbar sein soll, gehört in den
-  sicheren Bereich. `visu.cpp` prüft die Lage jedes Zimmerelements zur
-  Übersetzungszeit mit `isVisible` auf die vier Eckpunkte seines Rechtecks.
+  sicheren Bereich. `visu.cpp` prüft die Lage jedes Elements von Zimmer und
+  Status-Ansicht zur Übersetzungszeit mit `isVisible` auf die vier Eckpunkte seines Rechtecks.
 - Die Geometrie ist Teil der Fachtests (`//tools/fw:test`, `test_panel.cpp`).

@@ -15,6 +15,11 @@
 // The box does not overlap the window (x 24..87) or the heaps (x 8..95); only the lamp
 // (y 0..63) reaches into its upper edge, but the pet fills the box from the bottom and only
 // covers the part it really needs.
+//
+// Layout of the status view (replaces the room, setStatusBars() .. showScreen(Screen::Room)):
+//
+//   five rows of 48 px (HP, Satt, Fitness, Spaß, Hygiene): icon 48 x 48 at x 28, bar right of it
+//   thermometer 32 x 32 right of the bars, vertically centered, only when sick
 
 namespace visu {
 
@@ -59,6 +64,31 @@ static_assert(rectVisible(kPooX[1], kPooY, kPooSize, kPooSize), "second heap in 
 static_assert(rectVisible(kBoxX, kBoxY, kBoxW, kBoxH), "pet box in a display corner");
 static_assert(kPooX[1] + kPooSize <= kBoxX && kWindowX + kWindowSize <= kBoxX, "the pet box must not overlap window and heaps");
 
+constexpr int kStatCount = 5;
+constexpr int kStatRowH = 48;
+constexpr int kStatIconSize = 48;
+constexpr int kStatIconX = 28;
+constexpr int kStatBarX = 84;
+constexpr int kStatBarW = 136;
+constexpr int kStatBarH = 20;
+constexpr int kStatBarYOffset = (kStatRowH - kStatBarH) / 2;
+constexpr int kSickSize = 32;
+constexpr int kSickX = 232;
+constexpr int kSickY = (panel::kHeight - kSickSize) / 2;
+
+constexpr bool statRowsVisible() {
+    for (int i = 0; i < kStatCount; ++i) {
+        const int y = i * kStatRowH;
+        if (!rectVisible(kStatIconX, y, kStatIconSize, kStatIconSize)) return false;
+        if (!rectVisible(kStatBarX, y + kStatBarYOffset, kStatBarW, kStatBarH)) return false;
+    }
+    return true;
+}
+static_assert(kStatCount * kStatRowH <= panel::kHeight, "status rows do not fit on the panel");
+static_assert(statRowsVisible(), "status row in a display corner");
+static_assert(rectVisible(kSickX, kSickY, kSickSize, kSickSize), "thermometer in a display corner");
+static_assert(kStatIconX + kStatIconSize <= kStatBarX && kStatBarX + kStatBarW <= kSickX, "status elements must not overlap");
+
 struct State {
     luxel::Scene scene;        // ~4 KB, therefore static and never on the stack
     luxel::Creature pet;       // ~3 KB
@@ -73,6 +103,8 @@ struct State {
     uint8_t poo = 0;           // heaps shown, 0..kMaxPooShown
     Sky sky = Sky::Day;
     uint16_t stars = 0;        // stars shown at night, 0..kMaxStars
+    bool statusView = false;   // the status view replaces the room
+    StatusValues status = {};
 };
 
 State g_state;
@@ -105,6 +137,31 @@ void buildRoom(State& s) {
     if (s.hasPet) s.scene.petInBox(s.pet, s.canvas, kBoxX, kBoxY, kBoxW, kBoxH);
 }
 
+// Describes the status view: one icon and bar per value (the library clamps the percentage).
+void buildStatus(State& s) {
+    using luxel::Color;
+    using luxel::ImageId;
+    struct Row {
+        ImageId icon;
+        uint8_t percent;
+        Color color;
+    };
+    const Row rows[kStatCount] = {
+        {ImageId::StatHp, s.status.hp, Color::Red},
+        {ImageId::StatSatiety, s.status.satiety, Color::Orange},
+        {ImageId::StatFitness, s.status.fitness, Color::Yellow},
+        {ImageId::StatFun, s.status.fun, Color::Pink},
+        {ImageId::StatHygiene, s.status.hygiene, Color::LightBlue},
+    };
+    s.scene.begin(Color::Black, s.nowMs);
+    for (int i = 0; i < kStatCount; ++i) {
+        const int y = i * kStatRowH;
+        s.scene.image(rows[i].icon, kStatIconX, y);
+        s.scene.bar(kStatBarX, y + kStatBarYOffset, kStatBarW, kStatBarH, rows[i].percent, rows[i].color, Color::DarkGray, Color::LightGray);
+    }
+    if (s.status.sick) s.scene.image(ImageId::SymSick, kSickX, kSickY);
+}
+
 }  // namespace
 
 void init(luxel::SceneOutput& output) {
@@ -119,7 +176,11 @@ bool tick(uint32_t dtMs) {
     if (s.output == nullptr) return false;
     s.nowMs += dtMs;
     if (s.hasPet) s.pet.update(dtMs);
-    buildRoom(s);
+    if (s.statusView) {
+        buildStatus(s);
+    } else {
+        buildRoom(s);
+    }
     return s.scene.draw(*s.output);
 }
 
@@ -172,16 +233,29 @@ bool setSky(Sky sky, uint16_t stars) {
     return true;
 }
 
+// ---- Status view ---------------------------------------------------------------------------
+
+// The room state (and the pet) stays untouched, showScreen(Screen::Room) brings it back.
+bool setStatusBars(const StatusValues& values) {
+    g_state.status = values;
+    g_state.statusView = true;
+    return true;
+}
+
+bool showScreen(Screen screen) {
+    if (screen != Screen::Room) return false;
+    g_state.statusView = false;
+    return true;
+}
+
 // ---- Not supported by the library yet ------------------------------------------------------
 
 bool setStage(Stage) { return false; }
 bool showEgg(Species, EggPhase) { return false; }
 bool showAngel(Species, AngelPhase) { return false; }
 bool setDoorNote(bool) { return false; }
-bool setStatusBars(const StatusValues&) { return false; }
 bool showSymbol(Symbol) { return false; }
 bool showMenu(Menu, uint8_t) { return false; }
-bool showScreen(Screen) { return false; }
 bool showText(const char*) { return false; }
 
 }  // namespace visu

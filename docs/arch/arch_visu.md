@@ -8,7 +8,7 @@ status: aktuell
 
 Wie alles, was das Display zeigt, entsteht: die Grafik-Bibliothek LUXEL, die
 Schnittstelle `src/visu` zum Spiel, die Ausgabe über die Display-HAL, der Takt,
-der Speicher, das Layout des Zimmers und der Umgang mit Fehlendem. Ist-Stand,
+der Speicher, das Layout von Zimmer und Status-Ansicht und der Umgang mit Fehlendem. Ist-Stand,
 datumsfrei. Der Vertrag von `visu` (Aufrufe, Wertebereiche, Abbildung auf LUXEL,
 Ausgabe, Panel-Geometrie) steht in [[spec_visu]], die Display-HAL in
 [[arch_display]], die Verdrahtung in der Firmware in [[arch_firmware]], die
@@ -74,12 +74,13 @@ Anzeige ([[spec_visu]]).
 
 - **Zustand:** ein globales Objekt (`State`) mit Szene, Tier, Zeichenfläche des
   Tiers, Ausgabe-Zeiger, eigener Uhr und dem, was gezeigt werden soll (Tierart,
-  Seed, Gehen, Lampe, Häufchen, Himmel). Die `set…`-Aufrufe ändern nur diesen
+  Seed, Gehen, Lampe, Häufchen, Himmel, Status-Ansicht mit ihren Werten). Die `set…`-Aufrufe ändern nur diesen
   Zustand; gezeichnet wird in `tick`. Alles läuft im Loop-Task, nichts ist
   threadsicher.
 - **`tick(dtMs)`:** addiert `dtMs` zur eigenen Uhr, lässt das Tier um `dtMs`
-  weiterlaufen, beschreibt das Zimmer komplett neu ([[#Das Zimmer]]) und ruft
-  `Scene::draw` auf die gebundene Ausgabe. Gesendet wird nur, was sich seit dem
+  weiterlaufen, beschreibt das Zimmer ([[#Das Zimmer]]) oder die Status-Ansicht
+  ([[#Die Status-Ansicht]]) komplett neu und ruft `Scene::draw` auf die gebundene
+  Ausgabe. Gesendet wird nur, was sich seit dem
   letzten Bild geändert hat (ein ruhiges Tier ändert das Bild selten).
   `init(output)` bindet die Ausgabe und erzwingt ein Vollbild; `invalidate()`
   erzwingt es ebenfalls, wenn etwas anderes ins Display geschrieben hat.
@@ -88,8 +89,8 @@ Anzeige ([[spec_visu]]).
   gleichen Werten tut es nichts) und startet die Animation neu, damit das neue
   Tier mit seiner eigenen Gehgeschwindigkeit läuft.
 - **Nicht unterstützt:** Was LUXEL für die Firmware noch nicht liefert
-  (Altersstufen, Eier, Engel, Türzettel, Statusbalken, Symbole, Menüs, Screens,
-  Text, die meisten Tierzustände), ist ein Stub: Der Aufruf liefert `false` und
+  (Altersstufen, Eier, Engel, Türzettel, Symbole, Menüs, andere Screens als das
+  Zimmer, Text, die meisten Tierzustände), ist ein Stub: Der Aufruf liefert `false` und
   ändert nichts; `visu` malt dafür nichts selbst. Sobald LUXEL es kann, ändert
   sich nur `visu.cpp`. Die Regel, dass es außerhalb von LUXEL keinen
   Zeichencode gibt, steht in [[decisions]].
@@ -115,6 +116,24 @@ nur die Lampe (y 0 bis 63) reicht in seine Oberkante. Das Tier füllt den Kasten
 von unten und überdeckt nur, was es braucht. Das Element-Limit von LUXEL
 (`Scene::kMaxItems`, `dropped()` zählt Überläufe) wird vom Zimmer bei Weitem
 nicht erreicht.
+
+## Die Status-Ansicht
+
+`setStatusBars` schaltet von der Zimmer- auf die Status-Ansicht um, ein weiterer
+Aufruf liefert neue Werte; `showScreen(Screen::Room)` schaltet zurück. Der
+Zustand von Zimmer und Tier bleibt dabei erhalten, das Tier läuft weiter.
+`buildStatus` beschreibt die Szene auf schwarzem Grund; die Lage ist wie beim
+Zimmer als `constexpr` festgelegt und per `static_assert` gegen Ecken und
+Überlappung geprüft:
+
+| Element | Bild (LUXEL) | Lage und Größe |
+|---|---|---|
+| Fünf Zeilen zu 48 px: HP, Satt, Fitness, Spaß, Hygiene | `StatHp`, `StatSatiety`, `StatFitness`, `StatFun`, `StatHygiene` | Icon 48 × 48 bei x 28 |
+| Balken je Zeile | `Scene::bar` (rot, orange, gelb, pink, hellblau) | (84, Zeilenmitte), 136 × 20 |
+| Fieberthermometer, nur bei `StatusValues::sick` | `SymSick` | rechts der Balken, (232, 104), 32 × 32 |
+
+Die Balken haben keine Marken an den Zonen-Grenzen. Die Firmware ruft die
+Ansicht noch nicht auf ([[todo]]).
 
 ## Takt
 
@@ -154,16 +173,9 @@ HAL nicht: `app` übergibt `g_display` an `visu::init`.
 
 ## LUXEL aktualisieren
 
-Weil LUXEL im Repo liegt, ändert der Grafik-Entwickler die Dateien direkt; ein
-Lieferweg über Zip-Dateien besteht nicht (`vis.zip` ist git-ignoriert). Zwei
-Besonderheiten:
-
-- `libs/LUXEL/BUILD.bazel` wird von `tools/ps/deploy-vis.ps1` aus der Vorlage
-  `tools/ps/vis-build.bazel.tpl` erzeugt und trägt den Hinweis dazu im Kopf;
-  Änderungen an dieser Datei gehören in die Vorlage, solange das Skript besteht.
-  Das Skript entpackt eine Lieferung (`vis.zip`) nach `libs/LUXEL`; die
-  Aufräumarbeit daran liegt beim Grafik-Entwickler.
-- Ein Versionsstand liegt in `libs/LUXEL/VERSION.txt`.
+LUXEL wird direkt im Repo gepflegt: Der Grafik-Entwickler ändert die Dateien
+selbst, auch die von Hand gepflegte `libs/LUXEL/BUILD.bazel`
+([[decisions]]). Ein Versionsstand liegt in `libs/LUXEL/VERSION.txt`.
 
 Nach einer Änderung an LUXEL muss `.\bz.ps1 build //...` grün bleiben;
 Anpassungen der Anbindung gehören nach `src/visu/visu.cpp`.

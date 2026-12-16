@@ -11,7 +11,7 @@
 # ("Target //libs:libs was skipped", Exit 0): das Sammelziel ist ESP32-only (alle Libs
 # ausser dem plattformneutralen Header-Ziel //libs/ghostl sind es ohnehin).
 
-# //libs/LUXEL is platform neutral too (deployed by tools/ps/deploy-vis.ps1).
+# //libs/LUXEL is platform neutral too.
 
 filegroup(
     name = "libs",

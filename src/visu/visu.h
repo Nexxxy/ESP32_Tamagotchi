@@ -49,13 +49,14 @@ enum class Symbol : uint8_t { None, Hunger, Boredom, Dirt, Full, Tired, Weak, Cl
 enum class Menu : uint8_t { None, Action, Food, Status, Difficulty, Confirm, Lock };
 enum class Screen : uint8_t { Room, New, ComingSoon, Reset };
 
-// Values of the five status bars, percent (0..100).
+// Values of the five status bars, percent (0..100, larger values are shown as 100).
 struct StatusValues {
     uint8_t hp;
     uint8_t satiety;
     uint8_t fitness;
     uint8_t fun;
     uint8_t hygiene;
+    bool sick;  // the view shows a fever thermometer
 };
 
 constexpr uint8_t kMaxPoo = 3;
@@ -93,10 +94,10 @@ bool setDoorNote(bool shown);          // note on the door (pet is in day care)
 
 // ---- Overlays and screens ------------------------------------------------------------------
 
-bool setStatusBars(const StatusValues& values);
+bool setStatusBars(const StatusValues& values);  // switches to the status view (icon and bar per value), again: new values
 bool showSymbol(Symbol symbol);                 // Symbol::None removes it
 bool showMenu(Menu menu, uint8_t cursor);       // cursor: selected entry; Menu::Lock: filled dots
-bool showScreen(Screen screen);                 // Screen::Room: back to the room
+bool showScreen(Screen screen);                 // Screen::Room: back to the room; other screens: not supported yet
 bool showText(const char* utf8);                // nullptr or "" removes it
 
 }  // namespace visu
