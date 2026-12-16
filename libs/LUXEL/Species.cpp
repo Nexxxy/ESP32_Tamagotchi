@@ -559,7 +559,7 @@ constexpr SpeciesDef kOwl = {
         {224, 256},                                                                                         // sizeScale
         0,                                                                                                  // smallHead
         0,                                                                                                  // smallLegs
-        {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, T(36), T(20), -T(12), 0},  // reserves only: top, side, ground
+        {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, T(36), T(20), -T(16), 0},  // reserves only: top, side, ground
     },
     {
         {1800, 2600},                    // breathPeriodMs

@@ -988,6 +988,18 @@ void Animator::setupLoco(const SpeciesDef& sp, const Anatomy& a) {
         t.sink[g] = 256;
     }
     if (!(t.present & (1u << t.fastGait))) t.fastGait = static_cast<uint8_t>(G(GaitId::Walk));
+    // Birds (young or short-legged owls): bobbing and dips move the torso by one whole pixel. Without
+    // that room below the deepest breath the gait check would only remove them again after some
+    // simulation rounds, which are expensive on the device; so they are switched off from the start.
+    if (family_ == SkeletonFamily::Bird) {
+        BoneWorld w[kMaxBones];
+        a.skeleton.evaluate(w);
+        const fx grow = scale256(scale256(tune_.breathGrow, kBreathDepthMax), tune_.bodyScale);
+        for (int i = 0; i < a.count; ++i) {
+            if (a.parts[i].id != PartId::Body || partBounds(a.parts[i], w).y1 + kFxOne + grow <= 0) continue;
+            for (int g = 0; g < kGaitCount; ++g) t.sink[g] = 0;
+        }
+    }
     t.earSign = tune_.earSign;
     t.accel = fxMul(L, d.accel);
     ltune_ = t;
