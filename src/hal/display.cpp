@@ -8,6 +8,8 @@
 #include <esp_err.h>
 #include <esp_heap_caps.h>
 #include <esp_lcd_panel_vendor.h>
+#include <esp_timer.h>
+#include <freertos/task.h>
 #include <Log/Log.h>
 
 #include "app_config.h"  // APP_DISPLAY_* (h/app_config.h)
@@ -25,6 +27,14 @@ namespace {
 constexpr spi_host_device_t kSpiHost = SPI3_HOST;  // VSPI
 constexpr size_t kStripBytes = static_cast<size_t>(luxel::kStripPixels) * sizeof(uint16_t);
 constexpr TickType_t kAcquireTimeoutTicks = pdMS_TO_TICKS(200);  // a strip takes ~2 ms
+
+// ST7789 sleep mode commands. The controller needs time: 5 ms after SLPIN before any command, 120 ms between
+// SLPIN and the next SLPOUT, and 120 ms after SLPOUT before the next command (datasheet "Sleep In / Sleep Out").
+constexpr int kCmdSleepIn = 0x10;
+constexpr int kCmdSleepOut = 0x11;
+constexpr uint32_t kAfterSleepInMs = 5;
+constexpr int64_t kSleepInToOutMs = 120;
+constexpr uint32_t kAfterSleepOutMs = 120;
 
 // Rotation of the image on the panel: maps APP_DISPLAY_ROTATION (degrees counter-clockwise,
 // relative to the native portrait orientation) to the esp_lcd calls, which set the MADCTL bits
@@ -217,6 +227,30 @@ void Display::setBacklight(bool on) {
     gpio_set_level(static_cast<gpio_num_t>(APP_DISPLAY_PIN_BL), on ? 1 : 0);
 }
 
+void Display::sleep() {
+    if (!ready_ || asleep_) return;
+    setBacklight(false);
+    ok(esp_lcd_panel_disp_on_off(panel_, false), "esp_lcd_panel_disp_on_off(off)");
+    // The command waits until the transfers still queued are done (esp_lcd drains its queue first).
+    ok(esp_lcd_panel_io_tx_param(io_, kCmdSleepIn, nullptr, 0), "SLPIN");
+    vTaskDelay(pdMS_TO_TICKS(kAfterSleepInMs));
+    sleptAtUs_ = esp_timer_get_time();
+    asleep_ = true;
+    Log::info << "display: sleep" << Log::endd;
+}
+
+void Display::wake() {
+    if (!ready_ || !asleep_) return;
+    const int64_t sleptMs = (esp_timer_get_time() - sleptAtUs_) / 1000;
+    if (sleptMs < kSleepInToOutMs) vTaskDelay(pdMS_TO_TICKS(static_cast<uint32_t>(kSleepInToOutMs - sleptMs)));
+    ok(esp_lcd_panel_io_tx_param(io_, kCmdSleepOut, nullptr, 0), "SLPOUT");
+    vTaskDelay(pdMS_TO_TICKS(kAfterSleepOutMs));
+    ok(esp_lcd_panel_disp_on_off(panel_, true), "esp_lcd_panel_disp_on_off(on)");
+    asleep_ = false;
+    setBacklight(true);
+    Log::info << "display: wake" << Log::endd;
+}
+
 void Display::window(int x, int y, int w, int h) {
     win_x_ = x;
     win_y_ = y;
@@ -225,7 +259,7 @@ void Display::window(int x, int y, int w, int h) {
 }
 
 uint16_t* Display::acquire() {
-    if (!ready_) return nullptr;
+    if (!ready_ || asleep_) return nullptr;
     // A token means "one buffer is not in flight". The DMA transfers finish in the order they
     // were queued, so the free buffer is always the one that was queued earliest: alternate.
     if (xSemaphoreTake(free_, kAcquireTimeoutTicks) != pdTRUE) {

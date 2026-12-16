@@ -33,7 +33,7 @@ setup.ps1 --> .env.local.ps1 (ESP_*-Pfade) ------------------------+--> libs/pIO
                                                           |
                                                    //src:image (vier .bin)
                                                           |
-                              //src:flash (esptool write_flash)   //src:monitor (miniterm)
+                              //src:flash (esptool write_flash oder Flash über den debugMonitor)   //src:monitor (miniterm)
 ```
 
 Bazel bezieht seine eigenen Abhängigkeiten (Regelsätze aus dem Bazel Central

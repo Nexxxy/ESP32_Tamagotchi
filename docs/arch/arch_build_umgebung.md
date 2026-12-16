@@ -62,7 +62,11 @@ in einem Kindprozess, baut mit `bz build //...` und flasht über `bz run //src:f
 der Sitzung aktiviert hat (`ESP_ENV_ACTIVE` zeigt auf die Repo-Wurzel), überspringt Setup und
 Umgebungsprüfung; zeigt `ESP_ENV_ACTIVE` auf ein anderes Repo, bricht es ab. Den
 debugMonitor liest das Skript nur über REST (`GET /api/handshake`, `/api/lines`,
-`/api/wait`), startet ihn nie und ruft weder die `dbgmon`-CLI noch den Wrapper auf. Ein
+`/api/wait`), startet ihn nie und ruft weder die `dbgmon`-CLI noch den Wrapper auf. Es
+schickt nichts an den Daemon, auch nicht zum Flashen: Den Flash-Weg (Daemon-Flash oder
+eigenes esptool, [[arch_build_firmware#debugMonitor-Anbindung]]) wählt das Flash-Ziel. Aus dem
+Handshake liest es nur, ob der Monitor selbst flashen kann (Schlüssel `flash`), und zeigt
+das an; die bekannte Monitor-Version steht als `$DbgmonKnownVersion` im Skript. Ein
 Board, das einem anderen Projekt gehört (`board: other`), bekommt kein Flash-Angebot; Exit 5
 des Flash-Ziels (`device_owned`) wird erkannt und nicht wiederholt. Bedienung:
 [[howto_setup#Geführte Einrichtung und erster Build]].

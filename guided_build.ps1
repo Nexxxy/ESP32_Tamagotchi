@@ -19,14 +19,22 @@
          der Sitzung, sonst Erkennung per tools\ps\esp-port.ps1, die nur die
          Windows-Geraeteliste liest). Laeuft der debugMonitor, wird sein Handshake
          (GET /api/handshake mit der Projekt-id aus .dbgmon.json) ausgewertet: Gehoert das
-         Board einem anderen Projekt ("other"), wird nicht zum Flashen angeboten (der
-         Flash-Hook verweigert mit Exit 5). Immer zuerst der Trockenlauf
-         "bz run //src:flash '--' --dry-run", danach die ausdrueckliche Frage
-         "Jetzt flashen? [j/N]" (Standard: nein).
+         Board einem anderen Projekt ("other"), wird nicht zum Flashen angeboten (das
+         Flash-Ziel verweigert mit Exit 5). Immer zuerst der Trockenlauf
+         "bz run //src:flash '--' --dry-run" (zeigt auch, welcher Weg gewaehlt wuerde),
+         danach die ausdrueckliche Frage "Jetzt flashen? [j/N]" (Standard: nein).
+         Das Flash-Ziel waehlt den Weg selbst: Laeuft ein debugMonitor, der ueber den
+         Daemon flashen kann (Projekt bekannt, Projekt-Objekt des Handshakes mit Schluessel
+         "flash"), flasht der Daemon mit seinem eigenen esptool (Fortschritt in der Konsole
+         und in der Web-UI; danach startet der Daemon das Board neu). Sonst gibt der
+         debugMonitor den Port frei und das Flash-Ziel flasht mit eigenem esptool (Flash-Hook).
+         Dieses Skript schickt selbst nie etwas an den Daemon.
       5. Pruefung (optional, nur nach echtem Flash): Ist der debugMonitor erreichbar,
          wartet das Skript per GET /api/wait bis zu 90 s auf die Firmware-Zeile
-         "boot: ready" (fail_on_error, nur Zeilen nach dem Flash) und zeigt bei Fehlschlag
-         die letzten Warnungen/Fehler. Ohne Monitor nur ein Hinweis auf "bz run //src:monitor".
+         "boot: ready" (fail_on_error, nur Zeilen nach dem Flash; Startpunkt ist die letzte
+         Zeilen-id vor dem Flash) und zeigt bei Fehlschlag die letzten Warnungen/Fehler.
+         Es nutzt keine Marker des Flash-Wegs, gilt also fuer beide Wege. Ohne Monitor nur
+         ein Hinweis auf "bz run //src:monitor".
       6. Zusammenfassung: Schritt / Ergebnis / Dauer / Hinweis und naechste Befehle.
 
     Vor jedem Schritt zeigt das Skript die genaue Befehlszeile und fragt
@@ -119,7 +127,7 @@ $DbgmonFile = Join-Path $RepoRoot '.dbgmon.json'
 $BootReadyPattern = 'boot: ready'
 $BootReadyWaitSeconds = 90
 # debugMonitor version this script knows (REST contract, CLAUDE.md "Serielle Logs mitlesen"); sent as ?version= to the handshake.
-$DbgmonKnownVersion = '0.6.0'
+$DbgmonKnownVersion = '0.6.1'
 # Wrapper command as TEXT for hints to the user only: this script never runs dbgmon, the wrapper or uv.
 $DbgmonWrapperCmd = '.\tools\ps\dbgmon.ps1'
 $ExitDeviceOwned = 5  # exit code of the flash target (and dbgmon) for 409 device_owned
@@ -461,6 +469,7 @@ function Get-DbgmonInfo {
         ProjectName  = $null
         ProjectPort  = $null
         ProjectState = $null
+        DaemonFlash  = $false
         Board        = $null
         BoardOwner   = $null
         Hints        = @()
@@ -537,6 +546,8 @@ function Get-DbgmonInfo {
         $info.ProjectName = [string](Get-JsonValue $proj 'name')
         $info.ProjectPort = [string](Get-JsonValue $proj 'port')
         $info.ProjectState = [string](Get-JsonValue $proj 'state')
+        # The project object carries the key "flash" (null or a FlashJob) iff the daemon can flash itself; the version is not used.
+        $info.DaemonFlash = ($null -ne $proj.PSObject.Properties['flash'])
         $info.Board = Get-JsonValue $proj 'board'
         $owner = Get-JsonValue $proj 'board_owner'
         if ($null -ne $owner) { $info.BoardOwner = [string](Get-JsonValue $owner 'name') }
@@ -576,7 +587,7 @@ function Show-DbgmonInfo {
         'other' {
             $owner = $Info.BoardOwner
             if ([string]::IsNullOrEmpty($owner)) { $owner = 'einem anderen Projekt' }
-            Write-Host ("[guided] ACHTUNG: Board gehoert Projekt {0}{1} - der Flash-Hook verweigert das Flashen (Exit {2}, device_owned)." -f
+            Write-Host ("[guided] ACHTUNG: Board gehoert Projekt {0}{1} - das Flash-Ziel verweigert das Flashen (Exit {2}, device_owned)." -f
                 $owner, $scope, $ExitDeviceOwned) -ForegroundColor Red
             Write-GHint 'Nicht flashen; die Zuordnung des Boards mit dem Nutzer klaeren. Dieses Projekt bekommt von dem Board keine Zeilen.'
         }
@@ -1045,8 +1056,8 @@ function Invoke-FlashStep {
     Show-DbgmonInfo -Info $mon -FlashPort $flashPortText
     $boardBlocks = Test-BoardBlocksFlash -Info $mon -FlashPort $flashPortText
 
-    Write-GInfo 'Zuerst der Trockenlauf: zeigt die esptool-Kommandozeile und prueft die Dateien,'
-    Write-GInfo 'oeffnet keinen Port. "bz run" baut das Flash-Ziel bei Bedarf selbst.'
+    Write-GInfo 'Zuerst der Trockenlauf: zeigt die esptool-Kommandozeile, prueft die Dateien und nennt den Flash-Weg'
+    Write-GInfo '(Daemon-Flash oder eigenes esptool mit Port-Freigabe); oeffnet keinen Port. "bz run" baut das Flash-Ziel bei Bedarf selbst.'
     $dryArgs = @('run', '//src:flash', '--', '--dry-run') + $portArgs
     $r = Invoke-GuidedStep -Name 'Flash-Trockenlauf' -CommandLines @(Format-BzCommand $dryArgs) -Action {
         $code = Invoke-Bz -BzArgs $dryArgs
@@ -1069,7 +1080,7 @@ function Invoke-FlashStep {
     }
 
     if ($boardBlocks) {
-        Write-GError ("Flash nicht angeboten: Das Board gehoert Projekt {0}; der Flash-Hook wuerde mit Exit {1} (device_owned) verweigern." -f
+        Write-GError ("Flash nicht angeboten: Das Board gehoert Projekt {0}; das Flash-Ziel wuerde mit Exit {1} (device_owned) verweigern." -f
             $mon.BoardOwner, $ExitDeviceOwned)
         Write-GHint 'Zuordnung zuerst mit dem Nutzer klaeren, dann dieses Skript erneut starten.'
         Add-Result -Step 'Flash' -Result 'uebersprungen' -Note ("Board gehoert Projekt {0} (device_owned)" -f $mon.BoardOwner)
@@ -1079,9 +1090,15 @@ function Invoke-FlashStep {
     Write-GInfo 'Jetzt kann das Board geflasht werden:'
     Write-GHint 'Ein offenes "bz run //src:monitor" im miniterm-Modus vorher schliessen (es belegt den Port).'
     if ($mon.Reachable) {
-        Write-GInfo 'debugMonitor laeuft: Der Flash-Hook gibt den Port selbst frei und holt ihn danach zurueck.'
+        if ($mon.DaemonFlash -and $mon.ProjectKnown) {
+            Write-GInfo 'debugMonitor laeuft und kann flashen: Der Daemon flasht selbst mit seinem eigenen esptool (Fortschritt in der Konsole und in der Web-UI) und startet das Board danach neu.'
+            Write-GInfo 'Schlaegt der Daemon-Flash nicht an, geht es mit Port-Freigabe und eigenem esptool weiter; erzwingen: --local.'
+        }
+        else {
+            Write-GInfo 'debugMonitor laeuft: Das Flash-Ziel laesst den Port freigeben, flasht mit eigenem esptool und holt den Port danach zurueck (Flash-Hook).'
+        }
         if ($mon.Board -eq 'other') {
-            Write-GHint 'Das Board-Urteil gilt fuer einen anderen Port als den zu flashenden; der Hook entscheidet beim Flash selbst (Exit 5).'
+            Write-GHint 'Das Board-Urteil gilt fuer einen anderen Port als den zu flashenden; das Flash-Ziel entscheidet beim Flash selbst (Exit 5).'
         }
     }
     else {

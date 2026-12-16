@@ -1,4 +1,4 @@
-# Pet model (namespace pet): species, stage, pet state (PET_*), the PoC 1 script and the
+# Pet model (namespace pet): species, stage, pet state (PET_*), the PoC 2 timeline and the
 # translator to the flat picture ID of visu (//src/visu:image_id). Platform neutral: no
 # Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32 (default) and, through
 # tools/fw (host_cc_binary), for the PC (tests).

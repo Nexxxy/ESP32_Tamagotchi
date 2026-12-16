@@ -139,7 +139,9 @@ Dateien aus `@esp_tools` liegen unter `<output_base>\external`, ersatzweise unte
 stehen trotzdem in den Runfiles, damit `bz run` sie zuerst baut.
 
 **`esp32_flash`** (Attribute `image`, `baud` 460800, `before` `default_reset`,
-`after` `hard_reset`) ruft esptool wie PlatformIO auf:
+`after` `hard_reset`) ruft esptool wie PlatformIO auf (so flasht das Ziel selbst, ohne
+debugMonitor oder mit `--local`; mit einem Monitor, der selbst flasht, übernimmt dieser den Flash,
+[[#debugMonitor-Anbindung]]):
 
 ```
 <python> esptool.py --chip <chip> --port <PORT> --baud <baud>
@@ -166,13 +168,16 @@ debugMonitor öffnet das Ziel den Port nicht ([[#debugMonitor-Anbindung]]).
 | `--baud N` | Baudrate (positive ganze Zahl) |
 | `--dry-run` | gibt die aufgelöste Kommandozeile aus, prüft die Dateien, startet nichts und öffnet keinen Port |
 | `--force-flash` | nur `esp32_flash`: ordnet das Board dem Projekt zu, auch wenn es einem anderen gehört (nur Option des einzelnen Aufrufs, keine Umgebungsvariable) |
+| `--local` | nur `esp32_flash`: den Daemon-Flash nicht benutzen, eigenes esptool mit Port-Freigabe ([[#debugMonitor-Anbindung]]) |
 | `-h`, `--help` | Hilfe |
 
 Der Port kommt aus `--port`, sonst aus der Umgebungsvariable `ESP_PORT`; fehlt
 beides, bricht das Ziel mit Hinweis ab. Ein Port wird nie geraten. Exit-Codes: 2 =
-Bedienfehler, 1 = fehlende Datei oder Umgebung, 5 = Flash verweigert (Board gehört
-einem anderen Projekt), 130 = Strg+C während der Port-Freigabe, sonst der
-Exit-Code von esptool bzw. miniterm. Der Port ist exklusiv: Ein offener
+Bedienfehler, 1 = fehlende Datei oder Umgebung (oder: am Port läuft schon ein Flash),
+3 = der Daemon war während eines Daemon-Flashs länger als etwa 3 s nicht erreichbar,
+5 = Flash verweigert (Board gehört einem anderen Projekt), 130 = Strg+C während der
+Port-Freigabe bzw. beim Mitlesen eines Daemon-Flashs, sonst der Exit-Code von esptool
+bzw. miniterm bzw. des Flash-Jobs. Der Port ist exklusiv: Ein offener
 miniterm-Monitor blockiert das Flashen.
 
 ### debugMonitor-Anbindung
@@ -185,10 +190,37 @@ kommt aus `.dbgmon.json` (ab dem Workspace aufwärts, die erste gefundene gilt);
 ohne Datei arbeiten die Ziele nur per Port, ohne Flash-Schutz. Ohne erreichbaren
 Daemon oder mit `DBGMON_URL=off` verhalten sich beide Ziele ohne Anbindung
 (direkt esptool bzw. miniterm); Fehler der Anbindung verhindern nie das Flashen,
-außer `device_owned`. Vertrag: im debugMonitor-Repo `spec_rest_port.md`
-(„Flash-Hook“).
+außer `device_owned` und einem schon laufenden Flash. Verträge im debugMonitor-Repo:
+`spec_rest_flash.md` (Daemon-Flash) und `spec_rest_port.md` („Flash-Hook“).
 
-**Flash-Hook (`esp32_flash`):**
+`esp32_flash` kennt zwei Wege:
+
+- **A. Daemon-Flash:** Der debugMonitor flasht selbst mit seinem eigenen esptool. Gewählt,
+  wenn der Monitor erreichbar ist, das Projekt aus `.dbgmon.json` ihm bekannt ist, das
+  Projekt-Objekt des Handshakes den Schlüssel `flash` trägt (das Merkmal für
+  „kann selbst flashen“, nicht die Versionsnummer), die Baudrate beim Daemon erlaubt ist
+  und `--local` fehlt. Das Ziel schickt nur die Parameter und liest den Fortschritt mit.
+- **B. Flash-Hook:** in allen anderen Fällen: der Monitor gibt den Port frei, das Ziel
+  flasht mit dem gepinnten esptool aus PlatformIO und holt den Port zurück. Auch der
+  Rückfall, wenn der Daemon den Flash vor dem Start ablehnt (z. B. 503 `esptool_missing`).
+
+**Daemon-Flash (Weg A):**
+
+1. `POST /api/flash?project=<id>` mit Port, Chip, Baudrate, Flash-Modus, -Takt und
+   -Größe (aus `EspImageInfo`), `erase_all=false`, `force_flash` (nur mit `--force-flash`)
+   und den Images (Offset und absoluter Pfad je Datei, dieselben wie bei esptool). Antwort
+   202 mit dem Job.
+2. Alle 0,5 s `GET /api/flash/<job>`, bis der Zustand nicht mehr `running` ist. Der Fortschritt
+   erscheint am Terminal als überschriebene Zeile mit Balken, sonst je 10 % und je
+   Phasenwechsel eine Zeile; am Ende „Flash finished in … s“ bzw. „Flash failed: …“.
+   Danach öffnet der Daemon den Port wieder und startet das Board neu.
+3. 409 `device_owned`: nichts geflasht, Exit 5, **kein** Rückfall. 409 `flash_running` bzw.
+   `port_flashing`: Exit 1, kein Rückfall (der Port ist belegt). Jeder andere Fehler vor dem
+   Start fällt auf den Flash-Hook zurück. Strg+C beendet nur das Mitlesen (Exit 130), es gibt
+   keinen Abbruch über die API; ist der Daemon länger als etwa 3 s nicht erreichbar, endet das
+   Ziel mit Exit 3.
+
+**Flash-Hook (Weg B):**
 
 1. `POST /api/port/release?project=<id>` gibt den Port frei; der Monitor liest
    dazu ggf. die MAC des Boards (Antwort bis 45 s).
@@ -202,9 +234,9 @@ außer `device_owned`. Vertrag: im debugMonitor-Repo `spec_rest_port.md`
    `POST /api/port/acquire` zurück. Die beiden letzten Schritte laufen immer,
    auch bei esptool-Fehler oder Strg+C.
 
-**`--dry-run` von `esp32_flash`** zeigt zusätzlich, ob der Hook aktiv wäre, das
-Projekt, das Board (`own`, `other` oder `unknown`) und die Schritte
-`release`/`mark`/`acquire`, die ein echter Lauf ausführen würde. Es macht dazu
+**`--dry-run` von `esp32_flash`** zeigt zusätzlich den gewählten Weg samt Grund, das
+Projekt, das Board (`own`, `other` oder `unknown`) und die Schritte, die ein echter Lauf
+ausführen würde: bei Daemon-Flash den Request, sonst `release`/`mark`/`acquire`. Es macht dazu
 höchstens ein lesendes `GET /api/handshake?project=<id>` bzw. `GET /api/status`.
 
 **`esp32_monitor` mit laufendem debugMonitor** (`GET /api/status` antwortet

@@ -35,7 +35,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 - **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
   Windows PowerShell 5.1).
 - **Serielle Logs:** Die Firmware loggt über NexLogMonitor. Der debugMonitor
-  (eigenes Projekt, Vertrag 0.6.0) ist **optional**: Er hält den COM-Port und
+  (eigenes Projekt, Vertrag 0.6.1) ist **optional**: Er hält den COM-Port und
   speichert die Zeilen; Build und Flash funktionieren ohne ihn. Der Boot-Marker
   der Firmware trägt die Projekt-`id` (`#NEXLOG BOOT reason=… project=<id>`), damit
   der Monitor das Board nach jedem Start diesem Projekt zuordnet; die `id` kommt
@@ -151,7 +151,7 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `bz run //tools/sim:hello` | startet das PC-Programm |
   | `bz build //src:firmware` | `bazel-bin/src/firmware.elf`, `firmware.map` |
   | `bz build //src:image` | `bazel-bin/src/image/{bootloader,partitions,firmware}.bin` (Partitionstabelle `tools/esp/partitions.csv`, kein `boot_app0.bin`) |
-  | `bz run //src:flash` | flasht die drei Images (mit laufendem debugMonitor über dessen Flash-Hook) |
+  | `bz run //src:flash` | flasht die drei Images (mit laufendem debugMonitor, der selbst flashen kann, über ihn; sonst mit eigenem esptool und Port-Freigabe über den Flash-Hook; `'--' --local` erzwingt Letzteres) |
   | `bz run //src:monitor` | mit laufendem debugMonitor die Live-Zeilen des Projekts, sonst serieller Monitor |
 
 - **`ESP_*`-, `HOST_CC_*`- und `DBGMON_ROOT`-Variablen** setzt `setup.ps1` über
@@ -180,19 +180,23 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   Flashen geschlossen sein. Die Baudrate des Monitors muss zu `APP_SERIAL_BAUD` in
   `h/app_config.h` passen.
 - **debugMonitor (optional):** Läuft der Daemon (REST-API unter `DBGMON_URL`),
-  gilt für die Ziele: `//src:flash` gibt den Port vor esptool per
-  `POST /api/port/release` frei und holt ihn danach immer per `acquire` zurück,
-  mit den Markern `flash start` und `flash end rc=<n>`; das Projekt kommt aus
-  `.dbgmon.json` (eingecheckt, enthält die Projekt-`id`). Gehört das Board einem
-  anderen Projekt (409 `device_owned`), wird nicht geflasht (Exit 5);
+  gilt für die Ziele: `//src:flash` lässt den Monitor flashen, wenn er es kann
+  (Projekt bekannt, Schlüssel `flash` im Projekt-Objekt des Handshakes): `POST
+  /api/flash`, der Monitor flasht mit seinem eigenen esptool und startet das Board
+  neu, das Ziel zeigt den Fortschritt. Sonst und mit `'--' --local` gibt es den
+  Port vor esptool per `POST /api/port/release` frei und holt ihn danach immer per
+  `acquire` zurück, mit den Markern `flash start` und `flash end rc=<n>` (Flash-Hook);
+  das Projekt kommt aus `.dbgmon.json` (eingecheckt, enthält die Projekt-`id`). Gehört
+  das Board einem anderen Projekt (409 `device_owned`), wird auf keinem der beiden
+  Wege geflasht (Exit 5);
   `'--' --force-flash` ordnet das Board dem Projekt zu und gilt nur für den
   einzelnen Aufruf, nur nach ausdrücklicher Zustimmung des Nutzers. `//src:monitor`
   öffnet den Port nicht, sondern zeigt die Live-Zeilen des Projekts
   (`GET /api/lines`); `--port` und `--baud` haben dann keine Wirkung. Ohne
   erreichbaren Daemon oder mit `DBGMON_URL=off` laufen beide Ziele direkt mit
   esptool bzw. miniterm. Der Dry-Run macht höchstens lesende Anfragen. Die Details
-  stehen in [[arch_build_firmware#debugMonitor-Anbindung]], der Vertrag im
-  debugMonitor-Repo (`spec_rest_port.md`).
+  stehen in [[arch_build_firmware#debugMonitor-Anbindung]], die Verträge im
+  debugMonitor-Repo (`spec_rest_flash.md`, `spec_rest_port.md`).
 - **`dbgmon` aufrufen:** nur über `.\tools\ps\dbgmon.ps1 <befehl>`, nie per
   `uv run --project <debugMonitor> dbgmon` aus der aktivierten Umgebung: Deren
   `UV_*`-Variablen könnten die venv des debugMonitors neu bauen. Ein nacktes `--`

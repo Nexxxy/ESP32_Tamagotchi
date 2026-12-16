@@ -24,6 +24,17 @@
 //   "<" and ">"        scale 4, left (22, 100) and right (234, 100)
 //   egg                in a box (70, 36) 140 x 120, the largest integer scale that fits
 //   name               scale 2, centered below the egg (y 168)
+//
+// Action menu (same background as the egg selection), placeholder until LUXEL can scale images:
+//   box 144 x 144      selection frame (rect, 300 % of the icon), centered, (68, 32)
+//   icon 48 x 48       centered in the box, (116, 80), unscaled
+//   "<" and ">"        as in the egg selection, vertically centered on the box (y 88)
+//   name               scale 2, centered below the box (y 184)
+//
+// Status view (same background):
+//   4 rows of 48 px    from y 8: stat icon 48 x 48 at x 28, bar 160 x 20 at x 84 (percent label inside)
+//   thermometer 32x32  bottom right (220, 200), only while the pet is sick
+//   debug text         as everywhere (y 206); "STATUS" is short enough not to reach the thermometer
 
 namespace visu {
 
@@ -85,6 +96,34 @@ constexpr int kArrowRightX = panel::kWidth - 22 - kArrowW;
 constexpr int kEggNameY = 168;
 constexpr int kEggNameScale = 2;
 
+// Action menu: the icon of the entry (48 px) in a placeholder box of 300 % of the icon size (144 px). The box
+// stands in for the icon scaled by factor 3 until LUXEL can scale images (ordered from the graphics developer).
+// Vertical layout: box 32..175, name 184..199 (scale 2, 8 px gap), arrows centered on the box (y 88).
+constexpr int kMenuIconSize = 48;
+constexpr int kMenuScale = 3;
+constexpr int kMenuBoxSize = kMenuScale * kMenuIconSize;
+constexpr int kMenuBoxX = (panel::kWidth - kMenuBoxSize) / 2;
+constexpr int kMenuBoxY = 32;
+constexpr int kMenuIconX = kMenuBoxX + (kMenuBoxSize - kMenuIconSize) / 2;
+constexpr int kMenuIconY = kMenuBoxY + (kMenuBoxSize - kMenuIconSize) / 2;
+constexpr int kMenuArrowY = kMenuBoxY + (kMenuBoxSize - 8 * kArrowScale) / 2;
+constexpr int kMenuNameY = kMenuBoxY + kMenuBoxSize + 8;
+
+// Status view: four rows (icon, bar), the thermometer below them.
+constexpr int kStatRows = 4;
+constexpr int kStatIconSize = 48;
+constexpr int kStatIconX = 28;
+constexpr int kStatRowY = 8;
+constexpr int kStatRowPitch = 48;
+constexpr int kStatBarX = kStatIconX + kStatIconSize + 8;
+constexpr int kStatBarW = 160;
+constexpr int kStatBarH = 20;
+constexpr int kStatBarDy = (kStatIconSize - kStatBarH) / 2;
+constexpr int kThermoSize = 32;
+constexpr int kThermoX = panel::kWidth - 28 - kThermoSize;
+constexpr int kThermoY = kStatRowY + kStatRows * kStatRowPitch;
+constexpr int kStatusDebugChars = 6;  // "STATUS"
+
 // Everything stays on the visible part of the display (rounded corners, panel::isVisible).
 constexpr bool rectVisible(int x, int y, int w, int h) {
     return panel::isVisible(x, y) && panel::isVisible(x + w - 1, y) && panel::isVisible(x, y + h - 1) &&
@@ -102,8 +141,27 @@ static_assert(rectVisible(kDebugX - kDebugPad, kDebugY - kDebugPad, kDebugMaxW, 
 static_assert(kDebugX - kDebugPad >= kPooX[1] + kPooSize && kDebugY - kDebugPad >= kBoxY + kBoxH, "debug text must not cover heaps or pet box");
 static_assert(rectVisible(kArrowLeftX, kArrowY, kArrowW, kArrowH) && rectVisible(kArrowRightX, kArrowY, kArrowW, kArrowH), "arrow in a display corner");
 static_assert(rectVisible(kEggBoxX, kEggBoxY, kEggBoxW, kEggBoxH), "egg box in a display corner");
+static_assert(rectVisible(kMenuBoxX, kMenuBoxY, kMenuBoxSize, kMenuBoxSize), "menu box in a display corner");
+static_assert(kMenuBoxX >= kArrowLeftX + kArrowW && kMenuBoxX + kMenuBoxSize <= kArrowRightX, "menu box must not cover the arrows");
+static_assert(kMenuBoxY + kMenuBoxSize <= kMenuNameY, "menu box must not cover the name");
+static_assert(rectVisible(kArrowLeftX, kMenuArrowY, kArrowW, kArrowH) && rectVisible(kArrowRightX, kMenuArrowY, kArrowW, kArrowH),
+              "menu arrow in a display corner");
+// Longest menu name "Sauber machen" (13 characters) at scale 2 is 156 px wide; the name must end above the debug text (y 204).
+static_assert(13 * 6 * kEggNameScale <= panel::kWidth && kMenuNameY + 8 * kEggNameScale <= kDebugY - kDebugPad, "menu name must fit");
+static_assert(rectVisible((panel::kWidth - 13 * 6 * kEggNameScale) / 2, kMenuNameY, 13 * 6 * kEggNameScale, 8 * kEggNameScale),
+              "menu name in a display corner");
+static_assert(rectVisible(kStatIconX, kStatRowY, kStatIconSize, (kStatRows - 1) * kStatRowPitch + kStatIconSize),
+              "status icons in a display corner");
+static_assert(rectVisible(kStatBarX, kStatRowY + kStatBarDy, kStatBarW, kStatBarH) &&
+                  rectVisible(kStatBarX, kStatRowY + (kStatRows - 1) * kStatRowPitch + kStatBarDy, kStatBarW, kStatBarH),
+              "status bars in a display corner");
+static_assert(kStatBarX >= kStatIconX + kStatIconSize, "status bar must not cover its icon");
+static_assert(rectVisible(kThermoX, kThermoY, kThermoSize, kThermoSize), "thermometer in a display corner");
+static_assert(kThermoY >= kStatRowY + (kStatRows - 1) * kStatRowPitch + kStatIconSize, "thermometer must not cover the last row");
+static_assert(kThermoX >= kDebugX + kStatusDebugChars * 6 + 2 * kDebugPad && kThermoY + kThermoSize <= panel::kHeight,
+              "thermometer must not be covered by the debug text of the status view");
 
-enum class View : uint8_t { Room, EggSelect };
+enum class View : uint8_t { Room, EggSelect, ActionMenu, Status };
 
 struct State {
     luxel::Scene scene;        // ~4 KB, therefore static and never on the stack
@@ -123,6 +181,8 @@ struct State {
     const char* label = nullptr;                // placeholder label in the room (string literal), nullptr: none
     luxel::Color labelBg = luxel::Color::Black;
     const char* eggName = "";                   // egg selection: name below the egg (string literal)
+    ImageId menuEntry = ImageId::MENU_PLAY;     // action menu: the entry shown
+    StatusView status = {};                     // status view: what is shown
     bool hasDebug = false;
     char debug[kDebugBytes] = {};               // debug text (UTF-8, at most kDebugMaxChars characters)
 };
@@ -161,6 +221,52 @@ void buildRoom(State& s) {
     }
 }
 
+// THE ASSIGNMENT of the code names of the pictures that are no pet pictures (image_id.h, the list of names is
+// leading) to the LUXEL pictures, with the German name shown under a menu entry (nullptr: none). LUXEL keeps
+// its own names; what LUXEL has no motive for yet is a placeholder here (see the table). One row per ID in
+// the order of the enum (checked below).
+struct OtherImage {
+    ImageId id;
+    luxel::ImageId lib;
+    const char* name;
+};
+
+constexpr OtherImage kOtherImages[] = {
+    // Stat icons of the status view. Placeholders: the motives of the order (heart, meat bone, battery, note) are not
+    // delivered yet; LUXEL's own StatHp (heart), StatSatiety (bowl), StatFitness (dumbbell), StatFun (face).
+    {ImageId::ICON_STAT_HP, luxel::ImageId::StatHp, nullptr},
+    {ImageId::ICON_STAT_SATIETY, luxel::ImageId::StatSatiety, nullptr},
+    {ImageId::ICON_STAT_FITNESS, luxel::ImageId::StatFitness, nullptr},
+    {ImageId::ICON_STAT_FUN, luxel::ImageId::StatFun, nullptr},
+    // Thermometer (only while sick): placeholder, LUXEL's symbol for "sick".
+    {ImageId::ICON_SICK, luxel::ImageId::SymSick, nullptr},
+    // Entries of the action menu.
+    {ImageId::MENU_PLAY, luxel::ImageId::MenuPlay, "Spielen"},
+    {ImageId::MENU_FEED, luxel::ImageId::MenuFeed, "Füttern"},
+    {ImageId::MENU_CLEAN, luxel::ImageId::MenuClean, "Sauber machen"},
+    {ImageId::MENU_BATH, luxel::ImageId::MenuBathe, "Baden"},
+    {ImageId::MENU_MEDICINE, luxel::ImageId::MenuMedicine, "Medizin"},
+    {ImageId::MENU_BACK, luxel::ImageId::MenuBack, "Zurück"},
+};
+constexpr int kOtherImageCount = static_cast<int>(sizeof(kOtherImages) / sizeof(kOtherImages[0]));
+static_assert(kOtherImageCount == kImageCount - kPetImageCount, "one row per picture that is no pet picture");
+
+constexpr bool otherImagesInOrder() {
+    for (int i = 0; i < kOtherImageCount; ++i) {
+        if (kOtherImages[i].id != static_cast<ImageId>(kPetImageCount + i)) return false;
+    }
+    return true;
+}
+static_assert(otherImagesInOrder(), "the rows of kOtherImages must follow the order of the IDs in image_id.h");
+
+// The row of an ID (an icon or menu entry), nullptr for anything else.
+const OtherImage* otherImageOf(ImageId id) {
+    for (const OtherImage& row : kOtherImages) {
+        if (row.id == id) return &row;
+    }
+    return nullptr;
+}
+
 const char* eggNameOf(Species species) {
     switch (species) {
         case Species::Cat: return "Kätzchen-Ei";
@@ -182,6 +288,58 @@ void buildEggSelect(State& s) {
     s.scene.text((panel::kWidth - w) / 2, kEggNameY, s.eggName, kEggNameScale, Color::White);
 }
 
+// Action menu: same background as the egg selection, the entry in a big selection box in the middle, its name below.
+// PLACEHOLDER: LUXEL cannot scale images yet (order to the graphics developer). Until then the box (144 x 144 = 300 % of
+// the icon) is drawn with rect() as the selection frame (replaces the 48 px MenuSelect image) and the unscaled 48 px
+// icon sits in its center. Later: draw the icon itself at factor kMenuScale and drop the box fill and the small icon.
+void buildActionMenu(State& s) {
+    using luxel::Color;
+    s.scene.begin(Color::DarkBlue, s.nowMs);
+    s.scene.text(kArrowLeftX, kMenuArrowY, "<", kArrowScale, Color::White);
+    s.scene.text(kArrowRightX, kMenuArrowY, ">", kArrowScale, Color::White);
+    const OtherImage* entry = otherImageOf(s.menuEntry);
+    if (entry == nullptr) return;
+    s.scene.rect(kMenuBoxX, kMenuBoxY, kMenuBoxSize, kMenuBoxSize, Color::Yellow, Color::Blue);
+    s.scene.rect(kMenuBoxX + 1, kMenuBoxY + 1, kMenuBoxSize - 2, kMenuBoxSize - 2, Color::Yellow, Color::None);  // 2 px frame
+    s.scene.image(entry->lib, kMenuIconX, kMenuIconY);
+    if (entry->name != nullptr) {
+        const int w = luxel::Scene::textWidth(entry->name, kEggNameScale);
+        s.scene.text((panel::kWidth - w) / 2, kMenuNameY, entry->name, kEggNameScale, Color::White);
+    }
+}
+
+// Color of a status bar by its zone: below the first mark red, below the second orange, else green.
+luxel::Color zoneColor(const StatusBar& bar) {
+    if (bar.mark1 >= 0 && bar.percent < bar.mark1) return luxel::Color::Red;
+    if (bar.mark2 >= 0 && bar.percent < bar.mark2) return luxel::Color::Orange;
+    return luxel::Color::Green;
+}
+
+// Status view: one row per value (icon left, bar with marks and percent label), the thermometer when sick.
+void buildStatus(State& s) {
+    using luxel::Color;
+    s.scene.begin(Color::DarkBlue, s.nowMs);
+    const struct {
+        ImageId icon;
+        const StatusBar* bar;
+    } rows[kStatRows] = {
+        {ImageId::ICON_STAT_HP, &s.status.hp},
+        {ImageId::ICON_STAT_SATIETY, &s.status.satiety},
+        {ImageId::ICON_STAT_FITNESS, &s.status.fitness},
+        {ImageId::ICON_STAT_FUN, &s.status.fun},
+    };
+    for (int i = 0; i < kStatRows; ++i) {
+        const int y = kStatRowY + i * kStatRowPitch;
+        if (const OtherImage* icon = otherImageOf(rows[i].icon)) s.scene.image(icon->lib, kStatIconX, y);
+        const StatusBar& bar = *rows[i].bar;
+        s.scene.bar(kStatBarX, y + kStatBarDy, kStatBarW, kStatBarH, bar.percent, zoneColor(bar), Color::DarkGray, Color::White, bar.mark1,
+                    bar.mark2, true);
+    }
+    if (s.status.sick) {
+        if (const OtherImage* sick = otherImageOf(ImageId::ICON_SICK)) s.scene.image(sick->lib, kThermoX, kThermoY);
+    }
+}
+
 // Debug text on top of everything: black rectangle with a small white line.
 void addDebugText(State& s) {
     if (!s.hasDebug) return;
@@ -192,10 +350,11 @@ void addDebugText(State& s) {
 }
 
 void buildScene(State& s) {
-    if (s.view == View::EggSelect) {
-        buildEggSelect(s);
-    } else {
-        buildRoom(s);
+    switch (s.view) {
+        case View::EggSelect: buildEggSelect(s); break;
+        case View::ActionMenu: buildActionMenu(s); break;
+        case View::Status: buildStatus(s); break;
+        case View::Room: buildRoom(s); break;
     }
     addDebugText(s);
 }
@@ -236,6 +395,10 @@ Look lookOf(ImageId id) {
     using luxel::PetState;
     switch (imageKind(id)) {
         case ImageKind::Egg: return {LifeStage::Egg, PetState::Lying, nullptr, Color::Black};  // lies and wobbles
+        // The hatching animation (3 phases, once): it starts from the beginning when the state changes to it.
+        case ImageKind::EggHatch: return {LifeStage::Egg, PetState::Hatching, nullptr, Color::Black};
+        case ImageKind::Icon:  // not pet pictures: showPetImage() rejects them before this point
+        case ImageKind::Menu: break;
         case ImageKind::Angel: return {LifeStage::Senior, PetState::Angel, nullptr, Color::Black};
         // Placeholder: the angel pose with a label, distinct from the angel and from the library's Dead state.
         case ImageKind::Ghost: return {LifeStage::Senior, PetState::Angel, "GEIST", Color::Purple};
@@ -342,7 +505,7 @@ bool showEgg(Species species, EggPhase phase) {
 
 bool showPetImage(ImageId id) {
     State& s = g_state;
-    if (static_cast<uint16_t>(id) >= kImageCount || !s.hasPet || toSpecies(imageSpecies(id)) != s.species) return false;
+    if (!isPetImage(id) || !s.hasPet || toSpecies(imageSpecies(id)) != s.species) return false;
     const Look look = lookOf(id);
     s.view = View::Room;
     s.label = look.label;
@@ -350,6 +513,28 @@ bool showPetImage(ImageId id) {
     // Stage first (it rebuilds the pet), then the state; an unchanged value is not restarted.
     s.pet.setStage(look.stage);
     if (s.pet.state() != look.state) s.pet.setState(look.state);
+    return true;
+}
+
+bool showActionMenu(ImageId entry) {
+    State& s = g_state;
+    const OtherImage* row = otherImageOf(entry);
+    if (row == nullptr || imageKind(entry) != ImageKind::Menu) return false;
+    s.view = View::ActionMenu;
+    s.menuEntry = entry;
+    return true;
+}
+
+bool showStatus(const StatusView& view) {
+    State& s = g_state;
+    s.view = View::Status;
+    s.status = view;
+    return true;
+}
+
+bool showScreen(Screen screen) {
+    if (screen != Screen::Room) return false;  // New, ComingSoon, Reset: not supported yet
+    g_state.view = View::Room;
     return true;
 }
 
@@ -375,9 +560,7 @@ bool showText(const char* utf8) {
 bool setStage(Stage) { return false; }
 bool showAngel(Species, AngelPhase) { return false; }
 bool setDoorNote(bool) { return false; }
-bool setStatusBars(const StatusValues&) { return false; }
 bool showSymbol(Symbol) { return false; }
 bool showMenu(Menu, uint8_t) { return false; }
-bool showScreen(Screen) { return false; }
 
 }  // namespace visu

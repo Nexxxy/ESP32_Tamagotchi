@@ -10,7 +10,8 @@
 # - esp_tools.bzl: Repo-Regel, erzeugt @esp_tools aus ESP_PYTHON, ESP_ESPTOOL und
 #   ESP_FRAMEWORK_DIR (Versionspruefung gegen tools/pio-pins.yaml), eingebunden in
 #   MODULE.bazel. Vorlage fuer dessen BUILD.bazel: esp_tools_repo.BUILD.tpl.
-# - flash.bzl: esp32_flash (esptool write_flash wie PlatformIO "pio run -t upload")
+# - flash.bzl: esp32_flash (Daemon-Flash ueber den debugMonitor, sonst esptool write_flash
+#   wie PlatformIO "pio run -t upload")
 #   und esp32_monitor (pyserial miniterm); beide fuer "bz run", erzeugen je einen
 #   .cmd-Starter und ein Python-Skript aus flash_monitor.py.tpl. Benutzt von
 #   src/BUILD.bazel (//src:flash, //src:monitor).

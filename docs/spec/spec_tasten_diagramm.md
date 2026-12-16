@@ -108,9 +108,10 @@ Der Import ist tolerant:
 
 ## Beispieldateien
 
-In [`tools/html-helper/`](../../tools/html-helper/) liegen drei Dateien im
+In [`tools/html-helper/`](../../tools/html-helper/) liegen vier Dateien im
 Format: `beispiel_tasten_diagramm.md` (kleines Demo), `spielablauf_tasten_diagramm.md`
 (der Spielablauf S1 bis S21 aus [[konzept_spiel]] als Ereignis-Übergänge; die
-Tastenbelegung ist dort bewusst noch offen) und `poc1_state_machine.md` (die State
-Machine der Vorführung am Gerät mit Screen- und Pet-Knoten, Halten und Timern,
+Tastenbelegung ist dort bewusst noch offen), `poc1_state_machine.md` (die State
+Machine der ersten Vorführung am Gerät) und `poc2_state_machine.md` (die State Machine
+der Vorführung, die heute am Gerät läuft, mit Screen- und Pet-Knoten, Halten und Timern,
 [[spec_state_machine]]).

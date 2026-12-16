@@ -10,7 +10,7 @@ Teil von [[konzept_spiel]]. Welche Bilder das Spiel braucht, als Baum: jedes
 stehende Bild (Sprite) und jede Animation, die das Konzept verlangt, mit der
 Stelle, an der es sie verlangt. Alle Bilder entstehen in der
 Grafik-Bibliothek LUXEL, prozedural und ohne gespeicherte Bitmaps; die Liste
-ist die Bestellung beim Grafik-Entwickler ([[konzept_spiel#Präsentation]]).
+ist der Katalog für den Grafik-Entwickler ([[konzept_spiel#Präsentation]]); bestellt wird je Bild in [[todo#Bestellungen]].
 Was LUXEL noch nicht kann, zeigt die Firmware als Platzhalter aus
 LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]).
 
@@ -57,18 +57,20 @@ Grafik
 
 Je **Art** (Kätzchen `CAT`, Hund `DOG`, Eule `OWL`) und je **Stufe** (Baby
 `BABY`, Kind `CHILD`, Jugendlicher `TEEN`, Erwachsen `ADULT`, Alt `GRAND`)
-ein eigener Satz; das sind 15 Sätze. Code-Name:
-`<ART>_<STUFE>_<ANIMATION>`, z. B. `CAT_BABY_IDLE`. Die Liste unten nennt nur
-den Animations-Teil.
+ein eigener Satz; das sind 15 Sätze. Code-Name ist die Bild-ID des Spiels
+`<ART>_<STUFE>_<ZUSTAND>`, z. B. `CAT_BABY_NORMAL` (die führende Liste ist
+`src/visu/image_id.h`, [[spec_state_machine]]). Die Liste unten nennt nur den
+Zustands-Teil; Einträge mit dem Vermerk „ohne Bild-ID“ haben noch keinen
+eigenen Zustand im Spiel.
 
 - **Grundhaltungen**
-  - `IDLE` [A 2–4] [P] — wach, gesund, Ruhe-Animation im Zimmer
+  - `NORMAL` [A 2–4] [P] — wach, gesund, Ruhe-Animation im Zimmer
     (Atmen, Blinzeln). Im Platzhalter-Satz nur ein Tier je Art mit zwei
     Phasen.
   - `LYING` [A 2] — liegt bei niedriger HP nur herum
-    ([[konzept_spiel#Präsentation]]).
-  - `SICK` [A 2] — krankes Tier; ob es ein eigenes Symbol trägt, ist offen
-    ([[konzept_spiel_werte#Krankheit]]).
+    ([[konzept_spiel#Präsentation]]); ohne Bild-ID.
+  - `SICK` [A 2] — krankes Tier ([[konzept_spiel_werte#Krankheit]]); das
+    Symbol dazu ist das Thermometer `ICON_SICK` (s. [[#Symbole]]).
   - `TIRED` [A 2] — müde; Vorschlag: gähnt, wenn es ein Nickerchen bräuchte.
   - `BORED` [A 2] — gelangweilt, die Langeweile ist sichtbar.
   - `HUNGRY` [A 2] — hungrig.
@@ -78,18 +80,19 @@ den Animations-Teil.
   - `SLEEPING` [A 2] — Nachtschlaf und Nickerchen, mit Zzz
     ([[konzept_spiel_tag#Schlafen und Aufwachen]]). Im dunklen Zimmer
     dieselbe Animation in der Nacht-Palette (s. [[#Zimmer]]).
-  - `FALLING_ASLEEP` [A 2–3], `WAKING_UP` [A 2–3] — Übergänge; Vorschlag.
+  - `FALLING_ASLEEP` [A 2–3], `WAKING_UP` [A 2–3] — Übergänge; Vorschlag,
+    ohne Bild-ID.
 - **Reaktionen auf Aktionen** (Ergebnis-Bild nach einer Aktion,
   [[konzept_spiel_bedienung#Aktionsmenü]])
   - `EATING` [A 2–4] — mit dem Futter-Sprite davor (s. [[#Menüs]]).
-  - `HEAD_SHAKE` [A 2–3] [P] — lehnt ab; dazu ein Symbol für den Grund
+  - `REFUSE` [A 2–3] [P] — schüttelt den Kopf, lehnt ab; dazu ein Symbol für den Grund
     (s. [[#Symbole]]).
-  - `HAPPY` [A 2] — Vorschlag: nach Spielen und Kuchen.
-  - `TAKING_PILL` [A 2], `BATHING` [A 2–4], Sauber machen — erst mit den
+  - `HAPPY` [A 2] — Vorschlag: nach Spielen und Kuchen; ohne Bild-ID.
+  - `MEDICINE` [A 2] (nimmt die Pille), `BATH` [A 2–4], Sauber machen — erst mit den
     Pflege-Minispielen; bis dahin „coming soon“ ohne Animation
     ([[konzept_spiel_minispiele]]).
 - **Entwicklung des Tiers** (Stufenwechsel, [[konzept_spiel_leben#Enden]])
-  - `EVOLVING` [A ~3 s] — das Tier verwandelt sich sichtbar in die nächste
+  - `EVOLUTION` [A ~3 s] — das Tier verwandelt sich sichtbar in die nächste
     Stufe: vier Übergänge je Art (Baby → Kind → Jugendlicher → Erwachsen →
     Alt). Vorschlag: ein gemeinsamer Verwandlungs-Effekt (Funkeln, Aufblitzen)
     über dem alten und dem neuen Sprite statt zwölf eigener Animationen.
@@ -99,9 +102,9 @@ den Animations-Teil.
 Das Tier zeigt immer genau einen Zustand. Treffen mehrere Gründe zu, gilt der
 Vorrang (links schlägt rechts):
 
-Entwicklung (`EVOLVING`) > laufende Aktion (fressen, baden, Pille,
+Entwicklung (`EVOLUTION`) > laufende Aktion (fressen, baden, Pille,
 Kopfschütteln) > schläft > krank > hungrig > müde > schmutzig > gelangweilt >
-normal (`IDLE`).
+normal (`NORMAL`).
 
 Ei und die beiden Enden stehen außerhalb des Vorrangs. Die Betreuung ist kein
 Zustand des Tieres: Es ist dann nicht im Zimmer, an der Tür hängt ein Zettel.
@@ -112,30 +115,31 @@ macht (Zustand, Art und Stufe zu einer Bild-ID): [[spec_state_machine]].
 ## Eier
 
 Je Art ein Ei: Kätzchen-, Hunde- und Eulen-Ei
-([[konzept_spiel_leben#Ei-Auswahl]]). Code-Name: `EGG_<ART>_<BILD>`, z. B.
-`EGG_CAT_SELECT`.
+([[konzept_spiel_leben#Ei-Auswahl]]). Code-Name: `<ART>_EGG` bzw.
+`<ART>_EGG_HATCH`, z. B. `CAT_EGG`.
 
-- `SELECT` [S] [P] — das Ei in der Ei-Auswahl, groß in der Mitte.
-- `LYING` [A 2] — das Ei im Zimmer bis zum Schlüpfen; Vorschlag: wackelt ab
-  und zu.
-- `HATCHING` [A 3–4] — Riss, Schale bricht, das Baby der Art erscheint.
+- `<ART>_EGG` [S] [P] — das Ei in der Ei-Auswahl, groß in der Mitte, und
+  im Zimmer bis zum Schlüpfen; Vorschlag: im Zimmer wackelt es ab und zu.
+- `<ART>_EGG_HATCH` [A 3–4] [P] — Riss, Schale bricht, das Baby der Art
+  erscheint; läuft einmal (Pet-Zustand `PET_EGG_HATCH`).
 
 ## Engel
 
-Das gute Ende ([[konzept_spiel_leben#Enden]]). Je Art. Code-Name:
-`ANGEL_<ART>_<BILD>`, z. B. `ANGEL_OWL_FLYING`.
+Das gute Ende ([[konzept_spiel_leben#Enden]]). Je Art, ohne Stufe.
+Code-Name: `<ART>_ANGEL`, z. B. `OWL_ANGEL`; die beiden Bilder unten sind
+Phasen dieser einen Bild-ID.
 
-- `FLYING` [A 3–4] — das Tier fliegt als Engel in den Himmel.
-- `FLOATING` [A 2–4] — der Engel bleibt endlos; Schlussbild.
+- Flug [A 3–4] — das Tier fliegt als Engel in den Himmel.
+- Schweben [A 2–4] — der Engel bleibt endlos; Schlussbild.
 - Der Stern im Nachtfenster gehört zum Zimmer (s. [[#Zimmer]]).
 
 ## Geist
 
 Das schlechte Ende ([[konzept_spiel_leben#Enden]]); das Tier stirbt nicht,
-es wird zum Geist. Je Art, ohne Stufe. Code-Name: `GHOST_<ART>`, z. B.
-`GHOST_CAT`.
+es wird zum Geist. Je Art, ohne Stufe. Code-Name: `<ART>_GHOST`, z. B.
+`CAT_GHOST`.
 
-- `FLOATING` [A 2–4] — der Geist schwebt im Zimmer; Schlussbild. Das
+- Schweben [A 2–4] — der Geist schwebt im Zimmer; Schlussbild. Das
   Ursachen-Symbol kommt aus [[#Symbole]]. Bestellt beim Grafik-Entwickler; bis
   dahin ein Platzhalter (die Engel-Haltung mit dem Wort „GEIST“).
 
@@ -188,20 +192,20 @@ erscheinen. Code-Name: `ICON_<NAME>`.
 - **Ursache** im Geist-Bild: `ICON_HUNGER`, `ICON_DIRT`, `ICON_BOREDOM`,
   `ICON_DISEASE` (die ersten drei sind dieselben Bilder wie oben).
 - **Zustände**
-  - `ICON_SICK` — **[offen]** ob es ein eigenes Krankheits-Symbol gibt
-    ([[konzept_spiel_werte#Krankheit]]).
+  - `ICON_SICK` [S] [P] — Fieberthermometer: am kranken Tier und in der
+    Status-Ansicht ([[konzept_spiel_werte#Krankheit]]).
   - `ICON_ZZZ` [A 2] — zum Schlafen; kann `ICON_TIRED` sein.
 
 ## Menüs
 
 Ring-Menüs ([[konzept_spiel_bedienung]]). Je Eintrag ein Icon; dazu ein
-Auswahlrahmen. Code-Name: `MENU_<MENÜ>_<EINTRAG>`; Zurück-Icon und
-Auswahlrahmen gehören allen Menüs gemeinsam und heißen ohne Menü-Teil.
+Auswahlrahmen. Code-Name: `MENU_<MENÜ>_<EINTRAG>`; die Einträge des
+Aktionsmenüs, das Zurück-Icon und der Auswahlrahmen heißen ohne Menü-Teil.
 
-- **Aktionsmenü** [P]
-  - `MENU_ACTION_PLAY`, `MENU_ACTION_FEED`, `MENU_ACTION_CLEAN_UP`,
-    `MENU_ACTION_BATH`, `MENU_ACTION_MEDICINE` (Pille),
-    `MENU_ACTION_DAYCARE`, `MENU_BACK` [S]
+- **Aktionsmenü** [P] — groß dargestellt: ein Icon füllt die Mitte des
+  Bildschirms (etwa dreifache Größe der kleinen Icons).
+  - `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN` (Sauber machen), `MENU_BATH`,
+    `MENU_MEDICINE` (Pille), `MENU_DAYCARE`, `MENU_BACK` [S]
   - `MENU_CURSOR` [S] — Rahmen bzw. Markierung des gewählten Eintrags.
 - **Futter-Menü** ([[konzept_spiel_bedienung#Futter-Menü]])
   - `MENU_FOOD_FISH` [S] — Kätzchen.
@@ -209,9 +213,15 @@ Auswahlrahmen gehören allen Menüs gemeinsam und heißen ohne Menü-Teil.
   - `MENU_FOOD_BONE` [S] — Hund.
   - `MENU_FOOD_CAKE` [S], `MENU_BACK` [S] (dasselbe wie im Aktionsmenü).
   - Die Futter-Sprites erscheinen auch beim Fressen vor dem Tier.
-- **Status-Ansicht** ([[konzept_spiel_bedienung#Zimmer]])
-  - Icons `MENU_STATUS_HP`, `MENU_STATUS_SATIETY`, `MENU_STATUS_FITNESS`,
-    `MENU_STATUS_FUN`, `MENU_STATUS_HYGIENE` [S] [P].
+- **Status-Ansicht** ([[konzept_spiel_bedienung#Zimmer]]): je Wert ein Icon
+  links vom Balken; Hygiene hat keinen Balken, der Schmutz ist am Tier zu
+  sehen.
+  - `ICON_STAT_HP` [S] [P] — rotes Herz.
+  - `ICON_STAT_SATIETY` [S] [P] — Fleisch-Keule mit Knochen.
+  - `ICON_STAT_FITNESS` [S] [P] — Batterie mit Füllstand oder Blitz.
+  - `ICON_STAT_FUN` [S] [P] — Musiknote.
+  - `ICON_SICK` (s. [[#Symbole]]) steht unter den Balken, solange das Tier
+    krank ist.
   - Die Balken und ihre Marken an den Grenzen für starken und leichten
     Mangel ([[konzept_spiel_werte]]) sind gezeichnete Formen, keine Bilder.
   - **[offen]** Was die Status-Ansicht in der Ei-Phase zeigt. Vorschlag: nur

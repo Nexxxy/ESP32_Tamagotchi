@@ -42,6 +42,11 @@
 #define APP_BUTTON_PIN_M 34
 #define APP_BUTTON_PIN_R 39
 
+/* Idle time: after this many seconds without a button press (real or virtual) the display goes off and the device goes to
+ * light sleep (src/app.cpp, src/hal/power). A constant of the build: another value means rebuild and flash; the firmware
+ * logs it at the start ("game: PoC 2 started, ... idle=20 s"). 20 s is the test value of PoC 2; in the game it is 120. */
+#define APP_IDLE_TIMEOUT_S 20
+
 /* RTC DS3231 on I2C (battery-backed clock, address 0x68; the module also carries an EEPROM at 0x57). Driven through
  * the I2C driver of the IDF (libs/WorldTime, Ds3231), not through Wire. Short timeouts keep the boot from hanging
  * when the module is not fitted. */

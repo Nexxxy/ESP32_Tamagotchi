@@ -70,8 +70,8 @@ größere Werte laufen langsamer ([[arch_visu#Takt]]).
 | `setPetState(PetState)` | Zustand des Tieres; unterstützt sind `Idle` und `Walking` | `true` für `Idle`, `Walking`; sonst `false` |
 | `setFacing(Facing)` | Blickrichtung `Right` oder `Left` | `true` |
 | `setStage(Stage)` | Altersstufe (`Baby` … `Senior`) | `false` |
-| `showEgg(Species, EggPhase)` | Ei-Auswahl (`EggPhase::Select`): der ganze Bildschirm, nicht das Zimmer; das Ei der Art in der Mitte, darunter sein Name („Kätzchen-Ei“, „Hunde-Ei“, „Eulen-Ei“), links „<“ und rechts „>“ als Hinweis auf L und R. Das Tier muss mit `setPet` für diese Art gesetzt sein. `Lying` und `Hatching` gibt es nicht (das liegende Ei im Zimmer zeigt `showPetImage` mit `<ART>_EGG`) | `true` für `Select` mit passender Art; sonst `false` |
-| `showPetImage(ImageId)` | das Zimmer mit dem Tier im Bild der flachen Bild-ID ([[spec_state_machine#Bild-ID und Übersetzer]]): schaltet vom Ei-Bildschirm zurück ins Zimmer (Hintergrund, Lampe, Fenster, Häufchen bleiben wie gesetzt) und setzt Stufe und Zustand. Die Art der ID muss die mit `setPet` gesetzte sein, sonst wird nichts gezeichnet. Eine unveränderte Stufe oder ein unveränderter Zustand startet nicht neu | `true`; `false` bei ungültiger ID, ohne `setPet` oder bei anderer Art |
+| `showEgg(Species, EggPhase)` | Ei-Auswahl (`EggPhase::Select`): der ganze Bildschirm, nicht das Zimmer; das Ei der Art in der Mitte, darunter sein Name („Kätzchen-Ei“, „Hunde-Ei“, „Eulen-Ei“), links „<“ und rechts „>“ als Hinweis auf L und R. Das Tier muss mit `setPet` für diese Art gesetzt sein. `Lying` und `Hatching` gibt es nicht (das liegende Ei im Zimmer zeigt `showPetImage` mit `<ART>_EGG`, das schlüpfende mit `<ART>_EGG_HATCH`) | `true` für `Select` mit passender Art; sonst `false` |
+| `showPetImage(ImageId)` | das Zimmer mit dem Tier im Bild der flachen Bild-ID ([[spec_state_machine#Bild-ID und Übersetzer]]): schaltet vom Ei-Bildschirm zurück ins Zimmer (Hintergrund, Lampe, Fenster, Häufchen bleiben wie gesetzt) und setzt Stufe und Zustand. Die Art der ID muss die mit `setPet` gesetzte sein, sonst wird nichts gezeichnet. Eine unveränderte Stufe oder ein unveränderter Zustand startet nicht neu; das Schlüpfen (`<ART>_EGG_HATCH`) ist eine Animation, die einmal von vorn läuft, wenn das Bild dorthin wechselt | `true`; `false` bei ungültiger ID, bei einem Icon oder Menü-Eintrag (kein Tierbild), ohne `setPet` oder bei anderer Art |
 | `showAngel(Species, AngelPhase)` | Engel (`Flying`, `Floating`) | `false` |
 
 `PetState` kennt auch `Walking`, `Lying`, `Sick`, `Tired`, `Bored`, `Hungry`,
@@ -93,19 +93,26 @@ Die Lage der Elemente steht in [[arch_visu#Das Zimmer]].
 
 ## Overlays und Screens
 
-Alle `false` und ohne Wirkung, solange `visu` sie nicht an LUXEL anbindet; **Ausnahme**
-`showText`:
+Ganze Bildschirme ohne Zimmer: Aktionsmenü und Status-Ansicht (beide liefern `true`).
+`showSymbol`, `showMenu` und `showScreen` außer `Screen::Room` sind `false` und ohne
+Wirkung, solange `visu` sie nicht an LUXEL anbindet; **Ausnahme** `showText`:
 
-| Aufruf | Bedeutung |
-|---|---|
-| `setStatusBars(StatusValues)` | fünf Statusbalken in Prozent (`hp`, `satiety`, `fitness`, `fun`, `hygiene`, je 0 bis 100) |
-| `showSymbol(Symbol)` | Symbol für Grund oder Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`); `Symbol::None` entfernt es |
-| `showMenu(Menu, cursor)` | Menü (`Action`, `Food`, `Status`, `Difficulty`, `Confirm`, `Lock`) mit gewähltem Eintrag; bei `Lock` die gefüllten Punkte; `Menu::None` schließt es |
-| `showScreen(Screen)` | Bildschirm (`Room`, `New`, `ComingSoon`, `Reset`); `Screen::Room` kehrt ins Zimmer zurück |
-| `showText(utf8)` | **Debug-Text**, `true`: eine kleine Zeile (Maßstab 1, weiß auf Schwarz, höchstens 24 Zeichen, längere werden abgeschnitten) an fester Stelle unten, rechts der Häufchen und unter dem Tierkasten, im Zimmer und auf dem Ei-Bildschirm; bleibt, bis er geändert wird; `nullptr` oder `""` entfernt ihn |
+| Aufruf | Bedeutung | Rückgabe |
+|---|---|---|
+| `showActionMenu(ImageId)` | Aktionsmenü: der Eintrag (`MENU_PLAY` bis `MENU_BACK` aus [[spec_state_machine#Bild-ID und Übersetzer]]) groß in der Mitte, sein Name darunter („Spielen“, „Füttern“, „Sauber machen“, „Baden“, „Medizin“, „Zurück“), links „<“ und rechts „>“ als Hinweis auf L und R; Layout wie die Ei-Auswahl. Zurück ins Zimmer mit `showPetImage` oder `showScreen(Room)` | `true`; `false` bei einer ID, die kein Menü-Eintrag ist (nichts ändert sich) |
+| `showStatus(StatusView)` | Status-Ansicht: je Zeile das Icon des Wertes (`ICON_STAT_HP`, `_SATIETY`, `_FITNESS`, `_FUN`), ein Balken mit bis zu zwei Marken (`StatusBar`: Prozent 0 bis 100, `mark1`, `mark2`; -1 = keine Marke) und die Prozentzahl; darunter das Thermometer (`ICON_SICK`), wenn `StatusView::sick`. Kein Hygiene-Balken (der Schmutz ist am Tier zu sehen). Ändert sich ein Wert, während die Ansicht offen ist, wird sie neu gesetzt | `true` |
+| `showSymbol(Symbol)` | Symbol für Grund oder Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`); `Symbol::None` entfernt es | `false` |
+| `showMenu(Menu, cursor)` | weitere Menüs (`Food`, `Difficulty`, `Confirm`, `Lock`) mit gewähltem Eintrag; bei `Lock` die gefüllten Punkte; `Menu::None` schließt es. Das Aktionsmenü hat `showActionMenu` | `false` |
+| `showScreen(Screen)` | Bildschirm (`Room`, `New`, `ComingSoon`, `Reset`); `Screen::Room` kehrt ins Zimmer zurück (wie `showPetImage`) | `true` für `Room`, sonst `false` |
+| `showText(utf8)` | **Debug-Text**, `true`: eine kleine Zeile (Maßstab 1, weiß auf Schwarz, höchstens 24 Zeichen, längere werden abgeschnitten) an fester Stelle unten, rechts der Häufchen und unter dem Tierkasten, im Zimmer und auf den anderen Bildschirmen; bleibt, bis er geändert wird; `nullptr` oder `""` entfernt ihn | `true` |
+
+Die Zonenfarbe eines Balkens folgt den Marken: unter `mark1` rot, unter `mark2`
+orange, sonst grün; die Marken sind die Zonengrenzen des Balancings (starker und
+leichter Mangel).
 
 Die Aufzählungen (`Species`, `Stage`, `PetState`, `Facing`, `EggPhase`,
-`AngelPhase`, `Sky`, `Symbol`, `Menu`, `Screen`) und die Konstante `kMaxPoo` stehen
+`AngelPhase`, `Sky`, `Symbol`, `Menu`, `Screen`), die Strukturen `StatusBar` und
+`StatusView` und die Konstante `kMaxPoo` stehen
 in `src/visu/visu.h`; sie sind vollständig für das, was das Konzept verlangt
 ([[konzept_spiel_grafik]]), auch wenn LUXEL noch nicht alles zeigt.
 
@@ -123,6 +130,12 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Bild-ID, Stufe `BABY`, `CHILD`, `TEEN`, `ADULT`, `GRAND` | LUXEL-Stufe `Baby`, `Child`, `Teen`, `Adult`, `Senior` (`Creature::setStage`) |
 | Bild-ID, Zustand `NORMAL`, `SICK`, `BORED`, `SLEEPING`, `EATING`, `BATH`, `MEDICINE`, `EVOLUTION`, `HUNGRY`, `TIRED`, `REFUSE` | LUXEL-Zustand `Normal`, `Sick`, `Bored`, `Sleeping`, `Eating`, `Bathing`, `TakingPill`, `Evolving`, `Hungry`, `Tired`, `HeadShake` |
 | Bild-ID `<ART>_EGG` | das liegende Ei: LUXEL-Stufe `Egg`, Zustand `Lying` |
+| Bild-ID `<ART>_EGG_HATCH` | das schlüpfende Ei: LUXEL-Stufe `Egg`, Zustand `Hatching` |
+| Bild-ID `ICON_STAT_HP`, `ICON_STAT_SATIETY`, `ICON_STAT_FITNESS`, `ICON_STAT_FUN` | LUXEL-Bilder `StatHp`, `StatSatiety`, `StatFitness`, `StatFun` (**Platzhalter** bis zu den bestellten Motiven: Herz, Keule mit Knochen, Batterie oder Blitz, Note, [[todo#Bestellungen]]) |
+| Bild-ID `ICON_SICK` | LUXEL-Bild `SymSick` (**Platzhalter** für das Fieberthermometer) |
+| Bild-ID `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_BACK` | LUXEL-Bilder `MenuPlay`, `MenuFeed`, `MenuClean`, `MenuBathe`, `MenuMedicine`, `MenuBack`; der deutsche Name darunter steht in `visu` |
+| Aktionsmenü | auf Dunkelblau ein **Platzhalter-Rahmen** 144 × 144 px (300 % des 48-px-Icons, gelber 2-px-Rand, blaue Füllung) mit dem 48-px-Icon in der Mitte, die Pfeile mittig am Rahmen; LUXEL kann Bilder noch nicht skalieren (bestellt, [[todo#Bestellungen]]), später zeichnet LUXEL das Icon selbst mit dem Faktor 3 |
+| Status-Ansicht | je Zeile das Icon (48 px) und `Scene::bar` (Balken mit zwei Marken und Prozent) auf Dunkelblau, Farbe nach Zone: Rot, Orange, Grün; das Thermometer nur bei `sick` |
 | Bild-ID `<ART>_ANGEL` | LUXEL-Stufe `Senior`, Zustand `Angel` |
 | Bild-ID Zustand `DIRTY` | **Platzhalter:** Tier im Zustand `Normal`, dazu das Wort „DIRTY“ (weiß auf Braun) |
 | Bild-ID `<ART>_GHOST` | **Platzhalter:** Tier der Stufe `Senior` in der Pose `Angel`, dazu das Wort „GEIST“ (weiß auf Lila) |
@@ -134,6 +147,11 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Fenster | `ImageId::WindowSun` (Tag), `WindowMoon` (Nacht), `Star` |
 | Häufchen | `ImageId::Poop` |
 | Tier | `Scene::petInBox` mit Schatten in der Standardfarbe |
+
+Die Zuordnung der Bild-IDs, die keine Tierbilder sind, steht als Tabelle in
+`visu.cpp` (Code-Name → LUXEL-Bild, dazu der deutsche Name eines Menü-Eintrags); die
+Liste der Code-Namen in `src/visu/image_id.h` ist führend, LUXEL behält seine eigenen
+Namen.
 
 ## Ausgabe über `luxel::SceneOutput`
 

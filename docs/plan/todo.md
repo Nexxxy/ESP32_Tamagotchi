@@ -36,11 +36,32 @@ Wenn du weißt, wo es steckt, häng die Datei dran — das spart die Suche.
 Durchgeplante, noch offene Vorhaben aus den aufgelösten Plan-Notes; der alte Stand steht in git (`git show 173edde:docs/plan/<name>.md`). Beim nächsten `/feature-start` daraus einen Entwurf machen.
 
 - `[Vorhaben]` **Spielkern auf dem Gerät, Anzeige und Bedienung:** getrennte Zufallsströme, `GameSession` mit Tierart, Schwierigkeit und Engel-Zähler, Spielzeit und Wanduhr getrennt, Nachrechnen „Gerät an“/„Gerät aus“ samt Aus-Zeit-Boden, Spielstand-Format, Zimmer und Varianten, Status-Ansicht, Menüs, Betreuung mit Sperrcode, Ereignis-Bilder, Start/Ei-Auswahl/Reset, Platzhalter für die Minispiele (CO1–CO15). Dabei die Lampen-Prüfung (Taghell) als Übergang umsetzen (vorher vor 8:00, jetzt ab 8:00) statt „Uhrzeit == 8:00“; der Simulator-Kern macht das noch nicht. Offene Fragen: Runde M in [[open-questions]]. Stand: `plan_core`.
-- `[Vorhaben]` **Firmware-Architektur, Rest:** Modul-Gerüst und Speicher-Messung (F0); Scheduler-Konsolenbefehl `timers` (F13); Log-Kern mit Reset-Grund und `RTC_NOINIT`-Ring (F1); Debug-Konsole mit Variablen-Registry und Host-Werkzeug (F2); Spielzeit mit `time warp` (F4, Rest); Spielstand, Heartbeat, Aus-Zeit-Rahmen (F5); persistentes Ereignis-Log in der Partition `log` (F6); Backlight dimmen über LEDC (F7); Screenshot über die Konsole (F8); Asset-Pipeline (F9, mit LUXEL fraglich); Tasten-Rest: einzelner Druck erst beim Loslassen (F10; Haltezustand, Halte-Erkenner und Konsolen-Tastenbefehle gibt es); UI-Gerüst als tabellengetriebener Zustandsautomat nach [[spec_tasten_diagramm]] (F11, Ausgangspunkt `src/core/ui`, [[spec_state_machine]]); Ruhezustand mit Display aus, Light Sleep, Wecken, Nachrechnen (F12); Test-Kind gegen das Gerät (F15). Gebaut sind Scheduler, Display-HAL, Tasten-Treiber, Partitionstabelle, die Grafik über LUXEL sowie Weltzeit samt RTC-Treiber und NTP über WLAN ([[arch_firmware]], [[arch_worldtime]]). Stand: `git show 96fcddd:docs/plan/draft_firmware.md`, ältere Pläne unter `173edde` (`plan_system*`).
-- `[Vorhaben]` **Bestellung an den Grafik-Entwickler (LUXEL):** `API.md`, `examples/`, `VERSION.txt` und das Einspiel-Skript `tools/ps/deploy-vis.ps1` samt Vorlage `vis-build.bazel.tpl` aufräumen (keine Zip-Lieferungen mehr); Anbindung an den Scheduler nach `nextChangeMs()` statt festem 50-ms-Takt; schnelleres `generate` der Eule (rund 150 ms, Katze und Hund rund 54 ms, das Bild stockt kurz); Animationen für Lampe und Fenster; Geist je Art (`GHOST_<ART>`, Platzhalter in `src/visu`) und Zustand „schmutzig“ (`DIRTY`) am Tier ([[konzept_spiel_grafik]]); von clang-format umbrochene Datentabellen (z. B. `Species.cpp`, `Art.cpp`) wieder ausrichten (`// clang-format off`). Schnittstelle: [[spec_visu]].
-- `[Vorhaben]` **Game-Core-Loop PoC 2:** Aktionsmenü als Ring-Menü (`MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `BACK`) mit sofortiger Wirkung, Pet-Zustände aus festen Test-Regeln nach dem Vorrang, einzelner Druck erst beim Loslassen, Screen-Maschine tabellengetrieben (F11); danach Betreuung ([[spec_state_machine]]).
+- `[Vorhaben]` **Firmware-Architektur, Rest:** Modul-Gerüst und Speicher-Messung (F0); Scheduler-Konsolenbefehl `timers` (F13); Log-Kern mit Reset-Grund und `RTC_NOINIT`-Ring (F1); Debug-Konsole mit Variablen-Registry und Host-Werkzeug (F2); Spielzeit mit `time warp` (F4, Rest); Spielstand, Heartbeat, Aus-Zeit-Rahmen (F5); persistentes Ereignis-Log in der Partition `log` (F6); Backlight dimmen über LEDC (F7); Screenshot über die Konsole (F8); Asset-Pipeline (F9, mit LUXEL fraglich); Tasten-Rest: einzelner Druck erst beim Loslassen (F10; Haltezustand, Halte-Erkenner und Konsolen-Tastenbefehle gibt es); Test-Kind gegen das Gerät (F15). Gebaut sind Scheduler, Display-HAL, Tasten-Treiber, Partitionstabelle, die Grafik über LUXEL, Weltzeit samt RTC-Treiber und NTP über WLAN, die Screen-Maschine als Tabelle (F11) und der Ruhezustand mit Display aus, Light Sleep, Wecken und Nachrechnen des Pets (F12; das Nachrechnen der Spielwerte kommt mit dem Spielkern) ([[arch_firmware]], [[arch_worldtime]], [[spec_state_machine]]). Stand: `git show 96fcddd:docs/plan/draft_firmware.md`, ältere Pläne unter `173edde` (`plan_system*`).
+- `[Vorhaben]` **Game-Core-Loop nach PoC 2:** Aktionen im Aktionsmenü mit sofortiger Wirkung, Pet-Zustände aus festen Test-Regeln nach dem Vorrang statt der festen Zeitachse, einzelner Druck erst beim Loslassen (F10), Status-Ansicht mit echten Werten, danach Betreuung ([[spec_state_machine]]).
 - `[Vorhaben]` **Game-Core-Loop PoC 3:** echter Spielkern `src/core/game` auf dem Gerät mit Werten und Minuten-Tick; Echtzeit mit Zeitraffer-Faktor über die Konsole (zusätzlich zum Sprung `time warp <dauer>`), offen: ob Tag/Nacht mitläuft ([[decisions]], Fragerunde W).
 - `[Aufräumen]` **Code auf Englisch umstellen** (eigener Task): Bezeichner, Parameter, Funktionsnamen und Kommentare in `src/`, `tools/`, Bazel-Regeln, PowerShell- und Python-Skripten englisch. Ausgenommen: Parameter-Pfade aus `tools/sim/schema/params.json` bzw. `sim-config.yml` und Texte, die Menschen lesen (Anzeige, Log- und Hilfetexte). Abnahme: Build grün, `bz run //tools/sim:test` grün mit unveränderten Hashes ([[decisions]]).
+
+## Bestellungen
+
+Was Kollegen für das Spiel liefern sollen. Eine Zeile je Bestellung, mit den
+Code-Namen aus `src/visu/image_id.h` (Katalog: [[konzept_spiel_grafik]]) und
+einem Status: offen → bestellt (Datum) → geliefert → im Spiel. Geliefertes, das
+im Spiel ist, wird gelöscht.
+
+### Grafik-Entwickler (LUXEL)
+
+Schnittstelle: [[spec_visu]].
+
+- offen — `Scene::image` mit ganzzahligem Skalierungsfaktor: das Aktionsmenü soll sein Icon in 300 % zeigen (`MENU_PLAY` … `MENU_BACK`), bis dahin ein 144-px-Rahmen mit dem 48-px-Icon als Platzhalter in `src/visu`.
+- offen — Status-Icons nach [[konzept_spiel_grafik#Menüs]]: `ICON_STAT_HP` (Herz), `ICON_STAT_SATIETY` (Keule mit Knochen), `ICON_STAT_FITNESS` (Batterie oder Blitz), `ICON_STAT_FUN` (Note), `ICON_SICK` (Fieberthermometer); bis dahin die LUXEL-Icons `StatHp`, `StatSatiety`, `StatFitness`, `StatFun`, `SymSick`.
+- offen — Geist je Art (`CAT_GHOST`, `DOG_GHOST`, `OWL_GHOST`), bis dahin ein Platzhalter in `src/visu` ([[konzept_spiel_grafik#Geist]]).
+- offen — Zustand „schmutzig“ am Tier (`<ART>_<STUFE>_DIRTY`), bis dahin ein Platzhalter.
+- offen — Animationen für Lampe und Fenster im Zimmer.
+- offen — schnelleres `generate` der Eule (rund 150 ms, Katze und Hund rund 54 ms, das Bild stockt kurz).
+- offen — Anbindung an den Scheduler nach `nextChangeMs()` statt festem 50-ms-Takt.
+- offen — `API.md`, `examples/`, `VERSION.txt` und das Einspiel-Skript `tools/ps/deploy-vis.ps1` samt Vorlage `vis-build.bazel.tpl` aufräumen (keine Zip-Lieferungen mehr).
+- offen — von clang-format umbrochene Datentabellen (z. B. `Species.cpp`, `Art.cpp`) wieder ausrichten (`// clang-format off`).
+- offen — klären, ob das Bild `ScreenSetClock` („Uhr stellen“, `libs/LUXEL/LUXEL/Assets.h`, `Art.cpp`) entfällt; die Firmware braucht es nicht mehr.
 
 ## Bugs
 
@@ -66,6 +87,7 @@ _(leer)_
 
 - `[Frage]` Erweiterter Editor `tools/html-helper/tasten_diagramm.html` (Pet-Knoten, Halten, Timer, Bedingung, Dialog „Übergang bearbeiten“) im Browser noch ungeprüft, bisher nur per Skript getestet ([[howto_tasten_diagramm]]).
 - `[Frage]` WorldTime am Gerät noch ungetestet: RTC abstecken (Erkennung „fehlt“, Prüfung jede Minute, Wiederkehr ohne Neustart), Kaltstart ohne Strom, beibehaltene Systemzeit nach Reset ohne RTC (PoC), Drift der RTC gegen NTP über mehrere Tage. Die RTC ist am Testgerät gerade verlötet ([[arch_worldtime]]).
+- `[Frage]` Light Sleep: Das Wecken durch einen Timer (der nächtliche Zeitabgleich um 02:00, `wakes`) ist am Gerät noch ungetestet; Tasten und serielle Eingabe wecken nachweislich ([[arch_firmware]]).
 - `[Frage]` Heap nach WLAN-Zyklen: Der erste `time ntp` kostet einmalig 5–9 KB Heap, jeder weitere rund 32 B. Über viele Zyklen beobachten, ob das ein Leck ist ([[arch_wlan]]).
 
 - `[Frage]` Windows-Programme aus `System32` stehen in der aktivierten Sitzung vor MSYS2 (15 gleichnamige: `find`, `sort`, `tar`, `curl`, `timeout`, `more`, `tree`, `whoami`, `hostname`, `expand`, `ftp`, `klist`, `reset`, `edit`, `cmd`); Bazel erbt diesen PATH, künftige Bash-Genrules könnten die falschen Programme erwischen (`--incompatible_strict_action_env` bzw. `--action_env=PATH`), `tools/ps/esp-env.ps1`.
@@ -78,7 +100,7 @@ _(leer)_
 
 ## Aufräumen
 
-- `[Aufräumen]` PoC 1: Der Spieltakt „gametick“ läuft nach dem Ende (Geist/Engel) weiter und loggt alle 5 s `ui: tick ignored in ROOM`; am Ende anhalten (`src/app.cpp`).
+- `[Aufräumen]` [[arch_firmware]] ist über der Grenze von rund 400 Zeilen; den Abschnitt „Ruhezustand und Light Sleep“ (oder Tasten und Konsole) als eigene arch-Note abtrennen ([[doc-guide]]).
 - `[Aufräumen]` `src/app.cpp` ruft noch IDF direkt (esp_timer für die Scheduler-Zeit, Heap-Abfragen und Linker-Symbole in `reportMemory`); nach `src/hal/system` verschieben, z. B. `sys::uptimeUs()` und `sys::heapInfo()` (Fragerunde V, V4 in [[decisions]]).
 
 
@@ -86,7 +108,6 @@ _(leer)_
 - `[Aufräumen]` WorldTime: die Register-Logik des DS3231 (BCD, 12/24 h, Jahrhundert-Bit, OSF) als Codec in den Kern legen und auf dem Host testen; das Adapter-Ziel `:esp32` nur ans IDF statt an `//libs/arduino_esp32` hängen (`libs/WorldTime`).
 - `[Aufräumen]` Zeitzone als Define in `h/app_config.h` statt fest `kEuropeBerlin` in `src/timekeeping.cpp`; Konsolenbefehle als Tabelle in `src/core/cmdline` statt if-Kette in `src/commands.cpp`.
 
-- `[Aufräumen]` LUXEL enthält noch das Bild `ScreenSetClock` („Uhr stellen“, `libs/LUXEL/LUXEL/Assets.h`, `Art.cpp`); die Firmware braucht es nicht mehr. Mit dem Grafik-Entwickler klären, ob es entfällt.
 
 - `[Aufräumen]` `DATUM_OK` (Ausnahme für `review-<Datum>`-Referenzen) in `docs/_hooks/check_links.py` ist ohne Reviews toter Code.
 - `[Aufräumen]` Python-Installation und `penv`-Pakete (z. B. pyserial) sind nicht von Bazel verfolgt, nur über `python_version` und `esptool_version` abgesichert (`tools/esp/esp_tools.bzl`).

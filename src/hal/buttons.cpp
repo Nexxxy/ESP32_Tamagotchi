@@ -17,6 +17,7 @@ constexpr const char* kNames[kCount] = {"L", "M", "R"};
 input::Debouncer g_debounce[kCount];
 input::VirtualButtons g_virtual(kPollMs);  // presses and holds injected by the serial console
 uint8_t g_virtualHeld = 0;                 // virtual hold of the last poll()
+bool g_swallow = false;                    // the press that woke the device is not reported (see swallowPress())
 
 }  // namespace
 
@@ -38,9 +39,15 @@ void init() {
 
 uint8_t poll() {
     uint8_t pressed = 0;
+    bool anyDown = false;  // a real button is down (raw) or still counted as held (debounced)
     for (int i = 0; i < kCount; ++i) {
         const bool low = gpio_get_level(static_cast<gpio_num_t>(kPins[i])) == 0;
         if (g_debounce[i].update(low)) pressed |= mask(static_cast<Button>(i));
+        if (low || g_debounce[i].pressed()) anyDown = true;
+    }
+    if (g_swallow) {
+        pressed = 0;  // the real presses until all real buttons are up again
+        if (!anyDown) g_swallow = false;
     }
     pressed |= g_virtual.takePresses();
     g_virtualHeld = g_virtual.step();
@@ -54,6 +61,8 @@ uint8_t held() {
     }
     return bits;
 }
+
+void swallowPress() { g_swallow = true; }
 
 void injectPress(uint8_t buttonMask) { g_virtual.press(buttonMask); }
 

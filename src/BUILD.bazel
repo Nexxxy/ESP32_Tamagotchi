@@ -23,11 +23,13 @@
 #              Check: tools/ps/verify-image.ps1 (bootloader.bin against the PlatformIO
 #              reference, partitions.bin against the own CSV; the golden firmware.bin
 #              belongs to the reference sketch only; a different firmware.bin is expected).
-#   :flash     esp32_flash (//tools/esp:flash.bzl): flashes the files of :image with
-#              esptool write_flash like PlatformIO (baud rate 460800). Port from --port or
-#              ESP_PORT (setup.ps1), otherwise abort. A running debugMonitor (DBGMON_URL)
-#              releases the port for that and takes it back afterwards (flash hook, see
-#              tools/esp/flash_monitor.py.tpl).
+#   :flash     esp32_flash (//tools/esp:flash.bzl): flashes the files of :image (baud rate
+#              460800). Port from --port or ESP_PORT (setup.ps1), otherwise abort. A running
+#              debugMonitor (DBGMON_URL) that can flash lets the daemon do it with its own
+#              esptool (POST /api/flash, progress in the console); otherwise (or with
+#              --local) esptool write_flash like PlatformIO, the daemon releasing the port
+#              for that and taking it back afterwards (flash hook). See
+#              tools/esp/flash_monitor.py.tpl.
 #   :monitor   esp32_monitor: if the debugMonitor runs, shows the live lines of the project
 #              (.dbgmon.json) through its REST API and does not open the port. Otherwise a
 #              serial monitor (pyserial miniterm) at 115200 baud (= APP_SERIAL_BAUD in

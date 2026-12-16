@@ -37,6 +37,19 @@ public:
     // Backlight on/off (plain GPIO, no dimming yet).
     void setBacklight(bool on);
 
+    // Display off for the light sleep of the device: backlight off, display off (DISPOFF) and the panel in its
+    // sleep mode (SLPIN); the panel RAM keeps the picture. Wait for the last picture to be sent first (the
+    // frame timer stopped). While asleep acquire() returns nullptr, so nothing is sent (the renderer then
+    // draws the whole screen at the next draw). Does nothing if the display is not ready or already asleep.
+    void sleep();
+
+    // Back from sleep(): leaves the sleep mode (SLPOUT, with the waiting time the controller needs: 120 ms
+    // after SLPIN and 120 ms before the next command), display on, backlight on. The caller redraws the
+    // whole screen (visu::invalidate()). Does nothing if not asleep.
+    void wake();
+
+    bool asleep() const { return asleep_; }
+
     // luxel::SceneOutput
     uint16_t* acquire() override;
     void window(int x, int y, int w, int h) override;
@@ -51,6 +64,8 @@ private:
 
     bool ready_ = false;
     bool busInitialized_ = false;
+    bool asleep_ = false;               // sleep() was called and wake() not yet
+    int64_t sleptAtUs_ = 0;             // esp_timer time of sleep()
     esp_lcd_panel_io_handle_t io_ = nullptr;
     esp_lcd_panel_handle_t panel_ = nullptr;
     SemaphoreHandle_t free_ = nullptr;  // counting: number of DMA buffers not in flight (0..2)

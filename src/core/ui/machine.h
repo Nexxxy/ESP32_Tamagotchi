@@ -1,38 +1,58 @@
-// Screen state machine of the UI (namespace ui), PoC 1: two screens, egg selection and room.
-// Platform neutral (no Arduino/IDF, no heap, no exceptions); tested on the PC in //tools/fw:test.
+// Screen state machine of the UI (namespace ui), PoC 2: egg selection, room, status view, action
+// menu and display off. Platform neutral (no Arduino/IDF, no heap, no exceptions); tested on the PC
+// in //tools/fw:test.
 //
-// The app turns buttons and timers into Events and calls handle(); the machine changes the
-// screen and the pet model (pet::Pet) and reports what changed, so the app logs and updates visu
-// only then. Behaviour (state machine tools/html-helper/poc1_state_machine.md):
-//   EggSelect  ring of three eggs (cat, dog, owl), start on the cat; R next, L previous, M picks
-//              the egg: the pet starts as an egg and the screen changes to Room.
-//              Hold L+R and Tick do nothing here.
-//   Room       Tick: one step of the pet; L, M, R do nothing; Hold L+R resets, but only when the
-//              pet is at its end (ghost or angel): no pet, back to EggSelect with the cat.
+// The app turns buttons and timers into Events and calls handle(); the machine changes the screen
+// and the pet model (pet::Pet) and reports what changed, so the app logs and updates visu only
+// then. The pet itself runs independently of the UI (the app calls pet::Pet::advance()); the
+// machine only starts and resets it.
 //
-// This is a plain switch on purpose: with two screens a table would be more code than logic. It
-// becomes table driven (screen x event) in PoC 2, when the action menu and more screens come.
+// The behaviour is a table (screen x event x condition -> action, target screen) in machine.cpp,
+// written to be read against the state machine diagram tools/html-helper/poc2_state_machine.md.
+// Summary:
+//   EggSelect   ring of three eggs (cat, dog, owl); L previous, R next, M starts the pet -> Room.
+//   Room        L -> Status and M -> ActionMenu (cursor on Play), both only while the pet lives (not
+//               at its end); R does nothing; Hold L+R resets (no pet, EggSelect on the cat), only at
+//               the end of the pet.
+//   Status      L, M, R -> Room.
+//   ActionMenu  ring of six entries (Play, Feed, Clean, Bath, Medicine, Back); L previous, R next;
+//               M on an entry -> Room, the entry is reported (no effect yet); M on Back -> Room.
+//   DisplayOff  L, M, R and Wake -> Room (pet present) or EggSelect with the egg cursor kept (no
+//               pet). The press does nothing else.
+//   every screen except DisplayOff: IdleTimeout -> DisplayOff (the screen is not remembered).
+// Everything not listed has no effect (Result::any() is false).
 #pragma once
 
 #include <cstdint>
 
 #include "src/core/pet/pet.h"
 #include "src/core/ui/ring_menu.h"
+#include "src/visu/image_id.h"
 
 namespace ui {
 
-enum class Screen : uint8_t { EggSelect, Room };
+enum class Screen : uint8_t { EggSelect, Room, Status, ActionMenu, DisplayOff };
 
-// What the app feeds in: the three presses, the hold of L+R (5 s, from input::HoldDetector) and
-// the game tick (PoC 1: every 5 s).
-enum class Event : uint8_t { L, M, R, HoldLR, Tick };
+// What the app feeds in: the three presses, the hold of L+R (5 s, from input::HoldDetector), the
+// idle timeout (no press for the idle time) and a wake without a press (serial input, wake timer).
+enum class Event : uint8_t { L, M, R, HoldLR, IdleTimeout, Wake };
+
+// The entries of the action menu, in ring order. The values are the cursor positions.
+enum class MenuItem : uint8_t { Play, Feed, Clean, Bath, Medicine, Back };
+constexpr uint8_t kMenuItemCount = 6;
+
+// The picture of a menu entry (MENU_PLAY .. MENU_BACK of visu/image_id.h).
+visu::ImageId menuImage(MenuItem item);
 
 // What one handle() call changed.
 struct Result {
     bool screenChanged = false;     // the screen is a different one
-    bool selectionChanged = false;  // the egg cursor moved (EggSelect)
-    bool petChanged = false;        // the pet was started, stepped or removed
-    bool any() const { return screenChanged || selectionChanged || petChanged; }
+    bool selectionChanged = false;  // a ring cursor moved (egg selection or action menu)
+    bool petChanged = false;        // the pet was started or removed
+    bool woke = false;              // the display is on again (DisplayOff left)
+    bool menuItemChosen = false;    // M on a menu entry other than Back (the entry has no effect yet)
+    MenuItem chosenItem = MenuItem::Play;  // the entry; valid only with menuItemChosen
+    bool any() const { return screenChanged || selectionChanged || petChanged || woke || menuItemChosen; }
 };
 
 class Machine {
@@ -45,15 +65,19 @@ public:
     Result handle(Event event);
 
     Screen screen() const { return screen_; }
-    // The egg under the cursor.
+    // The egg under the cursor (kept while the display is off).
     pet::Species selectedEgg() const { return static_cast<pet::Species>(eggs_.cursor()); }
-    // Node name of the state machine diagram: "EGG_CAT", "EGG_DOG", "EGG_OWL" (EggSelect) or "ROOM".
+    // The menu entry under the cursor (the cursor goes back to Play when the menu is opened).
+    MenuItem menuItem() const { return static_cast<MenuItem>(menu_.cursor()); }
+    // Node name of the state machine diagram: "EGG_CAT", "EGG_DOG", "EGG_OWL" (EggSelect), "ROOM", "STATUS",
+    // "MENU_PLAY", "MENU_FEED", "MENU_CLEAN", "MENU_BATH", "MENU_MEDICINE", "MENU_BACK" (ActionMenu) or "DISPLAY_OFF".
     const char* screenName() const;
 
 private:
     pet::Pet& pet_;
     Screen screen_ = Screen::EggSelect;
     RingMenu eggs_{kEggCount};
+    RingMenu menu_{kMenuItemCount};
 };
 
 }  // namespace ui

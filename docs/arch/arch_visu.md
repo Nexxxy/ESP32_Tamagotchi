@@ -88,8 +88,8 @@ Anzeige ([[spec_visu]]).
   gleichen Werten tut es nichts) und startet die Animation neu, damit das neue
   Tier mit seiner eigenen Gehgeschwindigkeit läuft.
 - **Nicht unterstützt:** Was `visu` noch nicht an LUXEL anbindet (`setStage`,
-  `showAngel`, Türzettel, Statusbalken, Symbole, Menüs, Screens, die
-  Tierzustände außer `Idle` und `Walking` über `setPetState`), ist ein Stub: Der
+  `showAngel`, Türzettel, Symbole, die weiteren Menüs `showMenu`, Screens außer
+  `Room`, die Tierzustände außer `Idle` und `Walking` über `setPetState`), ist ein Stub: Der
   Aufruf liefert `false` und ändert nichts. Sobald es dazukommt, ändert sich nur
   `visu.cpp`. Die Regel, dass es außerhalb von LUXEL keinen Zeichencode gibt, steht
   in [[decisions]].
@@ -111,6 +111,26 @@ Anzeige ([[spec_visu]]).
   Hinweis auf die Tasten L und R. Das Tier muss mit `setPet` für diese Art
   gesetzt sein (das Ei übernimmt seine Merkmale aus dem Seed). `showPetImage` führt
   wieder ins Zimmer.
+- **Schlüpfen:** `showPetImage(<ART>_EGG_HATCH)` zeigt im Zimmer die LUXEL-Animation
+  `PetState::Hatching` der Stufe Ei (drei Phasen); sie läuft einmal von vorn, wenn das Bild
+  dorthin wechselt.
+- **Ansichten und Namensliste:** Es gibt vier Ansichten (`View`): Ei-Auswahl, Aktionsmenü,
+  Status-Ansicht und Zimmer; `tick` baut die der gewählten Ansicht neu auf. Die flache Bild-ID
+  (`src/visu/image_id.h`) ist die führende Liste aller Code-Namen des Spiels; für alles, was
+  kein Tierbild ist (Icons, Menü-Einträge), hält `visu.cpp` eine Tabelle
+  `kOtherImages`: Code-Name → LUXEL-Bild (und der deutsche Name eines Menü-Eintrags), eine Zeile
+  je ID in der Reihenfolge des Enums (`static_assert`). LUXEL behält seine eigenen Namen;
+  was LUXEL noch nicht hat, ist ein Platzhalter in `visu`.
+- **Aktionsmenü (`showActionMenu`):** gleicher Aufbau wie die Ei-Auswahl (Dunkelblau, „<“ und
+  „>“ an den Seiten, Name darunter). Das Icon soll auf 300 % stehen; LUXEL zeichnet Bilder nur
+  in ihrer eigenen Größe (`Scene::image` ohne Faktor). Bis LUXEL skalieren kann (bestellt,
+  [[todo#Bestellungen]]), zeichnet `visu` einen Rahmen von 144 px (gelber 2-px-Rand, blaue
+  Füllung) mit dem unskalierten 48-px-Icon in der Mitte; die Pfeile stehen mittig am Rahmen.
+- **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
+  `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
+  Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
+  `StatusView::sick`. Keine Hygiene-Zeile. Die Icons sind LUXEL-Platzhalter, bis die bestellten
+  Motive da sind.
 - **Debug-Text:** `showText` zeigt eine kleine Zeile (Maßstab 1, höchstens 24 Zeichen,
   weiß auf Schwarz) unten rechts der Häufchen und unter dem Tierkasten, im Zimmer wie
   auf dem Ei-Bildschirm. Sie dient dazu, jeden Schritt am Gerät zu prüfen.
@@ -148,7 +168,9 @@ seit dem letzten Lauf, behält den Rest unter einer Millisekunde und ruft
 Schritt; bei 50 ms Takt ist das nur nach einem sehr langen Rückruf in Gefahr.
 Hat sich seit dem letzten Bild nichts geändert, sendet `tick` nichts und liefert
 `false`. Der Timer zählt die gesendeten Bilder und die längste Dauer eines Takts
-für die Sekundenzeile ([[arch_firmware#Log-Zeilen]]).
+für die Sekundenzeile ([[arch_firmware#Log-Zeilen]]). Solange das Display aus ist, hält
+der Timer an; beim Wecken erzwingt `invalidate()` das ganze Bild
+([[arch_firmware#Ruhezustand und Light Sleep]]).
 
 ## Speicher
 

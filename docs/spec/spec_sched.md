@@ -48,7 +48,8 @@ nur ganze Sekunden, beides taugt nicht für Timer. Es gibt keine Timer nach der 
 
 `Options`: `name` (nur für die Diagnose; ein Literal, es muss den Timer
 überleben), `priority` (höher läuft zuerst), `group` (0 = keine Gruppe),
-`wakes` (nur wachhaltende Timer zählen bei `nextWakeMs(true)`), `offsetMs`
+`wakes` (nur weckende Timer zählen bei `nextWakeMs(true)`; so bestimmt der nächste
+weckende Timer, wie lange das Gerät im Light Sleep bleibt), `offsetMs`
 (Aufschlag auf die erste Fälligkeit).
 
 ## Reihenfolge und Taktung
@@ -106,7 +107,9 @@ Alle Aufrufe sind auch **im Rückruf** erlaubt, auch auf den laufenden Timer:
 ganze Millisekunden **aufgerundet**; 0, wenn schon etwas fällig ist; `kNever`
 (`0xFFFFFFFF`), wenn nichts ansteht (ein sehr großer Wert wird auf `kNever − 1`
 begrenzt). Mit `wakingOnly` zählen nur Timer mit `options.wakes`. Das ist die
-Zahl, mit der die Schleife wartet ([[arch_firmware#Hauptschleife]]).
+Zahl, mit der die Schleife wartet: wach mit allen Timern (`nextWakeMs()`), im Light
+Sleep nur mit den weckenden (`nextWakeMs(true)`, [[arch_firmware#Ruhezustand und Light Sleep]]);
+Details der Schleife: [[arch_firmware#Hauptschleife]].
 
 ## Diagnose
 
@@ -127,4 +130,4 @@ zusammengefasste Läufe und sehr große Zeitsprünge, 64-Bit-Zeit,
 Wechsel-Timer, Löschen und Neustarten im eigenen und in fremden Rückrufen,
 Anlegen im Rückruf, Platzwiederverwendung, veraltete Handles und Generationsüberlauf,
 voller Pool, fehlender Rückruf, Gruppen, `nextWakeMs` (Aufrunden, nur
-wachhaltende Timer), Startversatz und Diagnose. Bedienung: [[howto_build_flash#Fachtests ausführen]].
+weckende Timer), Startversatz und Diagnose. Bedienung: [[howto_build_flash#Fachtests ausführen]].

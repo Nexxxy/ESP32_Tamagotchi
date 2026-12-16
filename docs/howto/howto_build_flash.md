@@ -70,16 +70,24 @@ Den Simulator prüft `bz run //tools/sim:test` ([[howto_pflege_sim]]).
 ### Flashen
 
 1. Einen offenen miniterm-Monitor schließen (der Port ist exklusiv). Der
-   debugMonitor muss nicht geschlossen werden; das Ziel gibt ihm den Port frei.
+   debugMonitor muss nicht geschlossen werden; das Ziel übernimmt den Port-Wechsel.
 2. Trockenlauf: `bz run //src:flash '--' --dry-run` — zeigt Port, Dateien und
    Kommandozeile, startet nichts und öffnet keinen Port. Mit laufendem
-   debugMonitor zeigt er zusätzlich Projekt, Board (`own`, `other`, `unknown`) und
-   die Schritte `release`/`mark`/`acquire`.
+   debugMonitor zeigt er zusätzlich Projekt, Board (`own`, `other`, `unknown`), den
+   **gewählten Weg samt Grund** (Daemon-Flash oder eigenes esptool mit Port-Freigabe) und
+   dessen Schritte: bei Daemon-Flash den Request, sonst `release`/`mark`/`acquire`.
 3. Flashen: `bz run //src:flash` — nimmt den Port aus `ESP_PORT` und flasht mit
-   460800 Baud.
+   460800 Baud. Mit laufendem debugMonitor, der das Projekt kennt und selbst flashen kann,
+   flasht der **Monitor** mit seinem eigenen esptool (das Ziel zeigt den Fortschritt, am
+   Terminal als Balken, sonst je 10 %) und startet das Board danach neu; sonst flasht das
+   Ziel mit dem eigenen esptool, nachdem der Monitor den Port freigegeben hat.
 4. Anderen Port angeben: `bz run //src:flash '--' --port COM5`
 5. Andere Baudrate: `bz run //src:flash '--' --baud 115200`
-6. Hilfe: `bz run //src:flash '--' --help`
+6. Daemon-Flash umgehen (eigenes esptool mit Port-Freigabe): `bz run //src:flash '--' --local`
+7. Hilfe: `bz run //src:flash '--' --help`
+
+Strg+C beendet beim Daemon-Flash nur das Mitlesen (Exit 130); der Flash läuft im
+Monitor zu Ende.
 
 ### Monitor
 
@@ -122,18 +130,27 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 4. **Tasten und Ablauf:**
    - Ei-Auswahl: R blättert weiter (Kätzchen → Hund → Eule → Kätzchen), L zurück, M
      wählt das Ei und wechselt ins Zimmer.
-   - Zimmer: Alle 5 s kommt der nächste Schritt (Ei → Baby → Kind → Jugendlicher →
-     Erwachsener, dort nacheinander alle Zustände, → Großer → Geist). L, M und R tun
-     dort nichts.
+   - Zimmer: Das Ei liegt 5 s, schlüpft mit einer Animation und wächst dann alle 10 s einen
+     Schritt weiter (Baby → Kind → Jugendlicher → Erwachsener, dort nacheinander alle
+     Zustände, → Großer → Geist). Der Ablauf geht auch in Menü und Status-Ansicht weiter.
+   - Zimmer, solange das Tier lebt: L öffnet die Status-Ansicht (vier Balken mit Icon und
+     Prozent, das Thermometer nur beim kranken Tier; jede Taste führt zurück), M das
+     Aktionsmenü (großes Icon mit Name, R blättert weiter, L zurück; M auf einem Eintrag
+     oder „Zurück“ führt ins Zimmer, ohne Wirkung). R tut nichts.
+   - Ruhezeit: Nach `APP_IDLE_TIMEOUT_S` Sekunden ohne Taste (Testwert 20 s) geht das
+     Display aus, das Gerät schläft. Eine Taste weckt es (der Druck tut sonst nichts), ebenso
+     eine Zeile über die serielle Schnittstelle (`wake`); danach zeigt das Display das Zimmer
+     mit dem inzwischen weitergelaufenen Tier.
    - Am Ende (Geist) führt L und R zusammen 5 s gehalten zurück zur Ei-Auswahl.
-   - Jeder Druck mit Wirkung und jeder Schritt schreibt genau eine Zeile `ui: …` ins
-     Log; bleibt sie aus, stimmt die Zuordnung der Pins nicht
+   - Jeder Druck mit Wirkung und jeder Schritt schreibt genau eine Zeile `ui: …` bzw.
+     `game: …` ins Log; bleibt sie aus, stimmt die Zuordnung der Pins nicht
      ([[arch_hardware#Pinbelegung]]). Wegen der Platzhalter sieht „schmutzig“ aus wie
-     das normale Tier mit dem Wort „DIRTY“, der Geist wie der Engel mit dem Wort „GEIST“.
+     das normale Tier mit dem Wort „DIRTY“, der Geist wie der Engel mit dem Wort „GEIST“;
+     das Menü-Icon steht in einem Rahmen, die Status-Icons sind LUXEL-Platzhalter.
 5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
-   `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|alive" --last 50`. Erwartet:
-   beim Start `game: PoC 1 started, screen=EGG_CAT`, nach jedem Druck bzw. Schritt eine
-   `ui: …`-Zeile und jede Sekunde `alive #<n> screen=… pet=… frames=…
+   `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|alive" --last 50`. Erwartet:
+   beim Start `game: PoC 2 started, screen=EGG_CAT idle=<n> s`, nach jedem Druck bzw. Schritt eine
+   `ui: …`- bzw. `game: …`-Zeile und jede Sekunde `alive #<n> screen=… pet=… frames=…
    max_frame_us=… heap=…`; `heap` bleibt über den Betrieb stabil, `max_frame_us`
    ist der längste Bildtakt der letzten Sekunde.
    - Weitere Zeilen zum Start: `.\tools\ps\dbgmon.ps1 lines --grep "heap|display:|buttons:" --last 20`.
@@ -153,10 +170,13 @@ Der Nutzer sendet sie über ein Terminal oder `dbgmon send` ([[arch_firmware#Kon
 - Halten: `.\tools\ps\dbgmon.ps1 send ">L+R 5s"` (Reset im Geist-Zustand), `">M 6s"`.
 - Im Log antworten `command: press R` bzw. `command: hold L+R 5000 ms` und danach die
   `ui:`-Zeile; ein Syntaxfehler gibt die Warnung `command: usage: …`.
+- Schläft das Gerät, weckt eine Zeile über die serielle Schnittstelle: `.\tools\ps\dbgmon.ps1
+  send "wake"`. Die ersten Zeichen gehen beim Wecken verloren; `wake` tut selbst nichts, danach
+  kommen die echten Befehle ([[arch_firmware#Ruhezustand und Light Sleep]]).
 
 #### Automatischer Test des Spielablaufs
 
-`.\tools\ps\test-poc1.ps1` fährt den Ablauf selbst durch und prüft jeden Schritt am
+`.\tools\ps\test-poc2.ps1` fährt den Ablauf selbst durch und prüft jeden Schritt am
 Log des Boards (nur über den Wrapper `tools/ps/dbgmon.ps1`, es öffnet keinen COM-Port).
 Es **sendet ans Board**, deshalb startet es der Nutzer.
 
@@ -164,19 +184,30 @@ Voraussetzungen: debugMonitor läuft, die Firmware ist geflasht, das Board gehö
 Projekt (`board: own`) und ist verbunden.
 
 Geprüft wird, in dieser Reihenfolge: Neustart (`reboot`, Startzeile
-`game: PoC 1 started, screen=EGG_CAT`), einmal durch alle Eier (`>R` dreimal), das Kätzchen-Ei
-wählen (`>M`, `ROOM pet=CAT_EGG`), alle Schritte des Tieres bis `CAT_GHOST` (Text exakt,
-Abstand der Board-Zeitstempel 5000 ms mit Toleranz), Reset (`>L+R 5s`, 5 s nach dem Befehl),
-wieder einmal durch alle Eier, keine Warnungen oder Fehler des Boards seit dem Start. Die
-Laufzeit bestimmt der 5-s-Takt des Tieres.
+`game: PoC 2 started, screen=EGG_CAT idle=<n> s`), einmal durch alle Eier (`>R` dreimal), das
+Kätzchen-Ei wählen (`>M`, `ROOM pet=CAT_EGG`, Zeit null des Tieres), Schlüpfen und Baby zur
+erwarteten Zeit, Aktionsmenü (öffnen, mit `>R` im Kreis, mit `>L` zurück, Eintrag ohne
+Wirkung, „Zurück“), das Tier läuft im Menü weiter, Status-Ansicht (`>L`, `>R`), die Ruhezeit
+(`ui: idle -> DISPLAY_OFF`, `power: sleep`), Wecken über die serielle Schnittstelle (`wake`:
+`power: wake … (uart)`, `game: catch-up …` mit dem zur Uhr passenden Bild, `ui: wake -> ROOM`),
+erneut schlafen bis nach dem Ende der Zeitachse und wecken (das Bild muss `CAT_GHOST` sein), Reset
+(`>L+R 5s`), wieder einmal durch alle Eier, keine Warnungen oder Fehler des Boards seit dem
+Start. Der Soll-Zustand zu jeder Zeit folgt der Zeitachse des Tieres
+([[spec_state_machine#Zeitachse (Vorführung)]]); die Zeitstempel des Boards müssen im Schlaf
+weiterlaufen (Vergleich mit der Uhr des Rechners). Der Test dauert einige Minuten (die Zeitachse
+des Tieres bestimmt die Laufzeit).
 
 | Parameter | Bedeutung |
 |---|---|
 | `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
-| `-TickTimeoutS` | Wartezeit je Schritt des Tieres (Standard 8 s) |
+| `-IdleS` | Ruhezeit der Firmware in Sekunden, nur mit `-NoReboot` (sonst steht sie in der Startzeile; Standard 20) |
+| `-SleepWaitS` | Sekunden, die das Gerät vor dem ersten Wecken schläft (Standard 30) |
+| `-SkipGhost` | den langen Teil bis zum Geist samt Reset überspringen |
 | `-BootTimeoutS` | Wartezeit auf die Startzeile nach dem Neustart (Standard 20 s) |
 | `-StepTimeoutS` | Wartezeit auf die Antwort eines Tastenbefehls (Standard 3 s) |
-| `-ToleranceMs` | erlaubte Abweichung der Zeitstempel von 5000 ms (Standard 100) |
+| `-ToleranceMs` | erlaubte Abweichung der Zeitstempel von der Zeitachse (Standard 150) |
+| `-IdleToleranceMs` | erlaubte Abweichung von Ruhezeit und Haltezeit (Standard 500) |
+| `-ClockToleranceMs` | erlaubte Abweichung der Zeitstempel des Boards von der Uhr des Rechners über den Schlaf (Standard 3000) |
 
 Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen (die Ausgabe nennt ihn), 2 =
 debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts gesendet).
@@ -247,6 +278,8 @@ Grenzen der Eingabe: SSID bis 32 Zeichen; Passwort bis 63 Zeichen (Passphrase) o
 5. Lib-Kopie prüfen: `.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`.
 6. Ohne den Monitor `DBGMON_URL=off` setzen, um die Anbindung der Ziele
    auszuschalten (Flash und Monitor laufen dann direkt über den Port).
+7. Ob der Monitor selbst flashen kann, zeigt der Trockenlauf des Flash-Ziels
+   ([[#Flashen]]); `--local` erzwingt den Weg mit eigenem esptool.
 
 ### Port festlegen
 
@@ -274,6 +307,11 @@ Grenzen der Eingabe: SSID bis 32 Zeichen; Passwort bis 63 Zeichen (Passphrase) o
   Board doch zu diesem Projekt, den Nutzer entscheiden lassen:
   `bz run //src:flash '--' --force-flash` ordnet es zu und flasht (nur für diesen
   Aufruf).
+- **Flash über den Monitor: Exit 1 (`flash_running` bzw. `port_flashing`):** Am Port läuft
+  schon ein Flash; abwarten, kein Rückfall auf das eigene esptool. **Exit 3:** Der Monitor war
+  länger als etwa 3 s nicht erreichbar, der Stand des Flashs ist unbekannt; Monitor und Board
+  prüfen, bei Bedarf erneut flashen. Scheitert der Daemon-Flash schon vor dem Start (z. B.
+  `esptool_missing`), flasht das Ziel selbst weiter.
 - **Monitor: „keine .dbgmon.json" (Exit 1):** mit laufendem debugMonitor braucht
   das Ziel ein Projekt. `dbgmon init` im Repo ausführen oder `dbgmon tail -f -p
   <Projekt>` nutzen.

@@ -58,17 +58,21 @@ und fragt nach (`[J]a / [s]überspringen / [a]bbrechen`; bei einem Fehler `[w]ie
    bricht das Skript mit dem Hinweis ab, zuerst `deactivate-esp` auszuführen.
 3. Flash: Das Skript bestimmt den Port (`-Port`, sonst `ESP_PORT` aus `.env.local.ps1`,
    sonst `ESP_PORT` der Sitzung, sonst Erkennung über die Windows-Geräteliste), macht
-   immer zuerst den Trockenlauf `bz run //src:flash '--' --dry-run` und fragt dann
-   `Jetzt flashen? [j/N]` (Standard: nein). Ein Flash-Ziel mit Exit 5 (`device_owned`)
-   wird erkannt und nicht wiederholt; `--force-flash` nur auf ausdrückliche Anweisung
-   des Nutzers.
+   immer zuerst den Trockenlauf `bz run //src:flash '--' --dry-run` (er nennt auch den
+   gewählten Weg) und fragt dann `Jetzt flashen? [j/N]` (Standard: nein). Den Flash-Weg
+   wählt das Flash-Ziel selbst: Kann der laufende debugMonitor flashen (Projekt bekannt,
+   Schlüssel `flash` im Handshake), flasht er mit seinem eigenen esptool und zeigt den
+   Fortschritt; sonst gibt er den Port frei und das Ziel flasht mit eigenem esptool
+   ([[arch_build_firmware#debugMonitor-Anbindung]]). Ein Flash-Ziel mit Exit 5
+   (`device_owned`) wird erkannt und nicht wiederholt; `--force-flash` nur auf
+   ausdrückliche Anweisung des Nutzers.
 4. debugMonitor: Das Skript startet ihn nie und ruft weder die `dbgmon`-CLI noch den
-   Wrapper auf, sondern liest nur per REST (`GET /api/handshake` mit `version=0.6.0` und
+   Wrapper auf, sondern liest nur per REST (`GET /api/handshake` mit `version=0.6.1` und
    `project=<id aus .dbgmon.json>`, `/api/lines`, `/api/wait`). Der
    Handshake wird ausgewertet:
    - `board` = `own`: weiter; `unknown`: Hinweis (ein Flash über `bz run //src:flash`
      trägt das Board bei diesem Projekt ein; alternativ `dbgmon identify`, `assign`);
-   - `board` = `other`: kein echter Flash angeboten, der Flash-Hook würde mit Exit 5
+   - `board` = `other`: kein echter Flash angeboten, das Flash-Ziel würde mit Exit 5
      verweigern; `null`: das Projekt hat im Monitor keinen Port;
    - `spec_changed`: Hinweis, die Spec neu zu lesen und `lib check` auszuführen;
      `breaking`: die Prüfung wird übersprungen.

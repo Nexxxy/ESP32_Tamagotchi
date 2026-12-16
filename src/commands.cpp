@@ -17,8 +17,16 @@ namespace {
 
 cmdline::LineReader g_reader;
 
+// After a wake by the serial port the first characters of the line that woke the chip are lost, so the line that
+// follows may be cut ("wake" arrives as "ke"). For this long after the wake an unknown line is no warning.
+constexpr uint32_t kUartWakeGraceMs = 200;
+bool g_graceActive = false;
+uint32_t g_graceStartMs = 0;
+
+bool inGrace() { return g_graceActive && static_cast<uint32_t>(millis() - g_graceStartMs) < kUartWakeGraceMs; }
+
 void help() {
-    Log::info << "commands: time | time ntp | reboot | panic | >L >M >R | >L+R 5s | help" << Log::endd;
+    Log::info << "commands: time | time ntp | reboot | panic | wake | >L >M >R | >L+R 5s | help" << Log::endd;
 }
 
 // Buttons of a mask as text ("L", "L+R", "L+M+R").
@@ -37,7 +45,11 @@ void maskText(uint8_t mask, char* out, size_t size) {
 void buttonCommand(const char* line) {
     input::ButtonCommand cmd;
     if (!input::parseButtonCommand(line, cmd)) {
-        Log::warn << "command: usage: >L | >M | >R | >L+R 5s" << Log::endd;
+        if (inGrace()) {
+            Log::debug << "command: unreadable button command right after a serial wake, ignored" << Log::endd;
+        } else {
+            Log::warn << "command: usage: >L | >M | >R | >L+R 5s" << Log::endd;
+        }
         return;
     }
     char keys[8];
@@ -79,8 +91,12 @@ void dispatch(char* line) {
         Serial.flush();
         delay(50);
         abort();
+    } else if (cmdline::equals(w[0], "wake")) {
+        Log::debug << "command: wake (no action: the serial line itself wakes the device from light sleep)" << Log::endd;
     } else if (cmdline::equals(w[0], "help")) {
         help();
+    } else if (inGrace()) {
+        Log::debug << "command: unknown line (" << static_cast<unsigned long>(lineLen) << " chars) right after a serial wake, ignored" << Log::endd;
     } else {
         // Never echo the content: a password typed by mistake must not end up in the log.
         Log::warn << "command: unknown (" << static_cast<unsigned long>(lineLen) << " chars)" << Log::endd;
@@ -109,10 +125,16 @@ void poll(void*) {
 
 }  // namespace
 
+void noteUartWake() {
+    g_graceActive = true;
+    g_graceStartMs = millis();
+    g_reader.wipe();  // whatever half line was there
+}
+
 void init(sched::Scheduler& scheduler) {
     sched::Options opt;
     opt.name = "serial";
-    opt.wakes = true;
+    opt.wakes = false;  // does not wake the device from light sleep: the UART wakeup does that (src/hal/power)
     scheduler.every(kPollMs, &poll, nullptr, opt);
 }
 

@@ -11,6 +11,9 @@
 // Virtual buttons: the serial console (src/commands.cpp, ">R", ">L+R 5s") injects presses and holds with
 // injectPress()/injectHold(). poll() ORs them into its result and held() into the hold state, so the app
 // sees them exactly like the real buttons (src/core/input/virtual_buttons.h).
+//
+// Light sleep (src/hal/power): the three pins wake the device while it sleeps (GPIO wakeup, LOW level); the timer
+// "buttons" does not wake the device (its polls pile up and run once after the wake). swallowPress() keeps the waking press from counting as a button.
 #pragma once
 
 #include <cstdint>
@@ -35,6 +38,11 @@ uint8_t poll();
 // Debounced hold state of all buttons as a bit mask (mask(Button)): a bit is set while the button is
 // held down (really or by injectHold()). Valid as of the last poll().
 uint8_t held();
+
+// The press that woke the device from light sleep must only wake it. After a wake by a button, call this: poll()
+// then reports no real press (virtual presses still count) until all real buttons are up again, the press that is
+// still down (and not yet debounced) is swallowed. If no button is down at the next poll() it has no effect.
+void swallowPress();
 
 // Virtual buttons (serial console). injectPress(): the buttons in the mask count as pressed in the next poll().
 // injectHold(): the buttons in the mask count as held for ms (ceil(ms / kPollMs) polls); a virtual hold gives no

@@ -5,9 +5,10 @@
 # ESP32 (default) and, as a dependency of a host_cc_binary, for the PC. The panel geometry
 # comes from //src/hal:panel (header only, also platform neutral).
 #
-# image_id is the flat picture ID (cat/dog/owl x stage x state, 189 values) that the game core
-# hands over to visu: no LUXEL dependency, so the core and the PC tests can use it. visu splits
-# the ID into LUXEL stage and state (showPetImage).
+# image_id is the list of picture code names: the flat pet picture ID (cat/dog/owl x stage x
+# state, plus egg, hatch and endings) and the icon and menu entries. The game core hands it over
+# to visu: no LUXEL dependency, so the core and the PC tests can use it. visu splits the ID into
+# LUXEL stage and state (showPetImage).
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//src/core:core.bzl", "CORE_COPTS")

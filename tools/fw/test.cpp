@@ -9,8 +9,10 @@
 //                 serial button command (>L, >M, >R, >L+R 5s)
 //   test_worldtime.cpp  WorldTime lib (libs/WorldTime): calendar, time zones with DST, clock with fake sources
 //   test_cmdline.cpp  command line reader and word splitter (src/core/cmdline)
-//   test_pet.cpp    picture ID (src/visu/image_id.h) and pet model with the PoC 1 script (src/core/pet)
-//   test_ui.cpp     ring menu and screen machine (src/core/ui): egg selection, room, reset
+//   test_pet.cpp    picture ID incl. icons and menu entries (src/visu/image_id.h) and pet model with the PoC 2
+//                 timeline (src/core/pet): times of every change, advance(T) equals advance in pieces
+//   test_ui.cpp     ring menu and table-driven screen machine (src/core/ui): egg selection, room, status view,
+//                 action menu, display off and wake, reset; expectation matrix against the diagram
 // Exit code 0 = all green, 1 = at least one failure.
 
 #include <cstdio>

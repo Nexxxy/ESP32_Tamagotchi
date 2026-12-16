@@ -103,6 +103,23 @@ Erfolg tut nichts.
 
 `setBacklight(on)` schaltet nur ein und aus; Dimmen gibt es nicht.
 
+## Schlaf
+
+Für den Light Sleep des Geräts ([[arch_firmware#Ruhezustand und Light Sleep]]) schaltet die
+HAL das Panel ab und wieder an:
+
+- **`sleep()`:** Licht aus, Display aus (`DISPOFF`), dann das Panel in seinen Schlafmodus
+  (`SLPIN`); das Panel-RAM behält das Bild. Der Befehl wartet, bis die noch eingereihten
+  Übertragungen fertig sind; der Aufrufer hält den Timer „frame“ vor dem Aufruf an. Es folgen
+  die Wartezeit des ST7789 nach `SLPIN` und die Log-Zeile `display: sleep`. Ohne
+  Initialisierung oder im Schlaf tut der Aufruf nichts.
+- **`wake()`:** hält die Mindestzeit zwischen `SLPIN` und `SLPOUT` ein (120 ms), sendet
+  `SLPOUT`, wartet die Zeit, die der Controller danach braucht (120 ms), schaltet das
+  Display und das Licht an und loggt `display: wake`. Der Aufrufer zeichnet danach das ganze
+  Bild neu (`visu::invalidate()`). Im Wachzustand tut der Aufruf nichts.
+- **`asleep()`** meldet den Zustand. Solange das Panel schläft, liefert `acquire()`
+  `nullptr`: Es wird nichts gesendet, die Szene zeichnet beim nächsten Mal alles.
+
 ## DMA-Puffer
 
 Der Vertrag der Ausgabe ([[spec_visu#Ausgabe über luxel::SceneOutput]]) gilt hier

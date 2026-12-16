@@ -67,7 +67,7 @@ frisst …); welcher bei mehreren Gründen zu sehen ist, regelt der Vorrang in
 
 | Taste | Wirkung |
 |---|---|
-| L | Status-Ansicht: die Balken der Werte, mit Marken an den Zonen-Grenzen: starker Mangel (`hp.verhungern_unter`, `hp.langeweile_unter`, `hygiene.dreckig_unter`) und leichter Mangel (`hp.mittel_unter`); jede Taste führt zurück ins Zimmer |
+| L | Status-Ansicht: vier Balken für HP, Satt, Fitness und Spaß, je mit Icon und Prozent und mit Marken an den Zonen-Grenzen: starker Mangel (`hp.verhungern_unter`, `hp.langeweile_unter`) und leichter Mangel (`hp.mittel_unter`); ist das Tier krank, steht das Thermometer darunter. Hygiene hat keinen Balken, der Schmutz ist am Tier zu sehen ([[konzept_spiel_grafik#Menüs]]). Jede Taste führt zurück ins Zimmer |
 | M | öffnet das Aktionsmenü, Auswahl steht auf „Spielen“ |
 | R | Licht an/aus umschalten; einschalten geht jederzeit, ausschalten von `schlaf.licht_aus_ab` bis `schlaf.taghell_ab` ([[konzept_spiel_tag#Das Licht]]) |
 

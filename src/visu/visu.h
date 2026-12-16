@@ -50,16 +50,25 @@ enum class EggPhase : uint8_t { Select, Lying, Hatching };
 enum class AngelPhase : uint8_t { Flying, Floating };
 enum class Sky : uint8_t { Day, Night };  // what the window of the room shows
 enum class Symbol : uint8_t { None, Hunger, Boredom, Dirt, Full, Tired, Weak, Clean, NoPoo, StillDay, Clock, Disease, Sick, Zzz };
-enum class Menu : uint8_t { None, Action, Food, Status, Difficulty, Confirm, Lock };
+enum class Menu : uint8_t { None, Food, Difficulty, Confirm, Lock };  // further menus (not supported yet); the action menu is showActionMenu()
 enum class Screen : uint8_t { Room, New, ComingSoon, Reset };
 
-// Values of the five status bars, percent (0..100).
-struct StatusValues {
-    uint8_t hp;
-    uint8_t satiety;
-    uint8_t fitness;
-    uint8_t fun;
-    uint8_t hygiene;
+// One bar of the status view: the value in percent (0..100) and up to two marks at the zone limits
+// (percent, -1 = none; the lower one first).
+struct StatusBar {
+    uint8_t percent;
+    int8_t mark1;
+    int8_t mark2;
+};
+
+// The status view: four bars (HP, satiety, fitness, fun; no hygiene bar, the dirt shows on the pet) and
+// the thermometer, which is shown only while the pet is sick.
+struct StatusView {
+    StatusBar hp;
+    StatusBar satiety;
+    StatusBar fitness;
+    StatusBar fun;
+    bool sick;
 };
 
 constexpr uint8_t kMaxPoo = 3;
@@ -89,7 +98,8 @@ bool setFacing(Facing facing);
 // Egg selection screen (the whole screen, not the room): the egg of the species in the middle,
 // its name below ("Kätzchen-Ei", "Hunde-Ei", "Eulen-Ei"), "<" and ">" at the sides as a hint for
 // the buttons L and R. Only EggPhase::Select is supported here (Lying and Hatching: false); the
-// egg in the room is shown by showPetImage(<ART>_EGG). The pet must have been set with setPet()
+// egg in the room is shown by showPetImage(<ART>_EGG), the hatching one (animation, once from the start
+// whenever the picture changes to it) by showPetImage(<ART>_EGG_HATCH). The pet must have been set with setPet()
 // for this species (the egg takes its spots from the seed), otherwise nothing changes and
 // false is returned. showPetImage() leaves the screen again (back to the room).
 bool showEgg(Species species, EggPhase phase);
@@ -112,13 +122,24 @@ bool setDoorNote(bool shown);          // note on the door (pet is in day care)
 
 // ---- Overlays and screens ------------------------------------------------------------------
 
-bool setStatusBars(const StatusValues& values);
+// Action menu (the whole screen, laid out like the egg selection): the icon of the entry big in the middle
+// (with the selection brackets), its name below ("Spielen", "Füttern", "Sauber machen", "Baden", "Medizin",
+// "Zurück"), "<" and ">" at the sides. entry: MENU_PLAY .. MENU_BACK of image_id.h (any other ID: false, nothing
+// changes). The room comes back with showPetImage() or showScreen(Screen::Room).
+bool showActionMenu(ImageId entry);
+
+// Status view (the whole screen): per row the stat icon (ICON_STAT_*), a bar with up to two marks and the
+// percent label; below, the thermometer (ICON_SICK) if view.sick. Call again whenever a value changes while
+// the view is open. Placeholders until the graphics developer delivers the real icons: the LUXEL icons
+// StatHp, StatSatiety, StatFitness, StatFun and SymSick (assignment in visu.cpp).
+bool showStatus(const StatusView& view);
+
 bool showSymbol(Symbol symbol);                 // Symbol::None removes it
 bool showMenu(Menu menu, uint8_t cursor);       // cursor: selected entry; Menu::Lock: filled dots
-bool showScreen(Screen screen);                 // Screen::Room: back to the room
+bool showScreen(Screen screen);                 // Screen::Room: back to the room (like showPetImage()); the others: false
 
 // Debug text: one small line (scale 1, white on black) at a fixed place at the bottom, right of
-// the heaps and below the pet box, in the room and on the egg screen. At most 24 characters
+// the heaps and below the pet box, in the room and on the other screens. At most 24 characters
 // are shown. nullptr or "" removes it. Stays until it is changed.
 bool showText(const char* utf8);
 

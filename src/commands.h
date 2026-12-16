@@ -9,6 +9,8 @@
 //   >L >M >R    press a button virtually (same path as the real buttons: buttons::poll() -> events -> ui::Machine)
 //   >L+R 5s     hold buttons virtually for n seconds (">M 6s", ">L+R" alone = 5 s; 0 < n <= 600, up to 3 decimals);
 //               keys case insensitive, any order; syntax in src/core/input/virtual_buttons.h
+//   wake        does nothing (debug line): the serial line itself wakes the device from light sleep; the characters that
+//               wake the chip are lost, so send a line like this first and the real commands after the wake
 //   help        list of the commands
 #pragma once
 
@@ -20,7 +22,11 @@ namespace commands {
 
 constexpr uint32_t kPollMs = 50;
 
-// Starts the timer "serial".
+// Starts the timer "serial" (it does not wake the device from light sleep).
 void init(sched::Scheduler& scheduler);
+
+// The device was just woken by the serial port: for 200 ms an unknown line (the cut rest of the line that woke the
+// chip) is only a debug line, no warning; a half line in the reader is dropped.
+void noteUartWake();
 
 }  // namespace commands

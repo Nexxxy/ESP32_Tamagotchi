@@ -118,6 +118,7 @@ void armSyncTimer(uint32_t delayMs) {
     if (g_sched->restart(g_syncTimer, delayMs)) return;
     sched::Options opt;
     opt.name = "timesync";
+    opt.wakes = true;  // the one timer that wakes the device from light sleep (the nightly sync, src/app.cpp)
     g_syncTimer = g_sched->after(delayMs, &dailySync, nullptr, opt);
     if (g_syncTimer == sched::kInvalidHandle) Log::error << "time: no timer left for the next sync" << Log::endd;
 }

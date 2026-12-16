@@ -15,12 +15,17 @@ esp32_flash
 
     chip, flash_mode/-freq/-size, Offsets und Dateien kommen aus EspImageInfo (nicht hier
     hartkodiert). Laeuft der debugMonitor (REST-API, Adresse DBGMON_URL, sonst
-    http://127.0.0.1:3333; DBGMON_URL=off schaltet ab), gibt er den Port vor esptool
-    frei und uebernimmt ihn danach wieder (Flash-Hook im Skript, nur Standardbibliothek;
-    ohne Monitor nur eine Hinweiszeile). Das Projekt kommt aus .dbgmon.json (ab dem
-    Workspace aufwaerts); damit greift der Flash-Schutz des Monitors: gehoert das Board
-    einem anderen Projekt, flasht das Ziel nicht (Exit 5). Zusatzargument nur hier:
-    --force-flash (Board trotzdem uebernehmen; nur nach Rueckfrage beim Nutzer).
+    http://127.0.0.1:3333; DBGMON_URL=off schaltet ab) und kann er ueber den Daemon
+    flashen (Projekt aus .dbgmon.json bekannt, Projekt-Objekt des Handshakes mit
+    Schluessel "flash"), flasht der Daemon selbst mit seinem eigenen esptool (POST
+    /api/flash; das Skript schickt die Parameter und zeigt den Fortschritt, nur
+    Standardbibliothek). Sonst, oder mit --local, laeuft esptool wie oben und der
+    Monitor gibt den Port vorher frei und uebernimmt ihn danach wieder (Flash-Hook im
+    Skript; ohne Monitor nur eine Hinweiszeile). Das Projekt kommt aus .dbgmon.json (ab
+    dem Workspace aufwaerts); damit greift der Flash-Schutz des Monitors: gehoert das
+    Board einem anderen Projekt, flasht das Ziel nicht (Exit 5). Zusatzargumente nur
+    hier: --force-flash (Board trotzdem uebernehmen; nur nach Rueckfrage beim Nutzer),
+    --local (Daemon-Flash nicht benutzen).
     Attribute (Standard = Board nodemcu-32s wie bei PlatformIO):
         baud    460800          Board-JSON upload.speed (UPLOAD_SPEED); per --baud aenderbar
         before  "default_reset" main.py: board upload.before_reset, Standard default_reset
@@ -156,7 +161,7 @@ def _esp32_flash_impl(ctx):
 esp32_flash = rule(
     implementation = _esp32_flash_impl,
     executable = True,
-    doc = "bz run: flasht die Images eines esp32_image-Ziels mit esptool write_flash wie PlatformIO.",
+    doc = "bz run: flasht die Images eines esp32_image-Ziels: ueber den debugMonitor-Daemon, wenn er das kann, sonst mit esptool write_flash wie PlatformIO.",
     attrs = {
         "image": attr.label(
             providers = [EspImageInfo],

@@ -7,24 +7,54 @@ Nur Standardbibliothek. Alle Angaben des Ziels stehen in CONFIG (von der Regel e
 
 Ablauf:
   1. Argumente pruefen (--port, --baud, --dry-run, --help, im Modus flash dazu
-     --force-flash; alles andere ist ein Fehler).
+     --force-flash und --local; alles andere ist ein Fehler).
   2. Port bestimmen: --port, sonst Umgebungsvariable ESP_PORT, sonst Abbruch (kein Raten).
   3. Dateien finden (s. unten) und pruefen, ob sie existieren.
   4. Kommandozeile ausgeben; mit --dry-run hier Ende (kein Kindprozess, kein Port, kein
-     schreibender HTTP-Aufruf; im Modus flash Zeilen, ob der debugMonitor-Hook aktiv
-     waere, mit welchem Projekt aus .dbgmon.json, und die Schritte, die er ausfuehren
-     wuerde; dazu hoechstens ein lesendes GET /api/handshake?project=<id> bzw.
-     GET /api/status, das nichts am Monitor aendert).
-  5. Sonst das Werkzeug als Kindprozess starten und dessen Exit-Code zurueckgeben.
-     Modus flash mit debugMonitor-Hook (s. unten) um den esptool-Lauf herum. Modus
-     monitor mit laufendem debugMonitor: kein Kindprozess, kein Port, Live-Zeilen ueber
-     die REST-API (s. unten).
+     schreibender HTTP-Aufruf; im Modus flash Zeilen, welcher Weg gewaehlt wuerde
+     (Daemon-Flash oder eigenes esptool mit Port-Freigabe) und warum, mit welchem
+     Projekt aus .dbgmon.json, und die Schritte bzw. den Request-Body; dazu hoechstens
+     ein lesendes GET /api/handshake?project=<id> bzw. GET /api/status, das nichts am
+     Monitor aendert).
+  5. Sonst im Modus flash der gewaehlte Weg (s. unten), im Modus monitor das Werkzeug als
+     Kindprozess bzw. mit laufendem debugMonitor: kein Kindprozess, kein Port, Live-Zeilen
+     ueber die REST-API (s. unten). Der Exit-Code des Weges wird zurueckgegeben.
 
-debugMonitor-Hook (Vertrag: debugMonitor docs/spec/spec_rest_port.md "Flash-Hook",
+Modus flash, zwei Wege (Adresse des debugMonitors aus der Umgebungsvariable DBGMON_URL,
+sonst http://127.0.0.1:3333; DBGMON_URL=off, Gross/klein egal, schaltet beide ab):
+  A. Daemon-Flash: Der debugMonitor flasht selbst mit seinem eigenen esptool; dieses
+     Skript schickt nur die Parameter und liest den Fortschritt mit. Gewaehlt, wenn
+     der Monitor erreichbar ist, das Projekt aus .dbgmon.json ihm bekannt ist und das
+     Projekt-Objekt des Handshakes den Schluessel "flash" traegt (Merkmal fuer Flash
+     ueber den Daemon; die Versionsnummer zaehlt nicht), die Baudrate beim Daemon
+     erlaubt ist und --local fehlt (s. "Daemon-Flash").
+  B. Eigenes esptool mit Port-Freigabe (debugMonitor-Hook, s. unten): in allen anderen
+     Faellen, auch als Rueckfall, wenn der Daemon den Flash vor dem Start ablehnt
+     (ausser device_owned und laufendem Flash).
+
+Daemon-Flash (Vertrag: debugMonitor docs/spec/spec_rest_flash.md, Anzeige wie
+docs/spec/spec_cli_geraete.md "Flashen ueber den Daemon (esp-flash)"):
+  - POST /api/flash?project=<id> mit port, chip, baud, flash_mode, flash_freq, flash_size,
+    erase_all=false, force_flash (nur mit --force-flash) und images (Offset und absoluter
+    Pfad je Datei, dieselben Dateien wie bei esptool). Antwort 202 mit dem FlashJob.
+  - Danach alle 0,5 s GET /api/flash/<job>, bis state nicht mehr "running" ist. Fortschritt
+    auf stdout: am Terminal eine ueberschriebene Zeile mit Balken, sonst je 10-%-Schritt
+    und je Phasenwechsel eine Zeile. Am Ende "Flash finished in <s> s" bzw.
+    "Flash failed: <error> (exit code <rc>)". Danach oeffnet der Daemon den Port wieder
+    und startet das Board neu (RTS).
+  - Exit-Codes: 0 Erfolg; 5 device_owned (Board gehoert einem anderen Projekt, nichts
+    geflasht, wie im Hook); Flash fehlgeschlagen: rc des Jobs, falls eine Zahl ungleich
+    0, sonst 1; 130 Strg+C (beendet nur das Mitlesen, der Flash laeuft im Daemon weiter;
+    auch waehrend des Starts); 3 Daemon laenger als ca. 3 s nicht erreichbar (Stand des
+    Flashs unbekannt) bzw. keine Antwort auf den Start; 1 schon ein Flash am Port
+    (409 flash_running / port_flashing; kein Rueckfall, der Port ist belegt).
+  - Jeder andere Fehler VOR dem Start (503 esptool_missing, 400, 404, 409 port_released
+    usw., Verbindung gescheitert): Meldung und Rueckfall auf Weg B.
+  - Es gibt keinen Abbruch ueber die API.
+
+debugMonitor-Hook (Weg B; Vertrag: debugMonitor docs/spec/spec_rest_port.md "Flash-Hook",
 Projekt-Datei: docs/spec/spec_cli.md "Projekt-Datei"): Der debugMonitor haelt den Port
-des Boards und bietet eine REST-API. Adresse aus der Umgebungsvariable DBGMON_URL, sonst
-http://127.0.0.1:3333; DBGMON_URL=off (Gross/klein egal) schaltet den Hook ab. Modus
-flash, direkt vor esptool:
+des Boards und bietet eine REST-API. Direkt vor esptool:
   a. Projekt bestimmen: .dbgmon.json ab dem Workspace (BUILD_WORKSPACE_DIRECTORY, von
      "bz run" gesetzt; sonst das aktuelle Verzeichnis) aufwaerts bis zur Wurzel, die
      erste gefundene gilt; daraus "id" (UUID) und "name". Keine Datei: kein Projekt.
@@ -89,7 +119,8 @@ PORT_RE = re.compile(r"^COM[1-9][0-9]*$", re.IGNORECASE)
 EXIT_USAGE = 2
 EXIT_ENV = 1
 EXIT_DEVICE_OWNED = 5   # Board gehoert einem anderen Projekt (409 device_owned), wie dbgmon
-EXIT_ABORTED = 130      # Strg+C waehrend der Freigabe, esptool lief nicht
+EXIT_ABORTED = 130      # Strg+C waehrend der Freigabe, esptool lief nicht (bzw. beim Daemon-Flash: nur das Mitlesen endet)
+EXIT_DAEMON_LOST = 3    # Daemon-Flash: Daemon nicht erreichbar, Stand des Flashs unbekannt (wie dbgmon)
 
 DBGMON_DEFAULT_URL = "http://127.0.0.1:3333"
 DBGMON_CONNECT_TIMEOUT = 0.5    # Sekunden fuer den Verbindungsaufbau (Vertrag)
@@ -99,6 +130,11 @@ DBGMON_LEASE_S = 120            # timeout_s der Freigabe
 DBGMON_POLL_S = 0.5             # Monitor-Modus: Abstand der Abfragen von /api/lines
 DBGMON_TAIL_LINES = 20          # Monitor-Modus: so viele Zeilen zuerst (wie dbgmon tail)
 DBGMON_POLL_LIMIT = 1000        # Monitor-Modus: Zeilen je Abfrage (Maximum der API: 10000)
+DBGMON_FLASH_START_TIMEOUT = 45.0   # Daemon-Flash: Lesen der Antwort auf POST /api/flash (Identifizierung kann dauern)
+DBGMON_FLASH_POLL_S = 0.5           # Daemon-Flash: Abstand der Abfragen von GET /api/flash/<job>
+DBGMON_FLASH_GRACE_S = 3.0          # Daemon-Flash: so lange wird ein wegfallender Daemon beim Mitlesen toleriert
+DBGMON_FLASH_BAUDS = (115200, 230400, 460800, 576000, 921600)   # beim Daemon erlaubte Baudraten (spec_rest_flash)
+DBGMON_FLASH_BAR_WIDTH = 10         # Daemon-Flash: Breite des Balkens am Terminal
 DBGMON_PROJECT_FILE = ".dbgmon.json"
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
@@ -117,7 +153,7 @@ def say(msg):
 
 def help_text():
     label = CONFIG["label"]
-    force = " [--force-flash]" if MODE == "flash" else ""
+    force = " [--force-flash] [--local]" if MODE == "flash" else ""
     lines = [
         "Aufruf (PowerShell, das -- quoten):",
         "  bz run %s '--' [--port COMn] [--baud N]%s [--dry-run]" % (label, force),
@@ -126,8 +162,13 @@ def help_text():
     ]
     if MODE == "flash":
         lines += [
-            "Flasht bootloader.bin, partitions.bin, firmware.bin (und boot_app0.bin, falls das Image sie hat) mit",
-            "esptool write_flash (Aufruf wie PlatformIO \"pio run -t upload\").",
+            "Flasht bootloader.bin, partitions.bin, firmware.bin (und boot_app0.bin, falls das Image sie hat).",
+            "Zwei Wege:",
+            "  1. Daemon-Flash: Laeuft der debugMonitor und kann er flashen (Projekt aus .dbgmon.json",
+            "     bekannt, Projekt-Objekt des Handshakes mit Schluessel \"flash\"), flasht der Daemon",
+            "     mit seinem eigenen esptool (POST /api/flash). Fortschritt hier und in seiner Web-UI.",
+            "  2. Sonst esptool write_flash (Aufruf wie PlatformIO \"pio run -t upload\") mit",
+            "     Port-Freigabe beim debugMonitor (Flash-Hook, s. unten).",
         ]
     else:
         lines += [
@@ -144,15 +185,26 @@ def help_text():
         "               variable ESP_PORT (setup.ps1 schreibt sie in .env.local.ps1,",
         "               wenn genau ein CH340-Adapter angeschlossen ist).",
         "  --baud N     Baudrate (Standard: %d%s)." % (CONFIG["default_baud"], CONFIG["baud_note"]),
+    ]
+    if MODE == "flash":
+        lines += [
+            "               Der Daemon-Flash kennt nur %s; mit einer anderen" % ", ".join(str(b) for b in DBGMON_FLASH_BAUDS),
+            "               Baudrate gilt Weg 2.",
+        ]
+    lines += [
         "  --dry-run    nur die Kommandozeile ausgeben und die Dateien pruefen;",
         "               startet nichts und oeffnet keinen Port. Mit debugMonitor zeigt",
-        "               es zusaetzlich, was passieren wuerde (nur lesende Anfragen).",
+        "               es zusaetzlich, welcher Weg gewaehlt wuerde und was passieren",
+        "               wuerde (nur lesende Anfragen).",
     ]
     if MODE == "flash":
         lines += [
             "  --force-flash  gehoert das Board einem anderen Projekt des debugMonitors,",
             "               es trotzdem diesem Projekt zuordnen und flashen. NUR nach",
             "               Rueckfrage beim Nutzer, nie als Standard.",
+            "  --local      den Daemon-Flash nicht benutzen, sondern gleich mit eigenem esptool",
+            "               und Port-Freigabe flashen (Weg 2), z. B. wenn der Daemon-Flash",
+            "               nicht funktioniert.",
         ]
     lines += [
         "  -h, --help   diese Hilfe.",
@@ -162,7 +214,9 @@ def help_text():
     ]
     if MODE == "flash":
         lines += [
-            "Vor esptool gibt er ihn auf Anfrage frei und uebernimmt ihn danach wieder",
+            "Beim Daemon-Flash (Weg 1) flasht er selbst und startet das Board danach neu;",
+            "Strg+C beendet nur die Anzeige, der Flash laeuft im Daemon weiter. Bei Weg 2",
+            "gibt er den Port vor esptool auf Anfrage frei und uebernimmt ihn danach wieder",
             "(auch nach Fehler oder Strg+C). Ohne erreichbaren Monitor nur ein Hinweis.",
             "Das Projekt kommt aus %s (ab dem Workspace aufwaerts gesucht; anlegen" % DBGMON_PROJECT_FILE,
             "mit 'dbgmon init'). Mit Projekt greift der Flash-Schutz: Gehoert das Board am",
@@ -214,8 +268,9 @@ def parse_args(argv):
     parser.add_argument("--dry-run", action="store_true", dest="dry_run")
     if MODE == "flash":
         parser.add_argument("--force-flash", action="store_true", dest="force_flash")
+        parser.add_argument("--local", action="store_true", dest="local")
     else:
-        parser.set_defaults(force_flash=False)
+        parser.set_defaults(force_flash=False, local=False)
     args, extra = parser.parse_known_args(argv)
     if extra:
         parser.error("unbekanntes Argument: %s" % " ".join(extra))
@@ -283,10 +338,14 @@ def check_files(files):
     return ok
 
 
-def build_flash(execroot, port, baud):
+def resolve_flash_images(execroot):
+    """Image list shared by both flash paths: [(offset, name, absolute path)] in flash order."""
+    return [(off, name, os.path.abspath(resolve_file(execroot, rel))) for off, name, rel in CONFIG["images"]]
+
+
+def build_flash(execroot, port, baud, images):
     python = CONFIG["python"]
     esptool = resolve_file(execroot, CONFIG["esptool"])
-    images = [(off, name, resolve_file(execroot, rel)) for off, name, rel in CONFIG["images"]]
     # Reihenfolge wie PlatformIO (platforms/espressif32/builder/main.py, upload_protocol
     # esptool): UPLOADERFLAGS, dann FLASH_EXTRA_IMAGES (Bootloader, Partitionen, boot_app0),
     # zuletzt $ESP32_APP_OFFSET $SOURCE (firmware.bin).
@@ -337,12 +396,18 @@ def run(argv):
 # --- debugMonitor-Hook (s. Docstring) -------------------------------------------------
 
 class DbgmonError(Exception):
-    """Monitor nicht erreichbar oder unbrauchbare Antwort; Text fuer die Hinweiszeile."""
+    """Monitor nicht erreichbar oder unbrauchbare Antwort; Text fuer die Hinweiszeile.
+    sent: True, wenn die Anfrage schon abgeschickt war (der Monitor kann sie bearbeitet
+    haben), False bei einem Fehler vorher (z. B. Verbindung abgelehnt)."""
+
+    sent = False
 
 
 class DbgmonHttpError(DbgmonError):
     """Antwort mit HTTP >= 400. status: HTTP-Status; code und error aus dem Fehler-Body
     {"error": {"code": ..., "message": ..., ...}} (None bzw. {}, wenn er fehlt)."""
+
+    sent = True
 
     def __init__(self, text, status, code, error):
         super(DbgmonHttpError, self).__init__(text)
@@ -450,6 +515,7 @@ def dbgmon_request(url, method, path, body=None, read_timeout=DBGMON_SHORT_TIMEO
     """
     host, port, prefix = dbgmon_split(url)
     conn = None
+    sent = False
     try:
         conn = http.client.HTTPConnection(host, port, timeout=DBGMON_CONNECT_TIMEOUT)
         conn.connect()
@@ -460,6 +526,7 @@ def dbgmon_request(url, method, path, body=None, read_timeout=DBGMON_SHORT_TIMEO
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
         conn.request(method, prefix + path, body=data, headers=headers)
+        sent = True
         resp = conn.getresponse()
         raw = resp.read()
         if resp.status >= 400:
@@ -475,12 +542,14 @@ def dbgmon_request(url, method, path, body=None, read_timeout=DBGMON_SHORT_TIMEO
             raise DbgmonHttpError(text, resp.status, code, error)
         result = json.loads(raw.decode("utf-8"))
         if not isinstance(result, dict):
-            raise DbgmonError("unerwartete Antwort auf %s %s" % (method, path))
+            raise ValueError("unerwartete Antwort auf %s %s" % (method, path))
         return result
     except DbgmonError:
         raise
     except Exception as exc:
-        raise DbgmonError("%s: %s" % (type(exc).__name__, exc))
+        err = DbgmonError("%s: %s" % (type(exc).__name__, exc))
+        err.sent = sent
+        raise err
     finally:
         if conn is not None:
             try:
@@ -514,10 +583,11 @@ def dbgmon_probe_project(url, project):
         return None, None
 
 
-def dbgmon_board_lines(project_info, flash_port, force, prefix):
+def dbgmon_board_lines(project_info, flash_port, force, prefix, via="release"):
     """Zeilen zum Board des Projekts (Handshake-Feld project.board) fuer --dry-run und den
     Monitor-Modus. flash_port ist der Port des Flashs (Modus flash) oder None (Modus
-    monitor); prefix steht vor jeder Zeile (ohne say-Praefix)."""
+    monitor); prefix steht vor jeder Zeile (ohne say-Praefix); via nennt die Anfrage, die
+    bei einem fremden Board mit 409 device_owned scheitern wuerde (release bzw. flash)."""
     lines = []
     if not isinstance(project_info, dict):
         return lines
@@ -542,9 +612,9 @@ def dbgmon_board_lines(project_info, flash_port, force, prefix):
         lines.append("%sBoard am Port gehoert Projekt %s%s - mit --force-flash wuerde es diesem "
                      "Projekt zugeordnet und geflasht" % (prefix, who, scope))
     elif board == "other":
-        lines.append("%sACHTUNG: Board am Port gehoert Projekt %s%s - 'release' wuerde mit 409 "
+        lines.append("%sACHTUNG: Board am Port gehoert Projekt %s%s - '%s' wuerde mit 409 "
                      "device_owned antworten, es wuerde NICHT geflasht (Exit %d)"
-                     % (prefix, who, scope, EXIT_DEVICE_OWNED))
+                     % (prefix, who, scope, via, EXIT_DEVICE_OWNED))
     elif board == "unknown" and flash_port is None:
         lines.append("%sBoard am Port ist noch niemandem zugeordnet" % prefix)
     elif board == "unknown":
@@ -553,70 +623,148 @@ def dbgmon_board_lines(project_info, flash_port, force, prefix):
     return lines
 
 
-def dbgmon_dry_run_lines(port, force):
-    """Zeilen fuer --dry-run (Modus flash): waere der Hook aktiv, mit welchem Projekt,
-    welche Schritte liefen. Liest .dbgmon.json und fragt den Monitor nur lesend (GET
-    /api/handshake); keine Freigabe, kein Marker, kein acquire."""
+def flash_request_body(port, baud, images, force):
+    """Body of POST /api/flash (spec_rest_flash): same chip, flash parameters and image list
+    as the esptool command line (images: [(offset, name, absolute path)])."""
+    return {
+        "port": port,
+        "chip": CONFIG["chip"],
+        "baud": baud,
+        "flash_mode": CONFIG["flash_mode"],
+        "flash_freq": CONFIG["flash_freq"],
+        "flash_size": CONFIG["flash_size"],
+        "erase_all": False,
+        "force_flash": bool(force),
+        "images": [{"offset": off, "file": path} for off, _name, path in images],
+    }
+
+
+def dbgmon_flash_route(url, project, baud):
+    """Decide whether the daemon can flash (one read-only GET /api/handshake). project: dict
+    from .dbgmon.json or None. Returns (daemon, reason, answer, note): daemon True if the
+    daemon-flash path applies; reason is a German text (why not); answer is the handshake
+    JSON or None (daemon not reachable); note comes from dbgmon_probe_project. Feature
+    detection: the project object of the handshake carries the key "flash" (null or a
+    FlashJob) iff the daemon can flash; the version number is not used."""
+    answer, note = dbgmon_probe_project(url, project)
+    if answer is None:
+        return False, "Monitor unter %s nicht erreichbar" % url, None, note
+    if project is None:
+        return False, "kein Projekt (keine gueltige %s)" % DBGMON_PROJECT_FILE, answer, note
+    info = answer.get("project")
+    if not isinstance(info, dict):
+        return False, "der Monitor kennt das Projekt nicht", answer, note
+    if "flash" not in info:
+        return False, "der Monitor kann nicht ueber den Daemon flashen (Projekt-Objekt ohne Schluessel 'flash')", answer, note
+    return True, "", answer, note
+
+
+def dbgmon_flash_baud_reason(baud):
+    """None if the daemon accepts the baud rate, else a German reason text."""
+    if baud in DBGMON_FLASH_BAUDS:
+        return None
+    return "Baudrate %d beim Daemon-Flash nicht erlaubt (erlaubt: %s)" % (baud, ", ".join(str(b) for b in DBGMON_FLASH_BAUDS))
+
+
+def dbgmon_dry_run_lines(port, baud, images, force, local):
+    """Zeilen fuer --dry-run (Modus flash): welcher Weg gewaehlt wuerde (Daemon-Flash oder
+    eigenes esptool mit Port-Freigabe) und warum, mit welchem Projekt, welche Schritte
+    liefen. Liest .dbgmon.json und fragt den Monitor nur lesend (GET /api/handshake);
+    kein POST, keine Freigabe, kein Marker, kein acquire."""
+    pre = "debugMonitor: "
+    way_hook = "Weg: eigenes esptool mit Port-Freigabe (Flash-Hook)"
     url, active = dbgmon_url()
     if not active:
-        lines = ["debugMonitor-Hook: abgeschaltet (DBGMON_URL=off) - es wird ohne Port-Freigabe "
-                 "geflasht"]
+        lines = [pre + "abgeschaltet (DBGMON_URL=off) - es wird ohne Port-Freigabe geflasht",
+                 pre + "Weg: eigenes esptool ohne Port-Freigabe (DBGMON_URL=off)"]
+        if local:
+            lines.append(pre + "--local ohne Wirkung (DBGMON_URL=off)")
         if force:
-            lines.append("debugMonitor-Hook: --force-flash ohne Wirkung (Hook abgeschaltet)")
+            lines.append(pre + "--force-flash ohne Wirkung (DBGMON_URL=off)")
         return lines
     try:
         dbgmon_split(url)
     except DbgmonError as exc:
-        return ["debugMonitor-Hook: aktiv, aber %s - wuerde ohne Port-Freigabe flashen" % exc]
-    lines = ["debugMonitor-Hook: aktiv, Adresse %s" % url]
+        return [pre + "aktiv, aber %s - wuerde ohne Port-Freigabe flashen" % exc,
+                pre + "Weg: eigenes esptool ohne Port-Freigabe (unbrauchbare Adresse)"]
+    lines = [pre + "aktiv, Adresse %s" % url]
     project, hint, start = dbgmon_project()
     if project is not None:
-        lines.append("debugMonitor-Hook: Projekt %s (%s) aus %s - mit Flash-Schutz"
-                     % (project["name"], project["id"], project["path"]))
+        lines.append(pre + "Projekt %s (%s) aus %s - mit Flash-Schutz" % (project["name"], project["id"], project["path"]))
     elif hint:
-        lines.append("debugMonitor-Hook: %s - Freigabe nur per Port, ohne Flash-Schutz" % hint)
+        lines.append(pre + "%s - Freigabe nur per Port, ohne Flash-Schutz" % hint)
     else:
-        lines.append("debugMonitor-Hook: keine %s ab %s - Freigabe nur per Port, ohne "
-                     "Flash-Schutz ('dbgmon init' legt sie an)" % (DBGMON_PROJECT_FILE, start))
+        lines.append(pre + "keine %s ab %s - Freigabe nur per Port, ohne Flash-Schutz ('dbgmon init' legt sie an)"
+                     % (DBGMON_PROJECT_FILE, start))
     if force:
         if project is not None:
-            lines.append("debugMonitor-Hook: --force-flash gesetzt - ein Board eines anderen "
-                         "Projekts wuerde diesem Projekt zugeordnet und geflasht")
+            lines.append(pre + "--force-flash gesetzt - ein Board eines anderen Projekts wuerde diesem Projekt "
+                         "zugeordnet und geflasht")
         else:
-            lines.append("debugMonitor-Hook: --force-flash ohne Wirkung (kein Projekt)")
+            lines.append(pre + "--force-flash ohne Wirkung (kein Projekt)")
 
-    answer, note = dbgmon_probe_project(url, project)
+    daemon, reason, answer, note = dbgmon_flash_route(url, project, baud)
     if note:
-        lines.append("debugMonitor-Hook: " + note)
+        lines.append(pre + note)
     if answer is None:
-        lines.append("debugMonitor-Hook: Monitor unter %s nicht erreichbar - es wuerde direkt, "
-                     "ohne Port-Freigabe geflasht" % url)
+        lines.append(pre + "Monitor unter %s nicht erreichbar - es wuerde direkt, ohne Port-Freigabe geflasht" % url)
+        lines.append(pre + "Weg: eigenes esptool ohne Port-Freigabe (%s)" % reason)
         return lines
     version = answer.get("version")
-    lines.append("debugMonitor-Hook: Monitor erreichbar (Version %s), Probe nur lesend "
-                 "(GET /api/handshake)" % (version if isinstance(version, str) else "?"))
-    # Kennt der Monitor das Projekt (Antwort traegt project), fuehrt der Hook ?project=<id>.
+    lines.append(pre + "Monitor erreichbar (Version %s), Probe nur lesend (GET /api/handshake)"
+                 % (version if isinstance(version, str) else "?"))
+    # Kennt der Monitor das Projekt (Antwort traegt project), fuehren beide Wege ?project=<id>.
     known = project is not None and isinstance(answer.get("project"), dict)
     pid = project["id"] if known else None
+    baud_reason = dbgmon_flash_baud_reason(baud) if daemon else None
+    use_daemon = daemon and not local and baud_reason is None
     if pid is not None:
-        lines += dbgmon_board_lines(answer.get("project"), port, force, "debugMonitor-Hook: ")
+        lines += dbgmon_board_lines(answer.get("project"), port, force, pre, via="POST /api/flash" if use_daemon else "release")
+
+    if use_daemon:
+        info = answer["project"]
+        lines.append(pre + "Weg: Daemon-Flash (POST /api/flash) - der Daemon flasht mit seinem eigenen esptool; Grund: Monitor "
+                     "erreichbar, Projekt bekannt, Projekt-Objekt mit Schluessel 'flash'")
+        if isinstance(info.get("flash"), dict):
+            lines.append(pre + "ACHTUNG: am Port laeuft schon ein Flash (409 flash_running/port_flashing, Exit %d, "
+                         "kein Rueckfall auf esptool)" % EXIT_ENV)
+        path = "/api/flash?project=" + pid
+        lines.append(pre + "Ablauf bei echtem Lauf (Dry-Run: nichts davon wird ausgefuehrt):")
+        lines.append(pre + "  1. POST %s (Antwort bis %d s), Body:" % (path, DBGMON_FLASH_START_TIMEOUT))
+        for text in json.dumps(flash_request_body(port, baud, images, force), indent=2).splitlines():
+            lines.append(pre + "       " + text)
+        lines.append(pre + "  2. alle %.1f s GET /api/flash/<job> bis state != running; Fortschritt auf der Konsole, "
+                     "Strg+C beendet nur das Mitlesen (Exit %d)" % (DBGMON_FLASH_POLL_S, EXIT_ABORTED))
+        lines.append(pre + "  3. der Daemon oeffnet den Port wieder und startet das Board neu (RTS); Exit 0 bei done, "
+                     "sonst rc des Jobs (mind. 1)")
+        lines.append(pre + "  Fehler: 409 device_owned: nicht flashen, Exit %d; 409 flash_running/port_flashing: Exit %d; "
+                     "503 esptool_missing und andere Fehler vor dem Start: Rueckfall auf den Hook; Daemon "
+                     "> %.0f s weg beim Mitlesen: Exit %d" % (EXIT_DEVICE_OWNED, EXIT_ENV, DBGMON_FLASH_GRACE_S, EXIT_DAEMON_LOST))
+        return lines
+
+    lines.append(pre + way_hook)
+    if local:
+        lines.append(pre + "Grund: --local gesetzt (kein Daemon-Flash)")
+    elif baud_reason is not None:
+        lines.append(pre + "Grund: " + baud_reason)
+    else:
+        lines.append(pre + "Grund: " + reason)
     body = {"port": port, "timeout_s": DBGMON_LEASE_S}
     path = "/api/port/release"
     if pid is not None:
         path += "?project=" + pid
         if force:
             body["force_flash"] = True
-    lines.append("debugMonitor-Hook: Ablauf bei echtem Lauf (Dry-Run: nichts davon wird ausgefuehrt):")
-    lines.append("debugMonitor-Hook:   1. POST %s %s" % (path, json.dumps(body)))
-    lines.append("debugMonitor-Hook:      (Antwort bis %d s; 409 device_owned: nicht flashen, "
+    lines.append(pre + "Ablauf bei echtem Lauf (Dry-Run: nichts davon wird ausgefuehrt):")
+    lines.append(pre + "  1. POST %s %s" % (path, json.dumps(body)))
+    lines.append(pre + "     (Antwort bis %d s; 409 device_owned: nicht flashen, "
                  "Exit %d; 404 not_found: einmal nur mit Port)" % (DBGMON_RELEASE_TIMEOUT, EXIT_DEVICE_OWNED))
     mark_proj = "?project=<id aus der Antwort>"
-    lines.append("debugMonitor-Hook:   2. nur bei released=true: POST /api/mark%s "
-                 "{\"text\": \"flash start\"}" % mark_proj)
-    lines.append("debugMonitor-Hook:   3. esptool (Kommandozeile oben)")
-    lines.append("debugMonitor-Hook:   4. POST /api/mark%s {\"text\": \"flash end rc=<n>\"}" % mark_proj)
-    lines.append("debugMonitor-Hook:   5. POST /api/port/acquire {\"port\": \"<port aus der "
-                 "release-Antwort>\"} (immer, auch nach Fehler oder Strg+C)")
+    lines.append(pre + "  2. nur bei released=true: POST /api/mark%s {\"text\": \"flash start\"}" % mark_proj)
+    lines.append(pre + "  3. esptool (Kommandozeile oben)")
+    lines.append(pre + "  4. POST /api/mark%s {\"text\": \"flash end rc=<n>\"}" % mark_proj)
+    lines.append(pre + "  5. POST /api/port/acquire {\"port\": \"<port aus der release-Antwort>\"} "
+                 "(immer, auch nach Fehler oder Strg+C)")
     return lines
 
 
@@ -791,6 +939,228 @@ def flash_with_hook(cmd, port, force=False):
             dbgmon_acquire(url, released["port"])
         except KeyboardInterrupt:
             pass
+
+
+# --- Daemon-Flash (s. Docstring) -------------------------------------------------------
+
+def _int_or(value, default):
+    """value if it is a real int (not bool), else default."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else default
+
+
+class FlashProgress(object):
+    """Progress display for the daemon flash. On a terminal: one overwritten line with a bar
+    like the official CLI ("Flashing COM3 [#####.....]  42 %  file 2/4  writing"); otherwise
+    one line per 10 % step and per phase change ("Flashing COM3: 40 %, file 2/4, writing")."""
+
+    def __init__(self, port, tty):
+        self.port = port
+        self.tty = tty
+        self.last_text = None   # terminal: last drawn line
+        self.width = 0          # terminal: widest line so far (to blank out leftovers)
+        self.phase = None       # no terminal: last printed phase
+        self.step = -1          # no terminal: last printed 10 % step
+
+    def update(self, job):
+        percent = max(0, min(100, _int_or(job.get("percent"), 0)))
+        phase = job.get("phase") if isinstance(job.get("phase"), str) else "?"
+        index = _int_or(job.get("file_index"), 0)
+        count = _int_or(job.get("file_count"), 0)
+        files = "file %d/%d" % (index, count) if index > 0 and count > 0 else ""
+        if self.tty:
+            filled = percent * DBGMON_FLASH_BAR_WIDTH // 100
+            bar = "#" * filled + "." * (DBGMON_FLASH_BAR_WIDTH - filled)
+            text = "Flashing %s [%s] %3d %%" % (self.port, bar, percent)
+            if files:
+                text += "  " + files
+            text += "  " + phase
+            if text != self.last_text:
+                self.width = max(self.width, len(text))
+                sys.stdout.write("\r" + text.ljust(self.width))
+                sys.stdout.flush()
+                self.last_text = text
+        else:
+            step = percent // 10 * 10
+            if phase != self.phase or step > self.step:
+                text = "Flashing %s: %d %%, " % (self.port, percent)
+                if files:
+                    text += files + ", "
+                sys.stdout.write(text + phase + "\n")
+                sys.stdout.flush()
+                self.phase = phase
+                self.step = max(self.step, step)
+
+    def finish(self):
+        """End the overwritten terminal line so that the next output starts on a new line."""
+        if self.tty and self.last_text is not None:
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+            self.last_text = None
+
+
+def flash_job_seconds(job, fallback):
+    """Duration of the job in seconds from started/ended (ISO timestamps); fallback if unparsable."""
+    try:
+        import datetime
+        start = datetime.datetime.fromisoformat(job["started"])
+        end = datetime.datetime.fromisoformat(job["ended"])
+        return max(0.0, (end - start).total_seconds())
+    except Exception:
+        return fallback
+
+
+def flash_job_from(answer):
+    """FlashJob out of an answer: POST returns {"job": ...}, GET /api/flash/<job> the bare job."""
+    job = answer.get("job")
+    if isinstance(job, dict):
+        return job
+    return answer if isinstance(answer.get("state"), str) else None
+
+
+def flash_via_daemon(url, project, port, baud, images, force):
+    """Flash through the debugMonitor daemon (POST /api/flash, then poll the job). Returns the
+    exit code, or None if the daemon rejected the flash before it started (not device_owned, not a
+    running flash): the caller then falls back to the hook path. Never lets an exception out
+    except through the return value."""
+    body = flash_request_body(port, baud, images, force)
+    path = "/api/flash?project=" + urllib.parse.quote(project["id"], safe="")
+    say("debugMonitor: Der Daemon flasht selbst mit seinem eigenen esptool (POST /api/flash, Projekt %s, Port %s, %d Baud)."
+        % (project["name"], port, baud))
+    say("debugMonitor: Fortschritt hier und in der Web-UI. Strg+C beendet nur die Anzeige, der Flash laeuft im Daemon weiter.")
+    began = time.time()
+    try:
+        answer = dbgmon_request(url, "POST", path, body, read_timeout=DBGMON_FLASH_START_TIMEOUT)
+    except KeyboardInterrupt:
+        say("debugMonitor: Abbruch (Strg+C) beim Start - der Flash kann im Daemon trotzdem begonnen haben "
+            "(Web-UI bzw. 'dbgmon status' pruefen).")
+        return EXIT_ABORTED
+    except DbgmonHttpError as exc:
+        owned = dbgmon_device_owned(exc)
+        if owned is not None:
+            dbgmon_say_device_owned(owned, port, project)
+            return EXIT_DEVICE_OWNED
+        if exc.status == 409 and exc.code in ("flash_running", "port_flashing"):
+            say("debugMonitor: An dem Port laeuft schon ein Flash (%s) - NICHT geflasht. Warten, bis er fertig ist, "
+                "dann erneut starten." % exc.code)
+            return EXIT_ENV
+        message = exc.error.get("message") if isinstance(exc.error.get("message"), str) else ""
+        say("debugMonitor: Der Daemon lehnt den Flash ab (%s%s) - flashe stattdessen mit eigenem esptool ueber die "
+            "Port-Freigabe." % (exc, ": " + message if message else ""))
+        return None
+    except DbgmonError as exc:
+        if not exc.sent:
+            say("debugMonitor: Daemon-Flash nicht startbar (%s) - flashe stattdessen mit eigenem esptool." % exc)
+            return None
+        say("debugMonitor: Keine brauchbare Antwort auf den Flash-Start (%s). Der Flash kann im Daemon begonnen haben; "
+            "Stand in der Web-UI bzw. mit 'dbgmon status' pruefen. Kein Rueckfall auf esptool." % exc)
+        return EXIT_DAEMON_LOST
+    job = flash_job_from(answer)
+    if job is None or not isinstance(job.get("id"), str) or not job["id"]:
+        say("debugMonitor: Antwort auf den Flash-Start ohne Job (%s). Der Flash kann im Daemon begonnen haben; "
+            "Stand in der Web-UI bzw. mit 'dbgmon status' pruefen. Kein Rueckfall auf esptool." % json.dumps(answer)[:200])
+        return EXIT_DAEMON_LOST
+    if job.get("forced") is True:
+        say("debugMonitor: Board per --force-flash dem Projekt %s zusaetzlich zugeordnet." % project["name"])
+    return flash_follow_job(url, job, port, began)
+
+
+def flash_follow_job(url, job, port, began):
+    """Poll GET /api/flash/<job> until the job ends; show progress; return the exit code."""
+    job_path = "/api/flash/" + urllib.parse.quote(job["id"], safe="")
+    progress = FlashProgress(port, sys.stdout.isatty())
+    lost_since = None
+    try:
+        while True:
+            progress.update(job)
+            if job.get("state") != "running":
+                break
+            time.sleep(DBGMON_FLASH_POLL_S)
+            try:
+                answer = dbgmon_request(url, "GET", job_path)
+            except DbgmonHttpError as exc:
+                if exc.status == 404:
+                    progress.finish()
+                    say("debugMonitor: Der Daemon kennt den Flash-Job nicht mehr (Neustart des Daemons?). Der Stand des "
+                        "Flashs ist unbekannt; Web-UI bzw. 'dbgmon status' pruefen.")
+                    return EXIT_DAEMON_LOST
+                # other HTTP errors (e.g. 5xx) are treated like a short outage
+                if lost_since is None:
+                    lost_since = time.time()
+                if time.time() - lost_since > DBGMON_FLASH_GRACE_S:
+                    progress.finish()
+                    say("debugMonitor: Der Daemon antwortet seit mehr als %.0f s mit Fehlern (%s). Der Stand des Flashs ist "
+                        "unbekannt; er kann im Daemon weiterlaufen (Web-UI bzw. 'dbgmon status')." % (DBGMON_FLASH_GRACE_S, exc))
+                    return EXIT_DAEMON_LOST
+                continue
+            except DbgmonError as exc:
+                if lost_since is None:
+                    lost_since = time.time()
+                if time.time() - lost_since > DBGMON_FLASH_GRACE_S:
+                    progress.finish()
+                    say("debugMonitor: Der Daemon ist seit mehr als %.0f s nicht erreichbar (%s). Der Stand des Flashs ist "
+                        "unbekannt; er kann im Daemon weiterlaufen (Web-UI bzw. 'dbgmon status')." % (DBGMON_FLASH_GRACE_S, exc))
+                    return EXIT_DAEMON_LOST
+                continue
+            lost_since = None
+            fresh = flash_job_from(answer)
+            if fresh is not None:
+                job = fresh
+    except KeyboardInterrupt:
+        progress.finish()
+        say("debugMonitor: Strg+C - nur die Anzeige endet, der Flash laeuft im Daemon weiter (Web-UI bzw. 'dbgmon status').")
+        return EXIT_ABORTED
+    progress.finish()
+    if job.get("state") == "done":
+        secs = flash_job_seconds(job, time.time() - began)
+        sys.stdout.write("Flash finished in %.1f s\n" % secs)
+        sys.stdout.flush()
+        say("debugMonitor: Der Daemon oeffnet den Port wieder und startet das Board neu; die Startausgabe steht im "
+            "Verlauf des Projekts.")
+        return 0
+    rc = job.get("rc")
+    error = job.get("error") if isinstance(job.get("error"), str) and job.get("error") else "flash %s" % job.get("state")
+    sys.stderr.write("Flash failed: %s (exit code %s)\n" % (error, rc))
+    sys.stderr.flush()
+    return rc if isinstance(rc, int) and not isinstance(rc, bool) and rc != 0 else 1
+
+
+def flash_main(cmd, port, baud, images, args):
+    """Mode flash: choose the path (daemon flash or own esptool with port release) and run it.
+    Exit code of the path."""
+    force = args.force_flash
+    url, active = dbgmon_url()
+    if args.local:
+        say("debugMonitor: --local - kein Daemon-Flash, flashe mit eigenem esptool (Port-Freigabe-Hook).")
+        return flash_with_hook(cmd, port, force)
+    if not active:
+        return flash_with_hook(cmd, port, force)
+    try:
+        dbgmon_split(url)
+    except DbgmonError:
+        return flash_with_hook(cmd, port, force)   # the hook reports the unusable address
+    project, _hint, _start = dbgmon_project()
+    if project is None:
+        return flash_with_hook(cmd, port, force)   # the hook reports the missing project file
+    daemon, reason, answer, _note = dbgmon_flash_route(url, project, baud)
+    if daemon:
+        reason = dbgmon_flash_baud_reason(baud)
+        daemon = reason is None
+    if not daemon:
+        if answer is not None:   # not reachable: the hook reports it itself
+            say("debugMonitor: Kein Daemon-Flash: %s - flashe mit eigenem esptool ueber die Port-Freigabe." % reason)
+        return flash_with_hook(cmd, port, force)
+    try:
+        code = flash_via_daemon(url, project, port, baud, images, force)
+    except KeyboardInterrupt:
+        say("debugMonitor: Strg+C - der Flash kann im Daemon weiterlaufen (Web-UI bzw. 'dbgmon status').")
+        return EXIT_ABORTED
+    except Exception as exc:
+        say("debugMonitor: Fehler beim Daemon-Flash (%s: %s). Der Stand ist unbekannt; Web-UI bzw. 'dbgmon status' "
+            "pruefen. Kein Rueckfall auf esptool." % (type(exc).__name__, exc))
+        return EXIT_DAEMON_LOST
+    if code is None:
+        return flash_with_hook(cmd, port, force)
+    return code
 
 
 def dbgmon_monitor_hint(port):
@@ -975,8 +1345,10 @@ def main(argv):
         baud, baud_source = CONFIG["default_baud"], "Standard des Ziels"
 
     execroot = find_execroot()
+    images = None
     if MODE == "flash":
-        cmd, files = build_flash(execroot, port, baud)
+        images = resolve_flash_images(execroot)
+        cmd, files = build_flash(execroot, port, baud, images)
     else:
         cmd, files = build_monitor(port, baud)
 
@@ -1000,7 +1372,7 @@ def main(argv):
         return EXIT_ENV
     if args.dry_run:
         if MODE == "flash":
-            for line in dbgmon_dry_run_lines(port, args.force_flash):
+            for line in dbgmon_dry_run_lines(port, baud, images, args.force_flash, args.local):
                 say(line)
         else:
             _url, active = dbgmon_url()
@@ -1017,7 +1389,7 @@ def main(argv):
         if rc != 0:
             dbgmon_monitor_hint(port)
         return rc
-    return flash_with_hook(cmd, port, args.force_flash)
+    return flash_main(cmd, port, baud, images, args)
 
 
 if __name__ == "__main__":
