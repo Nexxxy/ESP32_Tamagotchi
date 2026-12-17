@@ -67,7 +67,7 @@ und fragt nach (`[J]a / [s]überspringen / [a]bbrechen`; bei einem Fehler `[w]ie
    (`device_owned`) wird erkannt und nicht wiederholt; `--force-flash` nur auf
    ausdrückliche Anweisung des Nutzers.
 4. debugMonitor: Das Skript startet ihn nie und ruft weder die `dbgmon`-CLI noch den
-   Wrapper auf, sondern liest nur per REST (`GET /api/handshake` mit `version=0.6.1` und
+   Wrapper auf, sondern liest nur per REST (`GET /api/handshake` mit `version=0.6.2` und
    `project=<id aus .dbgmon.json>`, `/api/lines`, `/api/wait`). Der
    Handshake wird ausgewertet:
    - `board` = `own`: weiter; `unknown`: Hinweis (ein Flash über `bz run //src:flash`

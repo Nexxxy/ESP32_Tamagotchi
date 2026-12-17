@@ -127,7 +127,7 @@ $DbgmonFile = Join-Path $RepoRoot '.dbgmon.json'
 $BootReadyPattern = 'boot: ready'
 $BootReadyWaitSeconds = 90
 # debugMonitor version this script knows (REST contract, CLAUDE.md "Serielle Logs mitlesen"); sent as ?version= to the handshake.
-$DbgmonKnownVersion = '0.6.1'
+$DbgmonKnownVersion = '0.6.2'
 # Wrapper command as TEXT for hints to the user only: this script never runs dbgmon, the wrapper or uv.
 $DbgmonWrapperCmd = '.\tools\ps\dbgmon.ps1'
 $ExitDeviceOwned = 5  # exit code of the flash target (and dbgmon) for 409 device_owned

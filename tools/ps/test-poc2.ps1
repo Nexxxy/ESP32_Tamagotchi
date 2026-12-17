@@ -372,7 +372,7 @@ try {
     Write-Host 'PoC 2 test: egg, hatching, menu, status, light sleep with catch-up, ghost, reset' -ForegroundColor Cyan
 
     # 0. handshake: monitor reachable, board of this project attached
-    $hs = Invoke-Dbg @('handshake', '--known', '0.6.1', '--json')
+    $hs = Invoke-Dbg @('handshake', '--known', '0.6.2', '--json')
     if ($hs.Code -eq 3) {
         Write-Host 'Kein debugMonitor erreichbar (Exit 3). Monitor starten und Board anstecken, dann erneut aufrufen.' -ForegroundColor Red
         exit 2
