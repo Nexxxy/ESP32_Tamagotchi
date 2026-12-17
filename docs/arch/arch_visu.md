@@ -122,9 +122,9 @@ Anzeige ([[spec_visu]]).
   je ID in der Reihenfolge des Enums (`static_assert`). LUXEL behält seine eigenen Namen;
   was LUXEL noch nicht hat, ist ein Platzhalter in `visu`.
 - **Aktionsmenü (`showActionMenu`):** gleicher Aufbau wie die Ei-Auswahl (Dunkelblau, „<“ und
-  „>“ an den Seiten, Name darunter). Das Icon soll auf 300 % stehen; LUXEL zeichnet Bilder nur
-  in ihrer eigenen Größe (`Scene::image` ohne Faktor). Bis LUXEL skalieren kann (bestellt,
-  [[todo#Bestellungen]]), zeichnet `visu` einen Rahmen von 144 px (gelber 2-px-Rand, blaue
+  „>“ an den Seiten, Name darunter). Das Icon soll etwa dreimal so groß sein wie die 48-px-Icons
+  von LUXEL (`Scene::image` zeichnet Bilder in ihrer eigenen Größe). Bis LUXEL größere
+  Menü-Icons liefert (bestellt, [[todo#Bestellungen]]), zeichnet `visu` einen Rahmen von 144 px (gelber 2-px-Rand, blaue
   Füllung) mit dem unskalierten 48-px-Icon in der Mitte; die Pfeile stehen mittig am Rahmen.
 - **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten

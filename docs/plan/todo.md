@@ -52,11 +52,11 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-- offen — `Scene::image` mit ganzzahligem Skalierungsfaktor: das Aktionsmenü soll sein Icon in 300 % zeigen (`MENU_PLAY` … `MENU_BACK`), bis dahin ein 144-px-Rahmen mit dem 48-px-Icon als Platzhalter in `src/visu`.
+- offen — Die Menü-Icons des Aktionsmenüs (`MENU_PLAY` … `MENU_BACK`, heute 48 px) sind am Gerät zu klein; gewünscht ist etwa die dreifache Größe (rund 144 px). Wie LUXEL das löst, entscheidet der Grafik-Entwickler. Bis dahin ein 144-px-Rahmen mit dem 48-px-Icon als Platzhalter in `src/visu`.
 - offen — Status-Icons nach [[konzept_spiel_grafik#Menüs]]: `ICON_STAT_HP` (Herz), `ICON_STAT_SATIETY` (Keule mit Knochen), `ICON_STAT_FITNESS` (Batterie oder Blitz), `ICON_STAT_FUN` (Note), `ICON_SICK` (Fieberthermometer); bis dahin die LUXEL-Icons `StatHp`, `StatSatiety`, `StatFitness`, `StatFun`, `SymSick`.
 - offen — Geist je Art (`CAT_GHOST`, `DOG_GHOST`, `OWL_GHOST`), bis dahin ein Platzhalter in `src/visu` ([[konzept_spiel_grafik#Geist]]).
 - offen — Zustand „schmutzig“ am Tier (`<ART>_<STUFE>_DIRTY`), bis dahin ein Platzhalter.
-- offen — Animationen für Lampe und Fenster im Zimmer.
+- offen — Animation für das Fenster im Zimmer (die Lampe bleibt ein stehendes Bild).
 - offen — schnelleres `generate` der Eule (rund 150 ms, Katze und Hund rund 54 ms, das Bild stockt kurz).
 - offen — Anbindung an den Scheduler nach `nextChangeMs()` statt festem 50-ms-Takt.
 - offen — `API.md`, `examples/`, `VERSION.txt` und das Einspiel-Skript `tools/ps/deploy-vis.ps1` samt Vorlage `vis-build.bazel.tpl` aufräumen (keine Zip-Lieferungen mehr).

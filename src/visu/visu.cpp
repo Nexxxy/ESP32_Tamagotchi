@@ -25,7 +25,7 @@
 //   egg                in a box (70, 36) 140 x 120, the largest integer scale that fits
 //   name               scale 2, centered below the egg (y 168)
 //
-// Action menu (same background as the egg selection), placeholder until LUXEL can scale images:
+// Action menu (same background as the egg selection), placeholder until LUXEL delivers bigger menu icons:
 //   box 144 x 144      selection frame (rect, 300 % of the icon), centered, (68, 32)
 //   icon 48 x 48       centered in the box, (116, 80), unscaled
 //   "<" and ">"        as in the egg selection, vertically centered on the box (y 88)
@@ -97,7 +97,7 @@ constexpr int kEggNameY = 168;
 constexpr int kEggNameScale = 2;
 
 // Action menu: the icon of the entry (48 px) in a placeholder box of 300 % of the icon size (144 px). The box
-// stands in for the icon scaled by factor 3 until LUXEL can scale images (ordered from the graphics developer).
+// stands in for an icon about 3 times as big until LUXEL delivers bigger menu icons (ordered from the graphics developer).
 // Vertical layout: box 32..175, name 184..199 (scale 2, 8 px gap), arrows centered on the box (y 88).
 constexpr int kMenuIconSize = 48;
 constexpr int kMenuScale = 3;
@@ -289,9 +289,9 @@ void buildEggSelect(State& s) {
 }
 
 // Action menu: same background as the egg selection, the entry in a big selection box in the middle, its name below.
-// PLACEHOLDER: LUXEL cannot scale images yet (order to the graphics developer). Until then the box (144 x 144 = 300 % of
-// the icon) is drawn with rect() as the selection frame (replaces the 48 px MenuSelect image) and the unscaled 48 px
-// icon sits in its center. Later: draw the icon itself at factor kMenuScale and drop the box fill and the small icon.
+// PLACEHOLDER: the 48 px LUXEL menu icons are too small (bigger ones ordered from the graphics developer; how LUXEL
+// provides them is up to him). Until then the box (144 x 144 = 300 % of the icon) is drawn with rect() as the selection
+// frame (replaces the 48 px MenuSelect image) and the 48 px icon sits in its center. Later: draw the big icon instead.
 void buildActionMenu(State& s) {
     using luxel::Color;
     s.scene.begin(Color::DarkBlue, s.nowMs);

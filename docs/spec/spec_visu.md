@@ -134,7 +134,7 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Bild-ID `ICON_STAT_HP`, `ICON_STAT_SATIETY`, `ICON_STAT_FITNESS`, `ICON_STAT_FUN` | LUXEL-Bilder `StatHp`, `StatSatiety`, `StatFitness`, `StatFun` (**Platzhalter** bis zu den bestellten Motiven: Herz, Keule mit Knochen, Batterie oder Blitz, Note, [[todo#Bestellungen]]) |
 | Bild-ID `ICON_SICK` | LUXEL-Bild `SymSick` (**Platzhalter** für das Fieberthermometer) |
 | Bild-ID `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_BACK` | LUXEL-Bilder `MenuPlay`, `MenuFeed`, `MenuClean`, `MenuBathe`, `MenuMedicine`, `MenuBack`; der deutsche Name darunter steht in `visu` |
-| Aktionsmenü | auf Dunkelblau ein **Platzhalter-Rahmen** 144 × 144 px (300 % des 48-px-Icons, gelber 2-px-Rand, blaue Füllung) mit dem 48-px-Icon in der Mitte, die Pfeile mittig am Rahmen; LUXEL kann Bilder noch nicht skalieren (bestellt, [[todo#Bestellungen]]), später zeichnet LUXEL das Icon selbst mit dem Faktor 3 |
+| Aktionsmenü | auf Dunkelblau ein **Platzhalter-Rahmen** 144 × 144 px (300 % des 48-px-Icons, gelber 2-px-Rand, blaue Füllung) mit dem 48-px-Icon in der Mitte, die Pfeile mittig am Rahmen; die Icons von LUXEL sind dafür zu klein (größere bestellt, [[todo#Bestellungen]]); liefert LUXEL sie, zeigt `visu` das Icon selbst in dieser Größe |
 | Status-Ansicht | je Zeile das Icon (48 px) und `Scene::bar` (Balken mit zwei Marken und Prozent) auf Dunkelblau, Farbe nach Zone: Rot, Orange, Grün; das Thermometer nur bei `sick` |
 | Bild-ID `<ART>_ANGEL` | LUXEL-Stufe `Senior`, Zustand `Angel` |
 | Bild-ID Zustand `DIRTY` | **Platzhalter:** Tier im Zustand `Normal`, dazu das Wort „DIRTY“ (weiß auf Braun) |
