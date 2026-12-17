@@ -129,8 +129,8 @@ Anzeige ([[spec_visu]]).
 - **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
   Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
-  `StatusView::sick`. Keine Hygiene-Zeile. Die Icons sind LUXEL-Platzhalter, bis die bestellten
-  Motive da sind.
+  `StatusView::sick`. Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
+  Blitz, Notenpaar und das Fieberthermometer.
 - **Debug-Text:** `showText` zeigt eine kleine Zeile (Maßstab 1, höchstens 24 Zeichen,
   weiß auf Schwarz) unten rechts der Häufchen und unter dem Tierkasten, im Zimmer wie
   auf dem Ei-Bildschirm. Sie dient dazu, jeden Schritt am Gerät zu prüfen.
@@ -198,16 +198,10 @@ HAL nicht: `app` übergibt `g_display` an `visu::init`.
 
 ## LUXEL aktualisieren
 
-Weil LUXEL im Repo liegt, ändert der Grafik-Entwickler die Dateien direkt; ein
-Lieferweg über Zip-Dateien besteht nicht (`vis.zip` ist git-ignoriert). Zwei
-Besonderheiten:
-
-- `libs/LUXEL/BUILD.bazel` wird von `tools/ps/deploy-vis.ps1` aus der Vorlage
-  `tools/ps/vis-build.bazel.tpl` erzeugt und trägt den Hinweis dazu im Kopf;
-  Änderungen an dieser Datei gehören in die Vorlage, solange das Skript besteht.
-  Das Skript entpackt eine Lieferung (`vis.zip`) nach `libs/LUXEL`; die
-  Aufräumarbeit daran liegt beim Grafik-Entwickler.
-- Ein Versionsstand liegt in `libs/LUXEL/VERSION.txt`.
+LUXEL wird direkt im Repo gepflegt: Der Grafik-Entwickler ändert die Dateien
+selbst, auch die von Hand gepflegte `libs/LUXEL/BUILD.bazel`; einen Lieferweg
+über Zip-Dateien gibt es nicht ([[decisions]]). Ein Versionsstand liegt in
+`libs/LUXEL/VERSION.txt`.
 
 Nach einer Änderung an LUXEL muss `.\bz.ps1 build //...` grün bleiben;
 Anpassungen der Anbindung gehören nach `src/visu/visu.cpp`.

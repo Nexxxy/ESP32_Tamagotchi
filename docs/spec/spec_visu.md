@@ -131,8 +131,8 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Bild-ID, Zustand `NORMAL`, `SICK`, `BORED`, `SLEEPING`, `EATING`, `BATH`, `MEDICINE`, `EVOLUTION`, `HUNGRY`, `TIRED`, `REFUSE` | LUXEL-Zustand `Normal`, `Sick`, `Bored`, `Sleeping`, `Eating`, `Bathing`, `TakingPill`, `Evolving`, `Hungry`, `Tired`, `HeadShake` |
 | Bild-ID `<ART>_EGG` | das liegende Ei: LUXEL-Stufe `Egg`, Zustand `Lying` |
 | Bild-ID `<ART>_EGG_HATCH` | das schlüpfende Ei: LUXEL-Stufe `Egg`, Zustand `Hatching` |
-| Bild-ID `ICON_STAT_HP`, `ICON_STAT_SATIETY`, `ICON_STAT_FITNESS`, `ICON_STAT_FUN` | LUXEL-Bilder `StatHp`, `StatSatiety`, `StatFitness`, `StatFun` (**Platzhalter** bis zu den bestellten Motiven: Herz, Keule mit Knochen, Batterie oder Blitz, Note, [[todo#Bestellungen]]) |
-| Bild-ID `ICON_SICK` | LUXEL-Bild `SymSick` (**Platzhalter** für das Fieberthermometer) |
+| Bild-ID `ICON_STAT_HP`, `ICON_STAT_SATIETY`, `ICON_STAT_FITNESS`, `ICON_STAT_FUN` | LUXEL-Bilder `StatHp` (Herz), `StatSatiety` (Keule mit Knochen), `StatFitness` (Blitz), `StatFun` (Notenpaar) |
+| Bild-ID `ICON_SICK` | LUXEL-Bild `SymSick` (Fieberthermometer) |
 | Bild-ID `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_BACK` | LUXEL-Bilder `MenuPlay`, `MenuFeed`, `MenuClean`, `MenuBathe`, `MenuMedicine`, `MenuBack`; der deutsche Name darunter steht in `visu` |
 | Aktionsmenü | auf Dunkelblau ein **Platzhalter-Rahmen** 144 × 144 px (300 % des 48-px-Icons, gelber 2-px-Rand, blaue Füllung) mit dem 48-px-Icon in der Mitte, die Pfeile mittig am Rahmen; die Icons von LUXEL sind dafür zu klein (größere bestellt, [[todo#Bestellungen]]); liefert LUXEL sie, zeigt `visu` das Icon selbst in dieser Größe |
 | Status-Ansicht | je Zeile das Icon (48 px) und `Scene::bar` (Balken mit zwei Marken und Prozent) auf Dunkelblau, Farbe nach Zone: Rot, Orange, Grün; das Thermometer nur bei `sick` |

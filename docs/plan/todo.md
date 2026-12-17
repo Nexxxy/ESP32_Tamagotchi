@@ -53,13 +53,11 @@ im Spiel ist, wird gelöscht.
 Schnittstelle: [[spec_visu]].
 
 - offen — Die Menü-Icons des Aktionsmenüs (`MENU_PLAY` … `MENU_BACK`, heute 48 px) sind am Gerät zu klein; gewünscht ist etwa die dreifache Größe (rund 144 px). Wie LUXEL das löst, entscheidet der Grafik-Entwickler. Bis dahin ein 144-px-Rahmen mit dem 48-px-Icon als Platzhalter in `src/visu`.
-- offen — Status-Icons nach [[konzept_spiel_grafik#Menüs]]: `ICON_STAT_HP` (Herz), `ICON_STAT_SATIETY` (Keule mit Knochen), `ICON_STAT_FITNESS` (Batterie oder Blitz), `ICON_STAT_FUN` (Note), `ICON_SICK` (Fieberthermometer); bis dahin die LUXEL-Icons `StatHp`, `StatSatiety`, `StatFitness`, `StatFun`, `SymSick`.
 - offen — Geist je Art (`CAT_GHOST`, `DOG_GHOST`, `OWL_GHOST`), bis dahin ein Platzhalter in `src/visu` ([[konzept_spiel_grafik#Geist]]).
 - offen — Zustand „schmutzig“ am Tier (`<ART>_<STUFE>_DIRTY`), bis dahin ein Platzhalter.
 - offen — Animation für das Fenster im Zimmer (die Lampe bleibt ein stehendes Bild).
-- offen — schnelleres `generate` der Eule (rund 150 ms, Katze und Hund rund 54 ms, das Bild stockt kurz).
 - offen — Anbindung an den Scheduler nach `nextChangeMs()` statt festem 50-ms-Takt.
-- offen — `API.md`, `examples/`, `VERSION.txt` und das Einspiel-Skript `tools/ps/deploy-vis.ps1` samt Vorlage `vis-build.bazel.tpl` aufräumen (keine Zip-Lieferungen mehr).
+- offen — `API.md`, `examples/` und `VERSION.txt` aufräumen (die Zip-Einspielung ist entfallen).
 - offen — von clang-format umbrochene Datentabellen (z. B. `Species.cpp`, `Art.cpp`) wieder ausrichten (`// clang-format off`).
 - offen — klären, ob das Bild `ScreenSetClock` („Uhr stellen“, `libs/LUXEL/LUXEL/Assets.h`, `Art.cpp`) entfällt; die Firmware braucht es nicht mehr.
 
@@ -86,6 +84,7 @@ _(leer)_
 ## Fragen
 
 - `[Frage]` Erweiterter Editor `tools/html-helper/tasten_diagramm.html` (Pet-Knoten, Halten, Timer, Bedingung, Dialog „Übergang bearbeiten“) im Browser noch ungeprüft, bisher nur per Skript getestet ([[howto_tasten_diagramm]]).
+- `[Frage]` Erzeugen der Eule am Gerät nachmessen: Am PC geschätzt rund 65 ms statt 151 ms, am Gerät nicht gemessen ([[decisions]]).
 - `[Frage]` WorldTime am Gerät noch ungetestet: RTC abstecken (Erkennung „fehlt“, Prüfung jede Minute, Wiederkehr ohne Neustart), Kaltstart ohne Strom, beibehaltene Systemzeit nach Reset ohne RTC (PoC), Drift der RTC gegen NTP über mehrere Tage. Die RTC ist am Testgerät gerade verlötet ([[arch_worldtime]]).
 - `[Frage]` Light Sleep: Das Wecken durch einen Timer (der nächtliche Zeitabgleich um 02:00, `wakes`) ist am Gerät noch ungetestet; Tasten und serielle Eingabe wecken nachweislich ([[arch_firmware]]).
 - `[Frage]` Heap nach WLAN-Zyklen: Der erste `time ntp` kostet einmalig 5–9 KB Heap, jeder weitere rund 32 B. Über viele Zyklen beobachten, ob das ein Leck ist ([[arch_wlan]]).

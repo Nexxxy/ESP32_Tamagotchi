@@ -58,7 +58,7 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `libs/<name>/` (PlatformIO-Libs) | vollständig kopiert, Original-Struktur, byte-getreu; nur `BUILD.bazel` und `VENDOR.md` stammen von uns; je Lib eine `VENDOR.md` (Herkunft, Version oder Commit, Lizenz) |
 | `libs/arduino_esp32/` | wird nie von Hand geändert, nur mit `tools/ps/vendor-arduino.ps1 -Update` |
 | `libs/NexLogMonitor/` | Logger; die Kern-Dateien (`Log/Log.h`, `Log/LogTypes.h`, `Log/LogOutInterface.h`, `LogOutInterface.cpp`, `Log.cpp`) sind byte-identisch zur Referenz im debugMonitor-Repo (Prüfung: `tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`), Änderungen am Kern nur dort, eigene Anpassungen in eigenen Dateien. `dbgmon_project.bzl` (Repo-Regel, `MODULE.bazel` bindet sie per `use_repo_rule`) ist byte-gleich zur Vorlage aus dem debugMonitor-Repo und liefert die Projekt-`id` aus `.dbgmon.json` als `NEXLOG_PROJECT_ID`; bei einem neuen Vertrag des Monitors mit der Vorlage vergleichen |
-| `libs/LUXEL/` | Grafik-Bibliothek, eigener Code des Grafik-Entwicklers (nicht vendort, keine Fremdkopie); Änderungen am Kern nur mit seiner Freigabe; die `BUILD.bazel` ist erzeugt (`tools/ps/deploy-vis.ps1` aus `tools/ps/vis-build.bazel.tpl`); eingebunden wird sie nur über `src/visu` und die Display-HAL ([[arch_visu#Zuständigkeit]]) |
+| `libs/LUXEL/` | Grafik-Bibliothek, eigener Code des Grafik-Entwicklers (nicht vendort, keine Fremdkopie); Änderungen am Kern nur mit seiner Freigabe; die `BUILD.bazel` wird von Hand gepflegt; eingebunden wird sie nur über `src/visu` und die Display-HAL ([[arch_visu#Zuständigkeit]]) |
 | `libs/SoftwareSerial/`, `libs/ghostl/` | unveränderte Fremdkopien (EspSoftwareSerial 8.2.0, ghostl 1.0.1, beide LGPL-2.1+) mit `VERSION.md` und `SHA256SUMS`; werden nie von Hand geändert |
 | `libs/WorldTime/` | Zeit-Lib, eigener Code (allgemein, ohne Projektbezug, nicht vendort); zwei Ziele: `//libs/WorldTime` (Kern, plattformneutral, baut auch für den PC) und `//libs/WorldTime:esp32` (Adapter auf den IDF-Treibern, nur ESP32); Layout: `*.cpp` im Lib-Root, Header in `WorldTime/`; keine Arduino-Libs (kein Wire, WiFi, Preferences): I²C, WLAN und NVS direkt über die IDF-APIs ([[arch_build_libs#WorldTime]]) |
 | `tools/config/` | Repo-Regel `local_config` (Einstellungen je Rechner als Defines, s. [[#Einstellungen je Rechner]]) |
@@ -117,7 +117,6 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 | `.env.local.ps1` | ignoriert (rechnerspezifisch) | `setup.ps1` |
 | `.dbgmon.json` | eingecheckt (Projekt-`id` und -Name im debugMonitor) | git |
 | `libs/NexLogMonitor/` (mit `dbgmon_project.bzl`), `libs/SoftwareSerial/`, `libs/ghostl/`, `libs/LUXEL/`, `libs/WorldTime/`, `tools/config/` | eingecheckt | git |
-| `vis.zip` (Lieferung der Grafik-Bibliothek für `deploy-vis.ps1`) | ignoriert | — |
 | `_build/`, `bazel-*` an der Wurzel | ignoriert | entstehen beim Bauen |
 | `.vscode/settings.json` | eingecheckt (`.gitignore` gibt `.vscode/` frei) | git |
 | `.claude/settings.local.json` | ignoriert (rechnerspezifisch) | — |

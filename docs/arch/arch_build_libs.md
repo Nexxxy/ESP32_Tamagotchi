@@ -165,10 +165,7 @@ Freigabe. Das Layout ist das der Bibliothek selbst (`*.cpp` im Lib-Root, Header 
 - **Plattformneutral** (reines C++17): Das Ziel hat kein `target_compatible_with`,
   baut für den ESP32 und als Abhängigkeit eines `host_cc_binary` für den PC; es steht
   im Sammelziel `//libs`.
-- Die `BUILD.bazel` ist **erzeugt**: `tools/ps/deploy-vis.ps1` schreibt sie aus der
-  Vorlage `tools/ps/vis-build.bazel.tpl` (Änderungen gehören in die Vorlage, solange
-  das Skript besteht); die `BUILD.bazel` der Lieferung selbst nutzt das Repo nicht,
-  weil sie Regeln lädt, die hier fehlen.
+- Die `BUILD.bazel` wird von Hand im Repo gepflegt.
 - Einbinden dürfen die Header nur `//src/visu` und `//src/hal` ([[arch_visu#Zuständigkeit]]).
 
 ## WorldTime
