@@ -1,7 +1,8 @@
-// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 2 screen machine (egg selection
+// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 3 screen machine (egg selection
 // ring, room, status view, action menu ring, display off and wake, reset with L+R only at the end of
-// the pet), checked against the state machine diagram tools/html-helper/poc2_state_machine.md: one
-// hand-written expectation matrix over screen x event x pet situation, plus the details per screen.
+// the pet, a life started from outside), checked against the state machine diagram
+// tools/html-helper/poc3_state_machine.md: one hand-written expectation matrix over screen x event x
+// pet situation, plus the details per screen.
 
 #include <cstring>
 #include <string>
@@ -34,6 +35,12 @@ void pickEgg(ui::Machine& m, pet::Species species) {
     m.handle(Event::M);
 }
 
+// A stage and state to set on the pet.
+struct LookRow {
+    pet::Stage stage;
+    pet::State state;
+};
+
 // The pet situations of the matrix.
 enum class Sit { None, Alive, Ended };
 
@@ -44,34 +51,35 @@ void enter(Rig& r, Screen screen, Sit sit) {
     if (screen == Screen::Status) r.m.handle(Event::L);
     if (screen == Screen::ActionMenu) r.m.handle(Event::M);
     if (screen == Screen::DisplayOff) r.m.handle(Event::IdleTimeout);
-    if (sit == Sit::Ended) r.p.advance(pet::kTimeToEndMs);  // the pet reaches its end while the screen stays
+    if (sit == Sit::Ended) r.p.set(pet::Stage::Grand, pet::State::DeadGhost);  // the pet reaches its end while the screen stays
 }
 
+constexpr int kEvents = 7;  // L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted
 const char* const kScreenNames[] = {"EggSelect", "Room", "Status", "ActionMenu", "DisplayOff"};
-const char* const kEventNames[] = {"L", "M", "R", "HoldLR", "IdleTimeout", "Wake"};
+const char* const kEventNames[] = {"L", "M", "R", "HoldLR", "IdleTimeout", "Wake", "LifeStarted"};
 const char* const kSitNames[] = {"no pet", "pet alive", "pet ended"};
 
 // Expectation matrix from the diagram: the target screen of (screen, event, situation) as an index
 // into Screen, or -1 for "no effect". Written by hand, independent of the table in machine.cpp.
-// Columns: L, M, R, HoldLR, IdleTimeout, Wake.
+// Columns: L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted.
 constexpr int kNo = -1;
 constexpr int kEgg = 0, kRoom = 1, kStatus = 2, kMenu = 3, kOff = 4;
 struct MatrixRow {
     Screen screen;
     Sit sit;
-    int target[6];
+    int target[kEvents];
 };
 const MatrixRow kMatrix[] = {
-    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo}},        // ring L/R stays, M starts the pet
-    {Screen::Room, Sit::Alive, {kStatus, kMenu, kNo, kNo, kOff, kNo}},          // L status, M menu, R nothing
-    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kEgg, kOff, kNo}},               // at the end only the reset
-    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo}},        // every press goes back
-    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo}},        // (the pet may have ended meanwhile)
-    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo}},    // ring L/R stays, M leaves
-    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo}},
-    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg}},        // a press or Wake: egg selection
-    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom}},   // a press or Wake: room
-    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom}},
+    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo, kRoom}},        // ring L/R stays, M starts the pet; a life: room
+    {Screen::Room, Sit::Alive, {kStatus, kMenu, kNo, kNo, kOff, kNo, kRoom}},          // L status, M menu, R nothing; a life: pet anew
+    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kEgg, kOff, kNo, kRoom}},               // at the end only the reset (or a new life)
+    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom}},        // every press goes back
+    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom}},        // (the pet may have ended meanwhile)
+    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom}},    // ring L/R stays, M leaves
+    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom}},
+    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg, kOff}},         // a press or Wake: egg selection; a life: stays off
+    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff}},    // a press or Wake: room
+    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff}},
 };
 
 }  // namespace
@@ -117,7 +125,7 @@ void uiCases() {
     runCase("ui matrix: every screen x event x pet situation of the diagram", [] {
         unsigned cells = 0;
         for (const MatrixRow& row : kMatrix) {
-            for (int e = 0; e < 6; ++e) {
+            for (int e = 0; e < kEvents; ++e) {
                 Rig r;
                 enter(r, row.screen, row.sit);
                 const std::string where = std::string(kScreenNames[static_cast<int>(row.screen)]) + " / " + kSitNames[static_cast<int>(row.sit)] +
@@ -140,7 +148,7 @@ void uiCases() {
                 ++cells;
             }
         }
-        check(cells == 60, "10 rows x 6 events");
+        check(cells == 70, "10 rows x 7 events");
     });
 
     runCase("ui: start is the egg selection on the cat, no pet", [] {
@@ -201,13 +209,19 @@ void uiCases() {
         }
     });
 
-    runCase("ui: room, L and M work in every living pet entry, R and L+R do not", [] {
-        // every entry of the timeline before the end: egg, hatch, baby ... grand normal
-        const uint32_t entries = 2 + pet::kGrowEntries;
-        for (uint32_t i = 0; i < entries; ++i) {
+    runCase("ui: room, L and M work for every living picture state, R and L+R do not", [] {
+        // egg, hatching egg and every living stage x state
+        std::vector<LookRow> looks = {{pet::Stage::Egg, pet::State::Egg}, {pet::Stage::Egg, pet::State::EggHatch}};
+        for (pet::Stage stage : {pet::Stage::Baby, pet::Stage::Child, pet::Stage::Teen, pet::Stage::Adult, pet::Stage::Grand}) {
+            for (pet::State state : {pet::State::Normal, pet::State::Hungry, pet::State::Tired, pet::State::Sick, pet::State::Bored,
+                                     pet::State::Dirty, pet::State::Sleeping, pet::State::Evolution}) {
+                looks.push_back({stage, state});
+            }
+        }
+        for (uint32_t i = 0; i < looks.size(); ++i) {
             Rig r;
             pickEgg(r.m, pet::Species::Dog);
-            for (uint32_t k = 0; k < i; ++k) r.p.advance(r.p.msToNextChange());
+            r.p.set(looks[i].stage, looks[i].state);
             check(!r.p.ended(), "entry " + std::to_string(i) + " is alive");
             const pet::Stage stage = r.p.stage();
             const pet::State state = r.p.state();
@@ -230,7 +244,7 @@ void uiCases() {
         for (pet::State end : ends) {
             Rig r;
             pickEgg(r.m, pet::Species::Owl);
-            r.p.force(pet::Stage::Grand, end);
+            r.p.set(pet::Stage::Grand, end);
             check(!r.m.handle(Event::L).any(), "L: nothing at the end");
             check(!r.m.handle(Event::M).any(), "M: nothing at the end");
             check(!r.m.handle(Event::R).any(), "R: nothing at the end");
@@ -245,13 +259,13 @@ void uiCases() {
     runCase("ui: reset is followed by a new run from the egg", [] {
         Rig r;
         pickEgg(r.m, pet::Species::Owl);
-        r.p.advance(pet::kTimeToEndMs);
-        check(r.p.ended(), "ghost after the whole timeline");
+        r.p.set(pet::Stage::Grand, pet::State::DeadAngel);
+        check(r.p.ended(), "angel at the end");
         r.m.handle(Event::HoldLR);
         check(!r.m.handle(Event::HoldLR).any(), "HoldLR in the selection: nothing");
         pickEgg(r.m, pet::Species::Dog);
         check(r.m.screen() == Screen::Room && pet::imageId(r.p) == visu::ImageId::DOG_EGG, "new run: DOG_EGG");
-        check(r.p.advance(pet::kEggMs) == 1 && pet::imageId(r.p) == visu::ImageId::DOG_EGG_HATCH, "new run hatches after the egg time");
+        check(r.p.stage() == pet::Stage::Egg && r.p.state() == pet::State::Egg && !r.p.ended(), "a fresh egg");
     });
 
     runCase("ui: status view: every press goes back to the room, nothing else changes", [] {
@@ -271,11 +285,11 @@ void uiCases() {
         Rig r;
         pickEgg(r.m, pet::Species::Cat);
         r.m.handle(Event::L);  // status
-        r.p.advance(pet::kEggMs);
+        r.p.set(pet::Stage::Egg, pet::State::EggHatch);
         check(r.m.screen() == Screen::Status && r.p.state() == pet::State::EggHatch, "status stays open while the pet hatches");
         r.m.handle(Event::M);  // room
         r.m.handle(Event::M);  // menu
-        r.p.advance(pet::kTimeToEndMs);
+        r.p.set(pet::Stage::Grand, pet::State::DeadGhost);
         check(r.m.screen() == Screen::ActionMenu && r.p.ended(), "menu stays open while the pet reaches its end");
         r.m.handle(Event::M);  // leave via Play
         check(r.m.screen() == Screen::Room, "room");
@@ -364,7 +378,7 @@ void uiCases() {
         {
             Rig r;
             pickEgg(r.m, pet::Species::Cat);
-            r.p.advance(pet::kTimeToEndMs);
+            r.p.set(pet::Stage::Grand, pet::State::DeadGhost);
             check(r.m.handle(Event::IdleTimeout).screenChanged && is(r.m.screenName(), "DISPLAY_OFF"), "room at the end");
         }
         {
@@ -400,7 +414,7 @@ void uiCases() {
                     for (int k = 0; k < 4; ++k) r.m.handle(Event::R);
                 }
                 r.m.handle(Event::IdleTimeout);
-                r.p.advance(pet::kEggMs);  // time passes while the display is off
+                r.p.set(pet::Stage::Egg, pet::State::EggHatch);  // the pet changes while the display is off
                 const ui::Result res = r.m.handle(wakes[w]);
                 const std::string where = std::string("wake with ") + wakeNames[w] + " from screen " + std::to_string(from);
                 check(res.woke && res.screenChanged && !res.selectionChanged && !res.petChanged && !res.menuItemChosen,
@@ -443,7 +457,7 @@ void uiCases() {
         Rig r;
         pickEgg(r.m, pet::Species::Cat);
         r.m.handle(Event::IdleTimeout);
-        r.p.advance(pet::kTimeToEndMs);
+        r.p.set(pet::Stage::Grand, pet::State::DeadGhost);
         check(r.m.handle(Event::M).woke && r.m.screen() == Screen::Room, "wake: room with the ghost");
         check(!r.m.handle(Event::L).any() && !r.m.handle(Event::M).any(), "L and M do nothing at the end");
         check(r.m.handle(Event::HoldLR).screenChanged && r.m.screen() == Screen::EggSelect, "reset works after the wake");
@@ -460,21 +474,82 @@ void uiCases() {
         }
     });
 
-    runCase("ui: full run through the timeline with the screen machine on top", [] {
+    runCase("ui: the screen is not touched by changes of the pet", [] {
         Rig r;
         pickEgg(r.m, pet::Species::Cat);
-        const char* const want[] = {"CAT_EGG",          "CAT_EGG_HATCH",       "CAT_BABY_NORMAL",    "CAT_CHILD_NORMAL",  "CAT_TEEN_NORMAL",
-                                    "CAT_ADULT_NORMAL", "CAT_ADULT_TIRED",     "CAT_ADULT_HUNGRY",   "CAT_ADULT_SICK",    "CAT_ADULT_BORED",
-                                    "CAT_ADULT_DIRTY",  "CAT_ADULT_SLEEPING",  "CAT_ADULT_EATING",   "CAT_ADULT_BATH",    "CAT_ADULT_MEDICINE",
-                                    "CAT_ADULT_REFUSE", "CAT_ADULT_EVOLUTION", "CAT_GRAND_NORMAL",   "CAT_GHOST"};
-        const size_t n = sizeof(want) / sizeof(want[0]);
-        for (size_t i = 0; i < n; ++i) {
-            if (i > 0) check(r.p.advance(r.p.msToNextChange()) == 1, "change " + std::to_string(i));
-            check(is(visu::imageName(pet::imageId(r.p)), want[i]), std::string("entry ") + std::to_string(i) + ": want " + want[i] + ", got " +
+        const LookRow looks[] = {{pet::Stage::Egg, pet::State::EggHatch}, {pet::Stage::Baby, pet::State::Normal}, {pet::Stage::Adult, pet::State::Sick},
+                                 {pet::Stage::Grand, pet::State::Sleeping}, {pet::Stage::Grand, pet::State::DeadGhost}};
+        const char* const want[] = {"CAT_EGG_HATCH", "CAT_BABY_NORMAL", "CAT_ADULT_SICK", "CAT_GRAND_SLEEPING", "CAT_GHOST"};
+        for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); ++i) {
+            r.p.set(looks[i].stage, looks[i].state);
+            check(is(visu::imageName(pet::imageId(r.p)), want[i]), std::string("look ") + std::to_string(i) + ": want " + want[i] + ", got " +
                                                                         visu::imageName(pet::imageId(r.p)));
             check(r.m.screen() == Screen::Room, "the screen is not touched by the pet");
         }
         check(r.p.ended(), "ended");
+    });
+
+    runCase("ui: LifeStarted in the egg selection starts the selected egg and shows the room", [] {
+        for (int egg = 0; egg < 3; ++egg) {
+            Rig r;
+            for (int k = 0; k < egg; ++k) r.m.handle(Event::R);
+            const pet::Species chosen = r.m.selectedEgg();
+            const ui::Result res = r.m.handle(Event::LifeStarted);
+            check(res.screenChanged && res.petChanged && !res.selectionChanged && !res.woke && !res.menuItemChosen && res.any(),
+                  "screen and pet changed, nothing else (egg " + std::to_string(egg) + ")");
+            check(r.m.screen() == Screen::Room && is(r.m.screenName(), "ROOM"), "room");
+            check(r.p.hasPet() && r.p.species() == chosen && r.p.stage() == pet::Stage::Egg && r.p.state() == pet::State::Egg, "the selected egg");
+            check(r.m.selectedEgg() == chosen, "the cursor is kept");
+        }
+    });
+
+    runCase("ui: LifeStarted on the room, status and menu starts the pet anew with its species and shows the room", [] {
+        const Screen screens[] = {Screen::Room, Screen::Status, Screen::ActionMenu};
+        for (Screen screen : screens) {
+            for (int sit = 0; sit < 2; ++sit) {  // a living pet and one at its end
+                Rig r;
+                pickEgg(r.m, pet::Species::Owl);
+                r.p.set(pet::Stage::Adult, pet::State::Hungry);
+                if (screen == Screen::Status) r.m.handle(Event::L);
+                if (screen == Screen::ActionMenu) {
+                    r.m.handle(Event::M);
+                    r.m.handle(Event::R);  // cursor on Feed
+                }
+                if (sit == 1) r.p.set(pet::Stage::Grand, pet::State::DeadGhost);
+                const std::string where = std::string("from ") + kScreenNames[static_cast<int>(screen)] + (sit ? " (ended)" : " (alive)");
+                const ui::Result res = r.m.handle(Event::LifeStarted);
+                check(res.petChanged && !res.selectionChanged && !res.woke && !res.menuItemChosen, where + ": only the pet (and the screen) changed");
+                check(res.screenChanged == (screen != Screen::Room), where + ": screenChanged only when the screen was not the room");
+                check(r.m.screen() == Screen::Room, where + ": room");
+                check(r.p.hasPet() && r.p.species() == pet::Species::Owl, where + ": the same species");
+                check(r.p.stage() == pet::Stage::Egg && r.p.state() == pet::State::Egg && !r.p.ended(), where + ": a new egg");
+                r.m.handle(Event::M);  // the menu opens on Play again
+                check(r.m.screen() == Screen::ActionMenu && r.m.menuItem() == ui::MenuItem::Play, where + ": the menu works and opens on Play");
+            }
+        }
+    });
+
+    runCase("ui: LifeStarted with the display off starts the pet, the display stays off", [] {
+        {  // without a pet: the selected egg
+            Rig r;
+            r.m.handle(Event::R);  // dog
+            r.m.handle(Event::IdleTimeout);
+            const ui::Result res = r.m.handle(Event::LifeStarted);
+            check(res.petChanged && !res.screenChanged && !res.woke && res.any(), "no pet: only the pet changed");
+            check(r.m.screen() == Screen::DisplayOff && is(r.m.screenName(), "DISPLAY_OFF"), "display off");
+            check(r.p.hasPet() && r.p.species() == pet::Species::Dog && r.p.state() == pet::State::Egg, "the selected egg (dog)");
+            check(r.m.handle(Event::M).woke && r.m.screen() == Screen::Room, "a press wakes to the room (a pet exists now)");
+        }
+        {  // with a pet: the pet is started anew, its species kept
+            Rig r;
+            pickEgg(r.m, pet::Species::Owl);
+            r.p.set(pet::Stage::Teen, pet::State::Sick);
+            r.m.handle(Event::IdleTimeout);
+            const ui::Result res = r.m.handle(Event::LifeStarted);
+            check(res.petChanged && !res.screenChanged && !res.woke, "with a pet: only the pet changed");
+            check(r.m.screen() == Screen::DisplayOff, "display off");
+            check(r.p.species() == pet::Species::Owl && r.p.stage() == pet::Stage::Egg && r.p.state() == pet::State::Egg, "owl, new egg");
+        }
     });
 }
 

@@ -9,7 +9,7 @@ hub: true
 Alle Fragen, die auf eine Antwort des Nutzers warten — an einem Ort, damit
 jederzeit nachgesehen werden kann, was noch offen ist.
 
-Zuletzt vergebene Runde: X
+Zuletzt vergebene Runde: Y
 
 Regeln:
 

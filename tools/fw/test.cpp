@@ -9,9 +9,12 @@
 //                 serial button command (>L, >M, >R, >L+R 5s)
 //   test_worldtime.cpp  WorldTime lib (libs/WorldTime): calendar, time zones with DST, clock with fake sources
 //   test_cmdline.cpp  command line reader and word splitter (src/core/cmdline)
-//   test_pet.cpp    picture ID incl. icons and menu entries (src/visu/image_id.h) and pet model with the PoC 2
-//                 timeline (src/core/pet): times of every change, advance(T) equals advance in pieces
-//   test_ui.cpp     ring menu and table-driven screen machine (src/core/ui): egg selection, room, status view,
+//   test_pet.cpp    picture ID incl. icons and menu entries (src/visu/image_id.h) and pet model (src/core/pet):
+//                 start, reset, set, translator to the picture ID
+//   test_lookof.cpp  mapping of the game core to the picture state (src/core/pet/from_game.h): egg, hatching, deficits,
+//                 sickness, sleep, death, angel, priority order, overlays
+//   test_gametime.cpp  game clock (src/core/gametime): real time x factor -> whole game minutes, pause, large values
+//   test_ui.cpp    ring menu and table-driven screen machine (src/core/ui): egg selection, room, status view,
 //                 action menu, display off and wake, reset; expectation matrix against the diagram
 // Exit code 0 = all green, 1 = at least one failure.
 
@@ -67,6 +70,8 @@ int main() {
     fwtest::worldtimeCases();
     fwtest::cmdlineCases();
     fwtest::petCases();
+    fwtest::lookofCases();
+    fwtest::gametimeCases();
     fwtest::uiCases();
 
     long passed = 0, failed = 0;

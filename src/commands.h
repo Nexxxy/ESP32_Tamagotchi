@@ -1,32 +1,47 @@
 // Serial commands (namespace commands): a non-blocking line reader on the serial port, polled from a scheduler timer
-// ("serial", every kPollMs), and the dispatch of the commands. Parsing is src/core/cmdline (platform neutral). Meant to
-// grow into the debug console.
+// ("serial", every kPollMs), and the firmware commands. Parsing is src/core/cmdline (platform neutral).
 //
-//   time        world_time (UTC), local time, quality, RTC state, last sync, WLAN setting
-//   time ntp    set the RTC from NTP (may block: WLAN connect, prompt for SSID and password if needed)
-//   reboot      esp_restart() (software reset), for the proof of concept: does the system time survive?
-//   panic       deliberate abort() (panic reset), same purpose
-//   >L >M >R    press a button virtually (same path as the real buttons: buttons::poll() -> events -> ui::Machine)
-//   >L+R 5s     hold buttons virtually for n seconds (">M 6s", ">L+R" alone = 5 s; 0 < n <= 600, up to 3 decimals);
-//               keys case insensitive, any order; syntax in src/core/input/virtual_buttons.h
-//   wake        does nothing (debug line): the serial line itself wakes the device from light sleep; the characters that
-//               wake the chip are lost, so send a line like this first and the real commands after the wake
-//   help        list of the commands
+// Every complete line goes to the game console (gameplay::execute, tama::console, protocol in src/core/console/PROTOCOL.md)
+// first: it knows the game commands (help, info, start, reset, state, get, set, act, time, time run, time warp, evt,
+// B_L/B_M/B_R/B_LR/btn). What it does not know reaches the Host of this module (host()): the firmware commands below. Every
+// command gets exactly one reply line ("> ok ..." or "> err <command>: <text>", written as an info line of the log); a typed
+// line is never echoed (an unknown command is answered with its length only: a password typed by mistake must not reach the
+// log). A serial line also counts as activity: the idle time starts anew (app::noteActivity()).
+//
+//   time world    world_time (UTC), local time, quality, RTC state, last sync, WLAN setting (log lines "time: ...")
+//   time ntp      set the RTC from NTP (may block: WLAN connect, prompt for SSID and password if needed)
+//   time speed [n]  game speed factor 0-1440 (0 = pause, 1 = real time, the value after the boot); without n it shows it.
+//                 The console command "time" alone is the game time (minute, day, clock), "time run/warp" run the game.
+//   reboot        esp_restart() (software reset), for the proof of concept: does the system time survive?
+//   panic         deliberate abort() (panic reset), same purpose
+//   >L >M >R      press a button virtually (same path as the real buttons: buttons::poll() -> events -> ui::Machine)
+//   >L+R 5s       hold buttons virtually for n seconds (">M 6s", ">L+R" alone = 5 s; 0 < n <= 600, up to 3 decimals);
+//                 keys case insensitive, any order; syntax in src/core/input/virtual_buttons.h
+//   B_L B_M B_R B_LR [ms], btn <L|M|R|LR> [ms]
+//                 console form of the buttons: up to 500 ms (default 100) a press, longer a hold for that time
+//   wake          does nothing (debug line): the serial line itself wakes the device from light sleep; the characters that
+//                 wake the chip are lost, so send a line like this first and the real commands after the wake
+//   help          the console's list, with these commands at the end
 #pragma once
 
 #include <cstdint>
 
+#include "src/core/console/console.h"
 #include "src/core/sched/sched.h"
 
 namespace commands {
 
 constexpr uint32_t kPollMs = 50;
 
+// The host of the game console: the firmware commands (above), the buttons and the help lines. Valid from the start of the
+// program (a function-local object).
+tama::console::Host& host();
+
 // Starts the timer "serial" (it does not wake the device from light sleep).
 void init(sched::Scheduler& scheduler);
 
 // The device was just woken by the serial port: for 200 ms an unknown line (the cut rest of the line that woke the
-// chip) is only a debug line, no warning; a half line in the reader is dropped.
+// chip) gets an extra debug line saying so; a half line in the reader is dropped.
 void noteUartWake();
 
 }  // namespace commands

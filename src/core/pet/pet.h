@@ -2,10 +2,10 @@
 // translator that turns them into the flat picture ID of visu. Platform neutral (no Arduino/IDF,
 // no heap, no exceptions); tested on the PC in //tools/fw:test.
 //
-// PoC 2: the pet has no values and no game rules. It follows a fixed timeline (see pet.cpp): every
-// entry has a duration (egg 5 s, hatching 2.1 s, then 10 s each) and advance(ms) moves along it by any
-// amount of time, so the normal game tick and the catch-up after a sleep use the same call. Later PoCs
-// replace the timeline by the game core; the enums, the translator and the interface of Pet stay.
+// PoC 3: the pet has no values, no rules and no time. It only holds what the screen shows: the species
+// the player picked and the stage and state that the game core (tama::game::Pet, src/core/game) maps to a
+// picture (pet/from_game.h, lookOf()). The app sets them with set() after every game minute; the screen
+// machine (src/core/ui) starts and resets the pet.
 #pragma once
 
 #include <cstdint>
@@ -41,42 +41,23 @@ enum class State : uint8_t {
 // "PET_EGG", "PET_NORMAL", ..., "PET_DEAD_GHOST", "PET_DEAD_ANGEL", "PET_HUNGRY", "PET_TIRED", "PET_REFUSE", "PET_EGG_HATCH".
 const char* stateName(State state);
 
-// Durations of the timeline entries.
-constexpr uint32_t kEggMs = 5000;    // the egg lies in the room
-constexpr uint32_t kHatchMs = 2100;  // hatching: the LUXEL animation Hatching, 3 phases x 700 ms (libs/LUXEL/States.cpp)
-constexpr uint32_t kGrowMs = 10000;  // every further entry
-// Number of kGrowMs entries: baby, child, teen, adult (normal, tired, hungry, sick, bored, dirty, sleeping, eating,
-// bath, medicine, refuse, evolution), grand normal. The ghost after them has no duration (the end).
-constexpr uint8_t kGrowEntries = 16;
-// Time from the start until the pet is a ghost.
-constexpr uint32_t kTimeToEndMs = kEggMs + kHatchMs + kGrowEntries * kGrowMs;
+// Length of the one-shot LUXEL animations that the app plays (real time) after a stage change.
+constexpr uint32_t kHatchMs = 2100;      // hatching: the LUXEL animation Hatching, 3 phases x 700 ms (libs/LUXEL/States.cpp)
+constexpr uint32_t kEvolutionMs = 2100;  // evolution: the LUXEL animation Evolving, 3 phases x 700 ms (libs/LUXEL/States.cpp)
 
 class Pet {
 public:
-    // msToNextChange() result without a pet or at the end of the timeline.
-    static constexpr uint32_t kNever = UINT32_MAX;
-
     // No pet at the start.
     bool hasPet() const { return hasPet_; }
 
-    // A new pet as an egg (stage Egg, state Egg); starts the timeline from its beginning.
+    // A new pet as an egg (stage Egg, state Egg).
     void start(Species species);
 
     // Removes the pet.
     void reset();
 
-    // Moves the timeline forward by ms: goes on through as many entries as the time covers (the rest
-    // stays in the current entry). One call with T gives exactly the same pet as several calls whose
-    // times add up to T. Returns the number of changes (entries passed); 0 without a pet, at the end
-    // and for ms = 0.
-    uint16_t advance(uint32_t ms);
-
-    // Time until the next change (rest of the current entry); kNever without a pet and at the end.
-    uint32_t msToNextChange() const;
-
-    // Set stage and state directly (tests, later PoCs); the timeline moves to its end, so advance()
-    // does nothing afterwards. Needs a pet.
-    void force(Stage stage, State state);
+    // Sets stage and state directly (the app after every game minute, tests). Needs a pet; without one it does nothing.
+    void set(Stage stage, State state);
 
     Species species() const { return species_; }
     Stage stage() const { return stage_; }
@@ -90,8 +71,6 @@ private:
     Species species_ = Species::Cat;
     Stage stage_ = Stage::Egg;
     State state_ = State::Egg;
-    uint8_t entry_ = 0;      // index of the current timeline entry (pet.cpp)
-    uint32_t elapsedMs_ = 0;  // time spent in the current entry (below its duration)
 };
 
 // Translator: pet model -> flat picture ID. Egg -> <ART>_EGG, EggHatch -> <ART>_EGG_HATCH,

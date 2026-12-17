@@ -42,10 +42,22 @@
 #define APP_BUTTON_PIN_M 34
 #define APP_BUTTON_PIN_R 39
 
-/* Idle time: after this many seconds without a button press (real or virtual) the display goes off and the device goes to
- * light sleep (src/app.cpp, src/hal/power). A constant of the build: another value means rebuild and flash; the firmware
- * logs it at the start ("game: PoC 2 started, ... idle=20 s"). 20 s is the test value of PoC 2; in the game it is 120. */
+/* Idle time: after this many seconds without a button press (real or virtual) or serial line the display goes off and the
+ * device goes to light sleep (src/app.cpp, src/hal/power). A constant of the build: another value means rebuild and flash;
+ * the firmware logs it at the start ("game: PoC 3 started, ... idle=20 s"). 20 s is the test value of the proofs of concept;
+ * in the game it is 120. */
 #define APP_IDLE_TIMEOUT_S 20
+
+/* Game clock start (src/gameplay.cpp): the minute of the day (0-1439) the game clock starts at when the egg is taken.
+ * PoC: 600 = 10:00, always the same, so that the device test is repeatable. -1 = the local_time of that moment (and without
+ * a valid world_time the default of the balancing parameter simulation.start_uhrzeit, 15:00). The game time then runs at
+ * real time x factor (factor 1 after the boot, serial command "time speed <n>"). */
+#define APP_GAME_START_CLOCK 600
+
+/* Seed of the random numbers of a life (the game core, src/core/game). PoC: 1, always the same, so that a life is
+ * repeatable and can be compared with the simulator (tools/ps/test-poc3.ps1). -1 = a hardware random number
+ * (esp_random()) at every start. The seed is logged ("game: life start ... seed=<n>"). */
+#define APP_GAME_SEED 1
 
 /* RTC DS3231 on I2C (battery-backed clock, address 0x68; the module also carries an EEPROM at 0x57). Driven through
  * the I2C driver of the IDF (libs/WorldTime, Ds3231), not through Wire. Short timeouts keep the boot from hanging

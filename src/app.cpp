@@ -15,6 +15,7 @@
 #include "src/core/input/hold.h"
 #include "src/core/pet/pet.h"
 #include "src/core/ui/machine.h"
+#include "src/gameplay.h"
 #include "src/hal/buttons.h"
 #include "src/hal/display.h"
 #include "src/hal/power.h"
@@ -52,30 +53,42 @@ void reportMemory() {
               << " bss=" << static_cast<unsigned long>(&_bss_end - &_bss_start) << Log::endd;
 }
 
-// ---- PoC 2: egg selection, room, action menu, status view, display off and light sleep ------
+// ---- PoC 3: the game core on the device: egg selection, room, action menu, status view, display off and light sleep ----
 //
-// The game logic is the screen machine ui::Machine on the pet model pet::Pet (src/core): the app
-// only turns buttons and timers into ui::Event, calls handle(), and shows the result (src/visu)
-// and logs it. The logic also runs without a display.
+// The screens are the machine ui::Machine on the pet model pet::Pet (src/core); the game is the core behind the serial
+// console (src/gameplay: tama::console::Console + gametime::GameClock). The app only turns buttons and timers into
+// ui::Event, calls handle(), and shows the result (src/visu) and logs it; src/gameplay sets the picture of the pet from the
+// core after every game minute and tells the app through gameplay::Hooks what changed. The logic also runs without a display.
 //
 // Timers (all wake = false except "timesync" of src/timekeeping; only waking timers count for the sleep time of
 // the light sleep, so in the sleep nothing but the buttons, the serial port and "timesync" wakes the device; awake,
 // run() waits for the next timer of ALL timers):
 //   "buttons"  (every buttons::kPollMs): a press becomes Event::L/M/R (in the order L, M, R); L+R held for
 //              kResetHoldMs (input::HoldDetector) becomes Event::HoldLR. Every press and every hold restarts "idle".
-//   "idle"     one-shot, kIdleTimeoutMs after the last press: Event::IdleTimeout -> screen DisplayOff
-//   "pet"      one-shot, at the next change of the pet (pet::Pet::msToNextChange()): advancePet(); plans itself anew.
-//              Runs also in menu and status view; not in the sleep (the catch-up does it after the wake)
+//   "idle"     one-shot, kIdleTimeoutMs after the last press or serial line: Event::IdleTimeout -> screen DisplayOff
+//   "gameminute"  one-shot (src/gameplay), at the next whole game minute: advances the core, plans itself anew. Runs also
+//              in menu and status view; not in the sleep (the catch-up does it after the wake); none at speed 0
+//   "overlay"  one-shot (src/gameplay), 2.1 s after a stage change: the hatching or evolution picture ends
 //   "frame"    (every kFrameMs, only with a display and not while the display is off): advances the picture by the
 //              real elapsed time
-//   "alive"    one log line per second (also checks the window: day or night)
+//   "alive"    one log line per second (also checks the window: day or night by the game clock while a life runs)
 //   "serial"   the command line (src/commands); "rtcpoll"/"timesync": src/timekeeping
 // After every handle() with an effect: the state goes to visu and exactly one "ui:" log line is
 // written (an event without effect is a debug line).
 //
-// One way of time for the pet (tick and catch-up): g_lastAdvanceUs is the esp_time up to which the pet has been advanced;
-// advancePet() advances it by the whole milliseconds since then (the sub-millisecond rest stays). The "pet" timer calls
-// it at the next change, the wake from the sleep calls it before the wake event (the esp_timer time runs on in light sleep).
+// Log lines of the app:
+//   game: PoC 3 started, screen=EGG_CAT idle=20 s speed=1 start=10:00 seed=1    at the start (start=local, seed=hw: see app_config.h)
+//   ui: M -> ROOM pet=CAT_EGG                the screen machine; the pet starts as an egg, src/gameplay logs
+//   game: life start species=cat seed=1 clock=10:00 speed=1    (by=console when a console command started the life)
+//   game: pet=CAT_BABY_HUNGRY (PET_HUNGRY) min=412 clock=16:52  the picture of the pet changed (src/gameplay)
+//   game: window -> night                    the window changed (day/night by the game clock, else by the local time)
+//   game: catch-up 35.2 s, 36 min -> CAT_BABY_NORMAL (PET_NORMAL)   after the light sleep, always
+//   power: sleep (idle 20 s), power: wake after 35.2 s (uart)
+//   alive #n screen=ROOM pet=CAT_BABY_NORMAL min=.. clock=.. speed=.. hp=.. satt=.. fit=.. spass=.. hyg=.. poo=.. frames=..
+//   (the values after pet= only while a life runs; further "game: poo=", "game: lamp=", "game: speed=" from src/gameplay)
+//
+// The game time (src/gameplay) is real time x factor and runs on in light sleep (the esp_timer time does); the wake from the
+// sleep catches the core up (gameplay::catchUp()) before the wake event.
 //
 // Display off: IdleTimeout -> screen DisplayOff -> "frame" and "idle" stop, display.sleep(), and run() sleeps in a loop
 // (power::lightSleep() until a waking timer is due). A wake by a button or the serial port: catch-up, the machine goes to
@@ -87,13 +100,8 @@ constexpr uint32_t kResetHoldMs = 5000;  // L+R held this long resets the pet (a
 constexpr uint32_t kIdleTimeoutMs = static_cast<uint32_t>(APP_IDLE_TIMEOUT_S) * 1000u;
 static_assert(sched::kNever == power::kNoTimer, "no timer is the same value for the scheduler and the sleep");
 
-// Status view in PoC 2: fixed demo values (decision X4), different so that bars, marks and percent are visible; the marks
-// are the zone limits of the balance defaults (tools/sim/schema/params.json): HP dying/sick, satiety starving/medium, fitness
-// tired, fun bored/medium. Real values come with the game core.
-constexpr uint8_t kDemoHp = 60;
-constexpr uint8_t kDemoSatiety = 40;
-constexpr uint8_t kDemoFitness = 80;
-constexpr uint8_t kDemoFun = 45;
+// Marks of the status view: the zone limits of the balance defaults (tools/sim/schema/params.json): HP dying/sick, satiety
+// starving/medium, fitness tired, fun bored/medium. The values come from the game core (gameplay::status()).
 constexpr int8_t kMarkHpDying = static_cast<int8_t>(tama::defaultBalance().hp.sterben_unter);
 constexpr int8_t kMarkHpSick = static_cast<int8_t>(tama::defaultBalance().hp.krank_unter);
 constexpr int8_t kMarkSatietyStarving = static_cast<int8_t>(tama::defaultBalance().hp.verhungern_unter);
@@ -104,9 +112,9 @@ static_assert(kMarkHpDying == 20 && kMarkHpSick == 50 && kMarkSatietyStarving ==
                   kMarkFunBored == 20,
               "zone limits changed in the schema defaults");
 
-// Window: sun from 07:00 until before 18:00 local time, else moon. The limits are the defaults of the
-// parameters schlaf.schonzeit_bis (420) and schlaf.schonzeit_ab (1080) (tools/sim/schema/params.json),
-// minutes since midnight.
+// Window: sun from 07:00 until before 18:00, else moon: by the game clock while a life runs, else by the local time. The
+// limits are the defaults of the parameters schlaf.schonzeit_bis (420) and schlaf.schonzeit_ab (1080)
+// (tools/sim/schema/params.json), minutes since midnight.
 constexpr int kDayStartMin = static_cast<int>(tama::defaultBalance().schlaf.schonzeit_bis);
 constexpr int kNightStartMin = static_cast<int>(tama::defaultBalance().schlaf.schonzeit_ab);
 static_assert(kDayStartMin == 420 && kNightStartMin == 1080, "window limits changed in the schema defaults");
@@ -114,10 +122,8 @@ static_assert(kDayStartMin == 420 && kNightStartMin == 1080, "window limits chan
 pet::Pet g_pet;
 ui::Machine g_ui(g_pet);
 input::HoldDetector g_hold(buttons::mask(buttons::Button::L) | buttons::mask(buttons::Button::R), kResetHoldMs);
-sched::Handle g_petTimer = sched::kInvalidHandle;
 sched::Handle g_idleTimer = sched::kInvalidHandle;
 sched::Handle g_frameTimer = sched::kInvalidHandle;
-uint64_t g_lastAdvanceUs = 0;  // esp_time up to which the pet has been advanced
 uint64_t g_sleepStartUs = 0;   // esp_time of the start of the sleep (display off)
 
 struct Visu {
@@ -150,12 +156,16 @@ uint32_t seedOf(pet::Species species) {
     return 1234;
 }
 
-// Day or night by the local time; without a valid world_time it is day.
+// Day or night by the game clock while a life runs (and its first game minute has passed), else by the local time; without a
+// valid world_time it is day.
 visu::Sky skyNow() {
-    const worldtime::Now now = timekeeping::clock().now();
-    if (!now.valid()) return visu::Sky::Day;
-    const worldtime::LocalTime lt = worldtime::toLocal(worldtime::kEuropeBerlin, now.utc);
-    const int minutes = lt.time.hour * 60 + lt.time.minute;
+    int minutes = 0;
+    if (!gameplay::gameMinuteOfDay(minutes)) {
+        const worldtime::Now now = timekeeping::clock().now();
+        if (!now.valid()) return visu::Sky::Day;
+        const worldtime::LocalTime lt = worldtime::toLocal(worldtime::kEuropeBerlin, now.utc);
+        minutes = lt.time.hour * 60 + lt.time.minute;
+    }
     return (minutes >= kDayStartMin && minutes < kNightStartMin) ? visu::Sky::Day : visu::Sky::Night;
 }
 
@@ -173,14 +183,15 @@ void updateSky() {
 // Name of the picture of the pet ("CAT_BABY_NORMAL"), "-" without a pet.
 const char* petImageName() { return g_pet.hasPet() ? visu::imageName(pet::imageId(g_pet)) : "-"; }
 
-// The status view from the demo values and the pet (the thermometer shows while it is sick).
+// The status view from the values of the game core (the thermometer shows while the core says the pet is sick).
 visu::StatusView statusView() {
+    const gameplay::Status s = gameplay::status();
     visu::StatusView v;
-    v.hp = {kDemoHp, kMarkHpDying, kMarkHpSick};
-    v.satiety = {kDemoSatiety, kMarkSatietyStarving, kMarkMedium};
-    v.fitness = {kDemoFitness, kMarkFitnessTired, -1};
-    v.fun = {kDemoFun, kMarkFunBored, kMarkMedium};
-    v.sick = g_pet.hasPet() && g_pet.state() == pet::State::Sick;
+    v.hp = {s.hp, kMarkHpDying, kMarkHpSick};
+    v.satiety = {s.satiety, kMarkSatietyStarving, kMarkMedium};
+    v.fitness = {s.fitness, kMarkFitnessTired, -1};
+    v.fun = {s.fun, kMarkFunBored, kMarkMedium};
+    v.sick = s.sick;
     return v;
 }
 
@@ -224,6 +235,7 @@ const char* eventName(ui::Event event) {
         case ui::Event::HoldLR: return "L+R 5s";
         case ui::Event::IdleTimeout: return "idle";
         case ui::Event::Wake: return "wake";
+        case ui::Event::LifeStarted: return "life";  // fed by gameplay::Hooks when a console command started the life
     }
     return "?";
 }
@@ -245,6 +257,7 @@ void logChange(ui::Event event, const ui::Result& result) {
         case ui::Event::R:
         case ui::Event::IdleTimeout:
         case ui::Event::Wake:
+        case ui::Event::LifeStarted:
             if (result.menuItemChosen) {
                 Log::info << "ui: " << eventName(event) << " -> " << visu::imageName(ui::menuImage(result.chosenItem)) << " (no effect) -> "
                           << g_ui.screenName() << Log::endd;
@@ -256,49 +269,6 @@ void logChange(ui::Event event, const ui::Result& result) {
             break;
     }
 }
-
-// ---- pet time ----
-
-void petTick(void*);
-
-// Plans the timer "pet" at the next change of the pet (restarts it or creates it); no change ahead: no timer.
-void schedulePetTimer() {
-    const uint32_t ms = g_pet.msToNextChange();
-    if (ms == pet::Pet::kNever) {
-        g_sched.cancel(g_petTimer);
-        g_petTimer = sched::kInvalidHandle;
-        return;
-    }
-    if (g_sched.restart(g_petTimer, ms)) return;
-    sched::Options opt;
-    opt.name = "pet";
-    opt.wakes = false;  // the game time does not wake the device: the catch-up after the wake does the work
-    g_petTimer = g_sched.after(ms, &petTick, nullptr, opt);
-    if (g_petTimer == sched::kInvalidHandle) Log::error << "game: no timer left for the pet" << Log::endd;
-}
-
-// Advances the pet by the esp_time since the last advance (whole ms, the rest stays), plans the next change, shows the
-// result and logs it: the tick (only when something changed) or the catch-up after a sleep (always).
-//   tick:     "game: pet=CAT_EGG_HATCH (PET_EGG_HATCH) screen=ROOM"  (only the end state when several changes at once)
-//   catch-up: "game: catch-up 35.2 s, 3 steps -> CAT_ADULT_SICK (PET_SICK)"
-void advancePet(bool catchUp) {
-    if (!g_pet.hasPet()) return;
-    const uint64_t elapsedMs = (timeNowUs() - g_lastAdvanceUs) / 1000;
-    g_lastAdvanceUs += elapsedMs * 1000;
-    const uint16_t steps = g_pet.advance(elapsedMs > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(elapsedMs));
-    schedulePetTimer();
-    if (catchUp) {
-        char secs[16];
-        formatSeconds(secs, sizeof(secs), elapsedMs);
-        Log::info << "game: catch-up " << secs << " s, " << ul(steps) << " steps -> " << petImageName() << " ("
-                  << pet::stateName(g_pet.state()) << ")" << Log::endd;
-    } else if (steps > 0) {
-        Log::info << "game: pet=" << petImageName() << " (" << pet::stateName(g_pet.state()) << ") screen=" << g_ui.screenName() << Log::endd;
-    }
-    if (steps > 0) showState();
-}
-
-void petTick(void*) { advancePet(false); }
 
 // ---- idle time, display off and the sleep ----
 
@@ -366,11 +336,11 @@ void leaveSleep() {
     armIdle();
 }
 
-// Feeds one event into the machine; on an effect: log, start or stop the pet, leave or enter the sleep, show.
-// A press (or Wake) while the display is off first catches up on the pet for the time of the sleep, then wakes the machine.
+// Feeds one event into the machine; on an effect: log, start or stop the life, leave or enter the sleep, show.
+// A press (or Wake) while the display is off first catches the game up for the time of the sleep, then wakes the machine.
 void handleEvent(ui::Event event) {
     const bool wakesDisplay = event == ui::Event::L || event == ui::Event::M || event == ui::Event::R || event == ui::Event::Wake;
-    if (wakesDisplay && g_ui.screen() == ui::Screen::DisplayOff) advancePet(true);
+    if (wakesDisplay && g_ui.screen() == ui::Screen::DisplayOff) gameplay::catchUp((timeNowUs() - g_sleepStartUs) / 1000);
     const ui::Result result = g_ui.handle(event);
     if (!result.any()) {
         Log::debug << "ui: " << eventName(event) << " ignored in " << g_ui.screenName() << Log::endd;
@@ -378,18 +348,42 @@ void handleEvent(ui::Event event) {
     }
     logChange(event, result);
     if (result.petChanged) {
-        if (g_pet.hasPet()) {
-            g_lastAdvanceUs = timeNowUs();
-            schedulePetTimer();
-        } else {
-            g_sched.cancel(g_petTimer);
-            g_petTimer = sched::kInvalidHandle;
+        // The player took an egg: the game starts. A life started by a console command is already known to gameplay
+        // (it is the one that fed the event).
+        if (!g_pet.hasPet()) {
+            gameplay::stopLife();
+        } else if (event != ui::Event::LifeStarted) {
+            gameplay::startLife();
         }
     }
     if (result.woke) leaveSleep();
     if (result.screenChanged && g_ui.screen() == ui::Screen::DisplayOff) enterSleep();
     showState();
 }
+
+// What gameplay tells the app (picture, lamp, heaps and status values changed; a life started by a console command).
+class GameHooks : public gameplay::Hooks {
+public:
+    void lifeStartedByConsole() override { handleEvent(ui::Event::LifeStarted); }
+
+    void changed(uint8_t changes) override {
+        if (g_visu.on) {
+            if ((changes & gameplay::kLamp) != 0) visu::setLamp(gameplay::lampOn());
+            if ((changes & gameplay::kPoo) != 0) {
+                const int heaps = gameplay::poopCount();
+                visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo));
+            }
+        }
+        // The picture shows in the room, the values in the status view (the other screens show neither).
+        const ui::Screen screen = g_ui.screen();
+        if (((changes & gameplay::kPicture) != 0 && screen == ui::Screen::Room) ||
+            ((changes & gameplay::kStatus) != 0 && screen == ui::Screen::Status)) {
+            showState();
+        }
+    }
+};
+
+GameHooks g_gameHooks;
 
 // One pass in the display-off state: sleeps until a waking timer is due, a button is pressed or a character arrives on
 // the serial port. A wake by a timer returns (run() then runs the due timers and the next pass sleeps again); a wake by
@@ -440,22 +434,43 @@ void gameStart() {
 
     armIdle();
 
-    Log::info << "game: PoC 2 started, screen=" << g_ui.screenName() << " idle=" << APP_IDLE_TIMEOUT_S << " s" << Log::endd;
+    char start[8];
+    char seed[12];
+    gameplay::startClockText(start, sizeof(start));
+    gameplay::seedText(seed, sizeof(seed));
+    Log::info << "game: PoC 3 started, screen=" << g_ui.screenName() << " idle=" << APP_IDLE_TIMEOUT_S << " s speed=" << ul(gameplay::speed())
+              << " start=" << start << " seed=" << seed << Log::endd;
 }
 
-// Once per second: one line with the alive counter, screen and pet picture, the frame counters of the
-// last second (then reset), the free heap and the time. Also checks the window (day or night).
+// While a life runs: the values of the game for the "alive" line (" min=412 clock=16:52 speed=1 hp=85 ..."), else nothing.
+const char* gameValues(char* out, size_t size) {
+    gameplay::Info in;
+    if (!gameplay::info(in)) {
+        out[0] = '\0';
+        return out;
+    }
+    char hhmm[8];
+    gameplay::formatClock(hhmm, in.clock);
+    std::snprintf(out, size, " min=%ld clock=%s speed=%lu hp=%d satt=%d fit=%d spass=%d hyg=%d poo=%d", static_cast<long>(in.minute), hhmm,
+                  ul(in.speed), in.hp, in.satt, in.fit, in.spass, in.hyg, in.poo);
+    return out;
+}
+
+// Once per second: one line with the alive counter, screen and pet picture, the values of the game (while a life runs), the
+// frame counters of the last second (then reset), the free heap and the time. Also checks the window (day or night).
 void aliveTick(void*) {
     const unsigned long heap = ul(esp_get_free_heap_size());
     timekeeping::TimeText t;
     timekeeping::describe(t);
+    char game[112];
+    gameValues(game, sizeof(game));
     if (!g_visu.on) {
-        Log::info << "alive #" << g_aliveCount++ << " visu=off screen=" << g_ui.screenName() << " pet=" << petImageName()
+        Log::info << "alive #" << g_aliveCount++ << " visu=off screen=" << g_ui.screenName() << " pet=" << petImageName() << game
                   << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
         return;
     }
     updateSky();
-    Log::info << "alive #" << g_aliveCount++ << " screen=" << g_ui.screenName() << " pet=" << petImageName()
+    Log::info << "alive #" << g_aliveCount++ << " screen=" << g_ui.screenName() << " pet=" << petImageName() << game
               << " frames=" << ul(g_visu.frames) << " max_frame_us=" << ul(g_visu.frameMaxUs)
               << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
     g_visu.frames = 0;
@@ -488,6 +503,8 @@ sched::Scheduler& scheduler() { return g_sched; }
 
 bool displayReady() { return g_display.ready(); }
 
+void noteActivity() { resetIdle(); }
+
 void boot() {
     Serial.begin(APP_SERIAL_BAUD);
     Log::setGlobalOutputDev(&Serial);  // writes the boot marker
@@ -495,6 +512,7 @@ void boot() {
     reportMemory();
     bootDisplay();
     timekeeping::init(g_sched);  // first sync (may block, see timekeeping.h), then the timer "timesync" once a day
+    gameplay::init(g_sched, g_pet, g_gameHooks);  // the game: console, game clock (before the first serial line)
     commands::init(g_sched);     // serial commands (timer "serial")
 
     // wakes = false: these timers do not wake the device from light sleep (only "timesync" does; the buttons and the

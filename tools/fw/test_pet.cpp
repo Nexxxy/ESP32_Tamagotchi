@@ -1,7 +1,6 @@
 // Tests of the picture ID (src/visu/image_id.h) and the pet model (src/core/pet): 203 IDs (192 pet
-// pictures, 5 icons, 6 menu entries) with unique names, composing and splitting are inverse, the
-// PoC 2 timeline (order and times of every change), advance() in one piece equals advance() in small
-// pieces, end of the timeline, translator for all species and the angel ending.
+// pictures, 5 icons, 6 menu entries) with unique names, composing and splitting are inverse, the pet
+// model (start, reset, set, ended) and the translator for all species, stages and states.
 
 #include <cstdint>
 #include <cstring>
@@ -26,46 +25,6 @@ const char* const kOtherNames[] = {"ICON_STAT_HP", "ICON_STAT_SATIETY", "ICON_ST
                                    "MENU_PLAY",    "MENU_FEED",         "MENU_CLEAN",        "MENU_BATH",    "MENU_MEDICINE", "MENU_BACK"};
 
 visu::ImageId idOf(unsigned n) { return static_cast<visu::ImageId>(n); }
-
-// The PoC 2 timeline as picture names for a species prefix: egg, hatch, baby .. grand, ghost (19 entries).
-std::vector<std::string> timelineNames(const std::string& art) {
-    std::vector<std::string> v;
-    v.push_back(art + "_EGG");
-    v.push_back(art + "_EGG_HATCH");
-    for (const char* stage : {"BABY", "CHILD", "TEEN"}) v.push_back(art + "_" + stage + "_NORMAL");
-    for (const char* state : {"NORMAL", "TIRED", "HUNGRY", "SICK", "BORED", "DIRTY", "SLEEPING", "EATING", "BATH", "MEDICINE", "REFUSE", "EVOLUTION"})
-        v.push_back(art + "_ADULT_" + state);
-    v.push_back(art + "_GRAND_NORMAL");
-    v.push_back(art + "_GHOST");
-    return v;
-}
-
-// The time at which entry i of the timeline starts, derived from the constants of pet.h.
-uint32_t entryStartMs(size_t i) {
-    if (i == 0) return 0;
-    if (i == 1) return pet::kEggMs;
-    return pet::kEggMs + pet::kHatchMs + static_cast<uint32_t>(i - 2) * pet::kGrowMs;
-}
-
-constexpr size_t kTimelineEntries = 19;
-
-// A pet advanced by total ms in pieces of chunk ms (the last piece is shorter); adds the changes to changes.
-pet::Pet chunked(pet::Species species, uint32_t total, uint32_t chunk, unsigned& changes) {
-    pet::Pet p;
-    p.start(species);
-    changes = 0;
-    uint32_t left = total;
-    while (left > 0) {
-        const uint32_t step = left < chunk ? left : chunk;
-        changes += p.advance(step);
-        left -= step;
-    }
-    return p;
-}
-
-bool samePet(const pet::Pet& a, const pet::Pet& b) {
-    return a.stage() == b.stage() && a.state() == b.state() && a.msToNextChange() == b.msToNextChange() && a.ended() == b.ended();
-}
 
 }  // namespace
 
@@ -229,25 +188,20 @@ void petCases() {
         check(std::strcmp(pet::stateName(State::Refuse), "PET_REFUSE") == 0, "PET_REFUSE");
     });
 
-    runCase("pet: durations of the timeline constants", [] {
-        check(pet::kEggMs == 5000, "egg 5000 ms");
+    runCase("pet: the animation lengths", [] {
         check(pet::kHatchMs == 2100, "hatching 2100 ms (3 phases x 700 ms)");
-        check(pet::kGrowMs == 10000, "grow 10000 ms");
-        check(pet::kGrowEntries == 16, "16 grow entries");
-        check(pet::kTimeToEndMs == 167100, "ghost after 5000 + 2100 + 16 * 10000 = 167100 ms");
-        check(entryStartMs(kTimelineEntries - 1) == pet::kTimeToEndMs, "the ghost entry starts at the end time");
-        check(entryStartMs(2) == 7100 && entryStartMs(3) == 17100, "baby at 7100, child at 17100");
+        check(pet::kEvolutionMs == 2100, "evolution 2100 ms (3 phases x 700 ms)");
     });
 
-    runCase("pet: no pet at the start, advance does nothing", [] {
+    runCase("pet: no pet at the start; set does nothing without a pet", [] {
         pet::Pet p;
         check(!p.hasPet(), "no pet");
         check(!p.ended(), "not ended");
-        check(p.advance(1000) == 0, "advance without a pet changes nothing");
-        check(p.advance(0) == 0, "advance(0) without a pet");
-        check(p.msToNextChange() == pet::Pet::kNever, "no next change without a pet");
-        check(pet::Pet::kNever == UINT32_MAX, "kNever is UINT32_MAX");
-        check(!p.hasPet(), "still no pet");
+        check(p.stage() == pet::Stage::Egg && p.state() == pet::State::Egg, "egg values");
+        p.set(pet::Stage::Adult, pet::State::Sick);
+        check(!p.hasPet(), "set without a pet creates no pet");
+        check(p.stage() == pet::Stage::Egg && p.state() == pet::State::Egg, "set without a pet changes nothing");
+        check(pet::imageId(p) == visu::ImageId::CAT_EGG, "no pet: CAT_EGG");
     });
 
     runCase("pet: start gives an egg; reset removes the pet", [] {
@@ -258,212 +212,48 @@ void petCases() {
         check(p.stage() == pet::Stage::Egg, "stage Egg");
         check(p.state() == pet::State::Egg, "state Egg");
         check(!p.ended(), "not ended");
-        check(p.msToNextChange() == pet::kEggMs, "5000 ms to the hatching");
         check(pet::imageId(p) == visu::ImageId::DOG_EGG, "picture DOG_EGG");
+        p.set(pet::Stage::Teen, pet::State::Hungry);
+        p.start(pet::Species::Owl);
+        check(p.species() == pet::Species::Owl && p.stage() == pet::Stage::Egg && p.state() == pet::State::Egg, "start again: a new egg");
         p.reset();
         check(!p.hasPet(), "reset: no pet");
-        check(p.advance(100000) == 0, "reset: advance does nothing");
-        check(p.msToNextChange() == pet::Pet::kNever, "reset: no next change");
+        check(p.species() == pet::Species::Cat && p.stage() == pet::Stage::Egg && p.state() == pet::State::Egg, "reset: initial values");
     });
 
-    runCase("pet: advance(0) changes nothing", [] {
+    runCase("pet: set changes stage and state, ended() follows the endings", [] {
         pet::Pet p;
         p.start(pet::Species::Cat);
-        check(p.advance(0) == 0, "no change at the start");
-        check(p.state() == pet::State::Egg && p.msToNextChange() == pet::kEggMs, "unchanged at the start");
-        p.advance(1234);
-        const uint32_t rest = p.msToNextChange();
-        check(rest == pet::kEggMs - 1234, "rest of the egg time");
-        check(p.advance(0) == 0 && p.msToNextChange() == rest, "advance(0) in the middle of an entry");
-        p.advance(pet::kTimeToEndMs);
-        check(p.advance(0) == 0 && p.state() == pet::State::DeadGhost, "advance(0) at the end");
+        p.set(pet::Stage::Adult, pet::State::Tired);
+        check(p.stage() == pet::Stage::Adult && p.state() == pet::State::Tired, "adult, tired");
+        check(!p.ended(), "living is not ended");
+        p.set(pet::Stage::Grand, pet::State::DeadGhost);
+        check(p.ended(), "ghost is an ending");
+        p.set(pet::Stage::Grand, pet::State::DeadAngel);
+        check(p.ended(), "angel is an ending");
+        p.set(pet::Stage::Egg, pet::State::EggHatch);
+        check(!p.ended(), "hatching is not an ending");
+        check(p.species() == pet::Species::Cat, "set keeps the species");
     });
 
-    runCase("pet: timeline order and times (cat): every change at its exact time", [] {
-        const std::vector<std::string> want = timelineNames("CAT");
-        check(want.size() == kTimelineEntries, "timeline has 19 entries");
-        check(want[1] == "CAT_EGG_HATCH" && want.front() == "CAT_EGG" && want.back() == "CAT_GHOST", "from egg through hatch to ghost");
-        for (size_t i = 0; i < want.size(); ++i) {
-            const uint32_t t = entryStartMs(i);
-            pet::Pet at;
-            at.start(pet::Species::Cat);
-            at.advance(t);
-            const std::string got = visu::imageName(pet::imageId(at));
-            check(want[i] == got, "at " + std::to_string(t) + " ms: want " + want[i] + ", got " + got);
-            check(at.ended() == (i + 1 == want.size()), "ended only at the last entry");
-            if (i > 0) {
-                pet::Pet before;
-                before.start(pet::Species::Cat);
-                before.advance(t - 1);
-                const std::string gotBefore = visu::imageName(pet::imageId(before));
-                check(want[i - 1] == gotBefore, "at " + std::to_string(t - 1) + " ms: still " + want[i - 1] + ", got " + gotBefore);
-                check(before.msToNextChange() == 1, "1 ms before the change");
-            }
-        }
-    });
-
-    runCase("pet: walking with msToNextChange visits all entries in order, one change each", [] {
-        const std::vector<std::string> want = timelineNames("DOG");
-        pet::Pet p;
-        p.start(pet::Species::Dog);
-        uint32_t time = 0;
-        for (size_t i = 0; i < want.size(); ++i) {
-            if (i > 0) {
-                const uint32_t wait = p.msToNextChange();
-                check(wait != pet::Pet::kNever && wait > 0, "a time to the next change at entry " + std::to_string(i - 1));
-                check(p.advance(wait - 1) == 0, "just before: no change at entry " + std::to_string(i - 1));
-                check(p.advance(1) == 1, "the last ms: exactly one change into entry " + std::to_string(i));
-                time += wait;
-            }
-            check(time == entryStartMs(i), "entry " + std::to_string(i) + " starts at " + std::to_string(entryStartMs(i)));
-            check(want[i] == visu::imageName(pet::imageId(p)), "entry " + std::to_string(i) + ": " + want[i]);
-        }
-        check(time == pet::kTimeToEndMs, "the walk took kTimeToEndMs");
-        check(p.ended(), "ended at the last entry");
-    });
-
-    runCase("pet: model level stages and states of the timeline", [] {
-        using pet::Stage;
-        using pet::State;
-        pet::Pet p;
-        p.start(pet::Species::Cat);
-        struct E {
-            Stage stage;
-            State state;
-        };
-        const E want[] = {{Stage::Egg, State::Egg},         {Stage::Egg, State::EggHatch},     {Stage::Baby, State::Normal},
-                          {Stage::Child, State::Normal},    {Stage::Teen, State::Normal},      {Stage::Adult, State::Normal},
-                          {Stage::Adult, State::Tired},     {Stage::Adult, State::Hungry},     {Stage::Adult, State::Sick},
-                          {Stage::Adult, State::Bored},     {Stage::Adult, State::Dirty},      {Stage::Adult, State::Sleeping},
-                          {Stage::Adult, State::Eating},    {Stage::Adult, State::Bath},       {Stage::Adult, State::Medicine},
-                          {Stage::Adult, State::Refuse},    {Stage::Adult, State::Evolution},  {Stage::Grand, State::Normal},
-                          {Stage::Grand, State::DeadGhost}};
-        for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); ++i) {
-            if (i > 0) p.advance(p.msToNextChange());
-            check(p.stage() == want[i].stage, "stage at entry " + std::to_string(i));
-            check(p.state() == want[i].state, std::string("state at entry ") + std::to_string(i) + " (" + pet::stateName(p.state()) + ")");
-        }
-    });
-
-    runCase("pet: timeline for dog and owl uses their picture names", [] {
-        const pet::Species species[] = {pet::Species::Dog, pet::Species::Owl};
-        const char* const art[] = {"DOG", "OWL"};
-        for (int s = 0; s < 2; ++s) {
-            const std::vector<std::string> want = timelineNames(art[s]);
-            for (size_t i = 0; i < want.size(); ++i) {
-                pet::Pet p;
-                p.start(species[s]);
-                p.advance(entryStartMs(i));
-                const std::string got = visu::imageName(pet::imageId(p));
-                check(want[i] == got, std::string(art[s]) + " entry " + std::to_string(i) + ": " + got);
-            }
-        }
-    });
-
-    runCase("pet: the end stays the end", [] {
-        pet::Pet p;
-        p.start(pet::Species::Cat);
-        check(p.advance(pet::kTimeToEndMs) == kTimelineEntries - 1, "18 changes up to the ghost");
-        check(p.ended() && p.state() == pet::State::DeadGhost, "ghost");
-        check(p.msToNextChange() == pet::Pet::kNever, "no next change at the end");
-        const pet::Stage stage = p.stage();
-        for (uint32_t ms : {0u, 1u, 1000u, 10000u, 3600000u, UINT32_MAX}) {
-            check(p.advance(ms) == 0, "no change after the end, advance " + std::to_string(ms));
-            check(p.state() == pet::State::DeadGhost && p.stage() == stage, "state unchanged after the end");
-            check(p.msToNextChange() == pet::Pet::kNever, "still no next change");
-        }
-        check(std::strcmp(visu::imageName(pet::imageId(p)), "CAT_GHOST") == 0, "still CAT_GHOST");
-        pet::Pet q;
-        q.start(pet::Species::Owl);
-        check(q.advance(UINT32_MAX) == kTimelineEntries - 1, "a huge advance goes to the end at once");
-        check(q.state() == pet::State::DeadGhost, "huge advance: ghost");
-        pet::Pet r;
-        r.start(pet::Species::Owl);
-        r.advance(4000);
-        check(r.advance(UINT32_MAX) == kTimelineEntries - 1, "elapsed + huge advance does not wrap around");
-        check(r.state() == pet::State::DeadGhost, "elapsed + huge advance: ghost");
-    });
-
-    runCase("pet: one advance(T) equals the same time in pieces of 1, 7 and 1000 ms", [] {
-        // times: every boundary +-1, every entry middle, and a deterministic spread over the whole run and a bit beyond
-        std::vector<uint32_t> times;
-        for (size_t i = 0; i < kTimelineEntries; ++i) {
-            const uint32_t t = entryStartMs(i);
-            if (t > 0) times.push_back(t - 1);
-            times.push_back(t);
-            times.push_back(t + 1);
-            times.push_back(t + 4999);
-        }
-        uint32_t x = 12345;
-        for (int i = 0; i < 120; ++i) {
-            x = x * 1664525u + 1013904223u;  // LCG
-            times.push_back((x >> 8) % (pet::kTimeToEndMs + 30000));
-        }
-        times.push_back(0);
-        times.push_back(pet::kTimeToEndMs + 100000);
-        unsigned compared = 0;
-        for (uint32_t total : times) {
-            unsigned oneChanges = 0;
-            pet::Pet one = chunked(pet::Species::Dog, total, total == 0 ? 1 : total, oneChanges);  // in one piece
-            for (uint32_t chunk : {1u, 7u, 1000u}) {
-                if (chunk == 1 && total > 70000) continue;  // 1 ms pieces only for the first part (run time)
-                unsigned changes = 0;
-                const pet::Pet many = chunked(pet::Species::Dog, total, chunk, changes);
-                const bool same = samePet(one, many) && changes == oneChanges;
-                if (!same) check(false, "T=" + std::to_string(total) + " in pieces of " + std::to_string(chunk) + " ms differs");
-                ++compared;
-            }
-        }
-        check(compared > 400, "many comparisons were made: " + std::to_string(compared));
-        // the total change count of one piece equals the number of entries passed
-        pet::Pet p;
-        p.start(pet::Species::Cat);
-        check(p.advance(95000) == 10, "95 s: 10 changes (hatch at 5 s, baby at 7.1 s, then 8 more up to 87.1 s)");
-        unsigned c = 0;
-        pet::Pet q = chunked(pet::Species::Cat, 95000, 1000, c);
-        check(c == 10 && samePet(p, q), "95 s in one piece equals 95 x 1 s");
-    });
-
-    runCase("pet: restart after reset starts the timeline from the beginning", [] {
-        pet::Pet p;
-        p.start(pet::Species::Owl);
-        p.advance(entryStartMs(7) + 123);
-        check(p.state() == pet::State::Hungry, "mid timeline: hungry");
-        p.reset();
-        p.start(pet::Species::Cat);
-        check(pet::imageId(p) == visu::ImageId::CAT_EGG, "new egg");
-        check(p.msToNextChange() == pet::kEggMs, "the full egg time again");
-        check(p.advance(pet::kEggMs) == 1 && pet::imageId(p) == visu::ImageId::CAT_EGG_HATCH, "first change: hatching");
-        check(p.advance(pet::kHatchMs) == 1 && pet::imageId(p) == visu::ImageId::CAT_BABY_NORMAL, "second change: baby");
-    });
-
-    runCase("pet: translator for egg, hatch, endings and force (angel)", [] {
-        pet::Pet none;
-        check(pet::imageId(none) == visu::ImageId::CAT_EGG, "no pet: CAT_EGG");
+    runCase("pet: translator for egg, hatch and the endings", [] {
         const pet::Species species[] = {pet::Species::Cat, pet::Species::Dog, pet::Species::Owl};
         for (int s = 0; s < 3; ++s) {
+            const auto art = static_cast<visu::ImageSpecies>(s);
             pet::Pet p;
             p.start(species[s]);
-            check(pet::imageId(p) == visu::eggImage(static_cast<visu::ImageSpecies>(s)), "egg");
-            p.advance(pet::kEggMs);
-            check(p.state() == pet::State::EggHatch && p.stage() == pet::Stage::Egg, "hatching: state EggHatch, stage Egg");
-            check(pet::imageId(p) == visu::eggHatchImage(static_cast<visu::ImageSpecies>(s)), "hatch");
-            check(!p.ended(), "hatching is not an ending");
-            p.force(pet::Stage::Grand, pet::State::DeadAngel);
-            check(pet::imageId(p) == visu::angelImage(static_cast<visu::ImageSpecies>(s)), "angel");
-            check(p.ended(), "angel is an ending");
-            check(p.advance(100000) == 0, "no advance after force");
-            check(p.msToNextChange() == pet::Pet::kNever, "no next change after force");
-            p.force(pet::Stage::Teen, pet::State::DeadGhost);
-            check(pet::imageId(p) == visu::ghostImage(static_cast<visu::ImageSpecies>(s)), "ghost without stage");
-            p.force(pet::Stage::Child, pet::State::Hungry);
-            const auto art = static_cast<visu::ImageSpecies>(s);
+            check(pet::imageId(p) == visu::eggImage(art), "egg");
+            p.set(pet::Stage::Egg, pet::State::EggHatch);
+            check(pet::imageId(p) == visu::eggHatchImage(art), "hatch");
+            p.set(pet::Stage::Grand, pet::State::DeadAngel);
+            check(pet::imageId(p) == visu::angelImage(art), "angel");
+            p.set(pet::Stage::Teen, pet::State::DeadGhost);
+            check(pet::imageId(p) == visu::ghostImage(art), "ghost without stage");
+            p.set(pet::Stage::Child, pet::State::Hungry);
             check(pet::imageId(p) == visu::livingImage(art, visu::ImageStage::Child, visu::ImageState::Hungry), "child hungry");
-            check(!p.ended(), "living is not ended");
+            p.set(pet::Stage::Baby, pet::State::Egg);
+            check(pet::imageId(p) == visu::eggImage(art), "state Egg shows the egg whatever the stage");
         }
-        pet::Pet q;
-        q.force(pet::Stage::Adult, pet::State::Sick);
-        check(!q.hasPet(), "force without a pet does nothing");
     });
 
     runCase("pet: every living state and stage translates to the matching name", [] {
@@ -476,7 +266,7 @@ void petCases() {
             p.start(static_cast<pet::Species>(sp));
             for (int st = 0; st < 5; ++st) {
                 for (int se = 0; se < 12; ++se) {
-                    p.force(stages[st], states[se]);
+                    p.set(stages[st], states[se]);
                     const std::string want = std::string(kSpeciesNames[sp]) + "_" + kStageNames[st] + "_" + kStateNames[se];
                     check(want == visu::imageName(pet::imageId(p)), "want " + want + ", got " + visu::imageName(pet::imageId(p)));
                 }

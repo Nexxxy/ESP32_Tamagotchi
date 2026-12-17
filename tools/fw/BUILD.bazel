@@ -1,5 +1,5 @@
 # PC programs for the firmware-side platform-neutral code (src/core/sched, src/core/input,
-# src/core/pet, src/core/ui, src/visu/image_id.h, src/hal/panel.h): tests. Built with the PC compiler (@host_gcc) through host_cc_binary
+# src/core/pet, src/core/gametime, src/core/ui, src/visu/image_id.h, src/hal/panel.h): tests. Built with the PC compiler (@host_gcc) through host_cc_binary
 # (//tools/toolchain:host_binary.bzl): ".\bz.ps1 build //..." builds them under the default
 # esp32 configuration too (the inner cc_binary is host-only and skipped there).
 #
@@ -12,14 +12,16 @@ load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
 # Tests: panel geometry (test_panel.cpp, rounded corners), scheduler (test_sched.cpp, fake
 # clock), button debouncer, hold detector and virtual buttons (test_input.cpp), WorldTime lib core
 # (test_worldtime.cpp, fake sources), command line reader (test_cmdline.cpp), picture ID and pet
-# model with the PoC 2 timeline (test_pet.cpp) and UI ring menu and the table-driven screen machine
-# (test_ui.cpp).
+# model (test_pet.cpp), mapping of the game core to the picture state (test_lookof.cpp), game clock
+# (test_gametime.cpp) and UI ring menu and the table-driven screen machine (test_ui.cpp).
 host_cc_binary(
     name = "test",
     srcs = [
         "test.cpp",
         "test_cmdline.cpp",
+        "test_gametime.cpp",
         "test_input.cpp",
+        "test_lookof.cpp",
         "test_panel.cpp",
         "test_pet.cpp",
         "test_sched.cpp",
@@ -30,9 +32,14 @@ host_cc_binary(
     copts = CORE_COPTS,
     deps = [
         "//libs/WorldTime",
+        "//src/core/balance",
         "//src/core/cmdline",
+        "//src/core/game",
+        "//src/core/gametime",
         "//src/core/input",
         "//src/core/pet",
+        "//src/core/pet:from_game",
+        "//src/core/rng",
         "//src/core/sched",
         "//src/core/ui",
         "//src/hal:panel",

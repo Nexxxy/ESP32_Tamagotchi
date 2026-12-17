@@ -1,0 +1,14 @@
+# Game clock (namespace gametime): real time x factor -> whole game minutes. Platform neutral: no
+# Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32 (default) and, through
+# tools/fw (host_cc_binary), for the PC (tests).
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "gametime",
+    srcs = ["gametime.cpp"],
+    hdrs = ["gametime.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,47 @@
+// Mapping of the game core to the picture state of the pet (namespace pet): which stage and state the
+// screen shows for the current state of the core (tama::game::Pet). A pure function without a state,
+// platform neutral (no Arduino/IDF, no heap, no exceptions); tested on the PC in //tools/fw:test.
+//
+// It lives in its own library so that //src/core/pet (the model and the translator) does not depend on
+// the game core.
+#pragma once
+
+#include "src/core/game/game.h"
+#include "src/core/pet/pet.h"
+
+namespace pet {
+
+// One-shot animations that the app plays in REAL time after a stage change: it keeps the overlay for
+// kHatchMs / kEvolutionMs after the change (the core has already moved on to the next stage then); the
+// mapping only applies what it is given.
+enum class Overlay : uint8_t {
+    None,
+    Hatching,  // the egg has just hatched (the core is in stage 1 already): picture EggHatch
+    Evolution  // the pet has just grown into its current stage: state Evolution
+};
+
+// Stage and state of the picture.
+struct Look {
+    Stage stage = Stage::Egg;
+    State state = State::Egg;
+};
+
+// The picture state for the core state, by priority (highest first):
+//   1. the core has not started (no game minute yet)          -> Egg / Egg
+//   2. dead                                                  -> DeadGhost; life over (angel) -> DeadAngel (stage: the last one)
+//   3. overlay Hatching                                      -> Egg / EggHatch
+//   4. core stage 0 (egg)                                    -> Egg / Egg
+//   5. overlay Evolution                                     -> current stage / Evolution
+//   --- PoC 4: the action overlays (Eating, Bath, Medicine, Refuse) come here, above Sleeping ---
+//   6. sleeping (night sleep or nap)                         -> Sleeping
+//   7. sick                                                  -> Sick
+//   8. deficit hunger, tired, dirt, bored (in this order; the core's deficit() covers the medium and the
+//      strong zone of satiety, fun and hygiene)              -> Hungry, Tired, Dirty, Bored
+//   9. otherwise                                             -> Normal
+// Core stage 1..5 is Baby, Child, Teen, Adult, Grand. The poop deficit is not mapped (the heaps are
+// visible in the room). The mode daycare (reachable only by the console command "act abgabe") has no
+// picture of its own: it is mapped like an awake pet (assumption), so a sick or neglected pet in daycare
+// still shows its sickness or deficit.
+Look lookOf(const tama::game::Pet& core, Overlay overlay);
+
+}  // namespace pet

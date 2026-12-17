@@ -1,13 +1,15 @@
 # Own sources and the firmware.
 #
 #   :app       cc_library with the own sources (main.cpp, app.cpp, timekeeping.cpp = wiring of
-#              the time library, commands.cpp = serial commands); depends on the Arduino
+#              the time library, commands.cpp = serial commands, gameplay.cpp = the game core with
+#              its console and game clock); depends on the Arduino
 #              core (//libs/arduino_esp32, brings SDK headers, defines and link flags), the
 #              own headers (//h:headers, -Ih), the logger //libs/NexLogMonitor (<Log/Log.h>,
 #              define __ESP32__), the time library //libs/WorldTime (+ :esp32 adapters), the
-#              command parser //src/core/cmdline, the scheduler //src/core/sched, the game logic of
-#              PoC 1 (//src/core/pet, //src/core/ui, //src/core/input, balance defaults
-#              //src/core/balance), the visualization API
+#              command parser //src/core/cmdline, the scheduler //src/core/sched, the screens and the
+#              game logic (//src/core/pet, //src/core/ui, //src/core/input, the game core
+#              //src/core/game with its console //src/core/console, the game clock
+#              //src/core/gametime, balance defaults //src/core/balance), the visualization API
 #              //src/visu (pet rendering library behind it) and the hardware layer //src/hal
 #              (the display there is the output of the library). Compile flags from the
 #              toolchain (reference flags), then copts.
@@ -57,6 +59,8 @@ cc_library(
         "app.cpp",
         "commands.cpp",
         "commands.h",
+        "gameplay.cpp",
+        "gameplay.h",
         "main.cpp",
         "timekeeping.cpp",
         "timekeeping.h",
@@ -73,8 +77,12 @@ cc_library(
         "//libs/arduino_esp32",
         "//src/core/balance",
         "//src/core/cmdline",
+        "//src/core/console",
+        "//src/core/game",
+        "//src/core/gametime",
         "//src/core/input",
         "//src/core/pet",
+        "//src/core/pet:from_game",
         "//src/core/sched",
         "//src/core/ui",
         "//src/hal",

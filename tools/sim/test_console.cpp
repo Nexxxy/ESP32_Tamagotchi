@@ -56,6 +56,12 @@ public:
         return startsWith(r, "> err") && contains(r, sub);
     }
     console::Console& con() { return con_; }
+    // Everything written since the last send()/take(), and clears it (for calls that bypass execute()).
+    std::string take() {
+        std::string t;
+        t.swap(out_.text);
+        return t;
+    }
 
 private:
     struct Sink : console::Output {
@@ -400,6 +406,110 @@ void testTimeRun() {
     check(S.err("time run 1", "tot") && S.err("act blick", "tot"), "nach dem Tod: keine Zeit, keine Aktionen");
 }
 
+// Host calls (firmware): begin, advance, lifeCount, setEvents behave like the commands start and time run, without a reply line.
+void testHostCalls() {
+    // begin + advance equal start + time run: same events, same values, same random state
+    Session A, B;
+    check(A.ok("start seed=9 uhr=10:00") && A.ok("evt on"), "A: start, evt on");
+    const std::vector<std::string> run = A.send("time run 300");
+    std::string evtA;
+    for (const std::string& l : run) {
+        if (startsWith(l, "#evt ")) evtA += l + "\n";
+    }
+    check(!evtA.empty(), "A: events were written");
+    B.con().begin(9, 600);
+    B.con().setEvents(true);
+    check(B.take().empty(), "begin and setEvents write nothing");
+    check(B.con().started() && B.con().pet().minute() == -1, "begin: a life without a minute");
+    check(B.con().advance(300) == 300, "advance runs the minutes");
+    const std::string evtB = B.take();
+    check(evtB == evtA, "advance writes the same events as time run (and no reply line)");
+    check(B.con().rngState() == A.con().rngState(), "same random state");
+    check(B.con().pet().minute() == 299 && A.con().pet().minute() == 299, "minute 299");
+    check(B.con().pet().hp == A.con().pet().hp && B.con().pet().satt == A.con().pet().satt && B.con().pet().fit == A.con().pet().fit &&
+              B.con().pet().spass == A.con().pet().spass && B.con().pet().hyg == A.con().pet().hyg,
+          "same values");
+    check(B.reply("time") == A.reply("time"), "same time and clock");
+    check(B.reply("get seed") == "> ok seed=9", "begin: the seed is the one of the life (" + B.reply("get seed") + ")");
+    // advance in pieces equals advance at once
+    Session C;
+    C.con().begin(9, 600);
+    for (int i = 0; i < 30; i++) C.con().advance(10);
+    check(C.con().rngState() == B.con().rngState() && C.con().pet().hp == B.con().pet().hp, "10 x 10 minutes equals 300 minutes");
+    // life count: commands and begin
+    Session L;
+    check(L.con().lifeCount() == 0, "lifeCount starts at 0");
+    L.ok("start seed=1");
+    check(L.con().lifeCount() == 1, "start counts");
+    L.ok("reset");
+    check(L.con().lifeCount() == 2, "reset counts");
+    L.con().begin(2, 0);
+    check(L.con().lifeCount() == 3, "begin counts");
+    L.err("start seed=x");
+    check(L.con().lifeCount() == 3, "a failed start does not count");
+    // begin keeps the difficulty and takes the clock modulo one day
+    Session D;
+    D.ok("start seed=1 stufe=schwer");
+    D.con().begin(5, 1440 + 75);
+    check(D.reply("get schwierigkeit") == "> ok schwierigkeit=schwer", "begin keeps the difficulty");
+    check(D.reply("get start") == "> ok start=01:15", "clock 1515 -> 01:15");
+    D.con().begin(5, -60);
+    check(D.reply("get start") == "> ok start=23:00", "clock -60 -> 23:00");
+    // no life, end of the life, events off
+    Session E;
+    check(E.con().advance(10) == 0, "advance without a life runs nothing");
+    E.con().begin(3, 600);
+    E.take();
+    E.con().setEvents(false);
+    check(E.con().advance(10) == 10 && E.take().empty(), "events off: no output");
+    check(E.con().advance(0) == 0 && E.con().advance(-5) == 0, "advance(0) and advance(<0) run nothing");
+    const int32_t ran = E.con().advance(60 * 1440);
+    check(!E.con().pet().alive() && E.con().pet().dead() && ran > 0 && ran < 60 * 1440, "without care the pet dies before 60 days (ran " + std::to_string(ran) + ")");
+    check(E.con().advance(10) == 0, "advance after the end runs nothing");
+    check(E.take().empty(), "still no output");
+    E.con().begin(3, 600);
+    check(E.con().advance(5) == 5 && E.con().pet().alive(), "a new life runs again");
+}
+
+// Host hooks of the firmware: command() for what the console does not know, help() adds lines inside the help block.
+void testHostHooks() {
+    struct FwHost : console::Host {
+        bool command(int argc, char** argv, console::Console& c) override {
+            if (argc >= 1 && std::strcmp(argv[0], "fw") == 0) {
+                c.replyOk("fw");
+                return true;
+            }
+            return false;
+        }
+        void help(console::Console& c) override { c.line("fw                           firmware command"); }
+    };
+    struct Sink : console::Output {
+        std::string text;
+        void write(const char* d, size_t n) override { text.append(d, n); }
+    };
+    SimConfig cfg;
+    Sink out;
+    FwHost host;
+    console::Console con(cfg.bal, out, &host);
+    con.execute("help");
+    const size_t fw = out.text.find("fw                           firmware command\n");
+    const size_t end = out.text.find("#end\n");
+    check(fw != std::string::npos && end != std::string::npos && fw < end, "help: the host's lines come before #end");
+    check(out.text.compare(out.text.size() - 5, 5, "> ok\n") == 0, "help: one reply at the end");
+    out.text.clear();
+    con.execute("fw 1 2");
+    check(out.text == "> ok fw\n", "an unknown command reaches Host::command");
+    out.text.clear();
+    con.execute("nope");
+    check(startsWith(out.text, "> err nope:"), "an unknown command nobody takes is an error");
+    // Without help lines (the default of the host in the simulator) the block is the console's own.
+    Session S;
+    const std::vector<std::string> lines = S.send("help");
+    check(lines.size() > 3 && lines.front() == "#begin help" && lines[lines.size() - 2] == "#end" && lines.back() == "> ok",
+          "help without host lines: block unchanged");
+    check(contains(lines[lines.size() - 3], "B_L|B_M|B_R|B_LR"), "help without host lines: the last entry is the console's own");
+}
+
 // Ein Profil ueber das Protokoll (im selben Prozess) und direkt: gleiches Aggregat.
 bool sameAsDirect(const SimConfig& c, int pk, int runs, std::string& info, std::string* transcript = nullptr,
                   std::FILE* log = nullptr) {
@@ -637,6 +747,8 @@ void consoleCases() {
     runCase("Konsole: Befehle, Antwortformat, Fehler, Tasten nicht verfuegbar", testCommands);
     runCase("Konsole: Aktionen, Bedingungen, spaete Begrenzung", testActions);
     runCase("Konsole: time run (Dauer, until, Bedingungen, draw), Ereignisse, time warp", testTimeRun);
+    runCase("Konsole: Gastgeber-Aufrufe begin, advance, lifeCount, setEvents (ohne Antwortzeile)", testHostCalls);
+    runCase("Konsole: Gastgeber-Haken command und help (Firmware)", testHostHooks);
     runCase("Test-Kind ueber das Protokoll: gleiche Kennzahlen und Aggregate wie direkt", testKidViaProtocol);
     runCase("Replay: Befehlsdatei ergibt dieselben Antworten", testReplay);
 }

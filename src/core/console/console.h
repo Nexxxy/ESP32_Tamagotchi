@@ -63,6 +63,9 @@ public:
         (void)argc, (void)argv, (void)c;
         return false;
     }
+    // Zusatzzeilen fuer "help": der Gastgeber schreibt seine Befehle mit Console::line() in den Block
+    // (vor "#end"). Standard: keine.
+    virtual void help(Console& c) { (void)c; }
 
 protected:
     ~Host() = default;
@@ -131,6 +134,27 @@ public:
     void setStartClock(int32_t minuteOfDay) { clock_ = minuteOfDay; }
     void setSeed(uint32_t seed) { seed_ = seed; }
 
+    // --- Calls for the host (firmware): the console owns the life ---------------------------
+    // New life like the command "start seed=<seed> uhr=<clock>" (keeps the difficulty), but writes no
+    // reply line. clockMinute is the start time as minute of the day (taken modulo 1440).
+    void begin(uint32_t seed, int32_t clockMinute);
+    // Runs up to <minutes> game minutes like "time run" does per minute (clamp, tick, state word, "#evt"
+    // lines when the event stream is on), stops at death or at the end of the life; no stop conditions,
+    // no dice of the test kid, no reply line. Returns the minutes run (0 without a life or after its end).
+    int32_t advance(int32_t minutes);
+    // Number of lives started so far (commands start/reset and begin()): the host sees a life started by
+    // a command when this number changes.
+    uint32_t lifeCount() const { return lifeCount_; }
+    // Event stream on/off, like the command "evt on|off" but without a reply line.
+    void setEvents(bool on) {
+        evt_ = on;
+        wordValid_ = false;
+    }
+
+    // Seed and start time (minute of the day) of the running or next life.
+    uint32_t seed() const { return seed_; }
+    int32_t startClock() const { return clock_; }
+
     bool started() const { return started_; }
     const game::Pet& pet() const { return pet_; }
     uint32_t rngState() const { return rng_.state(); }
@@ -181,7 +205,16 @@ private:
     void cmdEvt(int argc, char** argv);
     void cmdButton(int argc, char** argv);
 
-    void startLife();
+    // What one minute step left behind for the caller (runMinutes stop conditions).
+    struct MinuteStep {
+        int stageBefore = 0;
+        uint32_t wordBefore = 0;
+        bool drew = false;  // the minute drew random numbers
+    };
+
+    void beginLife();  // new life from seed_, clock_, level_ (no reply)
+    void startLife();  // beginLife() and the reply line of start/reset
+    MinuteStep stepMinute(bool silent);
     void runMinutes(const RunOpts& o);
     uint32_t stateWord() const;
     void emitEvents(const game::MinuteInfo& in, int stageBefore, uint32_t word);
@@ -201,7 +234,8 @@ private:
     rng::Mulberry32 rng_;
     game::Pet pet_;
     bool started_ = false;
-    uint32_t seed_ = 1;      // Startwert des laufenden bzw. naechsten Lebens
+    uint32_t lifeCount_ = 0;  // lives started so far
+    uint32_t seed_ = 1;     // Startwert des laufenden bzw. naechsten Lebens
     int32_t clock_ = 0;      // Startuhrzeit (Minute des Tages)
     int level_ = 0;          // Schwierigkeitsstufe 0-2
     bool evt_ = false;       // Ereignisstrom an

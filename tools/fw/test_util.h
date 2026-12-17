@@ -22,7 +22,9 @@ void schedCases();  // test_sched.cpp: scheduler
 void inputCases();  // test_input.cpp: button debouncer, hold detector, virtual buttons
 void worldtimeCases();  // test_worldtime.cpp: WorldTime lib (calendar, time zones, clock)
 void cmdlineCases();    // test_cmdline.cpp: command line reader
-void petCases();        // test_pet.cpp: picture ID (pet, icon, menu), pet model, PoC 2 timeline
+void petCases();        // test_pet.cpp: picture ID (pet, icon, menu), pet model, translator
+void lookofCases();     // test_lookof.cpp: mapping game core -> picture state (lookOf)
+void gametimeCases();   // test_gametime.cpp: game clock (real time x factor -> game minutes)
 void uiCases();         // test_ui.cpp: ring menu, table-driven screen machine
 
 }  // namespace fwtest

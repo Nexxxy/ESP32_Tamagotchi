@@ -20,7 +20,8 @@ enum class Action : uint8_t {
     CursorPrev,      // L in a ring: previous entry (EggSelect: egg, ActionMenu: menu entry)
     CursorNext,      // R in a ring: next entry
     StartPet,        // start the pet as the selected egg
-    OpenMenu,        // action menu opens with the cursor on Play
+    RestartPet,      // start the pet anew with its species (the selected egg if there is no pet)
+    OpenMenu,       // action menu opens with the cursor on Play
     SelectMenuItem,  // M in the action menu: report the entry (nothing for Back)
     ResetPet,        // remove the pet, egg selection on the cat
     WakeUp           // the display is on again
@@ -34,7 +35,7 @@ struct Row {
     Screen to;
 };
 
-// THE TABLE. Read it against the diagram tools/html-helper/poc2_state_machine.md (transitions by
+// THE TABLE. Read it against the diagram tools/html-helper/poc3_state_machine.md (transitions by
 // screen, ring entries EGG_CAT/DOG/OWL and MENU_PLAY..MENU_BACK are one row each here because the
 // cursor is the position in the ring). The first row that matches screen, event and condition wins;
 // an event without a matching row does nothing.
@@ -45,22 +46,28 @@ constexpr Row kRows[] = {
     {Screen::EggSelect,  Event::R,           Cond::Always, Action::CursorNext,      Screen::EggSelect},
     {Screen::EggSelect,  Event::M,           Cond::Always, Action::StartPet,        Screen::Room},
     {Screen::EggSelect,  Event::IdleTimeout, Cond::Always, Action::None,            Screen::DisplayOff},
+    {Screen::EggSelect,  Event::LifeStarted, Cond::Always, Action::StartPet,        Screen::Room},
     // room (diagram: ROOM)
     {Screen::Room,       Event::L,           Cond::Alive,  Action::None,            Screen::Status},
     {Screen::Room,       Event::M,           Cond::Alive,  Action::OpenMenu,        Screen::ActionMenu},
     {Screen::Room,       Event::HoldLR,      Cond::Ended,  Action::ResetPet,        Screen::EggSelect},
     {Screen::Room,       Event::IdleTimeout, Cond::Always, Action::None,            Screen::DisplayOff},
+    {Screen::Room,       Event::LifeStarted, Cond::Always, Action::RestartPet,      Screen::Room},
     // status view (diagram: STATUS): every press goes back
     {Screen::Status,     Event::L,           Cond::Always, Action::None,            Screen::Room},
     {Screen::Status,     Event::M,           Cond::Always, Action::None,            Screen::Room},
     {Screen::Status,     Event::R,           Cond::Always, Action::None,            Screen::Room},
     {Screen::Status,     Event::IdleTimeout, Cond::Always, Action::None,            Screen::DisplayOff},
+    {Screen::Status,     Event::LifeStarted, Cond::Always, Action::RestartPet,      Screen::Room},
     // action menu (diagram: MENU_PLAY .. MENU_BACK)
     {Screen::ActionMenu, Event::L,           Cond::Always, Action::CursorPrev,      Screen::ActionMenu},
     {Screen::ActionMenu, Event::R,           Cond::Always, Action::CursorNext,      Screen::ActionMenu},
     {Screen::ActionMenu, Event::M,           Cond::Always, Action::SelectMenuItem,  Screen::Room},
     {Screen::ActionMenu, Event::IdleTimeout, Cond::Always, Action::None,            Screen::DisplayOff},
-    // display off (diagram: DISPLAY_OFF): a press only wakes; Wake is the wake without a press
+    {Screen::ActionMenu, Event::LifeStarted, Cond::Always, Action::RestartPet,      Screen::Room},
+    // display off (diagram: DISPLAY_OFF): a press only wakes; Wake is the wake without a press; a life started
+    // from outside starts the pet but the display stays off
+    {Screen::DisplayOff, Event::LifeStarted, Cond::Always, Action::RestartPet,      Screen::DisplayOff},
     {Screen::DisplayOff, Event::L,           Cond::HasPet, Action::WakeUp,          Screen::Room},
     {Screen::DisplayOff, Event::L,           Cond::NoPet,  Action::WakeUp,          Screen::EggSelect},
     {Screen::DisplayOff, Event::M,           Cond::HasPet, Action::WakeUp,          Screen::Room},
@@ -115,6 +122,10 @@ Result Machine::handle(Event event) {
                 break;
             case Action::StartPet:
                 pet_.start(selectedEgg());
+                result.petChanged = true;
+                break;
+            case Action::RestartPet:
+                pet_.start(pet_.hasPet() ? pet_.species() : selectedEgg());
                 result.petChanged = true;
                 break;
             case Action::OpenMenu: menu_.setCursor(static_cast<uint8_t>(MenuItem::Play)); break;

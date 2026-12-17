@@ -1,12 +1,16 @@
 #include "src/commands.h"
 
 #include <Arduino.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <Log/Log.h>
 
+#include "src/app.h"
 #include "src/core/cmdline/cmdline.h"
+#include "src/core/gametime/gametime.h"
 #include "src/core/input/virtual_buttons.h"
+#include "src/gameplay.h"
 #include "src/hal/buttons.h"
 #include "src/hal/system.h"
 #include "src/timekeeping.h"
@@ -15,19 +19,21 @@ namespace commands {
 
 namespace {
 
+using tama::console::Console;
+
 cmdline::LineReader g_reader;
 
 // After a wake by the serial port the first characters of the line that woke the chip are lost, so the line that
-// follows may be cut ("wake" arrives as "ke"). For this long after the wake an unknown line is no warning.
+// follows may be cut ("wake" arrives as "ke"). For this long after the wake an unknown line gets an extra debug line.
 constexpr uint32_t kUartWakeGraceMs = 200;
 bool g_graceActive = false;
 uint32_t g_graceStartMs = 0;
 
-bool inGrace() { return g_graceActive && static_cast<uint32_t>(millis() - g_graceStartMs) < kUartWakeGraceMs; }
+// B_L ... [ms]: up to this long a press, longer a hold.
+constexpr uint32_t kShortPressMaxMs = 500;
+constexpr uint32_t kSpeedMax = gametime::kMaxFactor;
 
-void help() {
-    Log::info << "commands: time | time ntp | reboot | panic | wake | >L >M >R | >L+R 5s | help" << Log::endd;
-}
+bool inGrace() { return g_graceActive && static_cast<uint32_t>(millis() - g_graceStartMs) < kUartWakeGraceMs; }
 
 // Buttons of a mask as text ("L", "L+R", "L+M+R").
 void maskText(uint8_t mask, char* out, size_t size) {
@@ -41,82 +47,153 @@ void maskText(uint8_t mask, char* out, size_t size) {
     out[n] = '\0';
 }
 
-// ">R", ">L+R 5s": virtual buttons (same path as the real ones: buttons::poll() / held()).
-void buttonCommand(const char* line) {
-    input::ButtonCommand cmd;
-    if (!input::parseButtonCommand(line, cmd)) {
-        if (inGrace()) {
-            Log::debug << "command: unreadable button command right after a serial wake, ignored" << Log::endd;
-        } else {
-            Log::warn << "command: usage: >L | >M | >R | >L+R 5s" << Log::endd;
-        }
-        return;
-    }
+// Presses or holds buttons virtually (same path as the real ones: buttons::poll() / held()).
+void inject(uint8_t mask, bool isHold, uint32_t holdMs) {
     char keys[8];
-    maskText(cmd.mask, keys, sizeof(keys));
-    if (cmd.isHold) {
-        Log::info << "command: hold " << keys << " " << static_cast<unsigned long>(cmd.holdMs) << " ms" << Log::endd;
-        buttons::injectHold(cmd.mask, cmd.holdMs);
+    maskText(mask, keys, sizeof(keys));
+    if (isHold) {
+        Log::info << "command: hold " << keys << " " << static_cast<unsigned long>(holdMs) << " ms" << Log::endd;
+        buttons::injectHold(mask, holdMs);
     } else {
         Log::info << "command: press " << keys << Log::endd;
-        buttons::injectPress(cmd.mask);
+        buttons::injectPress(mask);
     }
 }
 
-void dispatch(char* line) {
-    if (line[0] == '>') {   // before splitWords(), which cuts the line into words
-        buttonCommand(line);
+// Length of the typed line as the console cut it up (words joined by one blank each): for the reply to an unknown command.
+unsigned long lineLength(int argc, char** argv) {
+    size_t n = 0;
+    for (int i = 0; i < argc; ++i) n += strlen(argv[i]) + (i > 0 ? 1 : 0);
+    return static_cast<unsigned long>(n);
+}
+
+// ">R", ">L+R 5s": the console cut the line into words; put it together again for the parser of the button commands.
+void buttonCommand(int argc, char** argv, Console& c) {
+    char line[48];
+    size_t n = 0;
+    for (int i = 0; i < argc; ++i) {
+        const size_t len = strlen(argv[i]);
+        if (n + len + 2 > sizeof(line)) {
+            n = sizeof(line);  // too long for any button command
+            break;
+        }
+        if (i > 0) line[n++] = ' ';
+        memcpy(line + n, argv[i], len);
+        n += len;
+    }
+    input::ButtonCommand cmd;
+    if (n >= sizeof(line)) {
+        line[0] = '\0';
+    } else {
+        line[n] = '\0';
+    }
+    if (line[0] == '\0' || !input::parseButtonCommand(line, cmd)) {
+        if (inGrace()) Log::debug << "command: unreadable button command right after a serial wake" << Log::endd;
+        c.replyErr("button", "Aufruf >L | >M | >R | >L+R 5s");
         return;
     }
-    const size_t lineLen = strlen(line);   // splitWords() shortens the string
-    const char* w[cmdline::kMaxWords];
-    const int n = cmdline::splitWords(line, w, cmdline::kMaxWords);
-    if (n == 0) return;
+    inject(cmd.mask, cmd.isHold, cmd.holdMs);
+    c.replyOk();
+}
 
-    if (cmdline::equals(w[0], "time")) {
-        if (n == 1) {
-            timekeeping::logStatus();
-        } else if (n == 2 && cmdline::equals(w[1], "ntp")) {
-            timekeeping::setRtcFromNtp();
-        } else {
-            Log::warn << "command: usage: time | time ntp" << Log::endd;
+void timeCommand(int argc, char** argv, Console& c) {
+    const char* sub = argv[1];
+    if (cmdline::equals(sub, "world") && argc == 2) {
+        timekeeping::logStatus();
+        c.replyOk("world");
+    } else if (cmdline::equals(sub, "ntp") && argc == 2) {
+        timekeeping::setRtcFromNtp();
+        c.replyOk("ntp");
+    } else if (cmdline::equals(sub, "speed") && argc <= 3) {
+        if (argc == 3) {
+            uint32_t factor = 0;
+            if (!tama::console::parseU32(argv[2], factor) || factor > kSpeedMax) {
+                c.replyErr("time", "speed 0-1440 erwartet (0 = Pause, 1 = Echtzeit)");
+                return;
+            }
+            gameplay::setSpeed(factor);
         }
-    } else if (cmdline::equals(w[0], "reboot")) {
-        Log::info << "command: reboot (esp_restart)" << Log::endd;
-        Serial.flush();
-        delay(50);
-        sys::restart();
-    } else if (cmdline::equals(w[0], "panic")) {
-        Log::warn << "command: panic, calling abort() on purpose" << Log::endd;
-        Serial.flush();
-        delay(50);
-        abort();
-    } else if (cmdline::equals(w[0], "wake")) {
-        Log::debug << "command: wake (no action: the serial line itself wakes the device from light sleep)" << Log::endd;
-    } else if (cmdline::equals(w[0], "help")) {
-        help();
-    } else if (inGrace()) {
-        Log::debug << "command: unknown line (" << static_cast<unsigned long>(lineLen) << " chars) right after a serial wake, ignored" << Log::endd;
+        char text[24];
+        snprintf(text, sizeof(text), "speed=%lu", static_cast<unsigned long>(gameplay::speed()));
+        c.replyOk(text);
     } else {
-        // Never echo the content: a password typed by mistake must not end up in the log.
-        Log::warn << "command: unknown (" << static_cast<unsigned long>(lineLen) << " chars)" << Log::endd;
-        help();
+        c.replyErr("time", "Unterbefehl unbekannt (world, ntp, speed, run, warp)");
     }
 }
+
+// The firmware's part of the serial interface: what the game console does not know.
+class FirmwareHost : public tama::console::Host {
+public:
+    bool command(int argc, char** argv, Console& c) override {
+        const char* word = argv[0];
+        if (word[0] == '>') {
+            buttonCommand(argc, argv, c);  // before anything else: the line starts with '>'
+        } else if (cmdline::equals(word, "time")) {
+            timeCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "reboot")) {
+            Log::info << "command: reboot (esp_restart)" << Log::endd;
+            c.replyOk("reboot");
+            Serial.flush();
+            delay(50);
+            sys::restart();
+        } else if (cmdline::equals(word, "panic")) {
+            Log::warn << "command: panic, calling abort() on purpose" << Log::endd;
+            c.replyOk("panic");
+            Serial.flush();
+            delay(50);
+            abort();
+        } else if (cmdline::equals(word, "wake")) {
+            Log::debug << "command: wake (no action: the serial line itself wakes the device from light sleep)" << Log::endd;
+            c.replyOk("wake");
+        } else {
+            // Never echo the content: a password typed by mistake must not end up in the log.
+            const unsigned long len = lineLength(argc, argv);
+            if (inGrace()) {
+                Log::debug << "command: unknown line (" << len << " chars) right after a serial wake, probably cut" << Log::endd;
+            }
+            char msg[32];
+            snprintf(msg, sizeof(msg), "unbekannt (%lu Zeichen)", len);
+            c.replyErr("command", msg);
+        }
+        return true;
+    }
+
+    // B_L, B_M, B_R, B_LR [ms] of the console: up to kShortPressMaxMs a press, longer a hold.
+    bool button(tama::console::Button b, uint32_t ms) override {
+        uint8_t mask = 0;
+        switch (b) {
+            case tama::console::Button::kL: mask = input::kBtnL; break;
+            case tama::console::Button::kM: mask = input::kBtnM; break;
+            case tama::console::Button::kR: mask = input::kBtnR; break;
+            case tama::console::Button::kLR: mask = static_cast<uint8_t>(input::kBtnL | input::kBtnR); break;
+        }
+        inject(mask, ms > kShortPressMaxMs, ms);
+        return true;
+    }
+
+    void help(Console& c) override {
+        c.line("time world                   world_time (UTC), Ortszeit, Qualitaet, RTC (Firmware)");
+        c.line("time ntp                     RTC aus NTP stellen, kann blockieren: WLAN-Abfrage (Firmware)");
+        c.line("time speed [n]               Spielgeschwindigkeit 0-1440 (0 = Pause, 1 = Echtzeit), ohne n anzeigen (Firmware)");
+        c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
+        c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");
+    }
+};
 
 void poll(void*) {
     while (Serial.available() > 0) {
         const int c = Serial.read();
         if (c < 0) break;
         if (g_reader.feed(static_cast<char>(c))) {
-            // The reader's buffer stays valid until the next feed(); dispatch() splits it in place.
+            // The reader's buffer stays valid until the next feed(); the console copies the line.
             char line[cmdline::kMaxLine];
             const char* src = g_reader.line();
             size_t i = 0;
             for (; src[i] != '\0' && i + 1 < sizeof(line); ++i) line[i] = src[i];
             line[i] = '\0';
             if (g_reader.truncated()) Log::warn << "command: line too long, cut" << Log::endd;
-            dispatch(line);
+            app::noteActivity();  // a person typing is active: the idle time starts anew
+            gameplay::execute(line);
             memset(line, 0, sizeof(line));   // a password typed by mistake must not linger in memory
             g_reader.wipe();
         }
@@ -124,6 +201,11 @@ void poll(void*) {
 }
 
 }  // namespace
+
+tama::console::Host& host() {
+    static FirmwareHost instance;
+    return instance;
+}
 
 void noteUartWake() {
     g_graceActive = true;

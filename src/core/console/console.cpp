@@ -469,6 +469,7 @@ void Console::execute(const char* text) {
         if (!*p) break;
         if (argc == kArgMax) {
             replyErr(argv[0], "zu viele Argumente");
+            std::memset(lineBuf_, 0, n + 1);  // the line may hold a secret typed by mistake
             return;
         }
         argv[argc++] = p;
@@ -476,6 +477,7 @@ void Console::execute(const char* text) {
     }
     if (argc == 0 || argv[0][0] == '#') return;
     dispatch(argc, argv);
+    std::memset(lineBuf_, 0, n + 1);  // the line may hold a secret typed by mistake (firmware): do not keep it
 }
 
 void Console::dispatch(int argc, char** argv) {
@@ -498,6 +500,7 @@ void Console::dispatch(int argc, char** argv) {
 void Console::cmdHelp() {
     line("#begin help");
     for (const char* h : kHelp) line(h);
+    if (host_) host_->help(*this);
     line("#end");
     replyOk();
 }
@@ -541,14 +544,25 @@ bool Console::needMinute(const char* cmd) {
     return true;
 }
 
-void Console::startLife() {
+void Console::beginLife() {
     bal_.schwierigkeit.stufe = level_;
     game::compile(bal_, rules_);
     rng_.seed(seed_);
     pet_.start(rules_, rng_, clock_);
     started_ = true;
+    lifeCount_++;
     word_ = 0;
     wordValid_ = false;
+}
+
+void Console::begin(uint32_t seed, int32_t clockMinute) {
+    seed_ = seed;
+    clock_ = ((clockMinute % game::kMinPerDay) + game::kMinPerDay) % game::kMinPerDay;  // minute of the day 0-1439
+    beginLife();
+}
+
+void Console::startLife() {
+    beginLife();
     w_.str("> ok").key("seed").u32(seed_);
     w_.key("schwierigkeit").str(kLevelNames[level_]).key("uhr").clock(clock_);
     w_.key("enden");
@@ -659,21 +673,43 @@ void Console::emitEvents(const game::MinuteInfo& in, int stageBefore, uint32_t w
     }
 }
 
+// Ein Minuten-Schritt, gemeinsam fuer runMinutes (time run/warp) und advance(): begrenzen,
+// tick, Zustandswort, Ereignisse (wenn nicht silent und evt an). Nur aufrufen, solange alive().
+Console::MinuteStep Console::stepMinute(bool silent) {
+    // Aktionen begrenzen nicht sofort (wie im Simulator erst nach dem Blick): vor der
+    // naechsten Minute auf 0-100 begrenzen. Auf schon begrenzten Werten ohne Wirkung.
+    pet_.clampAll();
+    MinuteStep s;
+    const uint32_t r0 = rng_.state();
+    s.stageBefore = pet_.stage();
+    s.wordBefore = word_;
+    const game::MinuteInfo& in = pet_.tick();
+    s.drew = rng_.state() != r0;
+    word_ = stateWord();
+    if (!silent) emitEvents(in, s.stageBefore, word_);
+    return s;
+}
+
+int32_t Console::advance(int32_t minutes) {
+    int32_t ran = 0;
+    if (!started_) return 0;
+    while (ran < minutes && pet_.alive()) {
+        stepMinute(false);
+        ran++;
+    }
+    return ran;
+}
+
 void Console::runMinutes(const RunOpts& o) {
     int32_t ran = 0;
     const char* stop = "ziel";
     for (;;) {
-        // Aktionen begrenzen nicht sofort (wie im Simulator erst nach dem Blick): vor der
-        // naechsten Minute auf 0-100 begrenzen. Auf schon begrenzten Werten ohne Wirkung.
-        pet_.clampAll();
-        const uint32_t r0 = rng_.state();
-        const int s0 = pet_.stage();
-        const uint32_t w0 = word_;
-        const game::MinuteInfo& in = pet_.tick();
+        const MinuteStep step = stepMinute(o.silent);
+        const game::MinuteInfo& in = pet_.info();
+        const int s0 = step.stageBefore;
+        const uint32_t w0 = step.wordBefore;
+        const bool drew = step.drew;
         ran++;
-        const bool drew = rng_.state() != r0;
-        word_ = stateWord();
-        if (!o.silent) emitEvents(in, s0, word_);
         if (in.died) {
             stop = "tod";
             break;

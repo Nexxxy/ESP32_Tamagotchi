@@ -1,7 +1,8 @@
-# Pet model (namespace pet): species, stage, pet state (PET_*), the PoC 2 timeline and the
-# translator to the flat picture ID of visu (//src/visu:image_id). Platform neutral: no
-# Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32 (default) and, through
-# tools/fw (host_cc_binary), for the PC (tests).
+# Pet model (namespace pet): species, stage, pet state (PET_*) and the translator to the flat
+# picture ID of visu (//src/visu:image_id); in :from_game the mapping of the game core to the
+# picture state (lookOf), kept apart so that :pet does not depend on the game core. Platform
+# neutral: no Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32 (default) and,
+# through tools/fw (host_cc_binary), for the PC (tests).
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//src/core:core.bzl", "CORE_COPTS")
@@ -13,4 +14,16 @@ cc_library(
     copts = CORE_COPTS,
     visibility = ["//visibility:public"],
     deps = ["//src/visu:image_id"],
+)
+
+cc_library(
+    name = "from_game",
+    srcs = ["from_game.cpp"],
+    hdrs = ["from_game.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":pet",
+        "//src/core/game",
+    ],
 )
