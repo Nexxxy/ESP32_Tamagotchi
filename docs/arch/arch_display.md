@@ -105,7 +105,7 @@ Erfolg tut nichts.
 
 ## Schlaf
 
-Für den Light Sleep des Geräts ([[arch_firmware#Ruhezustand und Light Sleep]]) schaltet die
+Für den Light Sleep des Geräts ([[arch_spielablauf#Ruhezustand und Light Sleep]]) schaltet die
 HAL das Panel ab und wieder an:
 
 - **`sleep()`:** Licht aus, Display aus (`DISPOFF`), dann das Panel in seinen Schlafmodus

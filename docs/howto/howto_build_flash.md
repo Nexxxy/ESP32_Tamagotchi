@@ -106,7 +106,7 @@ Monitor zu Ende.
 ### Spielablauf am Gerät prüfen
 
 Die Firmware zeigt nach dem Start die Ei-Auswahl und führt von dort durch den
-Spielablauf ([[arch_firmware#Spielablauf]], [[spec_state_machine]]).
+Spielablauf ([[arch_spielablauf#Spielablauf]], [[spec_state_machine]]).
 Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 
 1. `.\bz.ps1 build //...` muss grün sein; `.\bz.ps1 run //src:flash '--' --dry-run`
@@ -130,18 +130,23 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 4. **Tasten und Ablauf:**
    - Ei-Auswahl: R blättert weiter (Kätzchen → Hund → Eule → Kätzchen), L zurück, M
      wählt das Ei und wechselt ins Zimmer.
-   - Zimmer: Das Ei liegt 5 s, schlüpft mit einer Animation und wächst dann alle 10 s einen
-     Schritt weiter (Baby → Kind → Jugendlicher → Erwachsener, dort nacheinander alle
-     Zustände, → Großer → Geist). Der Ablauf geht auch in Menü und Status-Ansicht weiter.
+   - Zimmer: Das Tier lebt in Echtzeit nach den Regeln des Spielkerns (Faktor 1 nach dem
+     Start); die Brutdauer des Eis und die Stufendauern sind lang. Zum Ausprobieren stellt
+     `time speed <n>` einen Zeitraffer ein, `time warp <dauer>` rechnet Spielminuten ohne
+     Wartezeit, `act …` pflegt das Tier ([[arch_firmware#Konsole]]). Das Schlüpfen und die
+     Entwicklung zeigen 2,1 s eine Animation; Schlaf, Krankheit, Mangel, Häufchen (höchstens 2
+     im Bild), Lampe und Fenster (Tag/Nacht nach der Uhr des Spiels, Start 10:00) folgen dem
+     Kern. Der Ablauf geht auch in Menü und Status-Ansicht weiter.
    - Zimmer, solange das Tier lebt: L öffnet die Status-Ansicht (vier Balken mit Icon und
-     Prozent, das Thermometer nur beim kranken Tier; jede Taste führt zurück), M das
+     Prozent, die echten Werte des Kerns, das Thermometer nur beim kranken Tier; jede Taste führt zurück), M das
      Aktionsmenü (großes Icon mit Name, R blättert weiter, L zurück; M auf einem Eintrag
      oder „Zurück“ führt ins Zimmer, ohne Wirkung). R tut nichts.
-   - Ruhezeit: Nach `APP_IDLE_TIMEOUT_S` Sekunden ohne Taste (Testwert 20 s) geht das
-     Display aus, das Gerät schläft. Eine Taste weckt es (der Druck tut sonst nichts), ebenso
-     eine Zeile über die serielle Schnittstelle (`wake`); danach zeigt das Display das Zimmer
-     mit dem inzwischen weitergelaufenen Tier.
-   - Am Ende (Geist) führt L und R zusammen 5 s gehalten zurück zur Ei-Auswahl.
+   - Ruhezeit: Nach `APP_IDLE_TIMEOUT_S` Sekunden ohne Taste und ohne serielle Zeile
+     (Testwert 20 s) geht das Display aus, das Gerät schläft. Eine Taste weckt es (der Druck
+     tut sonst nichts), ebenso eine Zeile über die serielle Schnittstelle (`wake`); danach
+     zeigt das Display das Zimmer mit dem inzwischen weitergelaufenen Tier (die Spielminuten
+     des Schlafs sind nachgerechnet, Log `game: catch-up …`).
+   - Am Ende (Geist oder Engel) führt L und R zusammen 5 s gehalten zurück zur Ei-Auswahl.
    - Jeder Druck mit Wirkung und jeder Schritt schreibt genau eine Zeile `ui: …` bzw.
      `game: …` ins Log; bleibt sie aus, stimmt die Zuordnung der Pins nicht
      ([[arch_hardware#Pinbelegung]]). Wegen der Platzhalter sieht „schmutzig“ aus wie
@@ -149,10 +154,11 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      das Menü-Icon steht in einem Rahmen, die Status-Icons sind LUXEL-Platzhalter.
 5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
    `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|alive" --last 50`. Erwartet:
-   beim Start `game: PoC 2 started, screen=EGG_CAT idle=<n> s`, nach jedem Druck bzw. Schritt eine
-   `ui: …`- bzw. `game: …`-Zeile und jede Sekunde `alive #<n> screen=… pet=… frames=…
-   max_frame_us=… heap=…`; `heap` bleibt über den Betrieb stabil, `max_frame_us`
-   ist der längste Bildtakt der letzten Sekunde.
+   beim Start `game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>`,
+   nach jedem Druck bzw. Ereignis des Kerns eine `ui: …`- bzw. `game: …`-Zeile und jede Sekunde
+   `alive #<n> screen=… pet=… min=… clock=… speed=… hp=… satt=… fit=… spass=… hyg=… poo=… frames=…
+   max_frame_us=… heap=…` (die Spielwerte, solange ein Leben läuft); `heap` bleibt über den
+   Betrieb stabil, `max_frame_us` ist der längste Bildtakt der letzten Sekunde.
    - Weitere Zeilen zum Start: `.\tools\ps\dbgmon.ps1 lines --grep "heap|display:|buttons:" --last 20`.
      Warnungen und Fehler: `.\tools\ps\dbgmon.ps1 lines --session current --level warn`.
 6. Bleibt das Display schwarz: Im Log steht `display: init failed …` (Fehler) und
@@ -169,45 +175,72 @@ Der Nutzer sendet sie über ein Terminal oder `dbgmon send` ([[arch_firmware#Kon
   in Anführungszeichen setzen, sonst deutet es die Shell als Umleitung.
 - Halten: `.\tools\ps\dbgmon.ps1 send ">L+R 5s"` (Reset im Geist-Zustand), `">M 6s"`.
 - Im Log antworten `command: press R` bzw. `command: hold L+R 5000 ms` und danach die
-  `ui:`-Zeile; ein Syntaxfehler gibt die Warnung `command: usage: …`.
+  `ui:`-Zeile; ein Syntaxfehler antwortet `> err button: Aufruf …`.
 - Schläft das Gerät, weckt eine Zeile über die serielle Schnittstelle: `.\tools\ps\dbgmon.ps1
   send "wake"`. Die ersten Zeichen gehen beim Wecken verloren; `wake` tut selbst nichts, danach
-  kommen die echten Befehle ([[arch_firmware#Ruhezustand und Light Sleep]]).
+  kommen die echten Befehle ([[arch_spielablauf#Ruhezustand und Light Sleep]]).
 
 #### Automatischer Test des Spielablaufs
 
-`.\tools\ps\test-poc2.ps1` fährt den Ablauf selbst durch und prüft jeden Schritt am
+`.\tools\ps\test-poc3.ps1` fährt den Ablauf selbst durch und prüft jeden Schritt am
 Log des Boards (nur über den Wrapper `tools/ps/dbgmon.ps1`, es öffnet keinen COM-Port).
 Es **sendet ans Board**, deshalb startet es der Nutzer.
 
 Voraussetzungen: debugMonitor läuft, die Firmware ist geflasht, das Board gehört dem
 Projekt (`board: own`) und ist verbunden.
 
-Geprüft wird, in dieser Reihenfolge: Neustart (`reboot`, Startzeile
-`game: PoC 2 started, screen=EGG_CAT idle=<n> s`), einmal durch alle Eier (`>R` dreimal), das
-Kätzchen-Ei wählen (`>M`, `ROOM pet=CAT_EGG`, Zeit null des Tieres), Schlüpfen und Baby zur
-erwarteten Zeit, Aktionsmenü (öffnen, mit `>R` im Kreis, mit `>L` zurück, Eintrag ohne
-Wirkung, „Zurück“), das Tier läuft im Menü weiter, Status-Ansicht (`>L`, `>R`), die Ruhezeit
-(`ui: idle -> DISPLAY_OFF`, `power: sleep`), Wecken über die serielle Schnittstelle (`wake`:
-`power: wake … (uart)`, `game: catch-up …` mit dem zur Uhr passenden Bild, `ui: wake -> ROOM`),
-erneut schlafen bis nach dem Ende der Zeitachse und wecken (das Bild muss `CAT_GHOST` sein), Reset
-(`>L+R 5s`), wieder einmal durch alle Eier, keine Warnungen oder Fehler des Boards seit dem
-Start. Der Soll-Zustand zu jeder Zeit folgt der Zeitachse des Tieres
-([[spec_state_machine#Zeitachse (Vorführung)]]); die Zeitstempel des Boards müssen im Schlaf
-weiterlaufen (Vergleich mit der Uhr des Rechners). Der Test dauert einige Minuten (die Zeitachse
-des Tieres bestimmt die Laufzeit).
+Die Spielzeit läuft in Echtzeit mal Faktor ([[arch_spielablauf#Spielzeit]]). Der Test hält sie für
+die Vergleiche an (`time speed 0`), damit keine Echtzeit-Minute die Zahlen stört; das Leben beginnt
+mit den Konstanten aus `h/app_config.h` (Startuhrzeit 10:00, Seed 1).
+
+Geprüft wird, in dieser Reihenfolge (jeder Schritt druckt OK oder FEHLER):
+
+1. Handshake mit dem debugMonitor, Marke `test poc3 start`.
+2. `wake` (ein schlafendes Board verschluckt die erste Zeile), dann Neustart (`reboot`, Startzeile
+   `game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>`).
+3. Einmal durch alle Eier (`>R` dreimal), das Kätzchen-Ei wählen (`>M`: `ui: M -> ROOM pet=CAT_EGG`,
+   `game: life start species=cat seed=1 clock=10:00 speed=1`).
+4. `time speed 0`, `time speed` zeigt den Wert, ein ungültiger Wert ist ein Fehler, ein unbekannter
+   Befehl antwortet `> err command: unbekannt (<n> Zeichen)` ohne Echo, `help` endet mit den
+   Firmware-Zeilen.
+5. **Vergleich mit dem Simulator:** dieselbe Befehlsliste geht an das Board und an
+   `pflege_sim --console` (mit den Standardwerten des Schemas, also dem Balancing des Geräts);
+   alle Antwortzeilen (`> ok …`, `> err …`) müssen Bit für Bit gleich sein (`fmt exakt`).
+6. Das Bild folgt dem Kern (Spielzeit steht): Schlüpfen (`CAT_EGG_HATCH`, 2,1 s später
+   `CAT_BABY_NORMAL`), Hunger (`CAT_BABY_HUNGRY`), satt (`CAT_BABY_NORMAL`), Licht aus in der Nacht
+   (`game: lamp=off`, `CAT_BABY_SLEEPING`, `game: window -> night`).
+7. Echtzeit mit Faktor: `time speed 60`, rund 5 s später ist die Spielminute um die vergangenen
+   Sekunden vorgerückt (±1,6); die `alive`-Zeile zeigt die Spielwerte; dann `time speed 12`.
+8. Ruhezeit (`ui: idle -> DISPLAY_OFF`, `power: sleep`), Schlaf, Wecken über die serielle
+   Schnittstelle (`wake`: `power: wake … (uart)`, `game: catch-up <s> s, <n> min -> …` mit
+   `n = Sekunden / 5` (±2), `ui: wake -> ROOM`); die Zeitstempel des Boards müssen im Schlaf
+   weiterlaufen (Vergleich mit der Uhr des Rechners).
+9. Echtzeit-Minuten und Nachberechnung gegen den Simulator: derselbe Verlauf plus `time warp <n>`
+   im Simulator muss denselben `get`-Stand ergeben wie das Board nach dem Wecken.
+10. Ende: `time warp 7d` ohne Pflege → `game: pet=CAT_GHOST (PET_DEAD_GHOST)`; Reset (`>L+R 5s`:
+    `ui: L+R 5s -> EGG_CAT (reset)`), wieder einmal durch alle Eier.
+11. `time speed 1` stellt den Faktor 1 wieder her (auch nach einem Abbruch des Laufs, mit
+    `wake` davor); keine Warnungen oder Fehler des Boards seit dem Start (die `> err`-Antworten
+    sind Info-Zeilen).
+
+`-SimOnly` fährt nur die Simulator-Hälfte (kein Board, kein debugMonitor): Sie baut und startet
+`pflege_sim --console`, druckt die Antworten auf die Befehlsliste und prüft, dass jeder Befehl genau
+eine Antwortzeile bekommt. Der Test dauert einige Minuten.
 
 | Parameter | Bedeutung |
 |---|---|
-| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
-| `-IdleS` | Ruhezeit der Firmware in Sekunden, nur mit `-NoReboot` (sonst steht sie in der Startzeile; Standard 20) |
-| `-SleepWaitS` | Sekunden, die das Gerät vor dem ersten Wecken schläft (Standard 30) |
-| `-SkipGhost` | den langen Teil bis zum Geist samt Reset überspringen |
+| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen (Ruhezeit, Startuhrzeit und Seed stehen dann nicht im Log: `-IdleS`, `-ExpectClock`, `-ExpectSeed`) |
+| `-IdleS` | Ruhezeit der Firmware in Sekunden, nur mit `-NoReboot` (Standard 20) |
+| `-ExpectClock` | Startuhrzeit der Firmware (`APP_GAME_START_CLOCK`), nur mit `-NoReboot` (Standard `10:00`) |
+| `-ExpectSeed` | Seed der Firmware (`APP_GAME_SEED`), nur mit `-NoReboot` (Standard `1`) |
+| `-SleepWaitS` | Sekunden, die das Gerät vor dem Wecken schläft (Standard 30) |
 | `-BootTimeoutS` | Wartezeit auf die Startzeile nach dem Neustart (Standard 20 s) |
-| `-StepTimeoutS` | Wartezeit auf die Antwort eines Tastenbefehls (Standard 3 s) |
-| `-ToleranceMs` | erlaubte Abweichung der Zeitstempel von der Zeitachse (Standard 150) |
+| `-StepTimeoutS` | Wartezeit auf die Antwort eines Befehls (Standard 3 s) |
+| `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge des Schlüpf-Bildes (Standard 600) |
 | `-IdleToleranceMs` | erlaubte Abweichung von Ruhezeit und Haltezeit (Standard 500) |
 | `-ClockToleranceMs` | erlaubte Abweichung der Zeitstempel des Boards von der Uhr des Rechners über den Schlaf (Standard 3000) |
+| `-SimExe` | der Simulator; Standard: `bazel-bin\tools\sim\pflege_sim.exe`, das Skript baut ihn |
+| `-SimOnly` | nur die Simulator-Hälfte (s. o.) |
 
 Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen (die Ausgabe nennt ihn), 2 =
 debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts gesendet).

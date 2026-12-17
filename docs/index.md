@@ -35,7 +35,7 @@ als eine handgepflegte Liste es je könnte.
   [[arch_build]], Bauen und Flashen: [[howto_build_flash]]
 - Schaltplan, Pinbelegung, Stromversorgung? → [[arch_hardware]]
 - Firmware am Gerät (Start, Hauptschleife, Timer, Tasten, Display, Spielablauf)? →
-  [[arch_firmware]], [[arch_display]], Scheduler [[spec_sched]]; Visualisierung
+  [[arch_firmware]], [[arch_spielablauf]], [[arch_display]], Scheduler [[spec_sched]]; Visualisierung
   (LUXEL und `visu`) [[arch_visu]], [[spec_visu]]; Spielablauf am Gerät prüfen und
   Fachtests [[howto_build_flash]]
 - State Machine des Spiels (Screen- und Pet-Zustände, Bild-ID, Ring-Menü, Halten)? →

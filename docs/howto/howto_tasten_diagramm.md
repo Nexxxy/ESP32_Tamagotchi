@@ -114,7 +114,7 @@ Es gibt keinen Zoom.
   Autosave liegt nur im `localStorage` des jeweiligen Browsers. Vorher
   exportieren und die `.md`-Datei importieren.
 - **Beispiele zum Ausprobieren:** `beispiel_tasten_diagramm.md`,
-  `spielablauf_tasten_diagramm.md`, `poc1_state_machine.md` und `poc2_state_machine.md`
+  `spielablauf_tasten_diagramm.md`, `poc1_state_machine.md` und `poc3_state_machine.md`
   (Pet-Knoten, Halten, Timer, Bedingungen) in `tools/html-helper/` ([[spec_tasten_diagramm#Beispieldateien]]).
 
 ## Konzept-Übersicht für Reviewer

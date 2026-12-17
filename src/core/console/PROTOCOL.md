@@ -1,8 +1,10 @@
 # Konsolen-Protokoll der Spiellogik (Version 1)
 
-Gilt für `pflege_sim.exe --console` (stdin/stdout, SIL) und später für die
-Debug-Konsole der Firmware (serielle Schnittstelle). Umsetzung: `console.h/.cpp`
-(`tama::console::Console`), plattformneutral ohne Heap.
+Gilt für `pflege_sim.exe --console` (stdin/stdout, SIL) und für die Konsole der
+Firmware (serielle Schnittstelle, Zeilen als Info-Zeilen im Log). Umsetzung:
+`console.h/.cpp` (`tama::console::Console`), plattformneutral ohne Heap. Die Firmware
+ist der Gastgeber (`Host`) und besitzt das Leben über die Konsole; was die Konsole nicht
+kennt, geht an `Host::command` (siehe „Befehle der Firmware“).
 
 ## Zeilen
 
@@ -55,7 +57,7 @@ und Stufen 1–5 in Spielminuten) und `gesamt`; `act` ergänzt `act` und `geweck
 
 | Befehl | Wirkung, Antwort |
 |---|---|
-| `help` | Block `help` mit allen Befehlen |
+| `help` | Block `help` mit allen Befehlen; der Gastgeber (`Host::help`) hängt seine eigenen Zeilen an (Firmware: `time world`, `time ntp`, `time speed`, `reboot`, `panic`, `wake`, `>L`/`>M`/`>R`/`>L+R 5s`) |
 | `info` | `proto=1 leben=<0/1> seed schwierigkeit start evt fmt` |
 | `fmt dez\|exakt` | Zahlformat der Antworten |
 | `start [seed=<n>] [stufe=<normal\|schwer\|ultra\|0-2>] [uhr=<hh:mm>]` | neues Leben (Ei); fehlende Angaben wie beim letzten `start` (PC-Vorgabe: Lauf 0 von `simulation.seed`, `simulation.start_uhrzeit`, `schwierigkeit.stufe`) |
@@ -71,7 +73,22 @@ und Stufen 1–5 in Spielminuten) und `gesamt`; `act` ergänzt `act` und `geweck
 | `time warp <dauer>` | rechnen ohne Ereignisse und Bedingungen |
 | `evt on\|off` | Ereignisstrom; `evt` zeigt den Stand |
 | `evt unter <hp\|satt\|fit\|spass\|hyg> <schwelle>` | Schwelle im Zustandswort melden (Bit 17 + Nummer, höchstens 4); `evt unter aus` löscht alle |
-| `B_L`, `B_M`, `B_R`, `B_LR` `[ms]`, `btn <L\|M\|R\|LR> [ms]` | Tastendruck; im SIL `> err …: im SIL nicht verfuegbar` (kein Menü-Modell, kommt mit der Firmware über `Host::button`) |
+| `B_L`, `B_M`, `B_R`, `B_LR` `[ms]`, `btn <L\|M\|R\|LR> [ms]` | Taste; im SIL `> err …: im SIL nicht verfuegbar` (kein Menü-Modell). Firmware (`Host::button`): bis 500 ms ein Druck, länger ein Halten, derselbe Weg wie die echten Tasten |
+
+**Befehle der Firmware** (nur am Gerät, über `Host::command`, in `help` am Ende des Blocks aufgeführt; der Simulator kennt sie nicht und antwortet `> err … unbekannter Befehl`):
+
+| Befehl | Wirkung, Antwort |
+|---|---|
+| `time world` | `world_time`, `local_time`, Qualität, RTC (Zeit der Uhr-Lib, Log-Zeile `time: …`); `> ok world` |
+| `time ntp` | RTC per NTP stellen (kann blockieren: WLAN-Abfrage); `> ok ntp` |
+| `time speed [n]` | Spielgeschwindigkeit der Echtzeit-Spieluhr: ganze Zahl 0–1440 (0 hält die Spielzeit an, 1 ist Echtzeit); ohne `n` wird sie nur angezeigt; Antwort `> ok speed=<n>` |
+| `reboot`, `panic`, `wake` | Neustart, absichtlicher `abort()`, keine Wirkung (die Zeile weckt das Gerät aus dem Light Sleep); `> ok <befehl>` |
+| `>L`, `>M`, `>R`, `>L+R 5s`, `>M 6s` | virtuelle Taste drücken bzw. halten (Dauer 0–600 s); `> ok`; ungültig: `> err button: Aufruf >L \| >M \| >R \| >L+R 5s` |
+
+Jeder andere Befehl, den auch der Gastgeber nicht kennt, antwortet am Gerät
+`> err command: unbekannt (<n> Zeichen)` **ohne Echo** des Befehls (ein versehentlich getipptes
+Passwort bleibt aus dem Log). Auf dem Gerät gilt `time` allein als Spielzeit der Konsole
+(`min tag uhr`); die Zeit der Wanduhr zeigt `time world`.
 
 `time run` hält immer bei Tod (`stop=tod`) und am Lebensende als Engel
 (`stop=ende`, letzte Minute); sonst `stop=ziel` bzw. der Name der Bedingung.

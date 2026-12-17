@@ -108,7 +108,7 @@ ganze Millisekunden **aufgerundet**; 0, wenn schon etwas fällig ist; `kNever`
 (`0xFFFFFFFF`), wenn nichts ansteht (ein sehr großer Wert wird auf `kNever − 1`
 begrenzt). Mit `wakingOnly` zählen nur Timer mit `options.wakes`. Das ist die
 Zahl, mit der die Schleife wartet: wach mit allen Timern (`nextWakeMs()`), im Light
-Sleep nur mit den weckenden (`nextWakeMs(true)`, [[arch_firmware#Ruhezustand und Light Sleep]]);
+Sleep nur mit den weckenden (`nextWakeMs(true)`, [[arch_spielablauf#Ruhezustand und Light Sleep]]);
 Details der Schleife: [[arch_firmware#Hauptschleife]].
 
 ## Diagnose

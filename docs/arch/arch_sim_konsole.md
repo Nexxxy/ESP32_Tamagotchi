@@ -7,8 +7,9 @@ status: aktuell
 # Architektur: Konsolen-Kern und Test-Kind
 
 Die Konsole ist die Befehlsschnittstelle der Spiellogik: ein zeilenbasiertes
-Protokoll, das `pflege_sim.exe --console` auf stdin/stdout spricht und das später
-die Debug-Konsole der Firmware spricht. Das Test-Kind `testkind` spielt darüber
+Protokoll, das `pflege_sim.exe --console` auf stdin/stdout spricht und das die
+Firmware als Konsole der seriellen Schnittstelle spricht
+([[arch_firmware#Konsole]]). Das Test-Kind `testkind` spielt darüber
 ein Leben, genau wie der Simulator es direkt rechnet. Ist-Stand, datumsfrei.
 Das Protokoll selbst (Befehle, Ereignisse, Zahlen): [[spec_sim#Konsolen-Protokoll]];
 Spiellogik und Simulator: [[arch_sim]]; das Warum: [[decisions]].
@@ -43,9 +44,17 @@ noch stdio.
 - **`Output`:** Senke der Antworten (`write(data, len)`); der Gastgeber
   entscheidet, wohin sie gehen (stdout, UART, ein String im Test).
 - **`Host`:** optionale Erweiterungspunkte des Gastgebers: `setParam`/`getParam`
-  (Balancing-Parameter nach Pfad, mit Grenzen), `button` (Tasten) und `command`
-  (Befehle, die die Konsole nicht kennt). Ohne `button` antworten die
-  Tasten-Befehle mit „im SIL nicht verfügbar“, nicht still.
+  (Balancing-Parameter nach Pfad, mit Grenzen), `button` (Tasten), `command`
+  (Befehle, die die Konsole nicht kennt) und `help` (eigene Zeilen im Block
+  `help`). Ohne `button` antworten die Tasten-Befehle mit „im SIL nicht
+  verfügbar“, nicht still.
+- **Aufrufe für den Gastgeber (Firmware):** Die Konsole besitzt das Leben.
+  `begin(seed, uhr)` startet ein Leben ohne Antwortzeile, `advance(minuten)` rechnet
+  Spielminuten wie `time run` je Minute (Ereignisse bei `setEvents(true)`, ohne
+  Halte-Bedingungen und Antwort), `lifeCount()` zählt die begonnenen Leben (der
+  Gastgeber sieht so ein Leben, das `start` oder `reset` begonnen hat), `seed()` und
+  `startClock()` liefern die Angaben des laufenden Lebens. `time run`/`time warp` und
+  `advance` teilen sich den Minutenschritt.
 - **Zustandswort:** je Minute fasst die Konsole Zustand, Licht, unruhige Nacht,
   Allein-Schutz, Mängel (je Ursache, dazu der Mangel der starken Zone in eigenen
   Bits), die Medizin-Ablehnung, liegende Häufchen und die unterschrittenen
@@ -130,8 +139,9 @@ Weitere Regeln des Kind-Modells:
 | `testkind.cpp` | Kommandozeile ([[spec_sim#testkind]]); Leben je Stufe und Profil, Vergleich mit dem direkten Lauf, Zusammenfassung |
 
 Die `Transport`-Schnittstelle ist so geschnitten, dass daneben eine serielle
-Schnittstelle (Gerät) dieselben Zeilen tragen kann; sie gibt es noch nicht
-(Vorhaben „Firmware-Architektur“ in [[todo]]).
+Schnittstelle (Gerät) dieselben Zeilen tragen kann; das Test-Kind spricht heute
+nur mit dem Simulator. Das Gerät vergleicht `tools/ps/test-poc3.ps1` mit
+`pflege_sim --console` ([[howto_build_flash#Spielablauf am Gerät prüfen]]).
 
 ### Spekulativer Lockstep
 

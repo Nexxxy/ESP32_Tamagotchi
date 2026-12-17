@@ -7,8 +7,9 @@ status: aktuell
 # Architektur: Firmware-Gerüst
 
 Wie die Firmware am Gerät verdrahtet ist: Einstieg, Hauptschleife, Scheduler,
-Warten, Speicherbericht, Zeit, serielle Befehle, Tasten, der Spielablauf (Ei
-wählen, Zimmer, Menü, Status) und der Ruhezustand mit Light Sleep samt dem Log.
+Warten, Speicherbericht, Zeit, serielle Befehle, Tasten und das Log. Der Spielablauf
+(Ei wählen, Zimmer, Menü, Status; der Spielkern mit Spielzeit; Anzeige; Ruhezustand mit
+Light Sleep) steht in [[arch_spielablauf]].
 Ist-Stand, datumsfrei. Die Zustandsmaschine des
 Spiels steht in [[spec_state_machine]]. Das Display steht in [[arch_display]], die
 Visualisierung in [[arch_visu]] (Vertrag [[spec_visu]]); die Uhrzeit in
@@ -23,13 +24,17 @@ kommt, in [[todo]].
 
 ```text
 src/main.cpp        setup(): app::boot();  loop(): app::run()
-src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Zeit, Befehle, Timer, Tasten, Spielablauf
+src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Zeit, Befehle, Timer, Tasten, Screens
+src/gameplay.*      der Spielkern am Gerät: Konsole, Spieluhr, Timer „gameminute“ und „overlay“, Bild aus dem Kern (ESP32)
 src/timekeeping.*   Verdrahtung der Zeit-Lib: Quellen, Abgleich-Timer, Log (ESP32)
-src/commands.*      serielle Befehle (ESP32)
+src/commands.*      serielle Befehle der Firmware, Gastgeber der Spiel-Konsole (ESP32)
 src/core/sched/     Scheduler (plattformneutral, Zeitquelle von außen)
 src/core/input/     Entprellung einer Taste, Halte-Erkenner für eine Tastenkombination, virtuelle Tasten und Tastenbefehl-Parser (plattformneutral, nur Header)
 src/core/cmdline/   Zeilenleser und Wort-Zerleger für Befehle (plattformneutral)
-src/core/pet/       Pet-Modell: Art, Stufe, Zustand, Zeitachse, Übersetzer auf die Bild-ID (plattformneutral)
+src/core/game/      Spielkern: Regeln und Tier (plattformneutral, bitgleich zum Simulator)
+src/core/console/   Spiel-Konsole, Protokoll in PROTOCOL.md (plattformneutral, auch im Simulator)
+src/core/gametime/  Spieluhr: Echtzeit mal Faktor zu ganzen Spielminuten (plattformneutral)
+src/core/pet/       Pet-Modell: Art, Stufe, Zustand, Übersetzer auf die Bild-ID, Abbildung Spielkern -> Bild (plattformneutral)
 src/core/ui/        Ring-Menü und Screen-Maschine als Tabelle (plattformneutral)
 src/visu/           Schnittstelle zur Anzeige (plattformneutral), bindet libs/LUXEL ein
 src/hal/            power (Warten, Light Sleep), display (ST7789), buttons (GPIO), wlan (WLAN-Station), system (NVS, Boot-Zähler, Reset)   - die Stellen mit FreeRTOS/IDF
@@ -40,10 +45,11 @@ h/app_config.h      Baudrate, Pins von Display, Tasten und RTC, Werte des Displa
 ```
 
 `src/core/sched`, `src/core/input`, `src/core/cmdline`, `src/core/pet`,
-`src/core/ui`, `src/visu`, `src/hal/panel.h`, `libs/LUXEL` und der Kern von
+`src/core/ui`, `src/core/game`, `src/core/console`, `src/core/gametime`, `src/visu`,
+`src/hal/panel.h`, `libs/LUXEL` und der Kern von
 `libs/WorldTime` enthalten weder
 Arduino- noch IDF-Header und bauen auch als PC-Programm (Tests);
-`src/app.*`, `src/timekeeping.*`, `src/commands.*` und `src/hal/*` (außer
+`src/app.*`, `src/gameplay.*`, `src/timekeeping.*`, `src/commands.*` und `src/hal/*` (außer
 `panel.h`) sowie die Adapter von `libs/WorldTime` (`:esp32`) gibt es nur für den
 ESP32 (`target_compatible_with`).
 
@@ -57,28 +63,33 @@ Linker-Symbole direkt; Aufräumen steht in [[todo]].
 | Pfad | Inhalt |
 |---|---|
 | `src/main.cpp` | Arduino-Einstieg: `setup()` ruft `app::boot()`, `loop()` ruft `app::run()` |
-| `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`; hält den einen `sched::Scheduler`, das `display::Display`, das Tier (`pet::Pet`) und die Screen-Maschine (`ui::Machine`); Speicherbericht, Timer, Tasten und Spielablauf |
-| `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit; `power::lightSleep(maxMs)`: Light Sleep bis zu einer Weckquelle, `WakeCause`, `kNoTimer` ([[#Ruhezustand und Light Sleep]]) |
+| `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`, `noteActivity()` (setzt die Ruhezeit zurück); hält den einen `sched::Scheduler`, das `display::Display`, das Bild-Modell des Tieres (`pet::Pet`) und die Screen-Maschine (`ui::Machine`); Speicherbericht, Timer, Tasten, Screens und Anzeige |
+| `src/gameplay.h`, `gameplay.cpp` | Namespace `gameplay`: hält Balancing (Standardwerte), `tama::console::Console`, `gametime::GameClock` und die Overlays; `init`, `execute`, `startLife`, `stopLife`, `catchUp`, `setSpeed`/`speed`, `status`, `info`, `lampOn`, `poopCount`; meldet Änderungen über `Hooks` an die App ([[arch_spielablauf#Spielablauf]]) |
+| `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit; `power::lightSleep(maxMs)`: Light Sleep bis zu einer Weckquelle, `WakeCause`, `kNoTimer` ([[arch_spielablauf#Ruhezustand und Light Sleep]]) |
 | `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput`; `sleep()`/`wake()` ([[arch_display]]) |
 | `src/hal/panel.h` | Größe und runde Ecken des Bildes ([[spec_visu#Panel-Geometrie]]) |
 | `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden und Haltezustand (`held`) liefern; `injectPress`/`injectHold` für virtuelle Tasten, `swallowPress` für den weckenden Druck ([[#Tasten]]) |
 | `src/hal/wlan.h`, `wlan.cpp` | WLAN-Station auf Anfrage von `src/timekeeping`, eigene API `wlan::Link` ohne Lib-Schnittstelle ([[arch_wlan]]) |
 | `src/hal/system.h`, `system.cpp` | System-Modul `sys`: `init`, `nvsReady`, `bootId`, `resetReason`, `resetReasonName`, `restart` ([[#System-Modul]]) |
 | `src/timekeeping.h`, `timekeeping.cpp` | `timekeeping::init`, `clock`, `describe`, `logStatus`, `setRtcFromNtp`: setzt die Quellen der Zeit-Lib ein, hält für NTP die WLAN-Verbindung (anfordern, freigeben), Abgleich-Timer, Log ([[arch_worldtime]]) |
-| `src/commands.h`, `commands.cpp` | `commands::init`: Timer „serial“, Befehle samt Tastenbefehlen; `commands::noteUartWake` ([[#Konsole]]) |
+| `src/commands.h`, `commands.cpp` | `commands::init`: Timer „serial“; `commands::host()`: der Gastgeber (`tama::console::Host`) der Spiel-Konsole mit den Befehlen der Firmware samt Tastenbefehlen; `commands::noteUartWake` ([[#Konsole]]) |
 | `src/core/cmdline/cmdline.h`, `cmdline.cpp` | `cmdline::LineReader` (Zeilenleser) und `splitWords`, `equals` |
 | `src/core/input/debounce.h` | `input::Debouncer`: Entprellung einer Taste |
 | `src/core/input/hold.h` | `input::HoldDetector`: meldet einmal je Griff, wenn eine Tastenkombination lange genug gehalten wird ([[spec_state_machine#Halte-Erkenner]]) |
 | `src/core/input/virtual_buttons.h` | `input::VirtualButtons` (Druck und Halten, die die Konsole einspeist) und `input::parseButtonCommand` (Tastenbefehl-Parser, [[spec_state_machine#Virtuelle Tasten]]) |
-| `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet` mit Zeitachse (`advance`, `msToNextChange`), `Species`, `Stage`, `State`, Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
+| `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet` (Art, Stufe, Zustand, `set`), `Species`, `Stage`, `State`, Länge der Animationen `kHatchMs`/`kEvolutionMs`, Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
+| `src/core/pet/from_game.h`, `from_game.cpp` | `pet::lookOf(Spielkern, Overlay)`: Stufe und Pet-Zustand des Bildes aus dem Zustand des Spielkerns, `Overlay`, `Look` ([[spec_state_machine#Vom Spielkern zum Bild]]) |
+| `src/core/gametime/gametime.h`, `gametime.cpp` | `gametime::GameClock`: Echtzeit mal Faktor zu ganzen Spielminuten (`reset`, `setFactor`, `factor`, `take`, `usToNextMinute`, `kNever`; Faktor 0 bis 1440) ([[arch_spielablauf#Spielzeit]]) |
+| `src/core/game/`, `src/core/console/` | Spielkern (`tama::game`) und Spiel-Konsole (`tama::console::Console`), dieselben Quellen wie im Simulator ([[arch_sim]], [[arch_sim_konsole]]) |
 | `src/core/ui/ring_menu.h`, `machine.h`, `machine.cpp` | `ui::RingMenu`, `ui::Machine` mit `Screen`, `Event`, `MenuItem`, `Result` und der Tabelle der Übergänge ([[spec_state_machine#Screen-Maschine]]) |
 | `src/visu/image_id.h`, `image_id.cpp` | flache Bild-ID `visu::ImageId`: Tierbilder, Icons, Menü-Einträge ([[spec_state_machine#Bild-ID und Übersetzer]]) |
 | `src/core/sched/sched.h`, `sched.cpp` | Scheduler „MicroTimerLib 2“ ([[spec_sched]]) |
 | `src/visu/visu.h`, `visu.cpp` | Schnittstelle des Spiels zur Anzeige ([[arch_visu]]) |
-| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R`, `APP_IDLE_TIMEOUT_S` (Ruhezeit, [[#Ruhezustand und Light Sleep]]), `APP_RTC_*` (Pins, Adresse, I²C-Port, Takt, Zeitlimit, Prüfintervall), `APP_TIME_SYNC_HOUR`/`_MINUTE`/`_INTERVAL_S`, `APP_TIME_JUMP_THRESHOLD_S`, `APP_NTP_*`, `APP_WLAN_*` ([[arch_worldtime]], [[arch_wlan]]) |
+| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R`, `APP_IDLE_TIMEOUT_S` (Ruhezeit, [[arch_spielablauf#Ruhezustand und Light Sleep]]), `APP_GAME_START_CLOCK` (Startuhrzeit der Spieluhr als Minute des Tages, Standard 600 = 10:00; -1 = `local_time`) und `APP_GAME_SEED` (Seed eines Lebens, Standard 1; -1 = `esp_random`) ([[arch_spielablauf#Spielzeit]]), `APP_RTC_*` (Pins, Adresse, I²C-Port, Takt, Zeitlimit, Prüfintervall), `APP_TIME_SYNC_HOUR`/`_MINUTE`/`_INTERVAL_S`, `APP_TIME_JUMP_THRESHOLD_S`, `APP_NTP_*`, `APP_WLAN_*` ([[arch_worldtime]], [[arch_wlan]]) |
 
 Bauziele: `//src:app` (`cc_library`, `-std=gnu++17`) hängt an `//src/core/sched`,
-`//src/core/cmdline`, `//src/core/input`, `//src/core/pet`, `//src/core/ui`,
+`//src/core/cmdline`, `//src/core/input`, `//src/core/pet`, `//src/core/pet:from_game`,
+`//src/core/ui`, `//src/core/game`, `//src/core/console`, `//src/core/gametime`,
 `//src/core/balance` (Standardwerte des Balancings), `//src/visu`, `//src/visu:image_id`,
 `//src/hal`, `//libs/WorldTime` (mit `:esp32`),
 `//h:headers`, `@local_config//:config` (WLAN-Einstellung, [[arch_wlan#Einstellung WLAN ein oder aus]]),
@@ -114,7 +125,10 @@ Reihenfolge in `setup()`:
    ([[arch_worldtime#Verdrahtung im Projekt]]). Der Abgleich kann blockieren (RTC-Zugriff;
    ohne gültigen RTC und mit WLAN auch Verbinden, Abfrage der Zugangsdaten und NTP,
    [[arch_wlan#Blockieren]]); das Display bleibt bis dahin schwarz.
-6. **Befehle** (`commands::init`): Timer **„serial“** alle 50 ms ([[#Konsole]]).
+6. **Spielkern** (`gameplay::init`): die Spiel-Konsole bekommt den Ereignisstrom, die
+   Spieluhr den Faktor 1 ([[arch_spielablauf#Spielzeit]]). Es gibt noch kein Leben; das beginnt mit der
+   Ei-Auswahl oder einem Konsolenbefehl `start`. Vor der ersten seriellen Zeile.
+   **Befehle** (`commands::init`): Timer **„serial“** alle 50 ms ([[#Konsole]]).
 7. **Timer „alive“**: zyklisch alle 1000 ms (weckt nicht aus dem Light Sleep), eine
    Log-Zeile je Sekunde ([[#Log-Zeilen]]).
 8. **Tasten** (`buttons::init`) und Timer **„buttons“** alle 10 ms (weckt nicht,
@@ -122,8 +136,9 @@ Reihenfolge in `setup()`:
 9. **Spielablauf** (`gameStart`): Ist das Display bereit, bindet er die Anzeige
    (`visu::init(g_display)`), zeigt die Ei-Auswahl und legt den Timer **„frame“** an;
    sonst eine Warnung `game: display not ready, visualization not started`. Immer
-   startet er die Ruhezeit (Timer **„idle“**, [[#Ruhezustand und Light Sleep]]);
-   der Timer **„pet“** entsteht erst mit dem Tier ([[#Spielablauf]]).
+   startet er die Ruhezeit (Timer **„idle“**, [[arch_spielablauf#Ruhezustand und Light Sleep]]) und
+   loggt `game: PoC 3 started, …` ([[#Log-Zeilen]]); der Timer **„gameminute“** entsteht
+   erst mit dem Leben ([[arch_spielablauf#Spielablauf]]).
 10. **Boot fertig**: als letzte Zeile von `boot()` steht `boot: ready in <ms> ms`
     (Zeit seit dem Start in Millisekunden). Der Wortlaut ist ein fester Vertrag: Auf
     `boot: ready` wartet `guided_build.ps1` ([[howto_setup#Geführte Einrichtung und erster Build]]).
@@ -170,7 +185,7 @@ Schleife auch ohne anstehenden Timer ansprechbar bleibt. Es wartet mit
 `vTaskDelay`; entspricht die Zeit weniger als einem RTOS-Tick, gibt es nur
 `taskYIELD()` ab. Der Prozessor ruht dabei, schläft aber nicht. Wach zählen alle
 Timer; der Parameter `wakes` der Timer wirkt nur im Light Sleep
-([[#Ruhezustand und Light Sleep]]).
+([[arch_spielablauf#Ruhezustand und Light Sleep]]).
 
 Eine Bildausgabe in `main` gibt es nicht; gezeichnet wird im Timer „frame“. Die
 Anbindung der Bibliothek an den Scheduler nach ihrer nächsten Änderung ist noch
@@ -184,9 +199,10 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `esp_timer_get_time`
 | Name | Art | Takt | Zweck |
 |---|---|---|---|
 | `alive` | zyklisch | 1000 ms | eine Log-Zeile je Sekunde |
-| `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck und Halten als Ereignisse an die Screen-Maschine; jeder Druck und jedes Halten setzt „idle“ zurück ([[#Spielablauf]]) |
-| `pet` | einmalig, nach jedem Lauf neu gesetzt | `Pet::msToNextChange()` | das Tier um die vergangene Zeit vorrücken (`advancePet`); läuft auch in Menü und Status-Ansicht; entsteht mit dem Tier, entfällt am Ende und beim Reset |
-| `idle` | einmalig, bei jedem Druck neu gesetzt | `APP_IDLE_TIMEOUT_S` (`kIdleTimeoutMs`) | Ereignis `IdleTimeout` an die Screen-Maschine ([[#Ruhezustand und Light Sleep]]); angehalten, solange das Display aus ist |
+| `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck und Halten als Ereignisse an die Screen-Maschine; jeder Druck und jedes Halten setzt „idle“ zurück ([[arch_spielablauf#Spielablauf]]) |
+| `gameminute` | einmalig, nach jedem Lauf neu gesetzt | bis zur nächsten vollen Spielminute der Spieluhr (`usToNextMinute`) | die fälligen Spielminuten im Kern rechnen und das Ergebnis zeigen ([[arch_spielablauf#Spielzeit]]); läuft auch in Menü und Status-Ansicht; entsteht mit dem Leben, entfällt bei Faktor 0, am Ende und beim Reset; weckt nicht |
+| `overlay` | einmalig | `pet::kHatchMs` bzw. `kEvolutionMs` (2100 ms) nach einem Stufenwechsel | die Animation Schlüpfen bzw. Entwicklung endet, das Bild folgt wieder dem Kern; weckt nicht |
+| `idle` | einmalig, bei jedem Druck und jeder seriellen Zeile neu gesetzt | `APP_IDLE_TIMEOUT_S` (`kIdleTimeoutMs`) | Ereignis `IdleTimeout` an die Screen-Maschine ([[arch_spielablauf#Ruhezustand und Light Sleep]]); angehalten, solange das Display aus ist |
 | `frame` | zyklisch | 50 ms | `visu::tick` mit der echten vergangenen Zeit; nur, wenn das Display bereit ist und nicht, solange es aus ist |
 | `serial` | zyklisch | 50 ms | Zeichen von der seriellen Schnittstelle lesen und fertige Befehle ausführen ([[#Konsole]]) |
 | `timesync` | einmalig, nach jedem Abgleich neu gesetzt | nächstes 02:00 `local_time` (`APP_TIME_SYNC_HOUR`/`_MINUTE`); ohne `world_time` `APP_TIME_SYNC_INTERVAL_S` (24 h) ab jetzt | Zeit abgleichen, ohne Abfrage der WLAN-Zugangsdaten ([[arch_worldtime#Termin des nächsten Abgleichs]]) |
@@ -225,7 +241,7 @@ als einfache Eingänge ohne Pull-up/-down und ohne Interrupt ein.
   Abfragen und erzeugt keine Drücke. Die App sieht sie auf demselben Weg wie echte Tasten
   und ist unverändert. Aufruf nur aus dem Scheduler-Task, der auch `poll` ruft.
 - **Weckender Druck:** Im Light Sleep wecken die drei Pins das Gerät
-  ([[#Ruhezustand und Light Sleep]]). Der Druck, der geweckt hat, soll nur wecken:
+  ([[arch_spielablauf#Ruhezustand und Light Sleep]]). Der Druck, der geweckt hat, soll nur wecken:
   `buttons::swallowPress()` lässt `poll` keinen echten Druck melden, bis alle echten
   Tasten wieder losgelassen sind (virtuelle Drücke zählen weiter).
 
@@ -237,7 +253,13 @@ Fachtests ([[#Fachtests]]).
 Die Firmware nimmt Befehle von der seriellen Schnittstelle an (Terminal oder
 `dbgmon send`). Der Timer „serial“ (`src/commands.*`, alle 50 ms) liest die
 vorliegenden Zeichen und füttert damit den Zeilenleser `cmdline::LineReader`
-(`src/core/cmdline`, plattformneutral, ohne Heap); das Antworten läuft über das Log.
+(`src/core/cmdline`, plattformneutral, ohne Heap). Jede fertige Zeile setzt die Ruhezeit
+zurück (`app::noteActivity`) und geht **zuerst an die Spiel-Konsole**
+(`gameplay::execute` → `tama::console::Console`, Protokoll `src/core/console/PROTOCOL.md`).
+Die Konsole zerlegt die Zeile selbst, führt ihre Befehle aus (Spiel, Werte, Aktionen, Spielzeit)
+und gibt, was sie nicht kennt, an den Gastgeber `commands::host()` (`Host::command`). Jede
+Antwortzeile der Konsole (`> ok …`, `> err …`, Ereignisse `#evt …`) schreibt die Firmware als
+Info-Zeile ins Log; die Ereignisse sind am Gerät von Anfang an an.
 
 - **Zeilenleser:** CR, LF, CR LF und LF CR sind **ein** Zeilenende, auch wenn die beiden
   Zeichen in verschiedenen Abfragen ankommen (der Leser merkt sich das letzte
@@ -248,140 +270,46 @@ vorliegenden Zeichen und füttert damit den Zeilenleser `cmdline::LineReader`
   `kPrompt` (für die Abfrage der WLAN-Zugangsdaten, [[arch_wlan#Serielle Abfrage]]):
   eine leere Zeile ist eine Antwort, Leerzeichen bleiben. `wipe()` überschreibt den
   Puffer.
-- **Befehle:** `splitWords` zerlegt die Zeile in höchstens sechs Wörter; verglichen wird
-  mit Groß- und Kleinschreibung.
+- **Befehle der Konsole** (Auswahl; vollständig: `help` am Gerät und `PROTOCOL.md`): `start`,
+  `reset`, `get`, `set`, `act <aktion>` (Pflege ohne Tasten, wirkt auf Werte und Bild),
+  `time` (Spielzeit der Konsole), `time run <dauer>`, `time warp <dauer>` (Spielminuten ohne
+  Wartezeit; `esp_time` und `world_time` bleiben unberührt), `fmt`, `evt`, `state`, `info`,
+  `help`. Verglichen wird mit Groß- und Kleinschreibung.
+- **Befehle der Firmware** (`FirmwareHost`, nur am Gerät; `help` hängt sie an den Block der
+  Konsole):
 
 | Befehl | Wirkung |
 |---|---|
-| `time` | zeigt `world_time`, `local_time`, `quality`, RTC und letzten Abgleich ([[spec_worldtime#Konsolenbefehle]]) |
+| `time world` | zeigt `world_time`, `local_time`, `quality`, RTC und letzten Abgleich ([[spec_worldtime#Konsolenbefehle]]) |
 | `time ntp` | stellt den RTC per NTP, mit Abfrage der WLAN-Zugangsdaten, wenn nötig ([[spec_worldtime#Konsolenbefehle]]) |
+| `time speed [n]` | Spielgeschwindigkeit 0 bis 1440 (0 hält die Spielzeit an, 1 ist Echtzeit); ohne `n` wird sie angezeigt; Antwort `> ok speed=<n>`, Log `game: speed=<n>` ([[arch_spielablauf#Spielzeit]]) |
 | `reboot` | Software-Reset (`esp_restart`) nach dem Leeren der seriellen Ausgabe |
 | `panic` | absichtlicher Absturz (`abort()`), mit Warnung im Log |
 | `>L`, `>M`, `>R` | virtueller Tastendruck (`command: press R`), derselbe Weg wie eine echte Taste ([[#Tasten]]) |
 | `>L+R 5s`, `>M 6s` | virtuelles Halten (`command: hold L+R 5000 ms`); Syntax: [[spec_state_machine#Virtuelle Tasten]] |
-| `wake` | tut nichts (Debug-Zeile `command: wake (no action: …)`): Die Zeile selbst weckt das Gerät aus dem Light Sleep; ihre ersten Zeichen gehen dabei verloren, danach folgen die echten Befehle ([[#Ruhezustand und Light Sleep]]) |
-| `help` | `commands: time \| time ntp \| reboot \| panic \| wake \| >L >M >R \| >L+R 5s \| help` |
+| `B_L`, `B_M`, `B_R`, `B_LR [ms]`, `btn <L\|M\|R\|LR> [ms]` | Taste der Konsole: bis 500 ms ein Druck, länger ein Halten, über denselben Weg |
+| `wake` | tut nichts (Debug-Zeile `command: wake (no action: …)`, Antwort `> ok wake`): Die Zeile selbst weckt das Gerät aus dem Light Sleep; ihre ersten Zeichen gehen dabei verloren, danach folgen die echten Befehle ([[arch_spielablauf#Ruhezustand und Light Sleep]]) |
 
-Zeilen, die mit `>` beginnen, gehen vor der Zerlegung in Wörter an den Tastenbefehl-Parser
-(`input::parseButtonCommand`); ein Syntaxfehler gibt `command: usage: >L | >M | >R | >L+R 5s`
-als Warnung aus.
+Zeilen, die mit `>` beginnen, gehen im Gastgeber an den Tastenbefehl-Parser
+(`input::parseButtonCommand`); ein Syntaxfehler antwortet `> err button: Aufruf >L | >M | >R | >L+R 5s`.
 
 **Weck-Schonfrist:** Hat die serielle Eingabe das Gerät geweckt, ruft die App
 `commands::noteUartWake()`: Der Zeilenleser verwirft eine halbe Zeile, und 200 ms lang
-ist eine unlesbare Zeile (der abgeschnittene Rest der weckenden Zeile) nur eine
-Debug-Zeile statt der Warnung `command: unknown …` bzw. `command: usage: …`.
+bekommt eine unlesbare Zeile (der abgeschnittene Rest der weckenden Zeile) zusätzlich eine
+Debug-Zeile (`command: unknown line … probably cut`, `command: unreadable button command …`).
 
 `reboot` und `panic` lösen Resets aus, um zu prüfen, was sie überstehen (z. B. die
-Zeit, [[arch_worldtime]]). Ein unbekannter Befehl wird **ohne Inhalt** geloggt
-(`command: unknown (<n> chars)`) und danach folgt die Hilfe; ein versehentlich als
+Zeit, [[arch_worldtime]]). Ein unbekannter Befehl antwortet **ohne Inhalt**
+(`> err command: unbekannt (<n> Zeichen)`, eine Info-Zeile, keine Warnung); ein versehentlich als
 Befehl eingegebenes Passwort steht so weder im Log noch bleibt es im Speicher: Der
-Puffer wird nach jedem Befehl überschrieben.
+Puffer des Zeilenlesers und die Kopie der Konsole werden nach jedem Befehl überschrieben.
 
 ## Spielablauf
 
-Die Firmware fährt die Vorführung „PoC 2“: Ei wählen, das Ei schlüpft im Zimmer, das
-Tier durchläuft auf der Zeitachse alle Stufen und Zustände, dazu Aktionsmenü,
-Status-Ansicht, Display aus mit Light Sleep und Reset. Zustände, Ereignisse und
-Verhalten stehen in [[spec_state_machine]]; `src/app.cpp` verdrahtet nur und enthält
-keine Spiellogik. Es hält ein `pet::Pet` und darauf eine `ui::Machine`, macht aus Tasten
-und Timern `ui::Event` und ruft `handle()`. Nur bei einem `Result` mit Wirkung (`any()`)
-schreibt es genau eine `ui:`-Zeile und zeigt den Zustand über `visu`; ein Ereignis ohne
-Wirkung ist eine Debug-Zeile.
-
-| Quelle | Ereignis |
-|---|---|
-| Timer „buttons“ (10 ms): Druck | `L`, `M`, `R` (bei mehreren gleichzeitig in dieser Reihenfolge) |
-| Timer „buttons“: `HoldDetector(L \| R, 5000 ms)` über `buttons::held()` | `HoldLR` |
-| Timer „idle“ (`APP_IDLE_TIMEOUT_S` nach dem letzten Druck) | `IdleTimeout` |
-| Wecken aus dem Light Sleep durch die serielle Eingabe oder eine Taste | `Wake` (bei einer Taste mit dem Druck selbst: `swallowPress`, [[#Ruhezustand und Light Sleep]]) |
-
-Druck und Halten kommen aus echten oder virtuellen Tasten ([[#Tasten]]); die App unterscheidet
-sie nicht.
-
-**Die Zeit des Tieres** läuft über einen Weg, `advancePet(catchUp)`: Er rückt das Tier
-um die `esp_time` seit dem letzten Fortschritt vor (ganze Millisekunden, der Rest unter
-einer Millisekunde bleibt), setzt den Timer „pet“ auf `Pet::msToNextChange()` und zeigt das
-Ergebnis. Den Timer „pet“ löst der nächste Wechsel des Tieres aus (Ei 5 s nach der Wahl,
-dann das Schlüpfen, dann alle 10 s; Dauern: [[spec_state_machine#Zeitachse (Vorführung)]]);
-er läuft in Menü und Status-Ansicht weiter. Beim Wecken aus dem Light Sleep ruft dieselbe
-Funktion die Nachberechnung ([[#Ruhezustand und Light Sleep]]). Wechseln mehrere Einträge
-auf einmal, loggt der Lauf nur den Endzustand.
-
-**Anzeige** (`showState`, nur mit Display, nicht bei ausgeschaltetem Display):
-
-- Ei-Auswahl: `visu::setPet` mit der Art unter dem Cursor und `showEgg(Art, Select)`.
-- Aktionsmenü: `visu::showActionMenu(ui::menuImage(Eintrag))`.
-- Status-Ansicht: `visu::showStatus(StatusView)`. Die Werte sind in dieser Vorführung feste
-  Demo-Werte (HP 60, Satt 40, Fitness 80, Spaß 45), die Marken an den Zonengrenzen kommen
-  aus den Standardwerten des Balancings (`tama::defaultBalance()`, `static_assert`s prüfen
-  sie); das Thermometer erscheint nur, solange das Tier krank ist (`PET_SICK`). Die Ansicht
-  wird bei jeder Änderung des Tieres neu gesetzt.
-- Zimmer: `visu::setPet` (Art und Seed), `setFacing(Right)`, `showPetImage(imageId(pet))`;
-  das Schlüpfen ist die Bild-ID `<ART>_EGG_HATCH`. Passt die Bild-ID nicht zur gesetzten Art,
-  loggt die App eine Warnung (`game: picture … does not fit the pet`).
-- Debug-Text (`showText`): der Name des Screens in Ei-Auswahl, Aktionsmenü und
-  Status-Ansicht, im Zimmer der Name der Bild-ID (`CAT_BABY_NORMAL`); so ist jeder Schritt
-  am Gerät prüfbar.
-- Seeds der drei Tiere: Katze 1234, Hund 4321, Eule 2468.
-- Zimmer: Lampe an, keine Häufchen. Das Fenster zeigt die Sonne von
-  `schlaf.schonzeit_bis` bis vor `schlaf.schonzeit_ab` nach `local_time` (die
-  Standardwerte des Balancings aus `//src/core/balance`, ein `static_assert` prüft
-  sie), sonst den Mond; ohne gültige Weltzeit ist es Tag. Der Timer „alive“
-  prüft das Fenster einmal je Sekunde und meldet einen Wechsel
-  (`game: window -> day|night`).
-
-Der Timer „frame“ (50 ms) ruft `visu::tick` mit der echten vergangenen Zeit seit
-dem letzten Lauf; dabei misst er die Dauer jedes Takts (`max_frame_us`) und zählt
-die Takte, in denen Pixel gesendet wurden (`frames`). Die Tasten, die Zeit des Tieres und
-die Ruhezeit arbeiten ab dem Boot auch ohne Display; dann fehlt nur die Anzeige.
-
-## Ruhezustand und Light Sleep
-
-Nach `APP_IDLE_TIMEOUT_S` Sekunden ohne Tastendruck (`h/app_config.h`; Testwert 20, im
-Spiel 120; ein anderer Wert heißt neu bauen und flashen, die Startzeile nennt ihn) geht
-das Gerät schlafen. Jeder echte oder virtuelle Druck und jedes Halten setzt den Timer
-„idle“ neu.
-
-**Einschlafen:** Der Timer „idle“ gibt der Screen-Maschine `IdleTimeout`; sie geht nach
-`DisplayOff`. Die App hält die Timer „idle“ und „frame“ an, loggt `power: sleep (idle <n> s)`
-und schaltet das Panel ab (`display::Display::sleep()`, [[arch_display#Schlaf]]).
-Solange der Screen `DisplayOff` ist, ruft `app::run()` nach den fälligen Timern
-`sleepStep()` statt `power::idle`: `power::lightSleep(g_sched.nextWakeMs(true))`. Die
-Obergrenze ist die Zeit bis zum nächsten **weckenden** Timer (`wakes`, [[spec_sched]]); ohne
-einen (`kNoTimer`) gibt es keine Timer-Weckquelle.
-
-**Weckquellen** (`power::lightSleep`, danach wieder abgeschaltet, damit die Tastenabfrage
-nicht gestört wird):
-
-- die drei Tasten-Pins als GPIO-Wakeup bei LOW (gedrückt); eine schon gedrückte Taste weckt
-  sofort,
-- die serielle Schnittstelle UART0 (Schwelle: drei RX-Flanken, das IDF-Minimum); die
-  Zeichen, die wecken, gehen verloren, die folgenden kommen normal an,
-- der Timer bis zum nächsten weckenden Timer; das ist nur „timesync“ (der nächtliche
-  Zeitabgleich). „pet“, „idle“, „frame“, „alive“, „buttons“ und „serial“ wecken das
-  Gerät nicht; ihre Läufe sammeln sich und laufen nach dem Wecken einmal.
-
-Vor dem Schlaf leert `lightSleep` die serielle Ausgabe (`Serial.flush`). Scheitert ein
-Aufruf an das IDF, steht eine Warnung `power: … failed: <Fehler>` im Log; startet der
-Schlaf nicht, ist die Ursache `other`. `esp_time` läuft im Light Sleep weiter (das IDF
-rechnet die Schlafzeit dazu); an ihr misst die App die geschlafene Zeit.
-
-**Wecken:** `sleepStep()` loggt `power: wake after <s> s (<Ursache>)` mit `button`,
-`uart`, `timer` oder `other` und unterscheidet:
-
-- `timer`: Es kehrt zurück; `app::run()` führt die fälligen Timer aus und der nächste
-  Durchlauf schläft wieder (das Display bleibt aus).
-- `uart`: `commands::noteUartWake()` ([[#Konsole]]).
-- `button`: `buttons::swallowPress()` ([[#Tasten]]).
-- `uart` und `button`: dann **zuerst die Nachberechnung**, dann das Ereignis `Wake`. Die
-  Nachberechnung ist `advancePet(true)`: das Tier rückt um die gesamte Zeit seit dem letzten
-  Fortschritt vor ([[spec_state_machine#Nachberechnung nach dem Schlaf]]) und die App loggt
-  `game: catch-up <s> s, <n> steps -> <ID> (<PET_…>)`. Danach geht die Screen-Maschine ins
-  Zimmer (ohne Tier in die Ei-Auswahl), die App schaltet das Panel an (`wake()`), zeichnet
-  das ganze Bild neu (`visu::invalidate`), startet „frame“ und „idle“ und zeigt den Zustand.
-
-Der Druck, der geweckt hat, tut sonst nichts (`swallowPress`); ein offenes Menü ist nach
-dem Wecken geschlossen.
+Was am Gerät abläuft, sobald das Spiel läuft, steht in [[arch_spielablauf]]: die Screens
+(Ei-Auswahl, Zimmer, Menü, Status) samt Verdrahtung in `src/app.cpp` und `src/gameplay.cpp`, die
+Spielzeit (Spieluhr, Timer „gameminute“), die Anzeige und der Ruhezustand mit Light Sleep und
+der Nachberechnung beim Wecken.
 
 ## Log-Zeilen
 
@@ -394,17 +322,23 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Spielablauf am Gerät prüfen]])
 | `boot: ready in <ms> ms` | einmal, als letzte Zeile des Starts (Vertrag „Boot fertig“) |
 | `sys: …` (warn) | nur bei Problemen des NVS: Speicher unbrauchbar und gelöscht, Initialisierung gescheitert, Boot-Zähler nicht verfügbar |
 | `display: …` | beim Start (Initialisierung, Heap); `display: sleep` und `display: wake` beim Ausschalten und Einschalten des Panels; Fehler und Warnungen der HAL bei Bedarf |
-| `time: …` | beim Start (mit `reset=` und `boot_id=`), bei den Abgleichen samt Termin des nächsten, bei Ereignissen der Zeit-Lib und für den Befehl `time` ([[arch_worldtime#Verdrahtung im Projekt]]) |
+| `time: …` | beim Start (mit `reset=` und `boot_id=`), bei den Abgleichen samt Termin des nächsten, bei Ereignissen der Zeit-Lib und für den Befehl `time world` ([[arch_worldtime#Verdrahtung im Projekt]]) |
 | `WLAN: …` | nur während einer Verbindung oder Abfrage ([[arch_wlan]]) |
-| `command: …` | Befehle der Konsole ([[#Konsole]]) |
+| `command: …` | Befehle der Firmware (Tasten, `reboot`, `panic`, `wake`; [[#Konsole]]) |
+| `> ok …`, `> err …`, `#evt <min> <name> …` | die Antwortzeilen und Ereignisse der Spiel-Konsole, je eine Info-Zeile mit dem Wortlaut des Protokolls (`PROTOCOL.md`) |
 | `buttons: L=GPIO35 M=GPIO34 R=GPIO39 (poll 10 ms, pressed = LOW)` | einmal beim Start |
-| `game: PoC 2 started, screen=<screen> idle=<n> s` | einmal beim Start des Spielablaufs, mit der Ruhezeit |
+| `game: PoC 3 started, screen=<screen> idle=<n> s speed=<f> start=<hh:mm\|local> seed=<n\|hw>` | einmal beim Start des Spielablaufs, mit Ruhezeit, Faktor und den Konstanten für Startuhrzeit und Seed |
 | `game: display not ready, visualization not started` (warn) | Display nicht bereit; der Spielablauf läuft ohne Anzeige |
-| `game: window -> day\|night` | beim Wechsel des Fensters (Tag, Nacht) |
+| `game: life start species=<cat\|dog\|owl> seed=<n> clock=<hh:mm> speed=<f>` (mit ` by=console` bei `start`/`reset`) | ein Leben beginnt |
+| `game: pet=<ID> (<PET_…>) min=<m> clock=<hh:mm>` | das Bild des Tieres hat sich geändert (Stufe oder Zustand), mit Spielminute und Uhrzeit des Spiels |
+| `game: lamp=on\|off min=<m>` | das Licht des Kerns hat gewechselt |
+| `game: poo=<n> min=<m>` | die Zahl der liegenden Häufchen hat sich geändert |
+| `game: speed=<f>` | der Faktor der Spieluhr wurde gestellt (`time speed`) |
+| `game: window -> day\|night` | beim Wechsel des Fensters (Tag, Nacht) nach der Uhr des Spiels |
 | `game: picture <ID> does not fit the pet` (warn) | Bild-ID und gesetzte Art passen nicht zusammen |
-| `game: pet=<ID> (<PET_…>) screen=<screen>` | das Tier hat sich mit der Zeit verändert (bei mehreren Wechseln auf einmal nur der Endzustand) |
-| `game: catch-up <s> s, <n> steps -> <ID> (<PET_…>)` | die Nachberechnung beim Wecken, immer |
+| `game: catch-up <s> s, <n> min -> <ID> (<PET_…>)` | die Nachberechnung beim Wecken (mit Leben), immer |
 | `ui: <L\|M\|R> -> <screen>` bzw. `… -> ROOM pet=<ID>` | ein Druck mit Wirkung (Cursor bewegt, Ei gewählt, Status-Ansicht oder Menü geöffnet oder verlassen) |
+| `ui: life -> <screen> pet=<ID>` | ein Konsolenbefehl hat ein Leben begonnen |
 | `ui: M -> <MENU_…> (no effect) -> <screen>` | M auf einem Menü-Eintrag außer `MENU_BACK`: zurück ins Zimmer |
 | `ui: L+R 5s -> <screen> (reset)` | Reset aus dem Geist (oder Engel) zurück zur Ei-Auswahl |
 | `ui: idle -> DISPLAY_OFF`, `ui: wake -> <screen>` | Ruhezeit abgelaufen; Wecken |
@@ -412,8 +346,11 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Spielablauf am Gerät prüfen]])
 | `power: sleep (idle <n> s)` | das Display geht aus, das Gerät schläft |
 | `power: wake after <s> s (button\|uart\|timer\|other)` | Wecken, mit der geschlafenen Zeit seit dem Einschlafen und der Ursache |
 | `power: … failed: <Fehler>`, `power: light sleep did not start: …` (warn) | ein IDF-Aufruf der Weckquellen bzw. der Schlaf selbst ist gescheitert |
-| `alive #<n> visu=off screen=<screen> pet=<ID\|-> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
-| `alive #<n> screen=<screen> pet=<ID\|-> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige läuft |
+| `alive #<n> visu=off screen=<screen> pet=<ID\|-> [<Spielwerte>] heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
+| `alive #<n> screen=<screen> pet=<ID\|-> [<Spielwerte>] frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige läuft |
+
+`<Spielwerte>` stehen nur, solange ein Leben läuft: `min=<Spielminute> clock=<hh:mm>
+speed=<Faktor> hp=<n> satt=<n> fit=<n> spass=<n> hyg=<n> poo=<n>`.
 
 `<screen>` ist `EGG_CAT`, `EGG_DOG`, `EGG_OWL`, `ROOM`, `STATUS`, `MENU_PLAY` bis
 `MENU_BACK` oder `DISPLAY_OFF`, `<ID>` der Name der
@@ -436,11 +373,12 @@ Heap über den Betrieb stabil bleibt.
 
 Der Scheduler, die Entprellung, der Halte-Erkenner, die virtuellen Tasten samt
 Tastenbefehl-Parser, die Panel-Geometrie, der Zeilenleser der Konsole, der Kern der Zeit-Lib
-([[spec_worldtime]]), die Bild-ID und das Pet-Modell sowie Ring-Menü und
-Screen-Maschine ([[spec_state_machine]]) haben Fachtests in
-`//tools/fw:test` (`bz run //tools/fw:test`, [[howto_build_flash#Fachtests ausführen]]).
-`src/app.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` (außer der Bild-ID)
+([[spec_worldtime]]), die Bild-ID, das Pet-Modell, die Abbildung Spielkern → Bild (`lookOf`),
+die Spieluhr sowie Ring-Menü und Screen-Maschine ([[spec_state_machine]]) haben Fachtests in
+`//tools/fw:test` (`bz run //tools/fw:test`, [[howto_build_flash#Fachtests ausführen]]); die
+Spiel-Konsole testet der Simulator (`//tools/sim:test`, [[arch_sim_konsole#Tests]]).
+`src/app.*`, `src/gameplay.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` (außer der Bild-ID)
 und `src/hal/*` (außer `panel.h`) sowie die ESP32-Adapter der Zeit-Lib sind nicht in Fachtests;
-sie prüft der Nutzer am Gerät, den Spielablauf samt Ruhezustand auch automatisch mit
-`tools/ps/test-poc2.ps1` ([[howto_build_flash#Spielablauf am Gerät prüfen]]). Das Wecken
+sie prüft der Nutzer am Gerät, den Spielablauf samt Spielkern und Ruhezustand auch automatisch mit
+`tools/ps/test-poc3.ps1` ([[howto_build_flash#Spielablauf am Gerät prüfen]]). Das Wecken
 durch den Timer „timesync“ ist am Gerät noch nicht geprüft ([[todo]]).

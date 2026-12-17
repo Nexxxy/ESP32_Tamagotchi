@@ -7,17 +7,19 @@ status: aktuell
 # Spec: State Machine des Spiels (Screen, Pet, Bild-ID)
 
 Was verbindlich gilt für die Spielsteuerung am Gerät: die zwei Ebenen der State
-Machine, die Zustände und die Zeitachse des Tieres, der Übersetzer in die flache
-Bild-ID, das Ring-Menü, die Screen-Maschine und der Halte-Erkenner. Präsens,
-datumsfrei. Die Firmware fährt heute die Vorführung „PoC 2“: Ei wählen, das Ei
-schlüpft im Zimmer, das Tier durchläuft auf einer festen Zeitachse alle Stufen und
-Zustände, dazu Aktionsmenü, Status-Ansicht, Display aus mit Light Sleep und Reset;
-Werte, Spiellogik und Spielstand gibt es dort nicht. Die Verdrahtung steht in
-[[arch_firmware#Spielablauf]], der Vertrag zur Anzeige in [[spec_visu]]; das
+Machine, die Zustände des Tieres und ihre Herkunft aus dem Spielkern, der
+Übersetzer in die flache Bild-ID, das Ring-Menü, die Screen-Maschine und der
+Halte-Erkenner. Präsens, datumsfrei. Die Firmware fährt heute den „PoC 3“: Ei
+wählen, das Ei schlüpft im Zimmer, das Tier lebt nach den echten Regeln des
+Spielkerns (`src/core/game`: Werte sinken, Schlaf, Häufchen, Krankheit, Geist oder
+Engel), dazu Aktionsmenü, Status-Ansicht, Display aus mit Light Sleep und Reset. Der
+Kern läuft hinter der seriellen Konsole; das Aktionsmenü hat noch keine Wirkung,
+einen Spielstand gibt es nicht. Die Verdrahtung steht in
+[[arch_spielablauf#Spielablauf]], der Vertrag zur Anzeige in [[spec_visu]]; das
 Spielkonzept, das die State Machine einmal ganz abbilden soll, in [[konzept_spiel]]
 und [[konzept_spiel_bedienung]]. Das Diagramm des Ablaufs liegt im Format
 [[spec_tasten_diagramm]] als
-[`poc2_state_machine.md`](../../tools/html-helper/poc2_state_machine.md) vor
+[`poc3_state_machine.md`](../../tools/html-helper/poc3_state_machine.md) vor
 (Bedienung des Editors: [[howto_tasten_diagramm]]); die Screen-Tabelle in
 `src/core/ui/machine.cpp` ist darauf abgestimmt.
 
@@ -29,16 +31,17 @@ Kombinationen aus Screen und Pet-Zustand gibt es nicht.
 | Ebene | Frage | Übergänge durch | Code |
 |---|---|---|---|
 | **Screen** | Welcher Bildschirm ist zu sehen? (Ei-Auswahl, Zimmer, Status, Aktionsmenü, Display aus) | Tasten, Halten, Ruhezeit, Wecken | `src/core/ui` |
-| **Pet** | Was ist das Tier gerade, was tut es? | Zeit (Spiel-Ereignisse kommen mit dem Spielkern) | `src/core/pet` |
+| **Pet** | Was ist das Tier gerade, was tut es? | der Spielkern (Spielminuten, Konsolenbefehle), Abbildung in [[#Vom Spielkern zum Bild]] | `src/core/pet`, `src/core/game` |
 
 Im Diagramm tragen Pet-Knoten die Zeile `- ebene: pet`
 ([[spec_tasten_diagramm#Knoten]]). Beide Ebenen sind plattformneutral (kein
 Arduino, kein IDF, kein Heap, keine Ausnahmen) und haben Fachtests in
 `//tools/fw:test` ([[arch_firmware#Fachtests]]). Die Ebenen kennen einander nicht
-zur Laufzeit: Das Pet läuft allein mit der Zeit (`advance`), die Screen-Maschine
-startet und entfernt es nur. `src/app.*` verdrahtet: Tasten und Timer werden zu
-Ereignissen der Screen-Maschine, die Zeit rückt das Pet vor, das Ergebnis geht an
-`visu` und ins Log.
+zur Laufzeit: Das `pet::Pet` ist nur das Bild des Tieres (Art, Stufe, Zustand), den
+Zustand setzt die Firmware aus dem Spielkern; die Screen-Maschine startet und
+entfernt es nur. `src/app.*` und `src/gameplay.*` verdrahten: Tasten und Timer
+werden zu Ereignissen der Screen-Maschine, die Spielminuten rechnet der Kern, das
+Ergebnis geht an `visu` und ins Log.
 
 ## Pet-Zustände
 
@@ -71,45 +74,66 @@ Das Ei und das Schlüpfen sind die Stufe `Egg` mit den Zuständen `PET_EGG` und
 aber seine Stufe im Modell.
 
 **Vorrang**, wenn mehreres zutrifft, ist im Konzept festgelegt
-([[konzept_spiel_grafik#Welcher Zustand zu sehen ist]]). Er ist im Code nicht
-gebaut: Die feste Zeitachse setzt den Zustand, ein Zusammentreffen gibt es nicht.
-Ei, Schlüpfen und die zwei Enden stehen außerhalb des Vorrangs. Die Betreuung ist
-kein Pet-Zustand (das Tier ist dann nicht im Zimmer).
+([[konzept_spiel_grafik#Welcher Zustand zu sehen ist]]) und in `pet::lookOf`
+gebaut ([[#Vom Spielkern zum Bild]]). Die Zustände `PET_EATING`, `PET_BATH`,
+`PET_MEDICINE` und `PET_REFUSE` (Aktions-Ergebnisse) setzt die Firmware heute nicht;
+ihr Platz im Vorrang ist in `lookOf` vorgesehen. Die Betreuung ist kein
+Pet-Zustand (das Tier ist dann nicht im Zimmer).
 
 ### Das Tier im Modell (`pet::Pet`)
+
+`pet::Pet` hat weder Werte noch Regeln noch Zeit: Es hält nur, was der Bildschirm
+zeigt.
 
 | Aufruf | Wirkung |
 |---|---|
 | `hasPet()` | es gibt ein Tier (am Start nicht) |
-| `start(Species)` | neues Tier als Ei (Stufe `Egg`, Zustand `PET_EGG`), Zeitachse von vorn |
+| `start(Species)` | neues Tier als Ei (Stufe `Egg`, Zustand `PET_EGG`) |
 | `reset()` | Tier entfernen |
-| `advance(ms)` | rückt die Zeitachse um `ms` vor und geht dabei so viele Einträge weiter, wie in die Zeit passen (der Rest bleibt im aktuellen Eintrag); liefert die Zahl der Wechsel; ohne Tier, am Ende und für 0 nichts |
-| `msToNextChange()` | Zeit bis zum nächsten Wechsel (Rest des aktuellen Eintrags); `Pet::kNever` ohne Tier und am Ende |
-| `force(Stage, State)` | Stufe und Zustand direkt setzen (Tests, spätere Ausbaustufen); die Zeitachse steht danach am Ende, `advance` tut nichts mehr |
+| `set(Stage, State)` | Stufe und Zustand setzen (die Firmware nach jeder Spielminute, Tests); ohne Tier tut es nichts |
 | `species()`, `stage()`, `state()` | aktuelle Werte |
 | `ended()` | das Tier steht an einem Ende (Geist oder Engel) |
 
-**Eine Zeit, ein Weg:** `advance(T)` ergibt genau dasselbe Tier wie mehrere Aufrufe,
-deren Zeiten sich zu `T` summieren. Der normale Lauf (der Timer „pet“ ruft beim
-nächsten Wechsel) und die Nachberechnung nach dem Light Sleep ([[#Nachberechnung nach dem Schlaf]])
-nutzen denselben Aufruf.
+Dazu die Konstanten `kHatchMs` und `kEvolutionMs` (je 2100 ms): die Länge der
+LUXEL-Animationen „Hatching“ und „Evolving“ (je drei Phasen zu 700 ms), die die
+Firmware nach einem Stufenwechsel in Echtzeit zeigt.
 
-## Zeitachse (Vorführung)
+## Vom Spielkern zum Bild
 
-Die Zeitachse ist eine feste Liste von 19 Einträgen mit je einer Dauer, bis der
-nächste Eintrag gilt; sie ist Vorführung, keine Spielregel. Der Spielkern ersetzt
-sie; Aufzählungen, Übersetzer und Schnittstelle von `Pet` bleiben.
+Die Abbildung `pet::lookOf(const tama::game::Pet& core, Overlay overlay)`
+(`src/core/pet/from_game.h`, plattformneutral, ohne Zustand) macht aus dem Zustand
+des Spielkerns die Stufe und den Pet-Zustand des Bildes. Die Firmware ruft sie nach
+jeder Spielminute und nach jeder Konsolen-Aktion und setzt das Ergebnis mit
+`Pet::set`. Der **Overlay** (`None`, `Hatching`, `Evolution`) ist die kurze
+Animation nach einem Stufenwechsel: Die Firmware hält ihn `kHatchMs` bzw.
+`kEvolutionMs` in Echtzeit, der Kern ist dann schon in der nächsten Stufe.
 
-| Eintrag | Dauer |
-|---|---|
-| `EGG` (Stufe `Egg`, `PET_EGG`) | 5000 ms (`kEggMs`) |
-| `EGG_HATCH` (`PET_EGG_HATCH`) | 2100 ms (`kHatchMs`: die LUXEL-Animation „Hatching“, drei Phasen zu je 700 ms) |
-| 16 Einträge zu je 10000 ms (`kGrowMs`, ihre Zahl ist `kGrowEntries`) | `BABY_NORMAL`, `CHILD_NORMAL`, `TEEN_NORMAL`, `ADULT_NORMAL`, dann in der Stufe `ADULT` alle weiteren lebenden Zustände nacheinander: `TIRED`, `HUNGRY`, `SICK`, `BORED`, `DIRTY`, `SLEEPING`, `EATING`, `BATH`, `MEDICINE`, `REFUSE`, `EVOLUTION`; zuletzt `GRAND_NORMAL` |
-| `GHOST` (Stufe `Grand`, `PET_DEAD_GHOST`) | keine: das Ende |
+**Vorrang** (höchster zuerst):
 
-`kTimeToEndMs` ist die Zeit vom Start bis zum Geist (Summe der Dauern). Der Engel
-kommt auf der Zeitachse nicht vor; nach dem Geist tut `advance` nichts mehr. Aus dem
-Geist führt nur der Reset (L+R 5 s) zurück zur Ei-Auswahl.
+| Nr. | Bedingung | Stufe, Zustand |
+|---|---|---|
+| 1 | der Kern hat noch keine Spielminute gerechnet (`minute() < 0`) | `Egg`, `PET_EGG` |
+| 2 | tot | Stufe des Kerns, `PET_DEAD_GHOST`; Lebensende als Engel (`!alive`) `PET_DEAD_ANGEL` |
+| 3 | Overlay `Hatching` | `Egg`, `PET_EGG_HATCH` |
+| 4 | Kern-Stufe 0 (Ei) | `Egg`, `PET_EGG` |
+| 5 | Overlay `Evolution` | aktuelle Stufe, `PET_EVOLUTION` |
+| 6 | Nachtschlaf oder Nickerchen (`mode()`) | `PET_SLEEPING` |
+| 7 | krank | `PET_SICK` |
+| 8 | Mangel (`deficit()`), in dieser Reihenfolge Hunger, Müdigkeit, Schmutz, Langeweile | `PET_HUNGRY`, `PET_TIRED`, `PET_DIRTY`, `PET_BORED` |
+| 9 | sonst | `PET_NORMAL` |
+
+Kern-Stufe 1 bis 5 ist `Baby`, `Child`, `Teen`, `Adult`, `Grand`. `deficit()` gilt für
+Hunger, Schmutz und Langeweile ab der mittleren Zone, für Müdigkeit, sobald der Mangel
+besteht. Häufchen sind kein Zustand: Sie liegen im Zimmer ([[spec_visu#Zimmer]]). Die Betreuung hat kein eigenes Bild; sie zählt als wach, ein
+krankes oder vernachlässigtes Tier zeigt dort seine Krankheit bzw. seinen Mangel. Das
+Schlüpfen und die Entwicklung verdecken einen Mangel bis zum Ende der Animation.
+
+**Eine Zeit, ein Weg:** Der Kern rechnet nur in ganzen Spielminuten. Der normale
+Echtzeit-Takt, die Konsolenbefehle `time run`/`time warp` und die Nachberechnung nach
+dem Light Sleep ([[#Nachberechnung nach dem Schlaf]]) rufen denselben Minutenschritt;
+dieselben Befehle und Minuten ergeben dasselbe Tier, ob die Minuten einzeln oder auf
+einmal gerechnet werden. Die Spielzeit (Echtzeit mal Faktor) steht in
+[[arch_spielablauf#Spielzeit]].
 
 ## Bild-ID und Übersetzer
 
@@ -198,7 +222,9 @@ Zeile gilt, ein Ereignis ohne Zeile tut nichts.
 
 **Ereignisse** (`ui::Event`): `L`, `M`, `R` (Druck), `HoldLR` (L und R zusammen
 5 s gehalten, [[#Halte-Erkenner]]), `IdleTimeout` (die Ruhezeit ohne Tastendruck ist
-abgelaufen) und `Wake` (Wecken ohne Druck, z. B. durch die serielle Eingabe).
+abgelaufen), `Wake` (Wecken ohne Druck, z. B. durch die serielle Eingabe) und
+`LifeStarted` (ein Befehl der Konsole, `start` oder `reset`, hat ein Leben begonnen; die App
+speist es ein, wenn sich `Console::lifeCount()` ändert).
 
 **Bedingungen** der Zeilen, gegen das Tier zum Zeitpunkt des Ereignisses:
 *lebt* (es gibt ein Tier, nicht am Ende), *am Ende* (Geist oder Engel), *hat Tier*
@@ -220,6 +246,9 @@ abgelaufen) und `Wake` (Wecken ohne Druck, z. B. durch die serielle Eingabe).
 | Ei-Auswahl, Zimmer, Status-Ansicht, Aktionsmenü | `IdleTimeout` | – | Display aus (`DisplayOff`); der Screen wird nicht gemerkt |
 | Display aus | `L`, `M`, `R`, `Wake` | hat Tier | Zimmer; der Druck tut sonst nichts |
 | Display aus | `L`, `M`, `R`, `Wake` | kein Tier | Ei-Auswahl, der Ei-Cursor bleibt auf dem zuletzt gewählten Ei |
+| Ei-Auswahl | `LifeStarted` | – | Tier als Ei der gewählten Art starten, Zimmer |
+| Zimmer, Status-Ansicht, Aktionsmenü | `LifeStarted` | – | Tier neu starten (gleiche Art), Zimmer |
+| Display aus | `LifeStarted` | – | Tier starten (gleiche Art, ohne Tier das gewählte Ei), der Screen bleibt `DisplayOff` |
 
 Das Aktionsmenü und die Status-Ansicht sind in jeder Zimmer-Variante erreichbar
 (Ei, Schlüpfen, alle lebenden Zustände), nicht am Ende. Das Wecken führt immer ins
@@ -234,14 +263,15 @@ nur bei `any()`.
 
 ## Nachberechnung nach dem Schlaf
 
-Im Light Sleep läuft das Pet nicht von selbst weiter (der Timer „pet“ weckt das
-Gerät nicht, [[arch_firmware#Ruhezustand und Light Sleep]]). Beim Wecken bestimmt die
-App die geschlafene Zeit aus `esp_time` (sie läuft im Light Sleep weiter) und ruft
-`advance` mit der gesamten Zeit seit dem letzten Fortschritt, **bevor** sie das
-Ereignis `Wake` bzw. den Druck an die Screen-Maschine gibt. Weil `advance` additiv
-ist (s. „Eine Zeit, ein Weg“ oben), trifft das Tier danach
-den Zustand, den es nach der Uhr haben muss, auch wenn die Zeit mehrere Einträge
-oder das Ende überspannt.
+Im Light Sleep rechnet der Kern nicht von selbst weiter (der Timer „gameminute“ weckt
+das Gerät nicht, [[arch_spielablauf#Ruhezustand und Light Sleep]]). Beim Wecken fragt die
+Firmware die Spieluhr, wie viele ganze Spielminuten seit der letzten Rechnung fällig
+sind (`esp_time` läuft im Light Sleep weiter), und lässt den Kern sie in einem Zug
+rechnen, **bevor** sie das Ereignis `Wake` bzw. den Druck an die Screen-Maschine gibt.
+Es ist derselbe Minutenschritt wie im Wachbetrieb und bei `time warp` (s. „Eine Zeit,
+ein Weg“ oben); das Tier trifft danach den Zustand, den es nach der Uhr haben muss,
+auch wenn die Zeit mehrere Stufen oder das Ende überspannt. Eine Stufen-Animation
+(Schlüpfen, Entwicklung), die dabei auftritt, wird danach 2,1 s gezeigt.
 
 ## Halte-Erkenner
 
@@ -287,4 +317,6 @@ Auslöser im [[spec_tasten_diagramm|Tasten-Diagramm]] mit einem führenden `>`
 - **Halten:** dauert genau `ceil(ms / Abfrageperiode)` Abfragen und erzeugt **keine** Drücke
   (anders als das Greifen echter Tasten, [[#Halte-Erkenner]]). Ein neues Halten ersetzt ein
   laufendes.
-- **Fehler:** ungültige Eingabe gibt die Warnung `command: usage: >L | >M | >R | >L+R 5s`.
+- **Fehler:** ungültige Eingabe antwortet `> err button: Aufruf >L | >M | >R | >L+R 5s`.
+- **Konsolenbefehle `B_L`, `B_M`, `B_R`, `B_LR [ms]` und `btn <L|M|R|LR> [ms]`:** gleicher
+  Weg; bis 500 ms ein Druck, länger ein Halten ([[arch_firmware#Konsole]]).

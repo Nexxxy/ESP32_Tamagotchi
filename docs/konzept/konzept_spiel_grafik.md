@@ -106,6 +106,10 @@ Entwicklung (`EVOLUTION`) > laufende Aktion (fressen, baden, Pille,
 Kopfschütteln) > schläft > krank > hungrig > müde > schmutzig > gelangweilt >
 normal (`NORMAL`).
 
+Einen Mangel zeigt das Tier, sobald er HP kostet: Hunger, Schmutz und
+Langeweile ab der mittleren Zone ([[konzept_spiel_werte]]), Müdigkeit, sobald
+der Mangel besteht. So sieht das Kind den Mangel, bevor er ernst wird.
+
 Ei und die beiden Enden stehen außerhalb des Vorrangs. Die Betreuung ist kein
 Zustand des Tieres: Es ist dann nicht im Zimmer, an der Tür hängt ein Zettel.
 Der Vorrang folgt „Essen vor Schlafen vor Spielen“

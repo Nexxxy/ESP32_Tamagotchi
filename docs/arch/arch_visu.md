@@ -130,7 +130,9 @@ Anzeige ([[spec_visu]]).
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
   Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
   `StatusView::sick`. Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
-  Blitz, Notenpaar und das Fieberthermometer.
+  Blitz, Notenpaar und das Fieberthermometer. Die Werte, Häufchen (die Firmware reicht höchstens 2
+  weiter) und die Lampe liefert die Firmware aus dem Spielkern ([[arch_spielablauf#Anzeige]]); `visu`
+  kennt den Kern nicht.
 - **Debug-Text:** `showText` zeigt eine kleine Zeile (Maßstab 1, höchstens 24 Zeichen,
   weiß auf Schwarz) unten rechts der Häufchen und unter dem Tierkasten, im Zimmer wie
   auf dem Ei-Bildschirm. Sie dient dazu, jeden Schritt am Gerät zu prüfen.
@@ -170,7 +172,7 @@ Hat sich seit dem letzten Bild nichts geändert, sendet `tick` nichts und liefer
 `false`. Der Timer zählt die gesendeten Bilder und die längste Dauer eines Takts
 für die Sekundenzeile ([[arch_firmware#Log-Zeilen]]). Solange das Display aus ist, hält
 der Timer an; beim Wecken erzwingt `invalidate()` das ganze Bild
-([[arch_firmware#Ruhezustand und Light Sleep]]).
+([[arch_spielablauf#Ruhezustand und Light Sleep]]).
 
 ## Speicher
 
