@@ -112,8 +112,11 @@ void sprite(uint8_t* pixels, bool mirror, int x, int y, const Sprite& sp) {
     });
 }
 
+// Detail 2 draws the redrawn patterns 1:1, the even finer details enlarge them (S / 2 canvas pixels per character); the
+// odd details (1, 3, 5) enlarge the classic patterns by S.
 #define LUXEL_SPRITE(classic, fine) \
-    (S == 2 ? Sprite{fine, static_cast<int>(sizeof(fine) / sizeof(fine[0])), 1} : Sprite{classic, static_cast<int>(sizeof(classic) / sizeof(classic[0])), S})
+    ((S % 2 == 0) ? Sprite{fine, static_cast<int>(sizeof(fine) / sizeof(fine[0])), S / 2} \
+                  : Sprite{classic, static_cast<int>(sizeof(classic) / sizeof(classic[0])), S})
 
 // Classic patterns (25x20 grid) and their finer redrawn versions for detail 2.
 const char* const kZ1[] = {"wwww", "..w.", ".w..", "wwww"};
@@ -364,9 +367,9 @@ void Creature::applyStatePose() {
 }
 
 void Creature::refreshPalette() {
-    PetCanvas tmp;
-    buildPalette(dna_, tmp, eyeDark_);
-    setPalette(tmp);
+    uint16_t pal[kPalCount];
+    buildPalette(dna_, pal, eyeDark_);
+    setPalette(pal);
 
     if (stage_ == LifeStage::Senior) {
         for (int i = kPalPrimaryShadow; i <= kPalInnerLineSecondary; ++i) {

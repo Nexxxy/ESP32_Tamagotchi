@@ -11,6 +11,7 @@ load(":pet_detail.bzl", "pet_detail")
 # Fineness of the pet drawing, a build setting (see pet_detail.bzl):
 #   bz build //src:image --//libs/LUXEL:pet_detail=1       classic 25x20 pets
 #   bz build //src:image --//libs/LUXEL:pet_detail=3       three times as fine
+#   bz build //src:image --//libs/LUXEL:pet_detail=6       six times as fine (150x120 canvas, drawn 1:1 with edge smoothing)
 # Default 2. The same value applies to the firmware and to the PC programs (tamasim, tests).
 pet_detail(
     name = "pet_detail",
@@ -23,7 +24,7 @@ pet_detail(
         name = "pet_detail_" + n,
         flag_values = {":pet_detail": n},
     )
-    for n in ("1", "2", "3")
+    for n in ("1", "2", "3", "4", "5", "6")
 ]
 
 cc_library(
@@ -39,8 +40,11 @@ cc_library(
             ":pet_detail_1": ["LUXEL_PET_DETAIL=1"],
             ":pet_detail_2": ["LUXEL_PET_DETAIL=2"],
             ":pet_detail_3": ["LUXEL_PET_DETAIL=3"],
+            ":pet_detail_4": ["LUXEL_PET_DETAIL=4"],
+            ":pet_detail_5": ["LUXEL_PET_DETAIL=5"],
+            ":pet_detail_6": ["LUXEL_PET_DETAIL=6"],
         },
-        no_match_error = "--//libs/LUXEL:pet_detail must be 1, 2 or 3",
+        no_match_error = "--//libs/LUXEL:pet_detail must be 1 to 6",
     ),
     copts = ["-std=gnu++17"],
     includes = [

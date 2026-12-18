@@ -2,11 +2,11 @@
 
 Prozedurale Pixel-Art-Haustiere für ESP32: Hund, Katze, Hase, Fuchs und Eule, mit
 Altersstufen, Zuständen, Animation und Kleidung, ohne Sprite-Sheets. Die Kreatur entsteht
-auf einem **25×20-Raster** (bei Detail 2 oder 3 in einen feineren Puffer gerastert, s. [Detail der Tiere](#detail-der-tiere)); die **Szene** setzt daraus und aus Rechtecken, Text, Balken und
+auf einem **25×20-Raster** (bei Detail 2 bis 6 in einen feineren Puffer gerastert, s. [Detail der Tiere](#detail-der-tiere)); die **Szene** setzt daraus und aus Rechtecken, Text, Balken und
 Bildern das ganze Bild zusammen und gibt es streifenweise aus.
 
 - Reines C++17, keine Arduino-, TFT- oder SDK-Abhängigkeit, kein Heap, kein Gleitkomma.
-- Speicher: `sizeof(Creature)` rund 3 KB, `PetCanvas` ~600 Byte mal Detail², `Scene` rund 4 KB. Alles
+- Speicher: `sizeof(Creature)` rund 3 KB, `PetCanvas` ca. 600 Byte mal Detail², `Scene` rund 4 KB (Detail 6: je 18 KB). Alles
   statisch anlegen.
 - Ein `Creature`-Objekt ist nicht threadsicher; mehrere Objekte sind unabhängig.
 - Alles liegt im Namespace `luxel`.
@@ -216,15 +216,18 @@ Tiers aufrufen, nicht je Frame.
 Die Kreatur wird auf einem Raster von 25×20 „logischen Pixeln“ gebaut (Körper, Animation,
 Gang-Anpassung; Längen, Tempo und `setPosition` sind in dieser Einheit) und erst beim
 Zeichnen in den Puffer gerastert, der `PetCanvas::kDetail` mal feiner ist. Das Detail ist
-eine Einstellung beim Build, `LUXEL_PET_DETAIL` = 1, 2 oder 3:
+eine Einstellung beim Build, `LUXEL_PET_DETAIL` = 1 bis 6:
 
 | Detail | Puffer | Look |
 |---|---|---|
 | 1 | 25×20 | grob, schnellster Weg; ohne die Einstellung gilt 1 |
 | 2 | 50×40 | Standard im Projekt; Augen, Nase, Zunge und Effekte eigens gezeichnet |
-| 3 | 75×60 | wie 2, aber Augen, Nase, Zunge und Effekte sind die vergrößerten von Detail 1 |
+| 3 | 75×60 | wie 2; Augen, Nase und Zunge eigens gezeichnet (rund, mit Rand), die Effekte (Zzz, Herzen …) sind die vergrößerten von Detail 1 |
+| 4 | 100×80 | sehr fein: Augen, Nase und Zunge aus der Zeichnung von Detail 3 umgerechnet, Effekte die von Detail 2 mal 2; Kantenglättung |
+| 5 | 125×100 | wie 4 (Effekte wie Detail 1 mal 5) |
+| 6 | 150×120 | wie 4, Effekte von Detail 2 mal 3; füllt den Kasten bei Faktor 1 |
 
-- Bazel: `--//libs/LUXEL:pet_detail=1|2|3` (`pet_detail.bzl`, Standard 2); sonst
+- Bazel: `--//libs/LUXEL:pet_detail=1` bis `=6` (`pet_detail.bzl`, Standard 2); sonst
   `-DLUXEL_PET_DETAIL=<n>` für **alle** Dateien, die `LUXEL/PetCanvas.h` einbinden.
 - Zeichenzeit, `PetCanvas` und `Creature` wachsen etwa mit Detail²; Form, Gang und
   Animation bleiben gleich. Rumpf und Beine bewegen sich weiter in Schritten des
@@ -241,6 +244,18 @@ eine Einstellung beim Build, `LUXEL_PET_DETAIL` = 1, 2 oder 3:
 - **Licht und Kontur** (`Creature::lightingPass`, nach der Außenkontur): Die Kontur zum Zweitfell hin wird weicher
   (`kPalOutlineSecondary`), ab Detail 2 bekommen die oberen und linken Kanten ein Randlicht und innere Linien werfen einen leichten Schatten auf
   die Fläche darunter. Es ändern sich nur die Fell-Töne 2..7. Mit `-DLUXEL_NO_LIGHTING_PASS` aus (zum Vergleichen und für Tests).
+
+**Sehr feine Details (4 bis 6)** zeichnen das Tier bei Faktor 1 (`kPetDefaultScale` = max(1, 8 / Detail)): Detail 6 liefert
+dasselbe Bild wie Detail 2 mal 3, nur dreimal feiner; Detail 4 und 5 sind kleiner (100 bzw. 125 Pixel breit statt 150), weil
+der Kasten der Anzeige nur ganzzahlige Faktoren zulässt. Dazu kommt die **Kantenglättung** `Scene::setPetAntialiasing(bool)` (an
+im Standard, wirkt nur bei höchstens 2 Bildschirmpixeln je Pufferpixel, also ab Detail 3): Eckpixel der Silhouette werden
+durchscheinend über den Hintergrund gelegt, leere Pixel an einer Ecke nehmen etwas von der Kontur an; gerade Kanten bleiben scharf.
+Das ist eine Bildschirm-Glättung aus den Nachbarpixeln, keine echte Teilpixel-Deckung des Rasterers (der Puffer hat keine Alpha-Ebene).
+
+- Speicher: `PetCanvas` und der Arbeitspuffer von `Creature` je Detail² mal ca. 500 Byte (Detail 6: je 18 KB), dazu ein gemeinsamer
+  Messpuffer beim Erzeugen eines Tiers (Detail 6: 18 KB, statisch): rund 48 KB mehr statisches RAM als bei Detail 2.
+- Zeit: die Rasterung wächst mit der Pixelzahl (PC: Detail 6 etwa das Siebenfache von Detail 2). Die Nachbarpass-Schleifen
+  (Kontur, Licht, Innenlinien) laufen nur über das Rechteck, in dem etwas gezeichnet ist. Auf dem Gerät `max_frame_us` prüfen.
 
 ## Puffer und Ausgabe
 

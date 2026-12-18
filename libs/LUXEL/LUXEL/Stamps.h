@@ -50,7 +50,7 @@ enum StampCode : uint8_t {
 };
 
 // Stamps are tables per detail (PetCanvas::kDetail): detail 1 is the classic 25x20 art, detail 2 is
-// redrawn for the finer canvas, detail 3 is the detail-1 art enlarged. Sizes are in canvas pixels and
+// redrawn for the finer canvas, detail 3 is redrawn again. Sizes are in canvas pixels and
 // are a multiple of the detail in height (the blink logic works on rows of `detail` pixels).
 constexpr int kMaxStampPixels = 9 * PetCanvas::kDetail * PetCanvas::kDetail;
 

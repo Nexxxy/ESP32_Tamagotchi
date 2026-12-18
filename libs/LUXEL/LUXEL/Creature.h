@@ -171,12 +171,13 @@ private:
     void drawBehind(PetCanvas& canvas, fx ox, fx oy, bool mirror);
     void drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx oy, bool mirror);
     void outlinePass(PetCanvas& canvas);
+    void measureBox();
     void lightingPass(PetCanvas& canvas);
 
     void rebuild();
     // probe: measurement image for the eye contrast (lid open, without clothing).
     void renderImpl(PetCanvas& canvas, bool probe);
-    void setPalette(const PetCanvas& src);
+    void setPalette(const uint16_t* src);
     void drawGlasses(PetCanvas& canvas, const BoneWorld* world, fx ox, fx oy, bool mirror, uint8_t paint);
     bool measureDarkEyeGround(PetCanvas& probe);
 
@@ -198,6 +199,7 @@ private:
     uint8_t darkCoat_;                           // bit 0: primary coat dark, bit 1: secondary coat dark
     uint16_t palette_[PetCanvas::kPaletteSize];  // cache: palette only on a DNA change
     uint8_t group_[PetCanvas::kPixels];          // work buffer: contour group per pixel
+    int16_t box_[4] = {0, 0, -1, -1};            // work: x0, y0, x1, y1 of the pixels that hold something (plus 1 px), x1 < x0: none
 };
 
 // FNV-1a hash over pixels and palette (determinism/regression tests).

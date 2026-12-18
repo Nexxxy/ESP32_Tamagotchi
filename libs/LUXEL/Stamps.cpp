@@ -3,7 +3,8 @@
 //
 // One table per detail (PetCanvas::kDetail): 1 = classic 25x20 art, 2 = redrawn for the finer canvas
 // (every classic pixel is a 2x2 block there; the hand-drawn shapes round off the corners),
-// 3 = the classic art enlarged by 3.
+// 3 = redrawn for the three times finer canvas (same footprint as the classic art enlarged by 3, rounded),
+// 4..6 = that art resampled.
 
 #include "LUXEL/Stamps.h"
 
@@ -52,10 +53,133 @@ constexpr StampDef kStamps[kStampCount] = {
     {5, 4, 0, 0, {N, I, D, I, N, I, I, D, I, I, I, I, D, I, I, N, I, D, I, N}, StampId::EyeSlitDark},
 };
 
+#elif LUXEL_PET_DETAIL >= 3
+
+// Redrawn for the three times finer canvas: the same footprint as the classic art enlarged by 3, but with rounded
+// corners, a rim around the eye and a glint of its own. Rows are always a multiple of 3 high (blink logic).
+// Detail 4 to 6 resample this art (nearest neighbour, exact at 3 and 6), see resample() below.
+struct BaseStamp {
+    uint8_t w, h, ox, oy;
+    uint8_t code[54];
+    StampId dark;
+};
+
+constexpr BaseStamp kBase[kStampCount] = {
+    // EyeRound
+    {6, 6, 0, 0, {N, D, D, D, D, N,
+                  D, G, G, I, I, D,
+                  D, G, I, I, I, D,
+                  D, I, I, I, I, D,
+                  D, I, I, I, I, D,
+                  N, D, D, D, D, N}, StampId::EyeRoundDark},
+    // EyeDot
+    {3, 3, 0, 0, {N, D, N,
+                  D, D, D,
+                  N, D, N}, StampId::EyeDotDark},
+    // EyeTall
+    {3, 6, 0, 0, {N, D, N,
+                  D, D, D,
+                  D, D, D,
+                  I, I, I,
+                  I, I, I,
+                  N, I, N}, StampId::EyeTallDark},
+    // EyeHappy
+    {9, 6, 3, 0, {N, N, D, D, D, D, D, N, N,
+                  N, D, D, N, N, N, D, D, N,
+                  D, D, N, N, N, N, N, D, D,
+                  N, N, N, N, N, N, N, N, N,
+                  N, N, N, N, N, N, N, N, N,
+                  N, N, N, N, N, N, N, N, N}, StampId::EyeHappyDark},
+    // Nose
+    {3, 3, 0, 0, {O, O, O,
+                  O, O, O,
+                  N, O, N}, StampId::Nose},
+    // NoseWide
+    {6, 3, 3, 0, {O, O, O, O, O, O,
+                  N, O, O, O, O, N,
+                  N, N, O, O, N, N}, StampId::NoseWide},
+    // Tongue
+    {3, 6, 0, 0, {U, U, U,
+                  U, U, U,
+                  U, U, U,
+                  U, U, U,
+                  U, U, U,
+                  N, U, N}, StampId::Tongue},
+    // EyeSlit
+    {6, 6, 0, 0, {N, I, I, D, I, N,
+                  I, I, I, D, D, I,
+                  I, I, I, D, D, I,
+                  I, I, I, D, D, I,
+                  I, I, I, D, D, I,
+                  N, I, I, D, I, N}, StampId::EyeSlitDark},
+    // EyeRoundDark
+    {6, 6, 0, 0, {N, I, I, I, I, N,
+                  I, G, G, I, I, I,
+                  I, G, I, I, I, I,
+                  I, I, I, D, D, I,
+                  I, I, I, D, D, I,
+                  N, I, I, I, I, N}, StampId::EyeRoundDark},
+    // EyeDotDark
+    {3, 3, 0, 0, {N, G, N,
+                  G, G, I,
+                  N, I, N}, StampId::EyeDotDark},
+    // EyeTallDark
+    {3, 6, 0, 0, {N, G, N,
+                  G, G, I,
+                  G, I, I,
+                  I, I, I,
+                  I, I, I,
+                  N, I, N}, StampId::EyeTallDark},
+    // EyeHappyDark
+    {9, 6, 3, 0, {N, N, I, I, I, I, I, N, N,
+                  N, I, I, N, N, N, I, I, N,
+                  I, I, N, N, N, N, N, I, I,
+                  N, N, N, N, N, N, N, N, N,
+                  N, N, N, N, N, N, N, N, N,
+                  N, N, N, N, N, N, N, N, N}, StampId::EyeHappyDark},
+    // EyeSlitDark
+    {9, 6, 0, 0, {N, N, I, I, D, I, I, N, N,
+                  N, I, I, I, D, I, I, I, N,
+                  I, I, I, I, D, I, I, I, I,
+                  I, I, I, I, D, I, I, I, I,
+                  N, I, I, I, D, I, I, I, N,
+                  N, N, I, I, D, I, I, N, N}, StampId::EyeSlitDark},
+};
+
+struct StampTable {
+    StampDef def[kStampCount];
+};
+
+// The base art scaled to S / 3 of its size (every size of the base art is a multiple of 3, so the result is a whole
+// number of pixels, and a multiple of S high).
+constexpr StampTable resample(const BaseStamp (&src)[kStampCount], int s) {
+    StampTable t{};
+    for (int n = 0; n < kStampCount; ++n) {
+        const BaseStamp& b = src[n];
+        StampDef& d = t.def[n];
+        d.w = static_cast<uint8_t>(b.w / 3 * s);
+        d.h = static_cast<uint8_t>(b.h / 3 * s);
+        d.ox = static_cast<uint8_t>(b.ox / 3 * s);
+        d.oy = static_cast<uint8_t>(b.oy / 3 * s);
+        d.dark = b.dark;
+        for (int j = 0; j < d.h; ++j) {
+            for (int i = 0; i < d.w; ++i) {
+                // Source pixel under the centre of this pixel.
+                const int sx = (2 * i + 1) * 3 / (2 * s), sy = (2 * j + 1) * 3 / (2 * s);
+                d.code[j * d.w + i] = b.code[sy * b.w + sx];
+            }
+        }
+    }
+    return t;
+}
+
+constexpr StampTable kTable = resample(kBase, PetCanvas::kDetail);
+constexpr const StampDef* kStamps = kTable.def;
+
 #else
 
-// Classic art (detail 1) or the classic art enlarged (detail 3).
-constexpr int kK = PetCanvas::kDetail;  // enlargement of the classic art, 1 or 3
+// Classic art (detail 1).
+constexpr int kK = 1;  // enlargement of the classic art
 
 struct ClassicStamp {
     uint8_t w, h, ox, oy;

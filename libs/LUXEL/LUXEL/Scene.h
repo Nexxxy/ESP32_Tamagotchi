@@ -108,6 +108,13 @@ public:
     void setDisplayProfile(const DisplayProfile& profile);
     const DisplayProfile& displayProfile() const { return profile_; }
 
+    // Edge smoothing of the creature (on by default): where the outline of the creature has a corner, the corner pixels
+    // are drawn translucent over the background, which rounds off the staircases of a diagonal edge. It only applies
+    // when one canvas pixel is at most 2 screen pixels (large blocks would just look blurred), so in practice with
+    // the fine pet details 4 to 6.
+    void setPetAntialiasing(bool on);
+    bool petAntialiasing() const { return petAa_; }
+
     // Clock for the duration statistics (e.g. micros).
     void setClock(uint32_t (*micros)()) { clock_ = micros; }
 
@@ -170,6 +177,7 @@ private:
     uint32_t (*clock_)() = nullptr;
     SceneStats stats_;
     DisplayProfile profile_;
+    bool petAa_ = true;
     uint32_t now_ = 0;
     uint32_t nextMs_ = Creature::kNeverMs;
     int width_, height_;

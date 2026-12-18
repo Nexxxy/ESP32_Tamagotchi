@@ -89,8 +89,8 @@ void Creature::equip(const Outfit& outfit) {
     applyOutfitPalette(outfit_, palette_);
 }
 
-void Creature::setPalette(const PetCanvas& src) {
-    for (int i = 0; i < kPalCount; ++i) palette_[i] = src.palette[i];
+void Creature::setPalette(const uint16_t* src) {
+    for (int i = 0; i < kPalCount; ++i) palette_[i] = src[i];
     applyOutfitPalette(outfit_, palette_);
     darkCoat_ = static_cast<uint8_t>((luminance565(palette_[kPalPrimaryBase]) < kDarkCoatLum ? 1u : 0u) |
                                      (luminance565(palette_[kPalSecondaryBase]) < kDarkCoatLum ? 2u : 0u));
@@ -124,11 +124,14 @@ void Creature::rebuild() {
     buildOutfitParts(outfit_, anatomy_, outfitParts_);
     pattern_ = makePatternContext(dna_, anatomy_);
     animator_.setup(dna_, anatomy_);
-    PetCanvas tmp;  // palette and measurement image (once per DNA)
-    buildPalette(dna_, tmp, false);
-    setPalette(tmp);
+    uint16_t pal[kPalCount];
+    buildPalette(dna_, pal, false);
+    setPalette(pal);
     eyeDark_ = false;
-    if (measureDarkEyeGround(tmp)) eyeDark_ = true;
+    // Measurement image (once per DNA): too big for the stack at high detail, and the creatures are never rebuilt
+    // from two threads, so one shared buffer is enough.
+    static PetCanvas probe;
+    if (measureDarkEyeGround(probe)) eyeDark_ = true;
     refreshPalette();
     applyAnimation();
 }
@@ -214,6 +217,7 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
     for (int i = 0; i < PetCanvas::kPixels; ++i) group_[i] = kNoGroup;
     if (!probe && stage_ == LifeStage::Egg) {
         renderEgg(canvas);
+        measureBox();
         outlinePass(canvas);
         return;
     }
@@ -480,8 +484,9 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
     // their coat color (the front shape keeps its full size).
     static const int kDx[4] = {1, -1, 0, 0};
     static const int kDy[4] = {0, 0, 1, -1};
-    for (int y = 0; y < H; ++y) {
-        for (int x = 0; x < W; ++x) {
+    measureBox();
+    for (int y = box_[1]; y <= box_[3]; ++y) {
+        for (int x = box_[0]; x <= box_[2]; ++x) {
             const int i = y * W + x;
             const uint8_t g = group_[i];
             if (!isCreatureGroup(g)) continue;
@@ -510,11 +515,34 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
 
     oy = posY_ - pose.lift;
     if (!probe) drawBehind(canvas, ox, oy, mirror);
+    measureBox();
     outlinePass(canvas);
 #ifndef LUXEL_NO_LIGHTING_PASS  // switch for comparisons and tests: without the pass the picture is the one of the flat tones
     if (!probe) lightingPass(canvas);
 #endif
     if (!probe) drawEffects(canvas, world, ox, oy, mirror);
+}
+
+// Rectangle around the pixels the parts have drawn (one pixel more on every side, for the outline): the passes that look at
+// neighbours only visit this box, at high detail most of the canvas is empty.
+void Creature::measureBox() {
+    int x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (int y = 0; y < H; ++y) {
+        const uint8_t* row = group_ + y * W;
+        int a = 0;
+        while (a < W && row[a] == kNoGroup) ++a;
+        if (a == W) continue;
+        int b = W - 1;
+        while (row[b] == kNoGroup) --b;
+        if (y0 == H) y0 = y;
+        y1 = y;
+        x0 = pvMin(x0, a);
+        x1 = pvMax(x1, b);
+    }
+    box_[0] = static_cast<int16_t>(pvMax(x0 - 1, 0));
+    box_[1] = static_cast<int16_t>(pvMax(y0 - 1, 0));
+    box_[2] = static_cast<int16_t>(x1 < 0 ? -1 : pvMin(x1 + 1, W - 1));
+    box_[3] = static_cast<int16_t>(y1 < 0 ? -1 : pvMin(y1 + 1, H - 1));
 }
 
 // Tone of a coat pixel moved by d steps (shadow 0, base 1, light 2) within its coat; other pixels are returned unchanged.
@@ -534,8 +562,8 @@ void Creature::lightingPass(PetCanvas& canvas) {
     static const int kDx[4] = {-1, 0, 1, 0};
     static const int kDy[4] = {0, -1, 0, 1};
     auto groupAt = [&](int x, int y) -> uint8_t { return (x < 0 || y < 0 || x >= W || y >= H) ? kNoGroup : group_[y * W + x]; };
-    for (int y = 0; y < H; ++y) {
-        for (int x = 0; x < W; ++x) {
+    for (int y = box_[1]; y <= box_[3]; ++y) {
+        for (int x = box_[0]; x <= box_[2]; ++x) {
             const int i = y * W + x;
             const uint8_t g = group_[i];
             uint8_t c = canvas.pixels[i];
@@ -573,8 +601,8 @@ void Creature::outlinePass(PetCanvas& canvas) {
     static const int kDy[4] = {0, 0, 1, -1};
     // Outer outline: 1 px around the silhouette (4-neighborhood), also over the
     // ground shadow. The group kOutlineGroup prevents the outline from growing further.
-    for (int y = 0; y < H; ++y) {
-        for (int x = 0; x < W; ++x) {
+    for (int y = box_[1]; y <= box_[3]; ++y) {
+        for (int x = box_[0]; x <= box_[2]; ++x) {
             const int i = y * W + x;
             if (isCreatureGroup(group_[i]) || group_[i] == kOutlineGroup) continue;
             for (int d = 0; d < 4; ++d) {

@@ -186,7 +186,7 @@ int luminance565(uint16_t v) {
     return luminance(c);
 }
 
-void buildPalette(const PetDNA& dna, PetCanvas& canvas, bool darkEyes) {
+void buildPalette(const PetDNA& dna, uint16_t* palette, bool darkEyes) {
     const SpeciesDef& sp = speciesDef(dna.species);
     Rgb pri = sp.coat[dna.primaryColor < sp.coatCount ? dna.primaryColor : 0];
     Rgb sec = sp.coat[dna.secondaryColor < sp.coatCount ? dna.secondaryColor : 0];
@@ -215,7 +215,7 @@ void buildPalette(const PetDNA& dna, PetCanvas& canvas, bool darkEyes) {
     const bool darkPri = luminance(pri) < kDarkCoatLum;
     const bool flatSec = darkPri && luminance(sec) >= kDarkCoatLum;
 
-    uint16_t* p = canvas.palette;
+    uint16_t* p = palette;
     p[kPalTransparent] = 0;
     p[kPalOutline] = toRgb565(outlineOf(pri));
     p[kPalPrimaryShadow] = toRgb565(shadowOf(pri));
@@ -238,7 +238,7 @@ void buildPalette(const PetDNA& dna, PetCanvas& canvas, bool darkEyes) {
     // Countershading: the throat meets the head with the inner line of the base coat (a
     // jaw line); the purple line of the light coat looked like a collar there.
     p[kPalInnerLineSecondary] = toRgb565(innerLineOf(softSec ? pri : sec));
-    for (int i = kPalCount; i < PetCanvas::kPaletteSize; ++i) p[i] = 0;
+    // Entries from kPalCount on belong to the clothing and the effects (set by Creature).
 }
 
 PatternContext makePatternContext(const PetDNA& dna, const Anatomy& a) {

@@ -75,7 +75,7 @@ constexpr Rgb kDefaultGroundShadow = {58, 82, 52};
 
 // Fills canvas.palette from the DNA (entry 0 = 0). darkEyes: eyes lie on a dark
 // ground (Creature measures this per DNA), the iris is lightened strongly.
-void buildPalette(const PetDNA& dna, PetCanvas& canvas, bool darkEyes = false);
+void buildPalette(const PetDNA& dna, uint16_t* palette, bool darkEyes = false);  // palette: kPalCount entries
 
 // Brightness 0..255 of an RGB565 value (like luminance()).
 int luminance565(uint16_t c);

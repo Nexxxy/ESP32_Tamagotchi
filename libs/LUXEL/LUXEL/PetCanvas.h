@@ -13,7 +13,7 @@
 
 namespace luxel {
 
-// Detail factor S of the pet drawing (build setting, 1..3): the creature is modelled on a 25x20
+// Detail factor S of the pet drawing (build setting, 1..6): the creature is modelled on a 25x20
 // grid ("logical pixels": anatomy, animation and gait fitting) and rasterized into a canvas that is
 // S times finer in each direction. 1 = the classic coarse 25x20 look; larger = finer pets, but the
 // canvas, the work buffer and the drawing time grow with S^2. Set by the Bazel flag
@@ -21,7 +21,7 @@ namespace luxel {
 #ifndef LUXEL_PET_DETAIL
 #define LUXEL_PET_DETAIL 1
 #endif
-static_assert(LUXEL_PET_DETAIL >= 1 && LUXEL_PET_DETAIL <= 3, "LUXEL_PET_DETAIL must be 1, 2 or 3");
+static_assert(LUXEL_PET_DETAIL >= 1 && LUXEL_PET_DETAIL <= 6, "LUXEL_PET_DETAIL must be 1..6");
 
 struct PetCanvas {
     static constexpr int kDetail = LUXEL_PET_DETAIL;
@@ -46,8 +46,9 @@ struct PetCanvas {
     }
 };
 
-// Integer scale factor of the default output: 8 / detail (200x160 on screen for detail 1 and 2, 150x120 for 3).
-constexpr int kPetDefaultScale = 8 / PetCanvas::kDetail;
+// Integer scale factor of the default output: 8 / detail, at least 1 (200x160 on screen for detail 1, 2 and 4, 150x120 for
+// 3, 5 and 6 at 1:1 for 5 and 6, which draws the pet smaller).
+constexpr int kPetDefaultScale = (8 / PetCanvas::kDetail) > 1 ? (8 / PetCanvas::kDetail) : 1;
 
 }  // namespace luxel
 

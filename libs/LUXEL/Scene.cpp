@@ -74,6 +74,12 @@ void Scene::begin(Color background, uint32_t nowMs) {
     nextMs_ = Creature::kNeverMs;
 }
 
+void Scene::setPetAntialiasing(bool on) {
+    if (petAa_ == on) return;
+    petAa_ = on;
+    full_ = true;
+}
+
 void Scene::setDisplayProfile(const DisplayProfile& profile) {
     profile_ = profile;
     full_ = true;  // every colour changes
@@ -388,21 +394,53 @@ void Scene::drawPet(const Item& it, Strip& s) const {
     const Color shadow = static_cast<Color>(it.a);
     const PetCanvas& cv = *it.canvas;
     const int scale = it.v0;
+    constexpr int W = PetCanvas::kWidth;
+    constexpr int H = PetCanvas::kHeight;
     uint16_t pal[PetCanvas::kPaletteSize];
     for (int i = 0; i < PetCanvas::kPaletteSize; ++i) pal[i] = wire565(cv.palette[i]);
     const uint16_t shadowColor = shadow == Color::None ? 0 : wire(shadow);
-    for (int j = 0; j < PetCanvas::kHeight; ++j) {
+    const bool aa = petAa_ && scale <= 2;
+    // The pixel at (i, j) exists and is part of the creature: 1 = creature, 2 = ground shadow, 0 = empty or outside.
+    auto kind = [&](int i, int j) -> int {
+        if (static_cast<unsigned>(i) >= static_cast<unsigned>(W) || static_cast<unsigned>(j) >= static_cast<unsigned>(H)) return 0;
+        const uint8_t v = cv.pixels[j * W + i];
+        return v == 0 ? 0 : (v == kPalGroundShadow ? 2 : 1);
+    };
+    for (int j = 0; j < H; ++j) {
         const int y = it.oy + j * scale;
         if (y >= s.y + s.h || y + scale <= s.y) continue;
-        for (int i = 0; i < PetCanvas::kWidth; ++i) {
-            const uint8_t v = cv.pixels[j * PetCanvas::kWidth + i];
-            if (v == 0) continue;
+        for (int i = 0; i < W; ++i) {
+            const uint8_t v = cv.pixels[j * W + i];
+            if (v == 0) {
+                if (!aa) continue;
+                // Halo: an empty pixel that touches the creature on two or more sides picks up a little of its colour.
+                const int k[4] = {kind(i, j - 1), kind(i - 1, j), kind(i + 1, j), kind(i, j + 1)};
+                int n = 0, from = -1;
+                for (int d = 0; d < 4; ++d) {
+                    if (k[d] == 1) {
+                        ++n;
+                        if (from < 0) from = d;
+                    }
+                }
+                if (n < 2) continue;
+                const uint8_t nv = cv.pixels[(j + (from == 0 ? -1 : from == 3 ? 1 : 0)) * W + i + (from == 1 ? -1 : from == 2 ? 1 : 0)];
+                s.fillAlpha(it.ox + i * scale, y, scale, scale, pal[nv], n == 2 ? 64 : n == 3 ? 96 : 128);
+                continue;
+            }
             if (v == kPalGroundShadow) {
                 if (shadow == Color::None) continue;
                 // Soft rim: a shadow pixel that touches empty space only half covers.
                 const bool rim = cv.at(i - 1, j) == 0 || cv.at(i + 1, j) == 0 || cv.at(i, j - 1) == 0 || cv.at(i, j + 1) == 0;
                 s.fillAlpha(it.ox + i * scale, y, scale, scale, shadowColor, rim ? kShadowAlpha / 2 : kShadowAlpha);
                 continue;
+            }
+            if (aa) {
+                // Corner pixel of the silhouette: the fewer neighbours it has, the more translucent it is.
+                const int n = (kind(i, j - 1) != 0) + (kind(i - 1, j) != 0) + (kind(i + 1, j) != 0) + (kind(i, j + 1) != 0);
+                if (n <= 2) {
+                    s.fillAlpha(it.ox + i * scale, y, scale, scale, pal[v], n == 2 ? 192 : n == 1 ? 160 : 128);
+                    continue;
+                }
             }
             s.fill(it.ox + i * scale, y, scale, scale, pal[v]);
         }
