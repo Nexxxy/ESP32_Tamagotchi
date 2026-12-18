@@ -52,6 +52,28 @@ Konfiguration: ohne `--config` gelten die Standardwerte der exe (= `def`-Werte i
 | `balancing_bestaetigung.py` | Bestätigung mit großer Stichprobe (Runde 4): eine Variante (`--base`, z. B. `A`) über `--seeds 1,2,3,4,5` x `--runs 500`, gepoolt: Sterberate mit Wilson-95-%-Intervall, Seed-Raten/SD/Min–Max, Engel, Lebensdauer Mittel/Median, Pflege-min, Krankheiten, Todesursachen; `--sweep ultra,schwer --range 15 --step 5` rechnet `schwierigkeit.<stufe>.abbau` um den Basis-Wert nach (Abbau hat Schrittweite 5, feinere Werte lehnt die exe ab); schreibt `bestaetigung.md/.json` | `balancing_bestaetigung.py --base A --tag balancing-r4 --sweep ultra` |
 | `balancing_medizin.py` | E6: Nur-Medizin-Szenario über `pflege_sim.exe --console` (Befehlsskript auf stdin: `start`, je 30 min `time run` + `act medizin`, optional `act licht` abends); Lebensdauer über N Seeds, Verlauf (Seed 1) alle 6 h; schreibt `e6_medizin.md/.json` | `balancing_medizin.py --seeds 20 --stufe normal` |
 
+| `lebenslauf.py` | Lebenslauf ohne jede Pflege über `pflege_sim --console` (PoC 4: Zeitplan der Ereignisse nach der Ei-Wahl): minutenweise `time run 1` + `get mangel/mangel_stark/uhr/tag`; Ereigniszeile je Änderung (Stufe, Modus, krank, Häufchen, Lampe, Mängel, Gerätebild nach `lookOf`, Tod) plus alle `#evt`; Echtzeit = (Spielminute+1) x 60 s (Faktor 1); schreibt `lebenslauf_voll.md/.csv`, `lebenslauf_kurz.md` (`--voll` min komplett, danach nur Stufe/Modus/krank/Häufchen/Bild/Tod), `pro_minute.csv`, `evt_roh.txt`, `befehle.txt` | `lebenslauf.py --seed 1 --stufe normal --uhr 10:00 --max 4320 --tag lebenslauf-s1` (0,2 s; `--set pfad=wert` für Balancing-Änderungen) |
+
+### speicher.py: Speicheraufteilung der Firmware (Flash-Partitionen, App-Image, RAM)
+
+Kein Simulator nötig; liest die vorhandenen Build-Artefakte (`bazel-bin/src/firmware.elf`, `firmware.map`, `image/{bootloader,partitions,firmware}.bin`, Ausweichen auf `_build/*/execroot/_main/bazel-out/*/bin/src`). Startet Bazel nicht selbst: fehlen die Artefakte oder sind sie älter als die Quellen (`src/`, `h/`, `libs/` ohne `pIO-IDF`, `tools/esp/partitions.csv`), bricht es mit Exit 2 und dem Befehl `.\bz.ps1 build //src:image` ab (`--build` ruft ihn auf, `--stale-ok` rechnet trotzdem). Werkzeuge (`xtensa-esp32-elf-size`, `-nm`) aus `ESP_TOOLCHAIN_BIN` (start_env.ps1 bzw. `.env.local.ps1`), sonst `~/.platformio/packages/toolchain-xtensa-esp32@<Pin aus tools/pio-pins.yaml>/bin`; die Partitionstabelle wird aus `partitions.bin` selbst dekodiert und gegen `tools/esp/partitions.csv` geprüft. Laufzeit unter 1 s.
+
+| Skript | Zweck | Aufruf |
+|---|---|---|
+| `speicher.py` | Baum Flash (Partitionen → App-Image nach Art und nach Herkunft: src/core/…, LUXEL je Objekt, Libs, Arduino-Core, ESP-IDF-Gruppen/-Archive, Toolchain) und statisches RAM (DRAM data/bss, IRAM, RTC) mit KiB und Prozent auf der Konsole; `--details`: Sektionen, Image-Segmente, Summenprüfung Map/ELF, Herkunft × Art (Code/Literal-Pools/rodata/Strings/Init-Daten/bss), IDF-Archive, LUXEL-Objekte, Strings, größte Flash-/RAM-Symbole (`--top-flash 15 --top-ram 10`); `--out <ordner>`: `speicher.md` + CSV (`partitionen`, `image_segmente`, `sektionen`, `summenpruefung`, `herkunft`, `idf_archive`, `luxel_objekte`, `strings`, `top_symbole_*`, `map_eingabesektionen`); `--ascii` für ASCII-Baum | `speicher.py` · `speicher.py --details` · `speicher.py --details --out helper/analysis/out/2026-12-18-speicher` |
+
+Methode und Grenzen: Herkunft aus den Eingabesektionen der Linker-Map (Objekt/Archiv-Pfad); String-Literale = Eingabesektionen `*.str1.*`/`.rodata.str*` (vom Linker zusammengeführt, die Map zählt vor dem Zusammenführen: `.flash.rodata` um rund 0,6 KiB überzählt, im Baum als Korrekturzeile); Symbole aus `nm -S -C`; RAM = nur statische Belegung (kein Heap, keine Task-Stacks). Beispiel (Ausschnitt der Standardausgabe):
+
+```
+Flash 4 MB                                                      4096,0 KiB  100,0 % Flash
+├─ 0x1000    Bootloader                                           28,0 KiB  0,7 % Flash   | bootloader.bin belegt 17,1 KiB = 61,2 %
+├─ 0x10000   factory    Partition (app/factory)                 3712,0 KiB  90,6 % Flash   | firmware.bin belegt 518,5 KiB = 14,0 % der Partition
+│  ├─ Image nach Art (firmware.bin)                                518,5 KiB  14,0 % Part. | 100,0 % Image
+│  └─ Herkunft (Anteile am Image, aus der Linker-Map)              518,4 KiB  14,0 % Part. | 100,0 % Image
+│     ├─ ESP-IDF (SDK-Archive)                                     288,6 KiB  7,8 % Part. | 55,7 % Image
+│     ├─ LUXEL (libs/LUXEL)                                         67,7 KiB  1,8 % Part. | 13,1 % Image
+```
+
 ### Skripte seit Fragerunde J (12.12.): Mehr-Seed-Pools, Raster auf die Ziele, Konsolen-Szenarien
 
 Neue Regler der Runde J (`hp.langeweile_muede_pause`, `hp.medizin_ablehnen`, `schlaf.nacht_medizin_weckt`, `schlaf.wieder_einschlafen_aus/_an`, `schlaf.unruhig_nickerchen`, `betreuung.max_dauer`; `betreuung.spass_min` Standard 0) stehen in `ALT` (`balancing.py`) mit dem neutralen Wert der alten Regel (0 bzw. `betreuung.max_dauer=8`; `betreuung.spass_min` bleibt 10 in ALT, 20 in Paket U/A). Der Heil-Buff-Bugfix (volle 60 min) ist kein Regler und wirkt auch in ALT/A: Variante `A` (= Paket A ohne J) liefert damit 4,3 / 26,0 / 43,0 % Tod (Profil normal, 3000 Leben, Seeds 1-6) statt der früheren 5,0 / 27,0 / 43,6 % (500 Leben, Seed 1: 4,8 / 25,6 / 41,0).
