@@ -82,7 +82,7 @@ plattformneutral, [[arch_display]]), Ziel `//src/hal:hal_pc`:
 | Datei | Verhalten |
 |---|---|
 | `display_pc.*` | `display::Display` schreibt die RGB565-Streifen (Bytes vertauscht, wie am SPI) in einen Bildpuffer 280×240; wie der ST7789 behält er das Bild bei `sleep()` |
-| `buttons_pc.cpp` | die „Pins“ sind die Tasten des Fensters bzw. des Skripts; Entprellung, virtuelle Tasten der Konsole und Verschlucken des weckenden Drucks sind derselbe Code wie am Gerät |
+| `buttons_pc.cpp` | die „Pins“ sind die Tasten des Fensters bzw. des Skripts; Entprellung, Einzeldruck beim Loslassen (`input::SinglePress`), virtuelle Tasten der Konsole und Verschlucken des weckenden Drucks sind derselbe Code wie am Gerät |
 | `power_pc.cpp` | `idle` und `lightSleep` sind Wartezeiten, in denen Fenster, Konsole und Zeit bedient werden; Weckgrund Taste, Konsole (`Uart`) oder Timer |
 | `system_pc.cpp` | NVS als Textdatei `_build/pcsim/nvs.txt` (Ordner mit `--state-dir`), Boot-Zähler darin; Reset-Grund POWERON beim ersten Start, SW nach `reboot` (der Simulator startet sich neu) |
 | `wlan_pc.cpp` | kein Netz: die Schnittstelle meldet „aus“, die Firmware läuft wie mit `APP_WLAN_STATUS=0` |

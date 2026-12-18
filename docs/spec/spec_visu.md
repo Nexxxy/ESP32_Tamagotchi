@@ -23,7 +23,7 @@ visu::init(display);                       // einmal; display ist ein luxel::Sce
 visu::setPet(visu::Species::Cat, 1234);    // sagen, was zu sehen ist
 visu::setLamp(true);
 visu::setPoo(2);
-// danach in festem Takt:
+// danach, wenn nextTickMs() es verlangt:
 visu::tick(50);                            // Zeit seit dem letzten Aufruf in ms
 ```
 
@@ -56,9 +56,9 @@ Alle Aufrufe der Gruppen Tier, Zimmer, Overlays und Screens liefern `bool`:
 | `tick(dtMs)` | lässt Uhr und Tier um `dtMs` Millisekunden weiterlaufen und sendet, was sich geändert hat; `true`, wenn Pixel gesendet wurden; `false`, wenn nichts zu senden war, `init` fehlt oder die Ausgabe keinen Puffer lieferte |
 | `nextTickMs()` | gleich nach `tick`: Millisekunden bis zum nächsten sinnvollen `tick`; 0, sobald seit dem letzten `tick` etwas gesetzt oder gezeigt wurde (und vor dem ersten), sonst die Zeit bis zur nächsten Animationsänderung, höchstens 250 ms (das Tier verlangt Schritte unter 256 ms) |
 
-`tick` wird in festem Takt gerufen; `dtMs` ist die echte vergangene Zeit seit dem
-letzten Aufruf. LUXEL verlangt für die Animation höchstens 256 ms je Schritt,
-größere Werte laufen langsamer ([[arch_visu#Takt]]).
+`tick` wird gerufen, wenn `nextTickMs()` es verlangt (nach jedem `set…`/`show…` sofort);
+`dtMs` ist die echte vergangene Zeit seit dem letzten Aufruf. LUXEL verlangt für die
+Animation höchstens 256 ms je Schritt, größere Werte laufen langsamer ([[arch_visu#Takt]]).
 
 ## Tier
 
@@ -92,14 +92,14 @@ Die Lage der Elemente steht in [[arch_visu#Das Zimmer]].
 ## Overlays und Screens
 
 Ganze Bildschirme ohne Zimmer: Aktionsmenü und Status-Ansicht (beide liefern `true`).
-`showSymbol`, `showMenu` und `showScreen` außer `Screen::Room` sind `false` und ohne
-Wirkung, solange `visu` sie nicht an LUXEL anbindet; **Ausnahme** `showText`:
+`showMenu` und `showScreen` außer `Screen::Room` sind `false` und ohne Wirkung,
+solange `visu` sie nicht an LUXEL anbindet; `showSymbol` gehört zum Zimmer; **Ausnahme** `showText`:
 
 | Aufruf | Bedeutung | Rückgabe |
 |---|---|---|
 | `showActionMenu(ImageId)` | Aktionsmenü: der Eintrag (`MENU_PLAY` bis `MENU_BACK` aus [[spec_state_machine#Bild-ID und Übersetzer]]) groß in der Mitte, sein Name darunter („Spielen“, „Füttern“, „Sauber machen“, „Baden“, „Medizin“, „Zurück“), links „<“ und rechts „>“ als Hinweis auf L und R; Layout wie die Ei-Auswahl. Zurück ins Zimmer mit `showPetImage` oder `showScreen(Room)` | `true`; `false` bei einer ID, die kein Menü-Eintrag ist (nichts ändert sich) |
 | `showStatus(StatusView)` | Status-Ansicht: je Zeile das Icon des Wertes (`ICON_STAT_HP`, `_SATIETY`, `_FITNESS`, `_FUN`), ein Balken mit bis zu zwei Marken (`StatusBar`: Prozent 0 bis 100, `mark1`, `mark2`; -1 = keine Marke) und die Prozentzahl; darunter das Thermometer (`ICON_SICK`), wenn `StatusView::sick`. Kein Hygiene-Balken (der Schmutz ist am Tier zu sehen). Ändert sich ein Wert, während die Ansicht offen ist, wird sie neu gesetzt | `true` |
-| `showSymbol(Symbol)` | Symbol für Grund oder Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`); `Symbol::None` entfernt es | `false` |
+| `showSymbol(Symbol)` | Symbol (32 × 32) für den Grund einer Ablehnung oder eine Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`, `Cross`) oben rechts im Tier-Kasten des Zimmers, nach dem Tier gezeichnet; es gehört zum Zimmer (andere Bildschirme zeigen es nicht) und bleibt, bis `Symbol::None` es entfernt. `Cross` (jede Aktion im Ei) ist ein Platzhalter aus Scene-Elementen, bis LUXEL ein Kreuz liefert ([[todo#Bestellungen]]). `Symbol` steht in `src/visu/symbol.h` (ohne LUXEL-Abhängigkeit, auch von plattformneutralem Code nutzbar) | `true` |
 | `showMenu(Menu, cursor)` | weitere Menüs (`Food`, `Difficulty`, `Confirm`, `Lock`) mit gewähltem Eintrag; bei `Lock` die gefüllten Punkte; `Menu::None` schließt es. Das Aktionsmenü hat `showActionMenu` | `false` |
 | `showScreen(Screen)` | Bildschirm (`Room`, `New`, `ComingSoon`, `Reset`); `Screen::Room` kehrt ins Zimmer zurück (wie `showPetImage`) | `true` für `Room`, sonst `false` |
 | `showText(utf8)` | **Debug-Text**, `true`: eine kleine Zeile (Maßstab 1, weiß auf Schwarz, höchstens 24 Zeichen, längere werden abgeschnitten) an fester Stelle unten, rechts der Häufchen und unter dem Tierkasten, im Zimmer und auf den anderen Bildschirmen; bleibt, bis er geändert wird; `nullptr` oder `""` entfernt ihn | `true` |
@@ -109,9 +109,9 @@ orange, sonst grün; die Marken sind die Zonengrenzen des Balancings (starker un
 leichter Mangel).
 
 Die Aufzählungen (`Species`, `Stage`, `PetState`, `Facing`, `EggPhase`,
-`AngelPhase`, `Sky`, `Symbol`, `Menu`, `Screen`), die Strukturen `StatusBar` und
+`AngelPhase`, `Sky`, `Menu`, `Screen`), die Strukturen `StatusBar` und
 `StatusView` und die Konstante `kMaxPoo` stehen
-in `src/visu/visu.h`; sie sind vollständig für das, was das Konzept verlangt
+in `src/visu/visu.h` (`Symbol` in `src/visu/symbol.h`); sie sind vollständig für das, was das Konzept verlangt
 ([[konzept_spiel_grafik]]), auch wenn LUXEL noch nicht alles zeigt.
 
 ## Abbildung auf LUXEL
@@ -145,6 +145,7 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Fenster | `ImageId::WindowSun` (Tag), `WindowMoon` (Nacht), beide animiert; `Star` |
 | Häufchen | `ImageId::Poop` |
 | Tier | `Scene::petInBox` mit Schatten in der Standardfarbe |
+| `showSymbol` | LUXEL-Bilder `SymHunger`, `SymBored`, `SymDirty`, `SymFull`, `SymTired`, `SymWeak`, `SymAlreadyClean`, `SymNoPoop`, `SymStillDay`, `SymClock`, `SymIllnessDeath`, `SymSick`, `SymZzz` bei (236, 44); `Cross`: Platzhalter aus Rechteck und Text |
 
 Die Zuordnung der Bild-IDs, die keine Tierbilder sind, steht als Tabelle in
 `visu.cpp` (Code-Name → LUXEL-Bild, dazu der deutsche Name eines Menü-Eintrags); die

@@ -22,6 +22,13 @@ Ringe: L und R wandern durch die Einträge, M wählt aus, und ein eigener
 Eintrag „Zurück“ führt eine Ebene hinauf. Der Reset geht nur im Zimmer und
 ist bewusst schwer auszulösen.
 
+Ein einzelner Tastendruck zählt beim Loslassen, gleich wie lange die Taste
+gehalten wurde. War während des Griffs eine zweite Taste unten (L und R
+zusammen für den Reset oder das versteckte Menü), löst keine der beiden ihren
+Einzeldruck aus. Jeder Tastendruck ist zugleich ein Blick des Spielers auf das
+Tier ([[konzept_spiel_tag]], Regler `allein.*`), auch einer, der sonst nichts
+bewirkt.
+
 ## Start und Ei-Auswahl
 
 - Ohne Spielstand zeigt das Spiel „Neu“; M startet die Ei-Auswahl.
@@ -53,8 +60,11 @@ möglich. Das Menü ist versteckt: Es gibt keinen sichtbaren Eintrag dafür.
 Der Hauptbildschirm ([[konzept_spiel#Präsentation]]). Ei-Phase, Schlaf und
 Nickerchen sind Varianten des Zimmers, keine eigenen Screens. Die Tasten
 wirken in jeder Variante gleich (Tabelle). Das gilt auch für das volle
-Aktionsmenü im Ei: Welche Aktion das Spiel dort ablehnt (z. B. Baden), regelt
-die Spiellogik, nicht die Tastenbelegung.
+Aktionsmenü im Ei: Ein Ei pflegt man nicht, darum lehnt es dort jede
+Pflege-Aktion ab (Kreuz, [[#Ablehnungen]]); nichts beschleunigt das Schlüpfen.
+Das Licht ist dagegen ein Zustand des Zimmers: R schaltet die Lampe auch im Ei,
+das Ei merkt davon nichts, nach dem Schlupf wirkt die Lampe wie sonst auf das
+Tier. Ab `schlaf.taghell_ab` geht die Lampe auch im Ei von selbst an.
 
 Betreuung, Engel und Geist gehören nicht zum Zimmer, jede ist eine eigene Szene
 mit eigener Belegung: In der Betreuung zählen alle drei Tasten nur für den
@@ -110,23 +120,34 @@ Jede Ablehnung sieht gleich aus: Das Tier schüttelt den Kopf und zeigt ein
 kleines Symbol für den Grund. So lernt das Kind die Regeln am Spiel selbst und
 muss nicht raten, warum etwas nicht geht. Beispiele: ein voller Bauch für
 „satt“, Zzz für „zu müde“, die Sonne für „noch Tag“ beim Licht, eine Uhr mit
-der Restzeit beim Abholen vor der Mindestdauer. Bei der Medizin ist das Symbol
-das fehlende Bedürfnis (Hunger, Langeweile, Schmutz).
+der Restzeit beim Abholen vor der Mindestdauer, ein Kreuz für „geht noch
+nicht“ (jede Aktion im Ei). Bei der Medizin ist das Symbol das fehlende
+Bedürfnis (Hunger, Langeweile, Schmutz), eine Uhr, solange die letzte Pille
+noch wirkt; einem gesunden Tier gibt man keine Pille: nur Kopfschütteln, kein
+Symbol.
 
 ### Ergebnis und Ausgang
 
-Nach jeder Aktion zeigt ein kurzes Ergebnis-Bild etwa 2 s lang, was geschah
-(das Tier frisst, lehnt ab, Punkte nach einem Spiel); danach geht es zurück ins
-Zimmer, nicht ins Menü. Das Zimmer zeigt sofort, was die Aktion bewirkt hat;
-M öffnet das Aktionsmenü bei Bedarf wieder.
+Eine Aktion wirkt sofort beim Auswählen; ein Ergebnis-Bild zeigt danach, was
+geschah: Fressen, Baden und die Pille etwa 5 s, eine Ablehnung (Kopfschütteln
+mit Symbol) etwa 2 s. Spielen und Sauber machen zeigen vorerst kein Bild
+([[#Platzhalter „coming soon“]]). Solange das Ergebnis-Bild steht, tun die
+Tasten nichts (auch L und R zusammen nicht): Das Kind soll das Ergebnis sehen,
+statt es wegzudrücken. Danach geht es zurück ins Zimmer, nicht ins Menü. Das
+Zimmer zeigt sofort, was die Aktion bewirkt hat (nach einer reichlichen
+Mahlzeit kein Hunger mehr; reicht eine kleine Portion nicht, bleibt das Tier
+hungrig und will noch einmal gefüttert werden); M öffnet das Aktionsmenü bei
+Bedarf wieder. Schlüpft das Tier oder entwickelt es sich gerade, ersetzt
+dieses Bild das Ergebnis-Bild.
 
 ### Platzhalter „coming soon“
 
-Bis die Minispiele und Animationen feststehen, gibt es für Spielen, Baden,
-Sauber machen und Medizin weder ein Minispiel noch eine Animation: Die Aktion
-wirkt sofort und gelingt (Spielen zählt als voll gelungen), kurz erscheint
-„coming soon“, dann geht es zurück ins Zimmer. Lehnt das Tier ab, gilt die
-Ablehnung unverändert (Kopfschütteln und Symbol, kein „coming soon“).
+Bis die Minispiele feststehen, gibt es für Spielen, Baden, Sauber machen und
+Medizin kein Minispiel: Die Aktion wirkt sofort und gelingt. Spielen zählt als
+voll gelungen, Sauber machen entfernt alle Häufchen auf einmal; beide gehen
+ohne Bild sofort zurück ins Zimmer. Baden und Medizin zeigen ihr Pflege-Bild
+(Baden, Pille) als Ergebnis-Bild. Ein eigenes „coming soon“ erscheint nicht.
+Lehnt das Tier ab, gilt die Ablehnung unverändert (Kopfschütteln und Symbol).
 
 ## Futter-Menü
 
@@ -154,8 +175,8 @@ Abgabe immer.
 Nach 2 Minuten ohne Tastendruck geht das Display aus, damit das Gerät
 Strom spart. Das Tier lebt in dieser Zeit ganz normal weiter. Jede Taste
 schaltet das Display wieder ein und zeigt das Zimmer (in der Betreuung, bei
-Engel und Geist deren eigene Szene); dieser erste Druck löst sonst nichts aus, ein offenes Menü
-ist danach geschlossen.
+Engel und Geist deren eigene Szene); dieser erste Druck löst sonst nichts aus
+(er zählt aber als Blick), ein offenes Menü ist danach geschlossen.
 
 Das gilt in jedem Screen, auch in einem Minispiel: Es wird dann abgebrochen
 und zählt nicht (kein Spaß, keine Fitness-Kosten).

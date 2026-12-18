@@ -72,6 +72,11 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
   `deficit(c)` sagt, ob der Mangel `c` gerade gilt (auch dort, wo er keine HP
   kostet), `deficitStrong(c)` ob er in der starken Zone liegt (Satt, Spaß und
   Hygiene unter ihrer Schwelle; Müdigkeit und Häufchen haben keine Zonen).
+  `deficitNow(c)` ist die lesende Abfrage mit denselben Bedingungen wie der Mangel-Schritt
+  des Minuten-Schritts, aber auf den aktuellen Werten (ohne Stand des letzten Schritts); im
+  Ei und vor der ersten Minute ist sie `false`. Die Taghell-Prüfung des Minuten-Schritts
+  (die Lampe geht an) liegt vor dem Ende des Schritts im Ei: Auch im Ei geht die Lampe um
+  `taghell_ab` an.
 - **`MinuteInfo`** liefert, was Auswertung und Kind pro Minute brauchen (Uhrzeit,
   Tag, Zustand, Häufchen-Ereignisse einschließlich Ausgang der Häufchen-Uhr
   (`poopAppeared`, `poopWaits`, `poopExpired`, `poopSkipped`), Krankheit, Tod,

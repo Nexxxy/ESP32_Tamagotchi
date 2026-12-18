@@ -69,8 +69,9 @@ Den Boot-Zähler und damit den Reset-Grund hält `_build/pcsim/nvs.txt`; Datei l
 
 ## Skripte
 
-Eine Anweisung je Zeile, `#` beginnt einen Kommentar. Zeiten sind Zahlen mit `s` oder
-`ms` (`2s`, `0.5s`, `300ms`; ohne Einheit Sekunden).
+Eine Anweisung je Zeile, `#` beginnt einen Kommentar, auch mitten in der Zeile (ein
+Regex darf deshalb kein `#` enthalten; die `alive #<n>`-Zeilen trifft man mit `alive \S+ `).
+Zeiten sind Zahlen mit `s` oder `ms` (`2s`, `0.5s`, `300ms`; ohne Einheit Sekunden).
 
 | Anweisung | Wirkung |
 |---|---|
@@ -82,8 +83,24 @@ Eine Anweisung je Zeile, `#` beginnt einen Kommentar. Zeiten sind Zahlen mit `s`
 | `expect log <Regex> [within <Zeit>]` | im bisherigen Log muss eine Zeile passen, mit `within` darf sie noch kommen |
 | `expect nolog <Regex>` | keine geloggte Zeile darf passen |
 
-Vorlage: `tools/pcsim/scripts/smoke.txt` (Start, Ei-Auswahl, Zimmer, Zurücksetzen,
-Konsolenbefehl, Display-aus-Schlaf und Wecken).
+Vorlagen: `tools/pcsim/scripts/smoke.txt` (Start, Ei-Auswahl, Zimmer, Zurücksetzen,
+Konsolenbefehl, Display-aus-Schlaf und Wecken) und `tools/pcsim/scripts/poc4.txt` (Pflege mit
+den Tasten: Einzeldruck beim Loslassen, Ablehnungen mit Symbol, Ergebnis-Bilder, Licht im Ei,
+Blick je Druck; Kopf des Skripts nennt die Szenen).
+
+Beim Schreiben von Skripten:
+
+- `expect log` sucht im **ganzen** bisherigen Log, nicht erst ab der letzten Anweisung. Eine
+  Szene lässt sich nur über den Inhalt der Zeile von einer früheren unterscheiden: Spielminute
+  und Uhrzeit in den Regex nehmen, die Spielzeit anhalten (`cmd time speed 0`) und mit
+  `cmd time warp 1` Minute für Minute vorrücken.
+- Drücke brauchen etwa 300 ms Abstand (`wait 300ms`). Ein Druck direkt nach dem Loslassen
+  eines L+R-Griffs gehört wegen der Entprellung noch zum Griff; nach dem Griff kurz warten.
+- Ein Einzeldruck (`press`, `hold` einer Taste) zählt beim Loslassen, ein Griff mit zwei
+  Tasten (`hold L+R`) ergibt kein `L` und kein `R` ([[spec_state_machine#Halte-Erkenner]]).
+- `shot` schreibt relative Namen in den `--out`-Ordner, Standard `_build/pcsim/shots`.
+- `set` setzt in der Firmware (und damit im PC-Simulator) nur Zustandswerte des Tieres (`hp`,
+  `satt`, `fit`, `spass`, `hyg`, `rng`, `seed`), keine Balancing-Parameter.
 
 ## Bild prüfen
 

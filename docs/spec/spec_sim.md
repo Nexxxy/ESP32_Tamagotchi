@@ -285,8 +285,9 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
 - **Befehle:** `help`, `info`, `fmt`, `start`/`reset` (neues Leben), `state`,
   `get`/`set` (Werte des Tieres, `rng`, `seed`, Balancing-Parameter nach
   YAML-Pfad wie `hp.erholung`, mit den Grenzen des Schemas), `act <aktion>`
-  (Aktion ohne Menü, darunter `licht_an` jederzeit bei ausgeschaltetem Licht;
-  `abholen` erst nach `betreuung.min_dauer`; `medizin` lehnt das Tier bei
+  (Aktion ohne Menü, darunter `licht_an` jederzeit bei ausgeschaltetem Licht; im Ei
+  ist jede Aktion abgelehnt (`> err act: noch ein Ei`) außer `licht`, `licht_aus` und
+  `licht_an`; `abholen` erst nach `betreuung.min_dauer`; `medizin` lehnt das Tier bei
   starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; im
   Nachtschlaf weckt sie mit `schlaf.nacht_medizin_weckt`, dann meldet die
   Antwort `geweckt=1`), `time` (`time run <dauer> [until …] [draw <ab>]`,

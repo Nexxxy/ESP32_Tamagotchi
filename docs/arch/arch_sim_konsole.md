@@ -61,8 +61,14 @@ noch stdio.
   Schwellen in ein Wort
   (`StateBits`); ein Ereignis meldet jede Änderung. Damit kennt ein Leser jede
   Minute zwischen zwei Halten, ohne zu fragen.
-- **Aktionen und `kann`:** Neben den Menü-Aktionen kennt `act` `licht_an` (jederzeit
-  bei ausgeschaltetem Licht) und `licht_aus`; `abholen` prüft die Mindestdauer
+- **Aktionen und `kann`:** `Console::act(Action, Geschick, Index)` ist der eine Weg, auf dem
+  eine Aktion ausgeführt wird: Es prüft die Ablehnung (`Refusal`: kein Leben, noch keine
+  Spielminute, tot, Ei – dort sind nur die Lampen-Aktionen erlaubt –, dann die Regeln der
+  Aktion) und führt sie aus, ohne eine Antwortzeile zu schreiben (`ActResult`: ausgeführt,
+  Grund, geweckt, Ursache). `cmdAct` baut daraus die Antworttexte des Protokolls; die
+  Firmware ruft dieselbe Funktion für ihre Tasten auf ([[arch_spielablauf#Aktionen mit den Tasten]]).
+  Neben den Menü-Aktionen kennt `act` `licht_an` (jederzeit
+  bei ausgeschaltetem Licht) und `licht_aus`, auch im Ei; `abholen` prüft die Mindestdauer
   der Betreuung und antwortet davor mit einem Fehler. Die Buchstaben von `kann`
   bilden `Pet::can…()` ab; `E` (Licht an), `H` (Abholen möglich) und `R` (Spielen
   wäre ruhig) kommen zu den übrigen hinzu. `M` (Medizin) fehlt, solange

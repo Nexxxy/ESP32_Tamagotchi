@@ -131,16 +131,20 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    - Ei-Auswahl: R blättert weiter (Kätzchen → Hund → Eule → Kätzchen), L zurück, M
      wählt das Ei und wechselt ins Zimmer.
    - Zimmer: Das Tier lebt in Echtzeit nach den Regeln des Spielkerns (Faktor 1 nach dem
-     Start); die Brutdauer des Eis und die Stufendauern sind lang. Zum Ausprobieren stellt
+     Start); die Stufendauern sind lang. Zum Ausprobieren stellt
      `time speed <n>` einen Zeitraffer ein, `time warp <dauer>` rechnet Spielminuten ohne
-     Wartezeit, `act …` pflegt das Tier ([[arch_firmware#Konsole]]). Das Schlüpfen und die
+     Wartezeit, `act …` pflegt das Tier über die Konsole ([[arch_firmware#Konsole]]). Das Schlüpfen und die
      Entwicklung zeigen 2,1 s eine Animation; Schlaf, Krankheit, Mangel, Häufchen (höchstens 2
      im Bild), Lampe und Fenster (Tag/Nacht nach der Uhr des Spiels, Start 10:00) folgen dem
      Kern. Der Ablauf geht auch in Menü und Status-Ansicht weiter.
    - Zimmer, solange das Tier lebt: L öffnet die Status-Ansicht (vier Balken mit Icon und
      Prozent, die echten Werte des Kerns, das Thermometer nur beim kranken Tier; jede Taste führt zurück), M das
      Aktionsmenü (großes Icon mit Name, R blättert weiter, L zurück; M auf einem Eintrag
-     oder „Zurück“ führt ins Zimmer, ohne Wirkung). R tut nichts.
+     führt die Aktion aus und ins Zimmer, auf „Zurück“ nur ins Zimmer). Zählt ein Druck erst
+     beim Loslassen der Taste ([[spec_state_machine#Halte-Erkenner]]). R schaltet das Licht
+     (auch im Ei). Fressen, Baden und Medizin zeigen etwa 5 s ihr Ergebnis-Bild, eine
+     Ablehnung etwa 2 s das Kopfschütteln mit dem Symbol des Grundes; währenddessen tun die
+     Tasten nichts ([[arch_spielablauf#Aktionen mit den Tasten]]).
    - Ruhezeit: Nach `APP_IDLE_TIMEOUT_S` Sekunden ohne Taste und ohne serielle Zeile
      (Testwert 20 s) geht das Display aus, das Gerät schläft. Eine Taste weckt es (der Druck
      tut sonst nichts), ebenso eine Zeile über die serielle Schnittstelle (`wake`); danach
@@ -239,6 +243,39 @@ eine Antwortzeile bekommt. Der Test dauert einige Minuten.
 | `-ClockToleranceMs` | erlaubte Abweichung der Zeitstempel des Boards von der Uhr des Rechners über den Schlaf (Standard 3000) |
 | `-SimExe` | der Simulator; Standard: `bazel-bin\tools\sim\pflege_sim.exe`, das Skript baut ihn |
 | `-SimOnly` | nur die Simulator-Hälfte (s. o.) |
+
+Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen (die Ausgabe nennt ihn), 2 =
+debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts gesendet).
+
+#### Automatischer Test der Pflege mit den Tasten (Test PoC 4)
+
+`.\tools\ps\test-poc4.ps1` pflegt das Tier mit den (virtuellen) Tasten `>M`, `>R`, `>L` und prüft
+Ergebnis-Bilder, Ablehnungen mit Symbol, Licht und den Spielkern am Log des Boards (nur über den
+Wrapper `tools/ps/dbgmon.ps1`, kein COM-Port). Es **sendet ans Board**, deshalb startet es der
+Nutzer. Voraussetzungen: debugMonitor läuft, die Firmware ist geflasht (mit den Debug-Zeilen im
+Log: Debug-Ebene ist eingebaut), das Board gehört dem Projekt (`board: own`) und ist verbunden;
+Startuhrzeit und Seed in `h/app_config.h` müssen feste Werte sein. Der Test dauert etwa 1,5 bis 3
+Minuten.
+
+Die Spielzeit steht still (`time speed 0`), jede Spielminute kommt mit `time warp`; die
+Ergebnis-Bilder laufen in Echtzeit. An Prüfpunkten wird der Zustand des Boards (`get`, `fmt exakt`)
+Bit für Bit mit `pflege_sim --console` verglichen, das dasselbe Leben als Folge von `act …` bekommt
+(auch `act blick` je Druck, `act sauber` je Häufchen). Die Blicke zählt der Test über die
+Debug-Zeile `game: look` (mit der Standard-Balance verändert ein Blick keinen Wert). Eine Taste
+während eines Ergebnis-Bildes muss die Debug-Zeile `ui: <Taste> ignored in RESULT` hinterlassen.
+Der Einzeldruck beim Loslassen (F10) wird hier nicht geprüft: Virtuelle Tasten sind sofortige
+Drücke; er ist Teil des PC-Simulators (`tools/pcsim/scripts/poc4.txt`, [[howto_pcsim]]) und der
+Fachtests in `//tools/fw:test`.
+
+| Parameter | Bedeutung |
+|---|---|
+| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
+| `-BootTimeoutS` | Wartezeit auf die Startzeile nach dem Neustart (Standard 20 s) |
+| `-StepTimeoutS` | Wartezeit auf die Antwort eines Befehls (Standard 3 s) |
+| `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge eines Ergebnis-Bildes bzw. des Schlüpf-Bildes (Standard 600) |
+| `-SimExe` | der Simulator; Standard: `bazel-bin\tools\sim\pflege_sim.exe`, das Skript baut ihn |
+| `-SimOnly` | nur die Simulator-Hälfte: der ganze Ablauf ohne Board und ohne debugMonitor, nichts wird gesendet |
+| `-TraceFile` | hängt je gesendetem Befehl (`S <text>`) und je erwarteter Log-Zeile (`W <regex>`) eine Zeile an, in der Reihenfolge des Ablaufs |
 
 Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen (die Ausgabe nennt ihn), 2 =
 debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts gesendet).

@@ -23,7 +23,7 @@ keinen Zeichencode außerhalb von LUXEL und kein Spritesheet: Tiere, Zimmer,
 Symbole und Menüs entstehen prozedural.
 
 ```text
-src/app.cpp        Timer "frame" (50 ms): visu::tick(dt); Zustand der Screen-Maschine: visu::set.../show...()
+src/app.cpp        Timer "frame" (nach visu::nextTickMs()): visu::tick(dt); Zustand der Screen-Maschine: visu::set.../show...()
       |
 src/visu           Schnittstelle des Spiels (visu.h); einziger Code außer der HAL, der LUXEL einbindet
       |
@@ -77,7 +77,7 @@ Display-HAL (sie implementiert `luxel::SceneOutput`) binden Header aus
   `acquire` keinen Puffer, bricht `draw` ab und sendet beim nächsten Mal alles.
 - **Zeit:** `begin` bekommt die Zeit in Millisekunden und bestimmt damit die
   Phase animierter Bilder. `nextChangeMs()` nennt die Zeit bis zur nächsten
-  Änderung durch Animationen; die Firmware nutzt es noch nicht, s. [[#Takt]].
+  Änderung durch Animationen; `visu::nextTickMs()` gibt es an die Firmware weiter, s. [[#Takt]].
 
 ## `visu`
 
@@ -100,7 +100,7 @@ Anzeige ([[spec_visu]]).
   gleichen Werten tut es nichts) und startet die Animation neu, damit das neue
   Tier mit seiner eigenen Gehgeschwindigkeit läuft.
 - **Nicht unterstützt:** Was `visu` noch nicht an LUXEL anbindet (`setStage`,
-  `showAngel`, Türzettel, Symbole, die weiteren Menüs `showMenu`, Screens außer
+  `showAngel`, Türzettel, die weiteren Menüs `showMenu`, Screens außer
   `Room`, die Tierzustände außer `Idle` und `Walking` über `setPetState`), ist ein Stub: Der
   Aufruf liefert `false` und ändert nichts. Sobald es dazukommt, ändert sich nur
   `visu.cpp`. Die Regel, dass es außerhalb von LUXEL keinen Zeichencode gibt, steht
@@ -140,6 +140,15 @@ Anzeige ([[spec_visu]]).
   Blitz, Notenpaar und das Fieberthermometer. Die Werte, Häufchen (die Firmware reicht höchstens 2
   weiter) und die Lampe liefert die Firmware aus dem Spielkern ([[arch_spielablauf#Anzeige]]); `visu`
   kennt den Kern nicht.
+- **Symbol (`showSymbol`):** ein Symbol von 32 × 32 Pixeln oben rechts im Tier-Kasten des
+  Zimmers (der Grund einer Ablehnung); `buildRoom` zeichnet es nach dem Tier (das Tier füllt den
+  Kasten von unten und erreicht die Ecke nicht). Die Symbole zeichnet LUXEL (`Sym…`); für
+  `Symbol::Cross` (jede Aktion im Ei), das LUXEL noch nicht hat, baut `visu.cpp` einen
+  Platzhalter aus einem roten Rechteck und einem „X“ ([[todo#Bestellungen]]). Der Typ
+  `visu::Symbol` liegt in `src/visu/symbol.h`, damit plattformneutraler Code
+  (`src/core/ui/refusal.h`) die Symbole benennen kann, ohne LUXEL einzubinden. Das Symbol
+  gehört zum Zimmer: Die anderen Ansichten zeigen es nicht, und es bleibt, bis
+  `Symbol::None` es entfernt.
 - **Debug-Text:** `showText` zeigt eine kleine Zeile (Maßstab 1, höchstens 24 Zeichen,
   weiß auf Schwarz) unten rechts der Häufchen und unter dem Tierkasten, im Zimmer wie
   auf dem Ei-Bildschirm. Sie dient dazu, jeden Schritt am Gerät zu prüfen.
@@ -159,6 +168,7 @@ Tier zuletzt). Die Lage ist als `constexpr` im Code festgelegt und über
 | Sterne | `Star`, bis zu 4, nur in der Nacht | im Fenster, je Scheibe ein fester Versatz |
 | Häufchen | `Poop`, 0 bis 2 | unten links, (8, 192) und (56, 192), je 40 × 40 |
 | Tier | `petInBox` | Kasten (96, 40), 176 × 160 (zwei Drittel der Bildhöhe), rechts von Fenster und Häufchen |
+| Symbol | `Sym…` (LUXEL) bzw. Platzhalter | oben rechts im Tier-Kasten, (236, 44), 32 × 32; nur, solange ein Symbol gesetzt ist |
 
 Der Kasten überlappt weder Fenster (x 24 bis 87) noch Häufchen (x 8 bis 95);
 nur die Lampe (y 0 bis 63) reicht in seine Oberkante. Das Tier füllt den Kasten
@@ -169,13 +179,16 @@ nicht erreicht.
 ## Takt
 
 LUXEL kann sagen, wann es wieder etwas zu zeichnen gibt (`nextChangeMs`); `visu::nextTickMs()` gibt das
-weiter (0 nach jedem `set…`/`show…`, sonst die Zeit bis zur nächsten Änderung, höchstens 250 ms). Die
-Anbindung an den Scheduler ([[spec_sched]]) ist noch nicht gebaut. Bis dahin
-zeichnet ein **App-Timer** „frame“ (`src/app.cpp`) im festen Takt von 50 ms
-(`kFrameMs`, rund 20 Bilder je Sekunde): Er misst die echte vergangene Zeit
+weiter (0 nach jedem `set…`/`show…`, sonst die Zeit bis zur nächsten Änderung, höchstens 250 ms). Der
+**App-Timer** „frame“ (`src/app.cpp`, Scheduler [[spec_sched]]) folgt dem: Er ist
+einmalig und stellt sich nach jedem Schritt mit `restart(g_frameTimer, visu::nextTickMs())`
+neu (ein einmaliger Timer darf sich im eigenen Rückruf neu stellen, 0 ms läuft im nächsten
+`run()`). Jede Stelle, die `visu::set…`/`show…`/`invalidate` ruft, ruft danach `kickFrame()`
+(Frame-Timer auf 0 ms), damit der nächste Schritt sofort kommt statt erst nach der
+gerade laufenden Wartezeit. Der Schritt misst die echte vergangene Zeit
 seit dem letzten Lauf, behält den Rest unter einer Millisekunde und ruft
 `visu::tick(dtMs)`. Die Bibliothek verlangt für `update` höchstens 256 ms je
-Schritt; bei 50 ms Takt ist das nur nach einem sehr langen Rückruf in Gefahr.
+Schritt; die Grenze von 250 ms in `nextTickMs()` hält sie ein.
 Hat sich seit dem letzten Bild nichts geändert, sendet `tick` nichts und liefert
 `false`. Der Timer zählt die gesendeten Bilder und die längste Dauer eines Takts
 für die Sekundenzeile ([[arch_firmware#Log-Zeilen]]). Solange das Display aus ist, hält

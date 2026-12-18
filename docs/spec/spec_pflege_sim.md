@@ -71,7 +71,7 @@ Reihenfolge:
 | `betreuung` | Mindest- und Höchstdauer, Modus, Abbau, Untergrenzen für Satt, Fitness und Spaß (s. u.) |
 | `allein` | Allein-Schutz: `ab`, `hp_verlust`, `hp_boden`, `max_pro_tag` (s. u.) |
 | `start` | Startwerte nach dem Schlüpfen: HP, Satt, Fitness, Spaß, Hygiene |
-| `alter` | `ei_min`, `ei_max`, dazu je Stufe `baby`, `kind`, `jugend`, `erwachsen`, `alt` die Schlüssel `dauer`, `hunger`, `spieltrieb`, `krankheit`, `portion`, `haeufchen`, `hygiene` |
+| `alter` | `ei_min`, `ei_max` (Brutdauer des Eis in Minuten, im Schema ab 1 in 1er-Schritten), dazu je Stufe `baby`, `kind`, `jugend`, `erwachsen`, `alt` die Schlüssel `dauer`, `hunger`, `spieltrieb`, `krankheit`, `portion`, `haeufchen`, `hygiene` |
 | `auswertung` | Schwellen, ab denen ein Bedarf zählt: `bedarf_satt`, `bedarf_spass`, `bedarf_hygiene` |
 | `profile` | die Kinder-Profile `aktiv`, `normal`, `faul` mit identischem Schlüsselsatz |
 
@@ -161,7 +161,10 @@ sind `hp.verhungern_unter` (Satt), `hp.langeweile_unter` (Spaß) und
 Reihenfolge der Pflege Baden, Füttern, Spielen) und `-1`, wenn die Medizin
 geht; `canMedicine()` ist dann falsch. Der Grund wird aus den aktuellen Werten
 gerechnet, nicht aus dem Stand der letzten Minute: Eine Aktion zwischen zwei
-Minuten (z. B. Füttern) hebt die Ablehnung sofort auf. Die Konsole meldet den
+Minuten (z. B. Füttern) hebt die Ablehnung sofort auf. Ebenso liest `Pet::deficitNow(c)`
+den Mangel `c` aus den aktuellen Werten mit denselben Schwellen wie der Minuten-Schritt
+(im Ei und vor der ersten Minute `false`); das Bild des Tieres am Gerät nutzt es
+([[spec_state_machine#Vom Spielkern zum Bild]]). Die Konsole meldet den
 Grund als Statusfeld `medizin_grund` und als Zustandsbit 26; `act medizin`
 antwortet mit `> err act: medizin: abgelehnt (<grund>)`
 ([[spec_sim#Konsolen-Protokoll]]).
@@ -208,6 +211,10 @@ schläft in der Schonzeit von selbst wieder ein.
 - **Licht aus** geht von `licht_aus_ab` bis `taghell_ab` (das Fenster darf über
   Mitternacht gehen). Einschlafen kann das Tier nur in der Schonzeit; Licht aus
   nach deren Ende lässt es nicht einschlafen.
+- **Im Ei** ist die Lampe schaltbar wie sonst (die Konsole nimmt `act licht`,
+  `licht_aus` und `licht_an` im Ei an, alle anderen Aktionen lehnt sie ab); das Ei
+  merkt nichts, nach dem Schlupf wirkt der Lampenzustand auf das Tier. Um
+  `taghell_ab` geht die Lampe auch im Ei von selbst an.
 
 ### Betreuung
 
