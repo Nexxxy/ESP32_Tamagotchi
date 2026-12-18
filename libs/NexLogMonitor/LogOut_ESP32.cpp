@@ -29,6 +29,7 @@ void LogOut_ESP32::setColor(color_t color)
         case CYAN  : x = '6'; break;
         case WHITE  : x = '7'; break;
         case STD   : x = '9'; break;
+        default    : x = '9'; break;  // unknown value: default color (also keeps -Wmaybe-uninitialized quiet)
     }
 
     this->hwSerialHandle->print("\033[0;3");
