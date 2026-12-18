@@ -149,6 +149,7 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `bz build //tools/sim:hello` | `bazel-bin/tools/sim/hello.exe` (PC-Programm) |
   | `bz run //tools/sim:hello` | startet das PC-Programm |
   | `bz run //tools/pcsim:tamasim` | PC-Simulator der Firmware mit Fenster; `'--' --headless --script <Datei>` ohne Fenster ([[howto_pcsim]]) |
+  | `bz build //src:image --//libs/LUXEL:pet_detail=<1\|2\|3>` | Feinheit der gezeichneten Tiere (Standard 2); die Einstellung gilt für jedes Ziel, auch `//tools/pcsim:tamasim` und `//src:flash` (das Flag vor das `'--'`), [[arch_visu]] |
   | `bz run //tools/pcsim:pixelcheck` | vergleicht ein Simulator-Bild mit dem direkt über `visu`/LUXEL gerenderten ([[arch_pcsim#Bildvergleich]]) |
   | `bz build //src:app_pc`, `//src/hal:hal_pc`, `//libs/NexLogMonitor:NexLogMonitor_host` | Bausteine des Simulators, nur PC (`HOST_ONLY`); unter der Standard-Plattform inert |
   | `bz build //src:firmware` | `bazel-bin/src/firmware.elf`, `firmware.map` |

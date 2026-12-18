@@ -6,6 +6,25 @@
 # host_cc_binary, for the PC. API description: API.md in this folder.
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load(":pet_detail.bzl", "pet_detail")
+
+# Fineness of the pet drawing, a build setting (see pet_detail.bzl):
+#   bz build //src:image --//libs/LUXEL:pet_detail=1       classic 25x20 pets
+#   bz build //src:image --//libs/LUXEL:pet_detail=3       three times as fine
+# Default 2. The same value applies to the firmware and to the PC programs (tamasim, tests).
+pet_detail(
+    name = "pet_detail",
+    build_setting_default = "2",
+    visibility = ["//visibility:public"],
+)
+
+[
+    config_setting(
+        name = "pet_detail_" + n,
+        flag_values = {":pet_detail": n},
+    )
+    for n in ("1", "2", "3")
+]
 
 cc_library(
     name = "LUXEL",
@@ -14,6 +33,15 @@ cc_library(
         "LUXEL/*.h",
         "examples/pet_blit.h",
     ]),
+    # The define reaches every target that includes LUXEL/PetCanvas.h through this library.
+    defines = select(
+        {
+            ":pet_detail_1": ["LUXEL_PET_DETAIL=1"],
+            ":pet_detail_2": ["LUXEL_PET_DETAIL=2"],
+            ":pet_detail_3": ["LUXEL_PET_DETAIL=3"],
+        },
+        no_match_error = "--//libs/LUXEL:pet_detail must be 1, 2 or 3",
+    ),
     copts = ["-std=gnu++17"],
     includes = [
         ".",

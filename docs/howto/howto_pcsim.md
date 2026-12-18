@@ -20,6 +20,23 @@ MSYS2-GCC aus [[howto_setup]]. Die vollständige Optionsliste steht im Kopf von
    Exit-Code 0 heißt: Alle Prüfungen hielten.
 3. Hilfe: `bz run //tools/pcsim:tamasim '--' --help`.
 
+## Feinheit der Tiere wählen
+
+Wie fein die Tiere gezeichnet werden, stellt die Bazel-Einstellung `pet_detail` ein
+(1 grob wie ursprünglich, 2 Standard, 3 am feinsten; [[arch_visu]]). Sie steht **vor**
+dem `'--'`, Optionen des Simulators dahinter:
+
+```powershell
+bz run //tools/pcsim:tamasim --//libs/LUXEL:pet_detail=1
+bz run //tools/pcsim:tamasim --//libs/LUXEL:pet_detail=3 '--' --headless --script tools/pcsim/scripts/smoke.txt
+```
+
+Jeder Wert baut in eine eigene Konfiguration; der erste Lauf mit einem neuen Wert
+übersetzt LUXEL und den Simulator neu, der Wechsel zurück geht schnell. Dasselbe Flag
+braucht das Flashen (`bz run //src:flash --//libs/LUXEL:pet_detail=1 '--' --port COM6`),
+sonst wird das Image mit dem Standard gebaut. Ein Screenshot hat bei jedem Wert 280 × 240
+Pixel; `pixelcheck` vergleicht immer mit dem Bild, das zum selben Wert gebaut wurde.
+
 ## Tasten und Konsole
 
 | Eingabe | Wirkung |

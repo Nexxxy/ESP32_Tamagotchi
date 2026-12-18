@@ -8,8 +8,10 @@ namespace luxel {
 
 namespace {
 
+constexpr int S = PetCanvas::kDetail;  // canvas pixels per logical pixel (the effects are placed on the 25x20 grid)
 constexpr int W = PetCanvas::kWidth;
 constexpr int H = PetCanvas::kHeight;
+constexpr int LW = PetCanvas::kLogicalWidth;
 constexpr uint8_t kNoGroup = 0xFF;
 
 // Fixed colors for accessories and egg (palette from kPalFx).
@@ -51,60 +53,112 @@ constexpr StateDef kStates[] = {
 };
 static_assert(sizeof(kStates) / sizeof(kStates[0]) == static_cast<size_t>(PetState::Count), "kStates");
 
-// Accessories as character patterns: '.' free, otherwise color.
-void sprite(uint8_t* pixels, bool mirror, int x, int y, const char* const* rows, int n) {
-    for (int j = 0; j < n; ++j) {
-        for (int i = 0; rows[j][i] != '\0'; ++i) {
-            uint8_t c = 0;
-            switch (rows[j][i]) {
-                case 'w':
-                    c = kFxWhite;
-                    break;
-                case 'k':
-                    c = kFxDark;
-                    break;
-                case 'r':
-                    c = kFxRed;
-                    break;
-                case 'y':
-                    c = kFxYellow;
-                    break;
-                case 'b':
-                    c = kFxBlue;
-                    break;
-                case 'n':
-                    c = kFxBrown;
-                    break;
-                case 'g':
-                    c = kFxGray;
-                    break;
-                default:
-                    break;
+// Accessories as character patterns: '.' free, otherwise color. A sprite is drawn with its top-left corner
+// at a logical pixel (the 25x20 grid of the modelling); `k` canvas pixels per character: the classic
+// patterns (drawn for 25x20) are enlarged by the detail, hand-redrawn finer patterns (detail 2) use k = 1.
+struct Sprite {
+    const char* const* rows;
+    int n;
+    int k;
+};
+
+constexpr uint8_t spriteColor(char ch) {
+    switch (ch) {
+        case 'w':
+            return kFxWhite;
+        case 'k':
+            return kFxDark;
+        case 'r':
+            return kFxRed;
+        case 'y':
+            return kFxYellow;
+        case 'b':
+            return kFxBlue;
+        case 'n':
+            return kFxBrown;
+        case 'g':
+            return kFxGray;
+        default:
+            return 0;
+    }
+}
+
+// Calls f(canvasX, canvasY, color) for every pixel of the sprite (not mirrored).
+template <class F>
+void forSprite(const Sprite& sp, int x, int y, F&& f) {
+    for (int j = 0; j < sp.n; ++j) {
+        for (int i = 0; sp.rows[j][i] != '\0'; ++i) {
+            const uint8_t c = spriteColor(sp.rows[j][i]);
+            if (c == 0) continue;
+            for (int sj = 0; sj < sp.k; ++sj) {
+                for (int si = 0; si < sp.k; ++si) f(x * S + i * sp.k + si, y * S + j * sp.k + sj, c);
             }
-            const int px = mirror ? (W - 1 - (x + i)) : (x + i);
-            // Letter-like accessories (Z) are not mirrored internally: keep the column order within the sprite.
-            if (c != 0 && px >= 0 && px < W && y + j >= 0 && y + j < H) pixels[(y + j) * W + px] = c;
         }
     }
 }
 
-const char* const kZ[] = {"wwww", "..w.", ".w..", "wwww"};
-const char* const kHeart[] = {"r.r", "rrr", ".r."};
-const char* const kDrop[] = {".b", "bb"};
-const char* const kBubble[] = {".w.", "w.w", ".w."};
-const char* const kSpark[] = {".y.", "ywy", ".y."};
-const char* const kDots[] = {"w.w.w"};
-const char* const kPill[] = {"rw"};
-const char* const kHalo[] = {".yyy.", "y...y", ".yyy."};
-const char* const kFoodFish[] = {"b.bb.", ".bbkb", "b.bb."};
-const char* const kFoodBone[] = {"w...w", "wwwww", "w...w"};
-const char* const kFoodCake[] = {"..r..", "wwwww", "nnnnn"};
-const char* const kBowl[] = {"rrrrrr", ".rrrr."};
-const char* const kThought[] = {".wwwwwww.", "w.......w", "w.......w", "w.......w", ".wwwwwww."};
+void sprite(uint8_t* pixels, bool mirror, int x, int y, const Sprite& sp) {
+    forSprite(sp, x, y, [&](int cx, int cy, uint8_t c) {
+        // Letter-like accessories (Z) are not mirrored internally: keep the column order within the sprite.
+        const int px = mirror ? (W - 1 - cx) : cx;
+        if (px >= 0 && px < W && cy >= 0 && cy < H) pixels[cy * W + px] = c;
+    });
+}
 
-const char* const* foodRows(Food f) {
+#define LUXEL_SPRITE(classic, fine) \
+    (S == 2 ? Sprite{fine, static_cast<int>(sizeof(fine) / sizeof(fine[0])), 1} : Sprite{classic, static_cast<int>(sizeof(classic) / sizeof(classic[0])), S})
+
+// Classic patterns (25x20 grid) and their finer redrawn versions for detail 2.
+const char* const kZ1[] = {"wwww", "..w.", ".w..", "wwww"};
+const char* const kZ2[] = {"wwwwwwww", "......ww", ".....ww.", "....ww..", "...ww...", "..ww....", ".ww.....", "wwwwwwww"};
+const char* const kHeart1[] = {"r.r", "rrr", ".r."};
+const char* const kHeart2[] = {"rr..rr", "rrrrrr", "rrrrrr", ".rrrr.", "..rr..", "......"};
+const char* const kDrop1[] = {".b", "bb"};
+const char* const kDrop2[] = {"...b", "..bb", ".bbb", "bbbb"};
+const char* const kBubble1[] = {".w.", "w.w", ".w."};
+const char* const kBubble2[] = {".wwww.", "w....w", "w....w", "w....w", "w....w", ".wwww."};
+const char* const kSpark1[] = {".y.", "ywy", ".y."};
+const char* const kSpark2[] = {"..yy..", "..yy..", "yywwyy", "yywwyy", "..yy..", "..yy.."};
+const char* const kDots1[] = {"w.w.w"};
+const char* const kDots2[] = {"ww..ww..ww", "ww..ww..ww"};
+const char* const kPill1[] = {"rw"};
+const char* const kPill2[] = {"rrww", "rrww"};
+const char* const kHalo1[] = {".yyy.", "y...y", ".yyy."};
+const char* const kHalo2[] = {"..yyyyyy..", ".yy....yy.", "yy......yy", "yy......yy", ".yy....yy.", "..yyyyyy.."};
+const char* const kFoodFish1[] = {"b.bb.", ".bbkb", "b.bb."};
+const char* const kFoodFish2[] = {"b...bbbb..", "bb.bbbbbb.", ".bbbbbbkbb", ".bbbbbbbbb", "bb.bbbbbb.", "b...bbbb.."};
+const char* const kFoodBone1[] = {"w...w", "wwwww", "w...w"};
+const char* const kFoodBone2[] = {".w......w.", "ww......ww", "wwwwwwwwww", "wwwwwwwwww", "ww......ww", ".w......w."};
+const char* const kFoodCake1[] = {"..r..", "wwwww", "nnnnn"};
+const char* const kFoodCake2[] = {"....rr....", "....rr....", "wwwwwwwwww", "wwwwwwwwww", "nnnnnnnnnn", ".nnnnnnnn."};
+const char* const kBowl1[] = {"rrrrrr", ".rrrr."};
+const char* const kBowl2[] = {"rrrrrrrrrrrr", "rrrrrrrrrrrr", ".rrrrrrrrrr.", "..rrrrrrrr.."};
+const char* const kThought1[] = {".wwwwwww.", "w.......w", "w.......w", "w.......w", ".wwwwwww."};
+const char* const kThought2[] = {"...wwwwwwwwwwww...", ".ww............ww.", "ww..............ww", "w................w", "w................w",
+                                 "w................w", "w................w", "ww..............ww", ".ww............ww.", "...wwwwwwwwwwww..."};
+const char* const kWing1[] = {"ww....", "wwww..", ".wwww.", "..wwww", "...ww."};
+const char* const kWing2[] = {"ww..........", "wwww........", "wwwwww......", ".wwwwwww....", "..wwwwwww...",
+                              "...wwwwwwww.", "....wwwwwww.", ".....wwwww..", "......www...", "............"};
+
+const Sprite kZ = LUXEL_SPRITE(kZ1, kZ2);
+const Sprite kHeart = LUXEL_SPRITE(kHeart1, kHeart2);
+const Sprite kDrop = LUXEL_SPRITE(kDrop1, kDrop2);
+const Sprite kBubble = LUXEL_SPRITE(kBubble1, kBubble2);
+const Sprite kSpark = LUXEL_SPRITE(kSpark1, kSpark2);
+const Sprite kDots = LUXEL_SPRITE(kDots1, kDots2);
+const Sprite kPill = LUXEL_SPRITE(kPill1, kPill2);
+const Sprite kHalo = LUXEL_SPRITE(kHalo1, kHalo2);
+const Sprite kFoodFish = LUXEL_SPRITE(kFoodFish1, kFoodFish2);
+const Sprite kFoodBone = LUXEL_SPRITE(kFoodBone1, kFoodBone2);
+const Sprite kFoodCake = LUXEL_SPRITE(kFoodCake1, kFoodCake2);
+const Sprite kBowl = LUXEL_SPRITE(kBowl1, kBowl2);
+const Sprite kThought = LUXEL_SPRITE(kThought1, kThought2);
+const Sprite kWing = LUXEL_SPRITE(kWing1, kWing2);
+
+const Sprite& foodSprite(Food f) {
     return f == Food::Bone ? kFoodBone : (f == Food::Cake ? kFoodCake : kFoodFish);
 }
+
 
 uint16_t mix565(uint16_t c, Rgb t, int k256) {
     int r = ((c >> 11) & 31) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
@@ -326,37 +380,44 @@ void Creature::refreshPalette() {
 
 PetRect Creature::eggBounds() const {
     const int x = fxFloor(posX_), y = fxFloor(posY_);
-    return PetRect{static_cast<int16_t>(x - 7), static_cast<int16_t>(y - 15), 15, 16};
+    return PetRect{static_cast<int16_t>((x - 7) * S), static_cast<int16_t>((y - 15) * S), static_cast<int16_t>(15 * S),
+                   static_cast<int16_t>(16 * S)};
 }
 
 void Creature::renderEgg(PetCanvas& canvas) {
     const int ph = statePhase();
-    const fx cx = posX_;
+    const fx cx = posX_;  // logical units
     const fx cy = posY_ - 13 * kFxOne / 2;
     int angle = 0;
     if (state_ == PetState::Lying) angle = ph ? 12 : -12;
     if (state_ == PetState::Hatching && ph == 1) angle = 8;
     const bool open = state_ == PetState::Hatching && ph == 2;
-    const int split = fxFloor(cy);  // break line
+    const int split = fxFloor(cy);  // break line (logical)
 
     const RasterTarget target{canvas.pixels, group_, W, H};
-    raster::ellipseRot(W, H, cx, posY_, 6 * kFxOne, kFxOne, 0,
+    raster::ellipseRot(W, H, cx * S, posY_ * S, 6 * kFxOne * S, kFxOne * S, 0,
                        [&](int x, int y, int, int) { raster::put(target, x, y, kPalGroundShadow, kNoGroup); });
     auto shell = [&](int x, int y, int nx, int ny) {
         int yy = y;
         if (open) {
-            const int zig = (x & 1);
-            if (y < split + zig) yy = y - 3;  // lid lifted off
+            const int zig = ((x / S) & 1) * S;  // teeth of one logical pixel
+            if (y < split * S + zig) yy = y - 3 * S;  // lid lifted off
         }
         const uint8_t c = (nx * 110 + ny * 228) / 256 > 120 ? kFxShellShadow : kFxShell;
         raster::put(target, x, yy, c, static_cast<uint8_t>(PartGroup::Body));
     };
     // Two ellipses: wide at the bottom, narrower at the top.
-    raster::ellipseRot(W, H, cx, cy + kFxOne, 5 * kFxOne, 11 * kFxOne / 2, angle, shell);
-    raster::ellipseRot(W, H, cx, cy - kFxOne, 4 * kFxOne, 11 * kFxOne / 2, angle, shell);
+    raster::ellipseRot(W, H, cx * S, (cy + kFxOne) * S, 5 * kFxOne * S, 11 * kFxOne * S / 2, angle, shell);
+    raster::ellipseRot(W, H, cx * S, (cy - kFxOne) * S, 4 * kFxOne * S, 11 * kFxOne * S / 2, angle, shell);
 
-    auto dot = [&](int x, int y, uint8_t c) {
-        if (x >= 0 && y >= 0 && x < W && y < H && group_[y * W + x] != kNoGroup) canvas.pixels[y * W + x] = c;
+    // One logical pixel (S x S canvas pixels), only on the shell.
+    auto dot = [&](int lx, int ly, uint8_t c) {
+        for (int j = 0; j < S; ++j) {
+            for (int i = 0; i < S; ++i) {
+                const int x = lx * S + i, y = ly * S + j;
+                if (x >= 0 && y >= 0 && x < W && y < H && group_[y * W + x] != kNoGroup) canvas.pixels[y * W + x] = c;
+            }
+        }
     };
     const int ox = fxFloor(cx), oy = fxFloor(cy);
     const uint32_t seed = dna_.seed;
@@ -371,8 +432,8 @@ void Creature::renderEgg(PetCanvas& canvas) {
     }
     if (open) {
         // Gap: dark, with two eyes inside.
-        for (int x = ox - 4; x <= ox + 4; ++x) {
-            for (int y = split - 3; y <= split; ++y) {
+        for (int y = (split - 3) * S; y < (split + 1) * S; ++y) {
+            for (int x = (ox - 4) * S; x < (ox + 5) * S; ++x) {
                 if (x < 0 || y < 0 || x >= W || y >= H) continue;
                 canvas.pixels[y * W + x] = kFxDark;
                 group_[y * W + x] = static_cast<uint8_t>(PartGroup::Body);
@@ -389,18 +450,12 @@ void Creature::drawBehind(PetCanvas& canvas, fx ox, fx oy, bool mirror) {
     const int flap = statePhase() & 1;
     const int bx = fxFloor(ox + anatomy_.bodyCx - anatomy_.bodyRx / 2);
     const int by = fxFloor(oy + anatomy_.bodyCy - anatomy_.bodyRy) - 1 + flap;
-    static const char* const kWing[] = {"ww....", "wwww..", ".wwww.", "..wwww", "...ww."};
-    for (int j = 0; j < 5; ++j) {
-        for (int i = 0; i < 6; ++i) {
-            if (kWing[j][i] != 'w') continue;
-            int x = bx - 5 + i;
-            const int y = by - 2 + j;
-            if (mirror) x = W - 1 - x;
-            if (x < 0 || y < 0 || x >= W || y >= H || group_[y * W + x] != kNoGroup) continue;
-            canvas.pixels[y * W + x] = kFxWhite;
-            group_[y * W + x] = static_cast<uint8_t>(PartGroup::EarFar);
-        }
-    }
+    forSprite(kWing, bx - 5, by - 2, [&](int cx, int cy, uint8_t) {
+        const int x = mirror ? W - 1 - cx : cx;
+        if (x < 0 || cy < 0 || x >= W || cy >= H || group_[cy * W + x] != kNoGroup) return;
+        canvas.pixels[cy * W + x] = kFxWhite;
+        group_[cy * W + x] = static_cast<uint8_t>(PartGroup::EarFar);
+    });
 }
 
 void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx oy, bool mirror) {
@@ -409,6 +464,7 @@ void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
     const Part& hp = anatomy_.parts[headPart(anatomy_)];
     fx wx, wy;
     Skeleton::toWorld(world[hp.bone], hp.p[0], hp.p[1], wx, wy);
+    // Positions in logical pixels (the 25x20 grid); sprites and blocks scale them to the canvas.
     const int hx = fxFloor(ox + wx), hy = fxFloor(oy + wy);
     const int rx = fxFloor(hp.p[2] + kFxHalf), ry = fxFloor(hp.p[3] + kFxHalf);
     const bool bird = speciesDef(dna_.species).family == SkeletonFamily::Bird;
@@ -416,20 +472,31 @@ void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
     const int my = hy + ry / 2;
     const int top = hy - ry;
     uint8_t* out = canvas.pixels;
-    auto put = [&](int x, int y, const char* const* rows, int n) { sprite(out, mirror, x, y, rows, n); };
-    auto pixel = [&](int x, int y, uint8_t c) {
-        if (mirror) x = W - 1 - x;
-        if (x >= 0 && y >= 0 && x < W && y < H) out[y * W + x] = c;
+    auto put = [&](int x, int y, const Sprite& sp, int rows) {
+        Sprite part = sp;  // `rows` = number of classic rows to show (the food sprite while eating)
+        if (rows < part.n / (part.k == 1 ? S : 1)) part.n = rows * (part.k == 1 ? S : 1);
+        sprite(out, mirror, x, y, part);
+    };
+    auto putAll = [&](int x, int y, const Sprite& sp) { sprite(out, mirror, x, y, sp); };
+    // One logical pixel (S x S canvas pixels).
+    auto pixel = [&](int lx, int ly, uint8_t c) {
+        for (int j = 0; j < S; ++j) {
+            for (int i = 0; i < S; ++i) {
+                const int cx = lx * S + i, y = ly * S + j;
+                const int x = mirror ? W - 1 - cx : cx;
+                if (x >= 0 && y >= 0 && x < W && y < H) out[y * W + x] = c;
+            }
+        }
     };
     const int ground = fxFloor(posY_);
 
     switch (state_) {
         case PetState::Sleeping:
-            put(pvMin(hx + 1, W - 4), pvMax(top - 4 - ph, 0), kZ, 4);
-            if (ph) put(pvMin(hx + 6, W - 4), pvMax(top - 9, 0), kZ, 4);
+            putAll(pvMin(hx + 1, LW - 4), pvMax(top - 4 - ph, 0), kZ);
+            if (ph) putAll(pvMin(hx + 6, LW - 4), pvMax(top - 9, 0), kZ);
             break;
         case PetState::Sick:
-            put(hx - rx - 1, pvMax(top + ph, 0), kDrop, 2);
+            putAll(hx - rx - 1, pvMax(top + ph, 0), kDrop);
             break;
         case PetState::Tired:
         case PetState::WakingUp:
@@ -441,43 +508,48 @@ void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
             }
             break;
         case PetState::Bored:
-            if (ph) put(pvMin(hx, W - 5), pvMax(top - 2, 0), kDots, 1);
+            if (ph) putAll(pvMin(hx, LW - 5), pvMax(top - 2, 0), kDots);
             break;
         case PetState::Hungry: {
-            const int bx = pvMin(hx + 1, W - 9), by = pvMax(top - 6, 0);
-            put(bx, by, kThought, 5);
-            put(bx + 2, by + 1, foodRows(food_), 3);
+            const int bx = pvMin(hx + 1, LW - 9), by = pvMax(top - 6, 0);
+            putAll(bx, by, kThought);
+            putAll(bx + 2, by + 1, foodSprite(food_));
             pixel(bx + 1, by + 5 + ph, kFxWhite);
             break;
         }
         case PetState::Eating: {
-            const int bx = pvMin(mx - 1, W - 6);
-            put(bx, ground - 2, kBowl, 2);
-            // Second phase: a part has been eaten.
-            put(bx, ground - 5 + ph, foodRows(food_), ph ? 2 : 3);
+            const int bx = pvMin(mx - 1, LW - 6);
+            putAll(bx, ground - 2, kBowl);
+            // Second phase: a part has been eaten (the classic food has 3 rows, then 2).
+            put(bx, ground - 5 + ph, foodSprite(food_), ph ? 2 : 3);
             break;
         }
         case PetState::Happy:
-            put(pvMin(hx + 3, W - 3), pvMax(top - 3 - ph, 0), kHeart, 3);
-            if (ph) put(pvMax(hx - rx - 3, 0), pvMax(top - 1, 0), kHeart, 3);
+            putAll(pvMin(hx + 3, LW - 3), pvMax(top - 3 - ph, 0), kHeart);
+            if (ph) putAll(pvMax(hx - rx - 3, 0), pvMax(top - 1, 0), kHeart);
             break;
         case PetState::TakingPill:
-            if (ph == 0) put(pvMin(mx + 3, W - 2), my - 1, kPill, 1);
-            if (ph == 1) put(pvMin(mx, W - 2), my, kPill, 1);
-            if (ph == 2) put(pvMin(hx + 3, W - 3), pvMax(top - 3, 0), kHeart, 3);
+            if (ph == 0) putAll(pvMin(mx + 3, LW - 2), my - 1, kPill);
+            if (ph == 1) putAll(pvMin(mx, LW - 2), my, kPill);
+            if (ph == 2) putAll(pvMin(hx + 3, LW - 3), pvMax(top - 3, 0), kHeart);
             break;
         case PetState::Bathing: {
             // Tub across the bottom rows, soap bubbles.
             for (int y = ground - 4; y <= ground; ++y) {
-                for (int x = 3; x < W - 3; ++x) {
+                for (int x = 3; x < LW - 3; ++x) {
                     const bool rim = y == ground - 4;
-                    if (y == ground && (x == 3 || x == W - 4)) continue;
-                    out[y * W + x] = rim ? kFxWhite : kFxBlue;
+                    if (y == ground && (x == 3 || x == LW - 4)) continue;
+                    for (int j = 0; j < S; ++j) {
+                        for (int i = 0; i < S; ++i) {
+                            const int cx = x * S + i, cy = y * S + j;
+                            if (cx >= 0 && cy >= 0 && cx < W && cy < H) out[cy * W + cx] = rim ? kFxWhite : kFxBlue;
+                        }
+                    }
                 }
             }
-            put(3, ground - 7 - ph, kBubble, 3);
-            put(W - 7, ground - 9 + ph, kBubble, 3);
-            pixel(W - 4, ground - 12 + ph, kFxWhite);
+            putAll(3, ground - 7 - ph, kBubble);
+            putAll(LW - 7, ground - 9 + ph, kBubble);
+            pixel(LW - 4, ground - 12 + ph, kFxWhite);
             break;
         }
         case PetState::Evolving:
@@ -489,15 +561,15 @@ void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
                     }
                 }
             } else {
-                put(1, 3 + ph, kSpark, 3);
-                put(W - 5, 1 + ph, kSpark, 3);
-                put(W - 4, ground - 5 - ph, kSpark, 3);
-                put(2, ground - 4, kSpark, 3);
+                putAll(1, 3 + ph, kSpark);
+                putAll(LW - 5, 1 + ph, kSpark);
+                putAll(LW - 4, ground - 5 - ph, kSpark);
+                putAll(2, ground - 4, kSpark);
             }
             break;
         case PetState::Angel:
         case PetState::Ascending:
-            put(hx - 2, pvMax(top - 3, 0), kHalo, 3);
+            putAll(hx - 2, pvMax(top - 3, 0), kHalo);
             break;
         default:
             break;
