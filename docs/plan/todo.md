@@ -40,6 +40,7 @@ Durchgeplante, noch offene Vorhaben aus den aufgelösten Plan-Notes; der alte St
 - `[Vorhaben]` **Game-Core-Loop PoC 4 – Aktionen über die Tasten:** Aktionsmenü wirkt auf den Kern (Spielen `play`, Füttern mit der Mahlzeit der Art, Sauber machen `clean`, Baden, Medizin; vorher `can…`, sonst Ablehnung `PET_REFUSE`), Ergebnis-Bild, R im Zimmer für das Licht (Ablehnung „noch Tag“), jeder Tastendruck als Blick (`noteLook`), einzelner Druck erst beim Loslassen (F10), Test `test-poc4.ps1`. Offene Fragen: Y5, Y6, Y8 in [[open-questions]] ([[spec_state_machine]], [[konzept_spiel_bedienung]]).
 - `[Vorhaben]` **Game-Core-Loop PoC 5 – Untermenüs und Betreuung:** Futter-Menü mit Fisch bzw. Knochen, Kuchen (`kuchen_ab_hp`) und Zurück; Betreuung mit Nachfrage, Mindestdauer, Abholen mit Sperrcode L, R, M und Ende nach 8 h; Test `test-poc5.ps1` ([[konzept_spiel_bedienung#Futter-Menü]], [[konzept_spiel_bedienung#Betreuung und Sperrcode]]).
 - `[Vorhaben]` **Tier-Detail am Gerät prüfen und verfeinern (LUXEL):** mit dem Standard `pet_detail=2` flashen und `max_frame_us` sowie den freien Heap im Log ansehen; bei Bedarf `--//libs/LUXEL:pet_detail=1` ([[arch_visu]]). Offen: Rumpf und Beine in Schritten des feinen Rasters bewegen (die Gang-Anpassung rechnet bisher mit Schritten des logischen Rasters); feinere Zeichnung von Brillen-Rahmen und Kleidungsmustern bei S ≥ 2; eigene Zeichnung der Augen und Effekte für S = 3.
+- `[Vorhaben]` **Frame-Timer nach `visu::nextTickMs()` (Core-Entwickler, `src/app.cpp`):** `frameTick` rechnet mit der echten vergangenen Zeit und ruft `visu::tick(dtMs)`; statt `g_sched.every(kFrameMs, …)` soll er sich nach jedem `tick` mit `g_sched.after(visu::nextTickMs(), …)` neu aufziehen und nach jedem `visu::set…`/`visu::show…` sofort ticken (0 ms). Der Takt entfällt dann für stehende Bilder ([[arch_visu#Takt]]).
 - `[Aufräumen]` **Code auf Englisch umstellen** (eigener Task): Bezeichner, Parameter, Funktionsnamen und Kommentare in `src/`, `tools/`, Bazel-Regeln, PowerShell- und Python-Skripten englisch. Ausgenommen: Parameter-Pfade aus `tools/sim/schema/params.json` bzw. `sim-config.yml` und Texte, die Menschen lesen (Anzeige, Log- und Hilfetexte). Abnahme: Build grün, `bz run //tools/sim:test` grün mit unveränderten Hashes ([[decisions]]).
 
 ## Bestellungen
@@ -53,14 +54,7 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-- offen — Die Menü-Icons des Aktionsmenüs (`MENU_PLAY` … `MENU_BACK`, heute 48 px) sind am Gerät zu klein; gewünscht ist etwa die dreifache Größe (rund 144 px). Wie LUXEL das löst, entscheidet der Grafik-Entwickler. Bis dahin ein 144-px-Rahmen mit dem 48-px-Icon als Platzhalter in `src/visu`.
-- offen — Geist je Art (`CAT_GHOST`, `DOG_GHOST`, `OWL_GHOST`), bis dahin ein Platzhalter in `src/visu` ([[konzept_spiel_grafik#Geist]]).
-- offen — Zustand „schmutzig“ am Tier (`<ART>_<STUFE>_DIRTY`), bis dahin ein Platzhalter.
-- offen — Animation für das Fenster im Zimmer (die Lampe bleibt ein stehendes Bild).
-- offen — Anbindung an den Scheduler nach `nextChangeMs()` statt festem 50-ms-Takt.
-- offen — `API.md`, `examples/` und `VERSION.txt` aufräumen (die Zip-Einspielung ist entfallen).
-- offen — von clang-format umbrochene Datentabellen (z. B. `Species.cpp`, `Art.cpp`) wieder ausrichten (`// clang-format off`).
-- offen — klären, ob das Bild `ScreenSetClock` („Uhr stellen“, `libs/LUXEL/LUXEL/Assets.h`, `Art.cpp`) entfällt; die Firmware braucht es nicht mehr.
+_(keine offenen Bestellungen)_
 
 ## Bugs
 

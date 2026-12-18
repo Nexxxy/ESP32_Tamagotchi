@@ -149,9 +149,7 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    - Am Ende (Geist oder Engel) führt L und R zusammen 5 s gehalten zurück zur Ei-Auswahl.
    - Jeder Druck mit Wirkung und jeder Schritt schreibt genau eine Zeile `ui: …` bzw.
      `game: …` ins Log; bleibt sie aus, stimmt die Zuordnung der Pins nicht
-     ([[arch_hardware#Pinbelegung]]). Wegen der Platzhalter sieht „schmutzig“ aus wie
-     das normale Tier mit dem Wort „DIRTY“, der Geist wie der Engel mit dem Wort „GEIST“;
-     das Menü-Icon steht in einem Rahmen, die Status-Icons sind LUXEL-Platzhalter.
+     ([[arch_hardware#Pinbelegung]]). Die Status-Icons sind LUXEL-Platzhalter.
 5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
    `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|alive" --last 50`. Erwartet:
    beim Start `game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>`,

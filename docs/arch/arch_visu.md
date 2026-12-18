@@ -112,11 +112,8 @@ Anzeige ([[spec_visu]]).
   passen (die ID trägt keinen Seed), sonst zeichnet `visu` nichts und liefert
   `false`. Eine unveränderte Stufe oder ein unveränderter Zustand wird nicht neu
   gestartet, die Animation läuft weiter.
-- **Platzhalter:** Für Bilder ohne Gegenstück in LUXEL (schmutziges Tier, Geist) baut
-  `visu.cpp` einen Platzhalter **aus LUXEL-Elementen**, ohne eigenen Zeichencode:
-  das Tier in einer vorhandenen Pose, dazu ein Wort als Text in einem farbigen
-  Kasten, im Zimmer oben im Tierkasten rechts neben der Lampe. Das ist die Ausnahme
-  von „Stubs zeichnen nichts“; LUXEL bleibt dafür unverändert.
+- **Schmutzig und Geist:** Beide sind Zustände des LUXEL-Tiers (`PetState::Dirty`, `PetState::Ghost`); `visu.cpp` ordnet
+  die Bild-IDs `<ART>_<STUFE>_DIRTY` und `<ART>_GHOST` (Stufe `Senior`) ihnen zu, ohne eigenen Zeichencode.
 - **Ei-Auswahl:** `showEgg(Art, Select)` ersetzt das Zimmer durch einen
   Bildschirm auf Dunkelblau (kein Zimmer): das Ei der Art in der Mitte, sein Name
   darunter („Kätzchen-Ei“, „Hunde-Ei“, „Eulen-Ei“), links „<“ und rechts „>“ als
@@ -132,12 +129,10 @@ Anzeige ([[spec_visu]]).
   kein Tierbild ist (Icons, Menü-Einträge), hält `visu.cpp` eine Tabelle
   `kOtherImages`: Code-Name → LUXEL-Bild (und der deutsche Name eines Menü-Eintrags), eine Zeile
   je ID in der Reihenfolge des Enums (`static_assert`). LUXEL behält seine eigenen Namen;
-  was LUXEL noch nicht hat, ist ein Platzhalter in `visu`.
+  was LUXEL nicht hat, bleibt ein Stub in `visu`.
 - **Aktionsmenü (`showActionMenu`):** gleicher Aufbau wie die Ei-Auswahl (Dunkelblau, „<“ und
-  „>“ an den Seiten, Name darunter). Das Icon soll etwa dreimal so groß sein wie die 48-px-Icons
-  von LUXEL (`Scene::image` zeichnet Bilder in ihrer eigenen Größe). Bis LUXEL größere
-  Menü-Icons liefert (bestellt, [[todo#Bestellungen]]), zeichnet `visu` einen Rahmen von 144 px (gelber 2-px-Rand, blaue
-  Füllung) mit dem unskalierten 48-px-Icon in der Mitte; die Pfeile stehen mittig am Rahmen.
+  „>“ an den Seiten, Name darunter). Die Menü-Icons von LUXEL sind 144 px groß (`Scene::image` zeichnet Bilder in ihrer eigenen Größe):
+  `visu` legt sie auf eine blaue Platte gleicher Größe und darüber die Eckklammern `MenuSelect`; die Pfeile stehen mittig am Icon.
 - **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
   Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
@@ -160,7 +155,7 @@ Tier zuletzt). Die Lage ist als `constexpr` im Code festgelegt und über
 |---|---|---|
 | Hintergrund | `RoomBackground` | (0, 0), ganzes Bild |
 | Lampe | `LampOn` / `LampOff` | oben mittig, (124, 0), 32 × 64 |
-| Fenster | `WindowSun` am Tag, `WindowMoon` in der Nacht | links in der oberen Hälfte, (24, 56), 64 × 64 |
+| Fenster (animiert: Wolke, Sonnenglanz, Sterne) | `WindowSun` am Tag, `WindowMoon` in der Nacht | links in der oberen Hälfte, (24, 56), 64 × 64 |
 | Sterne | `Star`, bis zu 4, nur in der Nacht | im Fenster, je Scheibe ein fester Versatz |
 | Häufchen | `Poop`, 0 bis 2 | unten links, (8, 192) und (56, 192), je 40 × 40 |
 | Tier | `petInBox` | Kasten (96, 40), 176 × 160 (zwei Drittel der Bildhöhe), rechts von Fenster und Häufchen |
@@ -173,7 +168,8 @@ nicht erreicht.
 
 ## Takt
 
-LUXEL kann sagen, wann es wieder etwas zu zeichnen gibt (`nextChangeMs`); die
+LUXEL kann sagen, wann es wieder etwas zu zeichnen gibt (`nextChangeMs`); `visu::nextTickMs()` gibt das
+weiter (0 nach jedem `set…`/`show…`, sonst die Zeit bis zur nächsten Änderung, höchstens 250 ms). Die
 Anbindung an den Scheduler ([[spec_sched]]) ist noch nicht gebaut. Bis dahin
 zeichnet ein **App-Timer** „frame“ (`src/app.cpp`) im festen Takt von 50 ms
 (`kFrameMs`, rund 20 Bilder je Sekunde): Er misst die echte vergangene Zeit
@@ -214,8 +210,7 @@ HAL nicht: `app` übergibt `g_display` an `visu::init`.
 
 LUXEL wird direkt im Repo gepflegt: Der Grafik-Entwickler ändert die Dateien
 selbst, auch die von Hand gepflegte `libs/LUXEL/BUILD.bazel`; einen Lieferweg
-über Zip-Dateien gibt es nicht ([[decisions]]). Ein Versionsstand liegt in
-`libs/LUXEL/VERSION.txt`.
+über Zip-Dateien gibt es nicht ([[decisions]]).
 
 Nach einer Änderung an LUXEL muss `.\bz.ps1 build //...` grün bleiben;
 Anpassungen der Anbindung gehören nach `src/visu/visu.cpp`.

@@ -12,7 +12,7 @@ Stelle, an der es sie verlangt. Alle Bilder entstehen in der
 Grafik-Bibliothek LUXEL, prozedural und ohne gespeicherte Bitmaps; die Liste
 ist der Katalog für den Grafik-Entwickler ([[konzept_spiel#Präsentation]]); bestellt wird je Bild in [[todo#Bestellungen]].
 Was LUXEL noch nicht kann, zeigt die Firmware als Platzhalter aus
-LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]).
+LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]); derzeit gibt es keinen.
 
 ## Zusammenfassung
 
@@ -74,8 +74,8 @@ eigenen Zustand im Spiel.
   - `TIRED` [A 2] — müde; Vorschlag: gähnt, wenn es ein Nickerchen bräuchte.
   - `BORED` [A 2] — gelangweilt, die Langeweile ist sichtbar.
   - `HUNGRY` [A 2] — hungrig.
-  - `DIRTY` [A 2] — schmutzig (niedrige Hygiene); bis zur Lieferung ein
-    Platzhalter (das Tier normal mit dem Wort „DIRTY“).
+  - `DIRTY` [A 2] — schmutzig (niedrige Hygiene): schmutziger Farbton,
+    Dreckflecken, Gestank und Fliegen.
 - **Schlaf**
   - `SLEEPING` [A 2] — Nachtschlaf und Nickerchen, mit Zzz
     ([[konzept_spiel_tag#Schlafen und Aufwachen]]). Im dunklen Zimmer
@@ -144,8 +144,8 @@ es wird zum Geist. Je Art, ohne Stufe. Code-Name: `<ART>_GHOST`, z. B.
 `CAT_GHOST`.
 
 - Schweben [A 2–4] — der Geist schwebt im Zimmer; Schlussbild. Das
-  Ursachen-Symbol kommt aus [[#Symbole]]. Bestellt beim Grafik-Entwickler; bis
-  dahin ein Platzhalter (die Engel-Haltung mit dem Wort „GEIST“).
+  Ursachen-Symbol kommt aus [[#Symbole]]. Der Geist ist blass, schwebt und
+  löst sich unten gerastert auf.
 
 ## Zimmer
 
