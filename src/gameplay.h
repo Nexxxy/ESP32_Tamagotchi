@@ -1,10 +1,12 @@
-// The game on the device (namespace gameplay), PoC 3: owns the game core behind the serial console
-// (tama::console::Console), the game clock (gametime::GameClock), the one-shot overlays (hatching, evolution) and what the
-// screen needs from the core (picture of the pet, lamp, heaps, status values, time of day for the window).
+// The game on the device (namespace gameplay), PoC 4: owns the game core behind the serial console
+// (tama::console::Console), the game clock (gametime::GameClock), the one-shot overlays (hatching, evolution and the result
+// pictures of the buttons' actions) and what the screen needs from the core (picture of the pet, lamp, heaps, status values,
+// the symbol of a refusal, time of day for the window).
 //
 // The app (src/app.cpp) owns the screens (ui::Machine), the pet picture model (pet::Pet), visu, buttons and sleep; it tells
-// this module when the player took an egg (startLife), when the pet was reset (stopLife) and when the device woke from light
-// sleep (catchUp), and gets told through Hooks when something on the screen changed.
+// this module when the player took an egg (startLife), when the pet was reset (stopLife), when the device woke from light
+// sleep (catchUp), what the player did with the buttons (act, look), and gets told through Hooks when something on the screen
+// changed or a result picture ended.
 //
 // Every serial line goes to the console first (execute()); commands the console does not know reach the firmware commands in
 // src/commands.cpp (that is the console's Host). One reply line per command, written as a log line:
@@ -13,17 +15,29 @@
 // Timers of this module (both one-shot, wakes = false, so only a waking timer or a wake source ends the light sleep):
 //   "gameminute"  at the next whole game minute of the game clock (not with speed 0, no life or after its end): advances the
 //                 core by the minutes that are due and shows the result; plans itself anew.
-//   "overlay"     real time kHatchMs / kEvolutionMs after a stage change: the picture goes back to the state of the core.
+//   "overlay"     real time kHatchMs / kEvolutionMs after a stage change, kEatingMs / kBathMs / kMedicineMs / kRefuseMs after an
+//                 action of the buttons (the result picture): the picture goes back to the state of the core. A hatching or an
+//                 evolution replaces a running result picture (the app is told: Hooks::resultEnded()); an action does not
+//                 replace a running hatching or evolution (it takes effect, but shows no result picture).
 //
 // Log lines (formats in src/gameplay.cpp): "game: life start ...", "game: pet=<picture> (<state>) min=.. clock=..",
-// "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...".
+// "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", and one line per action of the buttons:
+//   game: act=feed done woke=0 -> PET_EATING          the action took effect; the state is the picture that follows (the
+//                                                      result picture, or what the core shows now)
+//   game: act=play refused=play_fitness symbol=tired  the action was refused: reason and symbol (none: head shake only or no picture)
+// Actions: look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake.
+// Reasons: no_life no_minute dead egg full cake_not_possible play_hp play_fitness play_hungry bath_clean no_poop poop_index
+// medicine_deficit medicine_not_sick medicine_active light_still_day light_already_off light_already_on already_in_daycare
+// not_in_daycare daycare_too_short. Symbols: none hunger boredom dirt full tired weak clean no_poo still_day clock disease sick zzz cross.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 
+#include "src/core/console/console.h"
 #include "src/core/pet/pet.h"
 #include "src/core/sched/sched.h"
+#include "src/visu/symbol.h"
 
 namespace gameplay {
 
@@ -32,7 +46,8 @@ enum Change : uint8_t {
     kPicture = 1,  // the picture of the pet (stage or state)
     kLamp = 2,     // lamp on/off (lampOn())
     kPoo = 4,      // number of heaps (poopCount())
-    kStatus = 8    // a value of the status view (status())
+    kStatus = 8,   // a value of the status view (status())
+    kSymbol = 16   // the symbol of a refusal (resultSymbol())
 };
 
 // Implemented by the app.
@@ -43,6 +58,9 @@ public:
     virtual void lifeStartedByConsole() = 0;
     // Something changed on the screen: update visu (picture, lamp, heaps, status view) as far as it is shown.
     virtual void changed(uint8_t changes) = 0;
+    // The result picture of an action is over (its time ran out, or a hatching or an evolution replaced it, or the pet died):
+    // feed ui::Event::ResultDone into the screen machine. Called after changed().
+    virtual void resultEnded() = 0;
 
 protected:
     ~Hooks() = default;
@@ -67,6 +85,26 @@ void stopLife();
 // and shows the result; before the wake event. Without a life it does nothing.
 //   "game: catch-up 35.2 s, 36 min -> CAT_BABY_NORMAL (PET_NORMAL)"
 void catchUp(uint64_t elapsedMs);
+
+// What one action of the buttons did.
+struct ActOutcome {
+    bool done = false;     // the action took effect
+    bool picture = false;  // a result picture runs now (the app feeds ui::Event::ResultShown into the screen machine)
+};
+
+// One care action of the player with the buttons (menu entry or R in the room): Console::act() with the skill 1 (playing counts as
+// fully succeeded), then the picture follows (refresh) and the timers are planned anew. Starts the result picture for feeding, bathing,
+// medicine and every refusal that has a reason the buttons can reach (not for playing, cleaning and the lamp, which show none); the
+// symbol of a refusal comes with it. One log line (see above). Without a life it does nothing.
+ActOutcome act(tama::console::Action action);
+
+// The player looked at the pet (every press of a button, real or virtual, also one that has no effect on the screen; the press that
+// woke the display, after catchUp()): Console::act(Look). Logs "game: look" at debug level when it counted; a refusal (egg, no game
+// minute yet, dead) is ignored without a log line.
+void look();
+
+// The symbol of the refusal whose result picture runs, None otherwise.
+visu::Symbol resultSymbol();
 
 // Game speed factor (0..1440, 0 = paused). setSpeed() limits to 1440, replans the minute timer and logs "game: speed=<n>".
 uint32_t speed();

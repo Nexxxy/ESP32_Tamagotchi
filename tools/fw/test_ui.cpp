@@ -1,16 +1,21 @@
-// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 3 screen machine (egg selection
-// ring, room, status view, action menu ring, display off and wake, reset with L+R only at the end of
-// the pet, a life started from outside), checked against the state machine diagram
-// tools/html-helper/poc3_state_machine.md: one hand-written expectation matrix over screen x event x
-// pet situation, plus the details per screen.
+// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 4 screen machine (egg selection
+// ring, room with the lamp on R, status view, action menu ring, result picture, display off and wake,
+// reset with L+R only at the end of the pet, a life started from outside), checked against the state
+// machine diagram tools/html-helper/poc4_state_machine.md: one
+// hand-written expectation matrix over screen x event x pet situation, plus the details per screen,
+// and the mapping of a refusal to its symbol (ui/refusal.h).
 
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include "src/core/console/console.h"
+#include "src/core/game/game.h"
 #include "src/core/pet/pet.h"
 #include "src/core/ui/machine.h"
+#include "src/core/ui/refusal.h"
 #include "src/core/ui/ring_menu.h"
+#include "src/visu/symbol.h"
 #include "src/visu/image_id.h"
 #include "tools/fw/test_util.h"
 
@@ -50,36 +55,44 @@ void enter(Rig& r, Screen screen, Sit sit) {
     if (sit != Sit::None || screen != Screen::DisplayOff) pickEgg(r.m, pet::Species::Cat);
     if (screen == Screen::Status) r.m.handle(Event::L);
     if (screen == Screen::ActionMenu) r.m.handle(Event::M);
+    if (screen == Screen::Result) r.m.handle(Event::ResultShown);
     if (screen == Screen::DisplayOff) r.m.handle(Event::IdleTimeout);
     if (sit == Sit::Ended) r.p.set(pet::Stage::Grand, pet::State::DeadGhost);  // the pet reaches its end while the screen stays
 }
 
-constexpr int kEvents = 7;  // L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted
-const char* const kScreenNames[] = {"EggSelect", "Room", "Status", "ActionMenu", "DisplayOff"};
-const char* const kEventNames[] = {"L", "M", "R", "HoldLR", "IdleTimeout", "Wake", "LifeStarted"};
+constexpr int kEvents = 9;  // L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone
+const char* const kScreenNames[] = {"EggSelect", "Room", "Status", "ActionMenu", "Result", "DisplayOff"};
+const char* const kEventNames[] = {"L", "M", "R", "HoldLR", "IdleTimeout", "Wake", "LifeStarted", "ResultShown", "ResultDone"};
 const char* const kSitNames[] = {"no pet", "pet alive", "pet ended"};
 
 // Expectation matrix from the diagram: the target screen of (screen, event, situation) as an index
 // into Screen, or -1 for "no effect". Written by hand, independent of the table in machine.cpp.
-// Columns: L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted.
+// Columns: L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone.
 constexpr int kNo = -1;
-constexpr int kEgg = 0, kRoom = 1, kStatus = 2, kMenu = 3, kOff = 4;
+constexpr int kEgg = 0, kRoom = 1, kStatus = 2, kMenu = 3, kResult = 4, kOff = 5;
 struct MatrixRow {
     Screen screen;
     Sit sit;
     int target[kEvents];
 };
 const MatrixRow kMatrix[] = {
-    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo, kRoom}},        // ring L/R stays, M starts the pet; a life: room
-    {Screen::Room, Sit::Alive, {kStatus, kMenu, kNo, kNo, kOff, kNo, kRoom}},          // L status, M menu, R nothing; a life: pet anew
-    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kEgg, kOff, kNo, kRoom}},               // at the end only the reset (or a new life)
-    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom}},        // every press goes back
-    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom}},        // (the pet may have ended meanwhile)
-    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom}},    // ring L/R stays, M leaves
-    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom}},
-    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg, kOff}},         // a press or Wake: egg selection; a life: stays off
-    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff}},    // a press or Wake: room
-    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff}},
+    // ring L/R stays, M starts the pet; a life: room
+    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo, kRoom, kNo, kNo}},
+    // L status, M menu, R toggles the lamp (stays in the room); a life: pet anew; a result picture: Result
+    {Screen::Room, Sit::Alive, {kStatus, kMenu, kRoom, kNo, kOff, kNo, kRoom, kResult, kNo}},
+    // at the end only the reset (or a new life)
+    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kEgg, kOff, kNo, kRoom, kResult, kNo}},
+    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo}},      // every press goes back
+    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo}},      // (the pet may have ended meanwhile)
+    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo}},  // ring L/R stays, M leaves
+    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo}},
+    // the buttons and L+R do nothing; the end of the picture goes back; a life: room
+    {Screen::Result, Sit::Alive, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom}},
+    {Screen::Result, Sit::Ended, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom}},
+    // a press or Wake: egg selection; a life: stays off
+    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg, kOff, kNo, kNo}},
+    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo}},  // a press or Wake: room
+    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo}},
 };
 
 }  // namespace
@@ -148,7 +161,7 @@ void uiCases() {
                 ++cells;
             }
         }
-        check(cells == 70, "10 rows x 7 events");
+        check(cells == 108, "12 rows x 9 events");
     });
 
     runCase("ui: start is the egg selection on the cat, no pet", [] {
@@ -209,7 +222,7 @@ void uiCases() {
         }
     });
 
-    runCase("ui: room, L and M work for every living picture state, R and L+R do not", [] {
+    runCase("ui: room, L and M work for every living picture state, R toggles the lamp, L+R does nothing", [] {
         // egg, hatching egg and every living stage x state
         std::vector<LookRow> looks = {{pet::Stage::Egg, pet::State::Egg}, {pet::Stage::Egg, pet::State::EggHatch}};
         for (pet::Stage stage : {pet::Stage::Baby, pet::Stage::Child, pet::Stage::Teen, pet::Stage::Adult, pet::Stage::Grand}) {
@@ -225,7 +238,10 @@ void uiCases() {
             check(!r.p.ended(), "entry " + std::to_string(i) + " is alive");
             const pet::Stage stage = r.p.stage();
             const pet::State state = r.p.state();
-            check(!r.m.handle(Event::R).any(), "R: nothing at entry " + std::to_string(i));
+            const ui::Result lamp = r.m.handle(Event::R);
+            check(lamp.lightToggle && !lamp.screenChanged && !lamp.selectionChanged && !lamp.petChanged && !lamp.woke && !lamp.menuItemChosen &&
+                      r.m.screen() == Screen::Room,
+                  "R: only the lamp toggle at entry " + std::to_string(i));
             check(!r.m.handle(Event::HoldLR).any() && r.p.hasPet(), "L+R: nothing while alive at entry " + std::to_string(i));
             ui::Result res = r.m.handle(Event::L);
             check(res.screenChanged && r.m.screen() == Screen::Status && is(r.m.screenName(), "STATUS"), "L: status at entry " + std::to_string(i));
@@ -527,6 +543,92 @@ void uiCases() {
                 check(r.m.screen() == Screen::ActionMenu && r.m.menuItem() == ui::MenuItem::Play, where + ": the menu works and opens on Play");
             }
         }
+    });
+
+    runCase("ui: R in the room reports the lamp toggle (alive only) and stays in the room", [] {
+        Rig r;
+        pickEgg(r.m, pet::Species::Cat);
+        const ui::Result res = r.m.handle(Event::R);
+        check(res.lightToggle && res.any() && !res.screenChanged && !res.menuItemChosen, "R: lamp toggle reported");
+        check(r.m.screen() == Screen::Room && is(r.m.screenName(), "ROOM"), "still the room");
+        check(r.m.handle(Event::R).lightToggle, "every R reports it again");
+        r.p.set(pet::Stage::Grand, pet::State::DeadAngel);
+        const ui::Result ended = r.m.handle(Event::R);
+        check(!ended.any() && !ended.lightToggle, "at the end of the pet R does nothing");
+        // no other event reports the lamp
+        for (Event e : {Event::L, Event::M, Event::HoldLR, Event::IdleTimeout, Event::Wake, Event::LifeStarted, Event::ResultShown,
+                        Event::ResultDone}) {
+            Rig q;
+            pickEgg(q.m, pet::Species::Cat);
+            check(!q.m.handle(e).lightToggle, "only R reports the lamp");
+        }
+    });
+
+    runCase("ui: result screen: ResultShown from the room, ResultDone back, the buttons and L+R do nothing, idle and life work", [] {
+        Rig r;
+        pickEgg(r.m, pet::Species::Dog);
+        r.m.handle(Event::M);                 // menu
+        r.m.handle(Event::R);                 // Feed
+        const ui::Result chosen = r.m.handle(Event::M);
+        check(chosen.menuItemChosen && chosen.chosenItem == ui::MenuItem::Feed && r.m.screen() == Screen::Room, "Feed chosen, room");
+        const ui::Result shown = r.m.handle(Event::ResultShown);
+        check(shown.screenChanged && !shown.selectionChanged && !shown.petChanged && !shown.woke && !shown.menuItemChosen && !shown.lightToggle,
+              "ResultShown: only the screen changed");
+        check(r.m.screen() == Screen::Result && is(r.m.screenName(), "RESULT"), "RESULT");
+        const pet::State state = r.p.state();
+        for (Event e : {Event::L, Event::M, Event::R, Event::HoldLR, Event::Wake, Event::ResultShown}) {
+            check(!r.m.handle(e).any() && r.m.screen() == Screen::Result, "no effect in RESULT");
+        }
+        check(r.p.hasPet() && r.p.state() == state, "pet untouched");
+        const ui::Result done = r.m.handle(Event::ResultDone);
+        check(done.screenChanged && !done.menuItemChosen && !done.lightToggle && r.m.screen() == Screen::Room, "ResultDone: room");
+        check(!r.m.handle(Event::ResultDone).any(), "ResultDone in the room does nothing");
+        // the buttons count again in the room
+        check(r.m.handle(Event::L).screenChanged && r.m.screen() == Screen::Status, "L in the room again: status");
+        r.m.handle(Event::L);
+        // idle in RESULT: display off; wake: room (the result screen is not remembered)
+        r.m.handle(Event::ResultShown);
+        check(r.m.handle(Event::IdleTimeout).screenChanged && r.m.screen() == Screen::DisplayOff, "idle: display off");
+        check(r.m.handle(Event::M).woke && r.m.screen() == Screen::Room, "a press wakes to the room");
+        // a life from outside: pet anew, room
+        r.m.handle(Event::ResultShown);
+        const ui::Result life = r.m.handle(Event::LifeStarted);
+        check(life.petChanged && life.screenChanged && r.m.screen() == Screen::Room && r.p.stage() == pet::Stage::Egg, "LifeStarted: new egg, room");
+    });
+
+    runCase("ui: refusal view: the reason and the symbol of every refusal", [] {
+        using tama::console::Refusal;
+        using visu::Symbol;
+        struct Row {
+            Refusal reason;
+            bool picture;
+            Symbol symbol;
+        };
+        const Row rows[] = {
+            {Refusal::Full, true, Symbol::Full},           {Refusal::PlayHp, true, Symbol::Weak},
+            {Refusal::PlayFitness, true, Symbol::Tired},   {Refusal::PlayHungry, true, Symbol::Hunger},
+            {Refusal::BathClean, true, Symbol::Clean},     {Refusal::NoPoop, true, Symbol::NoPoo},
+            {Refusal::MedicineActive, true, Symbol::Clock}, {Refusal::MedicineNotSick, true, Symbol::None},
+            {Refusal::LightStillDay, true, Symbol::StillDay}, {Refusal::Egg, true, Symbol::Cross},
+            {Refusal::NoMinute, true, Symbol::Cross},
+            // not reachable with the three buttons: no picture, no symbol
+            {Refusal::None, false, Symbol::None},          {Refusal::NoLife, false, Symbol::None},
+            {Refusal::Dead, false, Symbol::None},          {Refusal::CakeNotPossible, false, Symbol::None},
+            {Refusal::PoopIndex, false, Symbol::None},     {Refusal::LightAlreadyOff, false, Symbol::None},
+            {Refusal::LightAlreadyOn, false, Symbol::None}, {Refusal::AlreadyInDaycare, false, Symbol::None},
+            {Refusal::NotInDaycare, false, Symbol::None},  {Refusal::DaycareTooShort, false, Symbol::None},
+        };
+        for (const Row& row : rows) {
+            const ui::RefusalView v = ui::refusalView(row.reason, -1);
+            check(v.picture == row.picture && v.symbol == row.symbol, "refusal " + std::to_string(static_cast<int>(row.reason)));
+        }
+        // medicine blocked by a strong deficit: the symbol follows the cause
+        check(ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseHunger).symbol == Symbol::Hunger, "medicine / hunger");
+        check(ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseBored).symbol == Symbol::Boredom, "medicine / boredom");
+        check(ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseDirt).symbol == Symbol::Dirt, "medicine / dirt");
+        check(ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseDirt).picture, "medicine deficit has a picture");
+        check(ui::refusalView(Refusal::MedicineDeficit, -1).picture && ui::refusalView(Refusal::MedicineDeficit, -1).symbol == Symbol::None,
+              "medicine deficit without a known cause: head shake only");
     });
 
     runCase("ui: LifeStarted with the display off starts the pet, the display stays off", [] {

@@ -11,13 +11,18 @@
 
 namespace pet {
 
-// One-shot animations that the app plays in REAL time after a stage change: it keeps the overlay for
-// kHatchMs / kEvolutionMs after the change (the core has already moved on to the next stage then); the
-// mapping only applies what it is given.
+// One-shot pictures that the app plays in REAL time: after a stage change it keeps the overlay for
+// kHatchMs / kEvolutionMs (the core has already moved on to the next stage then), after an action of the
+// player the result picture for kEatingMs / kBathMs / kMedicineMs / kRefuseMs; the mapping only applies what
+// it is given.
 enum class Overlay : uint8_t {
     None,
-    Hatching,  // the egg has just hatched (the core is in stage 1 already): picture EggHatch
-    Evolution  // the pet has just grown into its current stage: state Evolution
+    Hatching,   // the egg has just hatched (the core is in stage 1 already): picture EggHatch
+    Evolution,  // the pet has just grown into its current stage: state Evolution
+    Eating,     // result of Feed: state Eating
+    Bath,       // result of Bath: state Bath
+    Medicine,   // result of Medicine: state Medicine
+    Refuse      // an action was refused: state Refuse (head shake)
 };
 
 // Stage and state of the picture.
@@ -32,11 +37,13 @@ struct Look {
 //   3. overlay Hatching                                      -> Egg / EggHatch
 //   4. core stage 0 (egg)                                    -> Egg / Egg
 //   5. overlay Evolution                                     -> current stage / Evolution
-//   --- PoC 4: the action overlays (Eating, Bath, Medicine, Refuse) come here, above Sleeping ---
+//   5b. overlay Eating, Bath, Medicine or Refuse (result of an action; the egg shows the egg, see 4) -> current stage / Eating, Bath,
+//      Medicine, Refuse (above sleeping, sick and the deficits; a hatching or an evolution has priority: it replaces the result picture)
 //   6. sleeping (night sleep or nap)                         -> Sleeping
 //   7. sick                                                  -> Sick
-//   8. deficit hunger, tired, dirt, bored (in this order; the core's deficit() covers the medium and the
-//      strong zone of satiety, fun and hygiene)              -> Hungry, Tired, Dirty, Bored
+//   8. deficit hunger, tired, dirt, bored (in this order; the core's deficitNow() rates the CURRENT values, so
+//      an action between two game minutes shows at once; it covers the medium and the strong zone of satiety,
+//      fun and hygiene)                                       -> Hungry, Tired, Dirty, Bored
 //   9. otherwise                                             -> Normal
 // Core stage 1..5 is Baby, Child, Teen, Adult, Grand. The poop deficit is not mapped (the heaps are
 // visible in the room). The mode daycare (reachable only by the console command "act abgabe") has no

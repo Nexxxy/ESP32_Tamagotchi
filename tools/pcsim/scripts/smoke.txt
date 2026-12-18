@@ -21,10 +21,11 @@ wait 1s
 shot room.ppm
 shot room.bmp
 
-# L+R held (the L and R presses of it open and close the status view; the reset itself only works at the end of the pet, so it is
-# ignored here). The debounced hold must reach 5 s, so a little more than 5 s of key-down time.
+# L+R held (a grip with two keys gives no single press (F10), so neither L nor R shows the status view; the reset itself only works
+# at the end of the pet, so it is ignored here). The debounced hold must reach 5 s, so a little more than 5 s of key-down time.
 hold L+R 5.2s
 expect log ui: L\+R 5s ignored in ROOM within 1s
+expect nolog ui: [LR] -> STATUS
 
 # a console line goes through the same command handling as the serial port
 cmd help

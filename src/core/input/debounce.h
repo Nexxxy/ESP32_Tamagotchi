@@ -3,7 +3,9 @@
 //
 // The stable state changes only after kStableSamples equal samples in a row that differ from it
 // (3 samples at 10 ms = 30 ms). update() returns true exactly once per press (stable change from
-// released to pressed); the release is not reported, there is no long press and no auto repeat.
+// released to pressed); the release is not reported, there is no long press and no auto repeat. The buttons driver
+// (src/hal/buttons.cpp) does not use the return value: it feeds pressed() into input::SinglePress (single_press.h),
+// which counts a single press on release.
 // The first sample only sets the initial state without an event, so a button held while the
 // device boots does not count as a press.
 #pragma once

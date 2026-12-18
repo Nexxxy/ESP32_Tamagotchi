@@ -54,7 +54,7 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-_(keine offenen Bestellungen)_
+- offen — Ablehnungs-Symbol „Kreuz“ (geht nicht, z. B. jede Aktion im Ei) im Stil und in der Größe der übrigen Symbole (`SymFull`, `SymNoPoop` …, 32 × 32), für `visu::showSymbol` neben dem Kopfschütteln (`PET_REFUSE`); bis dahin ein Platzhalter aus LUXEL-Elementen in `src/visu` (Game-Core-Loop PoC 4).
 
 ## Bugs
 

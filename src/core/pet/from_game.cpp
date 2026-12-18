@@ -31,16 +31,20 @@ Look lookOf(const tama::game::Pet& core, Overlay overlay) {
     if (core.stage() == 0) return {Stage::Egg, State::Egg};
     // 5. evolution
     if (overlay == Overlay::Evolution) return {stage, State::Evolution};
-    // PoC 4: the action overlays (Eating, Bath, Medicine, Refuse) go here, above Sleeping.
+    // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened)
+    if (overlay == Overlay::Eating) return {stage, State::Eating};
+    if (overlay == Overlay::Bath) return {stage, State::Bath};
+    if (overlay == Overlay::Medicine) return {stage, State::Medicine};
+    if (overlay == Overlay::Refuse) return {stage, State::Refuse};
     // 6. sleeping
     if (core.mode() == kNightSleep || core.mode() == kNap) return {stage, State::Sleeping};
     // 7. sick
     if (core.sick()) return {stage, State::Sick};
-    // 8. deficits (poop is not mapped: the heaps are visible in the room)
-    if (core.deficit(kCauseHunger)) return {stage, State::Hungry};
-    if (core.deficit(kCauseTired)) return {stage, State::Tired};
-    if (core.deficit(kCauseDirt)) return {stage, State::Dirty};
-    if (core.deficit(kCauseBored)) return {stage, State::Bored};
+    // 8. deficits from the current values (poop is not mapped: the heaps are visible in the room)
+    if (core.deficitNow(kCauseHunger)) return {stage, State::Hungry};
+    if (core.deficitNow(kCauseTired)) return {stage, State::Tired};
+    if (core.deficitNow(kCauseDirt)) return {stage, State::Dirty};
+    if (core.deficitNow(kCauseBored)) return {stage, State::Bored};
     // 9. otherwise normal (the mode daycare has no picture of its own, it counts as awake)
     return {stage, State::Normal};
 }

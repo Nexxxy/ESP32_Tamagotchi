@@ -181,6 +181,39 @@ void lookofCases() {
         expectLook(look(life), Stage::Teen, State::Tired, "fit 9");
     });
 
+    runCase("lookOf: the deficits come from the current values, an action between two game minutes shows at once", [] {
+        Life life;
+        check(life.toDay(2), "daytime");
+        life.tickWith(100, 10, 100, 100, 100);
+        expectLook(look(life), Stage::Child, State::Hungry, "hungry after the minute");
+        int meals = 0;
+        while (life.core.canFeed() && life.core.satt < 50) {
+            life.core.feed();
+            ++meals;
+        }
+        check(meals >= 1, "fed");
+        check(life.core.deficit(game::kCauseHunger), "the flag of the last minute step still says hungry");
+        expectLook(look(life), Stage::Child, State::Normal, "fed above 50: normal at once, before the next minute");
+        life.tickWith(100, 10, 100, 100, 100);
+        life.core.feed();
+        check(life.core.satt < 50, "one portion does not reach 50 from 10");
+        expectLook(look(life), Stage::Child, State::Hungry, "one portion is not enough: still hungry");
+        life.core.hyg = 20;
+        expectLook(look(life), Stage::Child, State::Hungry, "hungry beats dirty");
+        life.core.satt = 100;
+        expectLook(look(life), Stage::Child, State::Dirty, "values set between minutes: dirty at once");
+        while (life.core.canBath() && life.core.hyg < 50) life.core.bath();
+        expectLook(look(life), Stage::Child, State::Normal, "bathed: normal at once");
+        // the egg and the time before the first minute never show a deficit
+        Life egg;
+        egg.core.satt = 0;
+        expectLook(look(egg), Stage::Egg, State::Egg, "not started, bad values");
+        egg.tickWell();
+        egg.core.satt = 0;
+        egg.core.hyg = 0;
+        expectLook(look(egg), Stage::Egg, State::Egg, "egg, bad values");
+    });
+
     runCase("lookOf: priority of the deficits: hungry, tired, dirty, bored", [] {
         Life life;
         check(life.toDay(4), "daytime");
@@ -276,6 +309,79 @@ void lookofCases() {
         life.core.tick();
         check(life.core.sick(), "sick in daycare");
         expectLook(look(life), Stage::Teen, State::Sick, "daycare, sick: sick (the rules for an awake pet apply)");
+    });
+
+    runCase("lookOf: the result overlays (eating, bath, medicine, refusal) and their priority", [] {
+        struct Row {
+            Overlay overlay;
+            State state;
+            const char* name;
+        };
+        const Row rows[] = {{Overlay::Eating, State::Eating, "eating"},
+                            {Overlay::Bath, State::Bath, "bath"},
+                            {Overlay::Medicine, State::Medicine, "medicine"},
+                            {Overlay::Refuse, State::Refuse, "refusal"}};
+        // an awake, well pet
+        Life life;
+        check(life.toDay(2), "daytime");
+        life.tickWith(100, 100, 100, 100, 100);
+        for (const Row& row : rows) expectLook(look(life, row.overlay), Stage::Child, row.state, std::string(row.name) + " on a well pet");
+
+        // above sleeping, sick and the deficits: an action wakes the pet, the picture shows what happened
+        life.tickWith(30, 10, 5, 10, 10);
+        check(life.core.sick() && life.core.deficitNow(game::kCauseHunger), "sick and hungry");
+        for (const Row& row : rows) {
+            expectLook(look(life, row.overlay), Stage::Child, row.state, std::string(row.name) + " beats sick and the deficits");
+        }
+        expectLook(look(life), Stage::Child, State::Sick, "without the overlay: sick again");
+
+        // (a hatching or an evolution replaces a running result picture: gameplay keeps only one overlay, so there is nothing to rank here)
+
+        // asleep
+        Life sleeper;
+        check(sleeper.toStage(2), "child");
+        check(sleeper.runUntil([&] { return sleeper.core.canLightOff() && sleeper.core.mode() == game::kAwake; }), "evening");
+        sleeper.core.lightOff();
+        check(sleeper.runUntil([&] { return sleeper.core.mode() == game::kNightSleep; }, 60), "falls asleep");
+        expectLook(look(sleeper), Stage::Child, State::Sleeping, "asleep");
+        for (const Row& row : rows) expectLook(look(sleeper, row.overlay), Stage::Child, row.state, std::string(row.name) + " beats sleeping");
+
+        // the egg shows the egg, a refusal there as well (the symbol is the reason, the egg stays)
+        Life egg;
+        egg.tickWell();
+        check(egg.core.stage() == 0, "still an egg");
+        for (const Row& row : rows) expectLook(look(egg, row.overlay), Stage::Egg, State::Egg, std::string(row.name) + " in the egg: the egg");
+        // before the first game minute as well
+        Life fresh;
+        for (const Row& row : rows) {
+            expectLook(look(fresh, row.overlay), Stage::Egg, State::Egg, std::string(row.name) + " before the first minute: the egg");
+        }
+
+        // the end of the pet beats the result pictures
+        Life dead;
+        check(dead.toDay(2), "daytime");
+        dead.core.hp = 0;
+        dead.core.satt = 0;
+        dead.core.tick();
+        check(dead.core.dead(), "dead");
+        for (const Row& row : rows) expectLook(look(dead, row.overlay), Stage::Child, State::DeadGhost, std::string(row.name) + ": the ghost");
+    });
+
+    runCase("lookOf: the pictures of the result states exist for every species and stage", [] {
+        const State states[] = {State::Eating, State::Bath, State::Medicine, State::Refuse};
+        const char* const names[] = {"EATING", "BATH", "MEDICINE", "REFUSE"};
+        const Stage stages[] = {Stage::Baby, Stage::Child, Stage::Teen, Stage::Adult, Stage::Grand};
+        for (int sp = 0; sp < 3; ++sp) {
+            pet::Pet p;
+            p.start(static_cast<pet::Species>(sp));
+            for (int st = 0; st < 5; ++st) {
+                for (int se = 0; se < 4; ++se) {
+                    p.set(stages[st], states[se]);
+                    const std::string want = std::string(kSpeciesNames[sp]) + "_" + kStageNames[st] + "_" + names[se];
+                    check(want == visu::imageName(pet::imageId(p)), "want " + want + ", got " + visu::imageName(pet::imageId(p)));
+                }
+            }
+        }
     });
 
     runCase("lookOf: the same core state and overlay always give the same look", [] {

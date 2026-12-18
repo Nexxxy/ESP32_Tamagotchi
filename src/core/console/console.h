@@ -114,6 +114,60 @@ int causeIndex(const char* name);
 // Werte des Tieres fuer set/get und evt unter.
 enum PetValue : int { kValHp = 0, kValSatt, kValFit, kValSpass, kValHyg, kValCount };
 
+// Care actions of the player (command "act" and the buttons of the firmware): Console::act().
+enum class Action : uint8_t {
+    Look,         // "blick": the player looks at the pet (resets the alone clock)
+    Feed,         // "fuettern"
+    Cake,         // "kuchen"
+    Play,         // "spielen" (argument skill 0-1)
+    Bath,         // "baden"
+    Clean,        // "sauber": one heap (argument index, default the youngest)
+    CleanAll,     // every heap, each time the youngest one (the buttons of the firmware)
+    Medicine,     // "medizin"
+    LightOff,     // "licht" / "licht_aus"
+    LightOn,      // "licht_an"
+    LightToggle,  // lamp on: LightOff, lamp off: LightOn (button R in the room)
+    DaycareIn,    // "abgabe" / "betreuung"
+    DaycareOut,   // "abholen"
+    Wake,         // "wecken"
+};
+
+// Why an action was refused (None = done). Fine enough for the symbols of the firmware; the console texts of "act" are
+// derived from it unchanged.
+enum class Refusal : uint8_t {
+    None = 0,
+    NoLife,           // no life started (command "start")
+    NoMinute,         // the life has no game minute yet
+    Dead,             // the pet is dead
+    Egg,              // still an egg: every action is refused except the lamp
+    Full,             // Feed: satiety too high
+    CakeNotPossible,  // Cake: HP too low or satiety too high
+    PlayHp,           // Play: HP too low (first cause in the order HP, fitness, satiety)
+    PlayFitness,      // Play: fitness too low
+    PlayHungry,       // Play: satiety too low
+    BathClean,        // Bath: clean enough
+    NoPoop,           // Clean, CleanAll: no heap lying
+    PoopIndex,        // Clean: index beyond the heaps
+    MedicineDeficit,  // Medicine: a strong deficit (cause in ActResult::cause, game::Cause) blocks it
+    MedicineNotSick,  // Medicine: not sick
+    MedicineActive,   // Medicine: the healing buff still works
+    LightStillDay,    // LightOff: the lamp is on, but the time is outside the window "lamp off"
+    LightAlreadyOff,  // LightOff: the lamp is off already
+    LightAlreadyOn,   // LightOn: the lamp is on already
+    AlreadyInDaycare, // DaycareIn
+    NotInDaycare,     // DaycareOut: the pet is not in daycare
+    DaycareTooShort,  // DaycareOut: before the minimum duration
+};
+
+// Result of Console::act(). done = the action took effect; else reason says why not. woke: the pet was asleep and
+// the action woke it. cause: game::Cause for MedicineDeficit, else -1.
+struct ActResult {
+    bool done = false;
+    Refusal reason = Refusal::None;
+    bool woke = false;
+    int8_t cause = -1;
+};
+
 class Console {
 public:
     static constexpr size_t kLineMax = 200;  // Laenge einer Befehlszeile (ohne Zeilenende)
@@ -150,6 +204,12 @@ public:
         evt_ = on;
         wordValid_ = false;
     }
+
+    // One care action on the running life, the single way for the command "act" and the buttons of the firmware: checks the
+    // refusal like "act" does (no life, no game minute yet, dead, egg - where the lamp actions LightOff/LightOn/LightToggle
+    // are allowed - then the rules of the action) and carries the action out. Writes no reply line. skill: Play, the skill of
+    // the mini game 0-1; index: Clean, the heap (-1 = the youngest). The caller refreshes the picture and replans.
+    ActResult act(Action action, double skill = 1.0, int index = -1);
 
     // Seed and start time (minute of the day) of the running or next life.
     uint32_t seed() const { return seed_; }
@@ -223,6 +283,8 @@ private:
     bool value(const char* name, Writer& w);  // Wert nach Namen (state/get); false = unbekannt
     bool needLife(const char* cmd);
     bool needMinute(const char* cmd);
+    Refusal gate(bool eggOk) const;  // NoLife, NoMinute, Dead, Egg (unless eggOk) or None
+    ActResult refuse(Refusal reason, int cause = -1) const;
     double* petValue(int v);
     static int petValueIndex(const char* name);
 

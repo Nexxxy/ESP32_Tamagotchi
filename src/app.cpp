@@ -43,24 +43,32 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
     Log::info << "sim: " << what << " took " << ul(platform::cpuUs() - startCpuUs) << " us (PC time)" << Log::endd;
 }
 
-// ---- PoC 3: the game core on the device: egg selection, room, action menu, status view, display off and light sleep ----
+// ---- PoC 4: the game core on the device: egg selection, room, action menu with its actions, result picture, status view,
+// display off and light sleep ----
 //
 // The screens are the machine ui::Machine on the pet model pet::Pet (src/core); the game is the core behind the serial
 // console (src/gameplay: tama::console::Console + gametime::GameClock). The app only turns buttons and timers into
 // ui::Event, calls handle(), and shows the result (src/visu) and logs it; src/gameplay sets the picture of the pet from the
 // core after every game minute and tells the app through gameplay::Hooks what changed. The logic also runs without a display.
+// The care actions run through the same console as the serial command "act": M on a menu entry and R in the room (the lamp) call
+// gameplay::act(); a result picture (eating, bath, medicine, refusal with the symbol of the reason) puts the machine on the screen
+// Result (Event::ResultShown) until gameplay tells the app that it is over (Hooks::resultEnded -> Event::ResultDone); the buttons do
+// nothing then. Every press of a button (also an ignored one) is a look at the pet (gameplay::look()).
 //
 // Timers (all wake = false except "timesync" of src/timekeeping; only waking timers count for the sleep time of
 // the light sleep, so in the sleep nothing but the buttons, the serial port and "timesync" wakes the device; awake,
 // run() waits for the next timer of ALL timers):
-//   "buttons"  (every buttons::kPollMs): a press becomes Event::L/M/R (in the order L, M, R); L+R held for
+//   "buttons"  (every buttons::kPollMs): a single press, counted when the button is released (not in a grip with a second
+//              button), becomes Event::L/M/R (in the order L, M, R); L+R held for
 //              kResetHoldMs (input::HoldDetector) becomes Event::HoldLR. Every press and every hold restarts "idle".
 //   "idle"     one-shot, kIdleTimeoutMs after the last press or serial line: Event::IdleTimeout -> screen DisplayOff
 //   "gameminute"  one-shot (src/gameplay), at the next whole game minute: advances the core, plans itself anew. Runs also
 //              in menu and status view; not in the sleep (the catch-up does it after the wake); none at speed 0
-//   "overlay"  one-shot (src/gameplay), 2.1 s after a stage change: the hatching or evolution picture ends
-//   "frame"    (every kFrameMs, only with a display and not while the display is off): advances the picture by the
-//              real elapsed time
+//   "overlay"  one-shot (src/gameplay), 2.1 s after a stage change (hatching, evolution), 5 s after eating, bath and medicine, 2 s
+//              after a refusal (result picture): the picture ends
+//   "frame"    one-shot that re-arms itself after every step with visu::nextTickMs() (only with a display and not while the
+//              display is off): advances the picture by the real elapsed time; kickFrame() sets it to 0 after every change
+//              of what visu shows (set.../show.../invalidate), so the next step comes at once
 //   "alive"    one log line per second (also checks the window: day or night by the game clock while a life runs)
 //   "serial"   the command line (src/commands); "rtcpoll"/"timesync": src/timekeeping
 // After every handle() with an effect: the state goes to visu and exactly one "ui:" log line is
@@ -69,6 +77,10 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // Log lines of the app:
 //   game: PoC 3 started, screen=EGG_CAT idle=20 s speed=1 start=10:00 seed=1    at the start (start=local, seed=hw: see app_config.h)
 //   ui: M -> ROOM pet=CAT_EGG                the screen machine; the pet starts as an egg, src/gameplay logs
+//   ui: M -> MENU_FEED -> ROOM               M on a menu entry: the action follows, "game: act=feed done woke=0 -> PET_EATING" or
+//                                            "game: act=feed refused=full symbol=full" (formats: src/gameplay.h), then
+//   ui: result -> RESULT                     the result picture runs; later "ui: result end -> ROOM"
+//   ui: R -> ROOM                            R in the room: the lamp, "game: act=light_toggle done ..."
 //   game: life start species=cat seed=1 clock=10:00 speed=1    (by=console when a console command started the life)
 //   game: pet=CAT_BABY_HUNGRY (PET_HUNGRY) min=412 clock=16:52  the picture of the pet changed (src/gameplay)
 //   game: window -> night                    the window changed (day/night by the game clock, else by the local time)
@@ -85,7 +97,6 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // the room (Event::Wake), display.wake(), whole picture again, "frame" and "idle" start; the press that woke the device
 // does nothing else (buttons::swallowPress()). A wake by a timer runs the due timers and sleeps again.
 
-constexpr uint32_t kFrameMs = 50;        // frame step, about 20 fps
 constexpr uint32_t kResetHoldMs = 5000;  // L+R held this long resets the pet (at its end)
 constexpr uint32_t kIdleTimeoutMs = static_cast<uint32_t>(APP_IDLE_TIMEOUT_S) * 1000u;
 static_assert(sched::kNever == power::kNoTimer, "no timer is the same value for the scheduler and the sleep");
@@ -127,6 +138,12 @@ struct Visu {
 Visu g_visu;
 unsigned long g_aliveCount = 0;
 
+// Something visu shows has changed (set.../show.../invalidate): the next frame step is due at once, not after the wait that
+// visu::nextTickMs() gave. Only while the frame timer runs (display on); 0 ms fires in the next run().
+void kickFrame() {
+    if (g_frameTimer != sched::kInvalidHandle) g_sched.restart(g_frameTimer, 0);
+}
+
 visu::Species toVisu(pet::Species species) {
     switch (species) {
         case pet::Species::Cat: return visu::Species::Cat;
@@ -167,6 +184,7 @@ void updateSky() {
     if (sky == g_visu.sky) return;
     g_visu.sky = sky;
     visu::setSky(sky, 0);
+    kickFrame();
     Log::info << "game: window -> " << skyName(sky) << Log::endd;
 }
 
@@ -188,7 +206,7 @@ visu::StatusView statusView() {
 // Hands the state of the machine to visu: the egg screen of the selected egg, the action menu entry, the status
 // view or the room with the picture of the pet (nothing while the display is off). Debug text: the screen name or
 // the picture name. Called after every change of the machine and of the pet (the status view is live).
-void showState() {
+void applyState() {
     if (!g_visu.on) return;
     switch (g_ui.screen()) {
         case ui::Screen::DisplayOff: return;
@@ -209,7 +227,8 @@ void showState() {
             visu::showStatus(statusView());
             visu::showText(g_ui.screenName());
             return;
-        case ui::Screen::Room: break;
+        case ui::Screen::Room:
+        case ui::Screen::Result: break;  // the result picture is the room with the pet in its result state and the symbol
     }
     const pet::Species species = g_pet.species();
     const visu::ImageId id = pet::imageId(g_pet);
@@ -218,7 +237,14 @@ void showState() {
     logComputeTime("visu::setPet", c0);
     visu::setFacing(visu::Facing::Right);
     if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
+    visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal, None removes it
     visu::showText(visu::imageName(id));
+}
+
+// applyState(), then the next frame step at once.
+void showState() {
+    applyState();
+    kickFrame();
 }
 
 const char* eventName(ui::Event event) {
@@ -230,8 +256,24 @@ const char* eventName(ui::Event event) {
         case ui::Event::IdleTimeout: return "idle";
         case ui::Event::Wake: return "wake";
         case ui::Event::LifeStarted: return "life";  // fed by gameplay::Hooks when a console command started the life
+        case ui::Event::ResultShown: return "result";      // an action started a result picture
+        case ui::Event::ResultDone: return "result end";   // fed by gameplay::Hooks when the result picture is over
     }
     return "?";
+}
+
+// The action of a menu entry (Back has none: it never gets here).
+tama::console::Action actionOf(ui::MenuItem item) {
+    using tama::console::Action;
+    switch (item) {
+        case ui::MenuItem::Play: return Action::Play;
+        case ui::MenuItem::Feed: return Action::Feed;
+        case ui::MenuItem::Clean: return Action::CleanAll;
+        case ui::MenuItem::Bath: return Action::Bath;
+        case ui::MenuItem::Medicine: return Action::Medicine;
+        case ui::MenuItem::Back: break;
+    }
+    return Action::Look;
 }
 
 // "35.2" for 35234 ms (one decimal, rounded down).
@@ -240,7 +282,7 @@ void formatSeconds(char* out, size_t size, uint64_t ms) {
 }
 
 // One line for an event with effect: "ui: <event> -> <screen>", with " pet=<picture>" when the pet was started, or
-// "ui: <event> -> <menu entry> (no effect) -> <screen>" for M on a menu entry.
+// "ui: <event> -> <menu entry> -> <screen>" for M on a menu entry (the action follows as "game: act=...").
 void logChange(ui::Event event, const ui::Result& result) {
     switch (event) {
         case ui::Event::HoldLR:
@@ -252,8 +294,10 @@ void logChange(ui::Event event, const ui::Result& result) {
         case ui::Event::IdleTimeout:
         case ui::Event::Wake:
         case ui::Event::LifeStarted:
+        case ui::Event::ResultShown:
+        case ui::Event::ResultDone:
             if (result.menuItemChosen) {
-                Log::info << "ui: " << eventName(event) << " -> " << visu::imageName(ui::menuImage(result.chosenItem)) << " (no effect) -> "
+                Log::info << "ui: " << eventName(event) << " -> " << visu::imageName(ui::menuImage(result.chosenItem)) << " -> "
                           << g_ui.screenName() << Log::endd;
             } else if (result.petChanged && g_pet.hasPet()) {
                 Log::info << "ui: " << eventName(event) << " -> " << g_ui.screenName() << " pet=" << petImageName() << Log::endd;
@@ -267,7 +311,7 @@ void logChange(ui::Event event, const ui::Result& result) {
 // ---- idle time, display off and the sleep ----
 
 void onIdle(void*);
-void handleEvent(ui::Event event);
+void handleEvent(ui::Event event, bool isPress = false);
 
 // (Re)starts the idle time: kIdleTimeoutMs from now.
 void armIdle() {
@@ -293,16 +337,18 @@ void frameTick(void*) {
     if (visu::tick(dtMs)) ++g_visu.frames;
     const uint32_t us = static_cast<uint32_t>(platform::cpuUs() - c0);
     if (us > g_visu.frameMaxUs) g_visu.frameMaxUs = us;
+    // One-shot: the next step when visu needs it (a set.../show... call before that kicks the timer, see kickFrame()).
+    g_sched.restart(g_frameTimer, visu::nextTickMs());
 }
 
-// Starts the timer "frame" (with a display): the picture advances from now on.
+// Starts the timer "frame" (with a display): the first step is due at once, the picture advances from now on.
 void startFrameTimer() {
     if (!g_visu.on) return;
     g_visu.lastFrameUs = timeNowUs();
     sched::Options frame;
     frame.name = "frame";
     frame.wakes = false;  // nothing to draw while the device sleeps; the timer is stopped then anyway
-    g_frameTimer = g_sched.every(kFrameMs, &frameTick, nullptr, frame);
+    g_frameTimer = g_sched.after(0, &frameTick, nullptr, frame);
 }
 
 void stopFrameTimer() {
@@ -331,11 +377,16 @@ void leaveSleep() {
     armIdle();
 }
 
-// Feeds one event into the machine; on an effect: log, start or stop the life, leave or enter the sleep, show.
+// Feeds one event into the machine; on an effect: log, start or stop the life, leave or enter the sleep, perform the action of a
+// menu entry or of R (gameplay::act), show.
 // A press (or Wake) while the display is off first catches the game up for the time of the sleep, then wakes the machine.
-void handleEvent(ui::Event event) {
+// isPress: the event comes from a button press (single press L/M/R, the hold L+R, or the press that woke the display from the
+// light sleep): the player looked at the pet (gameplay::look()), also when the machine ignores the press. Order: catch-up,
+// look, machine.
+void handleEvent(ui::Event event, bool isPress) {
     const bool wakesDisplay = event == ui::Event::L || event == ui::Event::M || event == ui::Event::R || event == ui::Event::Wake;
     if (wakesDisplay && g_ui.screen() == ui::Screen::DisplayOff) gameplay::catchUp((timeNowUs() - g_sleepStartUs) / 1000);
+    if (isPress) gameplay::look();
     const ui::Result result = g_ui.handle(event);
     if (!result.any()) {
         Log::debug << "ui: " << eventName(event) << " ignored in " << g_ui.screenName() << Log::endd;
@@ -353,6 +404,15 @@ void handleEvent(ui::Event event) {
     }
     if (result.woke) leaveSleep();
     if (result.screenChanged && g_ui.screen() == ui::Screen::DisplayOff) enterSleep();
+    // The action of the menu entry or of R; a result picture (eating, bath, medicine, refusal) puts the machine on the result screen.
+    if (result.menuItemChosen || result.lightToggle) {
+        const gameplay::ActOutcome outcome =
+            gameplay::act(result.menuItemChosen ? actionOf(result.chosenItem) : tama::console::Action::LightToggle);
+        if (outcome.picture) {
+            const ui::Result shown = g_ui.handle(ui::Event::ResultShown);
+            if (shown.any()) logChange(ui::Event::ResultShown, shown);
+        }
+    }
     showState();
 }
 
@@ -368,14 +428,18 @@ public:
                 const int heaps = gameplay::poopCount();
                 visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo));
             }
+            if ((changes & (gameplay::kLamp | gameplay::kPoo)) != 0) kickFrame();
         }
         // The picture shows in the room, the values in the status view (the other screens show neither).
         const ui::Screen screen = g_ui.screen();
-        if (((changes & gameplay::kPicture) != 0 && screen == ui::Screen::Room) ||
+        const bool roomShown = screen == ui::Screen::Room || screen == ui::Screen::Result;
+        if (((changes & (gameplay::kPicture | gameplay::kSymbol)) != 0 && roomShown) ||
             ((changes & gameplay::kStatus) != 0 && screen == ui::Screen::Status)) {
             showState();
         }
     }
+
+    void resultEnded() override { handleEvent(ui::Event::ResultDone); }
 };
 
 GameHooks g_gameHooks;
@@ -390,12 +454,13 @@ void sleepStep() {
     formatSeconds(secs, sizeof(secs), (timeNowUs() - g_sleepStartUs) / 1000);
     Log::info << "power: wake after " << secs << " s (" << power::wakeCauseName(cause) << ")" << Log::endd;
     if (cause == power::WakeCause::Timer) return;
-    if (cause == power::WakeCause::Uart) {
-        commands::noteUartWake();
-    } else {
+    const bool byButton = cause != power::WakeCause::Uart;
+    if (byButton) {
         buttons::swallowPress();  // the press that woke the device does nothing else
+    } else {
+        commands::noteUartWake();
     }
-    handleEvent(ui::Event::Wake);
+    handleEvent(ui::Event::Wake, byButton);  // a wake by a button counts as a look (after the catch-up), a wake by serial does not
 }
 
 void buttonsTick(void*) {
@@ -404,10 +469,10 @@ void buttonsTick(void*) {
     if (pressed != 0) {
         constexpr ui::Event kEvents[buttons::kCount] = {ui::Event::L, ui::Event::M, ui::Event::R};
         for (int i = 0; i < buttons::kCount; ++i) {
-            if ((pressed & buttons::mask(static_cast<buttons::Button>(i))) != 0) handleEvent(kEvents[i]);
+            if ((pressed & buttons::mask(static_cast<buttons::Button>(i))) != 0) handleEvent(kEvents[i], true);
         }
     }
-    if (g_hold.update(buttons::held(), buttons::kPollMs)) handleEvent(ui::Event::HoldLR);
+    if (g_hold.update(buttons::held(), buttons::kPollMs)) handleEvent(ui::Event::HoldLR, true);
 }
 
 // Starts the game: binds visu to the display (if it is up) with lamp on, no heaps, looking right, the

@@ -15,6 +15,7 @@
 #include <cstdint>
 
 #include "src/visu/image_id.h"
+#include "src/visu/symbol.h"  // enum class Symbol
 
 namespace luxel {
 class SceneOutput;
@@ -47,7 +48,6 @@ enum class Facing : uint8_t { Right, Left };
 enum class EggPhase : uint8_t { Select, Lying, Hatching };
 enum class AngelPhase : uint8_t { Flying, Floating };
 enum class Sky : uint8_t { Day, Night };  // what the window of the room shows
-enum class Symbol : uint8_t { None, Hunger, Boredom, Dirt, Full, Tired, Weak, Clean, NoPoo, StillDay, Clock, Disease, Sick, Zzz };
 enum class Menu : uint8_t { None, Food, Difficulty, Confirm, Lock };  // further menus (not supported yet); the action menu is showActionMenu()
 enum class Screen : uint8_t { Room, New, ComingSoon, Reset };
 
@@ -138,7 +138,9 @@ bool showActionMenu(ImageId entry);
 // StatHp, StatSatiety, StatFitness, StatFun and SymSick (assignment in visu.cpp).
 bool showStatus(const StatusView& view);
 
-bool showSymbol(Symbol symbol);                 // Symbol::None removes it
+// Symbol (32 x 32) in the top right corner of the pet box of the room (a refusal: the reason); Symbol::None removes it. It belongs to
+// the room: the other screens do not show it, and it stays until it is removed. Always shown (true).
+bool showSymbol(Symbol symbol);
 bool showMenu(Menu menu, uint8_t cursor);       // cursor: selected entry; Menu::Lock: filled dots
 bool showScreen(Screen screen);                 // Screen::Room: back to the room (like showPetImage()); the others: false
 

@@ -1,6 +1,7 @@
-# UI logic (namespace ui): ring menu cursor (ring_menu.h, header only) and the screen state
-# machine (machine.h/.cpp, table driven: egg selection, room, status view, action menu, display
-# off). Platform neutral: no Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32
+# UI logic (namespace ui): ring menu cursor (ring_menu.h, header only), the screen state
+# machine (machine.h/.cpp, table driven: egg selection, room, status view, action menu, result
+# picture, display off) and the mapping of a refusal to its symbol (refusal.h, header only).
+# Platform neutral: no Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32
 # (default) and, through tools/fw (host_cc_binary), for the PC (tests).
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
@@ -11,12 +12,16 @@ cc_library(
     srcs = ["machine.cpp"],
     hdrs = [
         "machine.h",
+        "refusal.h",
         "ring_menu.h",
     ],
     copts = CORE_COPTS,
     visibility = ["//visibility:public"],
     deps = [
+        "//src/core/console",
+        "//src/core/game",
         "//src/core/pet",
         "//src/visu:image_id",
+        "//src/visu:symbol",
     ],
 )

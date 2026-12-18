@@ -10,6 +10,7 @@
 #include "src/core/console/console.h"
 #include "src/core/gametime/gametime.h"
 #include "src/core/pet/from_game.h"
+#include "src/core/ui/refusal.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
 #include "src/visu/image_id.h"
@@ -63,11 +64,14 @@ sched::Handle g_overlayTimer = sched::kInvalidHandle;
 
 bool g_running = false;                      // a life runs (the pet exists and the life has begun)
 pet::Overlay g_overlay = pet::Overlay::None;
+bool g_resultShown = false;                  // a result picture runs and the app knows it (act() reported picture = true)
+visu::Symbol g_symbol = visu::Symbol::None;  // the symbol of the refusal whose result picture runs
 int g_lastStage = 0;                         // stage of the core at the last refresh
 pet::Look g_look;                            // the picture state shown (and logged) last
 bool g_appliedLamp = true;                   // what the screen got last
 int g_appliedPoo = 0;
 Status g_appliedStatus;
+visu::Symbol g_appliedSymbol = visu::Symbol::None;
 
 uint8_t round100(double v) {
     if (!(v > 0)) return 0;
@@ -87,6 +91,78 @@ const char* speciesName(pet::Species s) {
         case pet::Species::Cat: return "cat";
         case pet::Species::Dog: return "dog";
         case pet::Species::Owl: return "owl";
+    }
+    return "?";
+}
+
+const char* actionName(tama::console::Action action) {
+    using tama::console::Action;
+    switch (action) {
+        case Action::Look: return "look";
+        case Action::Feed: return "feed";
+        case Action::Cake: return "cake";
+        case Action::Play: return "play";
+        case Action::Bath: return "bath";
+        case Action::Clean: return "clean";
+        case Action::CleanAll: return "clean_all";
+        case Action::Medicine: return "medicine";
+        case Action::LightOff: return "light_off";
+        case Action::LightOn: return "light_on";
+        case Action::LightToggle: return "light_toggle";
+        case Action::DaycareIn: return "daycare_in";
+        case Action::DaycareOut: return "daycare_out";
+        case Action::Wake: return "wake";
+    }
+    return "?";
+}
+
+const char* refusalName(tama::console::Refusal reason) {
+    using tama::console::Refusal;
+    switch (reason) {
+        case Refusal::None: return "none";
+        case Refusal::NoLife: return "no_life";
+        case Refusal::NoMinute: return "no_minute";
+        case Refusal::Dead: return "dead";
+        case Refusal::Egg: return "egg";
+        case Refusal::Full: return "full";
+        case Refusal::CakeNotPossible: return "cake_not_possible";
+        case Refusal::PlayHp: return "play_hp";
+        case Refusal::PlayFitness: return "play_fitness";
+        case Refusal::PlayHungry: return "play_hungry";
+        case Refusal::BathClean: return "bath_clean";
+        case Refusal::NoPoop: return "no_poop";
+        case Refusal::PoopIndex: return "poop_index";
+        case Refusal::MedicineDeficit: return "medicine_deficit";
+        case Refusal::MedicineNotSick: return "medicine_not_sick";
+        case Refusal::MedicineActive: return "medicine_active";
+        case Refusal::LightStillDay: return "light_still_day";
+        case Refusal::LightAlreadyOff: return "light_already_off";
+        case Refusal::LightAlreadyOn: return "light_already_on";
+        case Refusal::AlreadyInDaycare: return "already_in_daycare";
+        case Refusal::NotInDaycare: return "not_in_daycare";
+        case Refusal::DaycareTooShort: return "daycare_too_short";
+    }
+    return "?";
+}
+
+const char* symbolName(visu::Symbol symbol) {
+    using visu::Symbol;
+    switch (symbol) {
+        case Symbol::None: return "none";
+        case Symbol::Hunger: return "hunger";
+        case Symbol::Boredom: return "boredom";
+        case Symbol::Dirt: return "dirt";
+        case Symbol::Full: return "full";
+        case Symbol::Tired: return "tired";
+        case Symbol::Weak: return "weak";
+        case Symbol::Clean: return "clean";
+        case Symbol::NoPoo: return "no_poo";
+        case Symbol::StillDay: return "still_day";
+        case Symbol::Clock: return "clock";
+        case Symbol::Disease: return "disease";
+        case Symbol::Sick: return "sick";
+        case Symbol::Zzz: return "zzz";
+        case Symbol::Cross: return "cross";
     }
     return "?";
 }
@@ -145,9 +221,28 @@ void replan() {
     g_minuteTimer = g_sched->after(delay, &onMinute, nullptr, opt);
 }
 
+// The result pictures of the actions (not hatching, evolution).
+bool isResultOverlay(pet::Overlay overlay) {
+    return overlay == pet::Overlay::Eating || overlay == pet::Overlay::Bath || overlay == pet::Overlay::Medicine ||
+           overlay == pet::Overlay::Refuse;
+}
+
+uint32_t overlayMs(pet::Overlay overlay) {
+    switch (overlay) {
+        case pet::Overlay::Hatching: return pet::kHatchMs;
+        case pet::Overlay::Evolution: return pet::kEvolutionMs;
+        case pet::Overlay::Eating: return pet::kEatingMs;
+        case pet::Overlay::Bath: return pet::kBathMs;
+        case pet::Overlay::Medicine: return pet::kMedicineMs;
+        case pet::Overlay::Refuse: return pet::kRefuseMs;
+        case pet::Overlay::None: break;
+    }
+    return 0;
+}
+
 void startOverlay(pet::Overlay overlay) {
     g_overlay = overlay;
-    const uint32_t ms = overlay == pet::Overlay::Hatching ? pet::kHatchMs : pet::kEvolutionMs;
+    const uint32_t ms = overlayMs(overlay);
     if (g_sched->restart(g_overlayTimer, ms)) return;
     sched::Options opt;
     opt.name = "overlay";
@@ -176,8 +271,16 @@ void refresh() {
     if (!g_running) return;
     const tama::game::Pet& core = g_console.pet();
     trackStage(core);
+    if (isResultOverlay(g_overlay) && !core.alive()) stopOverlay();  // the end of the pet cuts the result picture short
     uint8_t changes = 0;
     char hhmm[8];
+
+    // The result picture is over (its time ran out, a stage change replaced it, or the pet died): the symbol goes with it.
+    const bool resultEnded = g_resultShown && !isResultOverlay(g_overlay);
+    if (resultEnded) {
+        g_resultShown = false;
+        g_symbol = visu::Symbol::None;
+    }
 
     const pet::Look look = pet::lookOf(core, g_overlay);
     g_pet->set(look.stage, look.state);
@@ -209,13 +312,22 @@ void refresh() {
         changes |= kStatus;
     }
 
+    if (g_symbol != g_appliedSymbol) {
+        g_appliedSymbol = g_symbol;
+        changes |= kSymbol;
+    }
+
     if (changes != 0) g_hooks->changed(changes);
+    if (resultEnded) g_hooks->resultEnded();
 }
 
 // A life has begun (own or by a console command): the pet model is an egg, the trackers start anew, the log line.
 void beginTracking(bool byConsole) {
     g_running = g_pet->hasPet();
     stopOverlay();
+    g_resultShown = false;
+    g_symbol = visu::Symbol::None;
+    g_appliedSymbol = visu::Symbol::None;
     if (!g_running) return;
     const tama::game::Pet& core = g_console.pet();
     g_lastStage = core.stage();
@@ -276,9 +388,61 @@ void startLife() {
     replan();
 }
 
+ActOutcome act(tama::console::Action action) {
+    using tama::console::Action;
+    ActOutcome out;
+    if (!g_running) return out;
+    const tama::console::ActResult r = g_console.act(action, 1.0);  // playing counts as fully succeeded
+    out.done = r.done;
+
+    pet::Overlay overlay = pet::Overlay::None;
+    visu::Symbol symbol = visu::Symbol::None;
+    if (r.done) {
+        if (action == Action::Feed) overlay = pet::Overlay::Eating;
+        if (action == Action::Bath) overlay = pet::Overlay::Bath;
+        if (action == Action::Medicine) overlay = pet::Overlay::Medicine;
+    } else {
+        const ui::RefusalView view = ui::refusalView(r.reason, r.cause);
+        if (view.picture) {
+            overlay = pet::Overlay::Refuse;
+            symbol = view.symbol;
+        }
+    }
+    // A running hatching or evolution is not replaced by a result picture (the other way round it is, see refresh()).
+    if (overlay != pet::Overlay::None && (g_overlay == pet::Overlay::None || isResultOverlay(g_overlay))) {
+        startOverlay(overlay);
+        g_resultShown = true;
+        g_symbol = symbol;
+        out.picture = true;
+    }
+
+    if (r.done) {
+        const pet::Look look = pet::lookOf(g_console.pet(), g_overlay);
+        Log::info << "game: act=" << actionName(action) << " done woke=" << (r.woke ? 1 : 0) << " -> " << pet::stateName(look.state)
+                  << Log::endd;
+    } else {
+        Log::info << "game: act=" << actionName(action) << " refused=" << refusalName(r.reason)
+                  << " symbol=" << symbolName(out.picture ? symbol : visu::Symbol::None) << Log::endd;
+    }
+    refresh();
+    replan();
+    return out;
+}
+
+void look() {
+    if (!g_running) return;
+    const tama::console::ActResult r = g_console.act(tama::console::Action::Look);
+    if (r.done) Log::debug << "game: look" << Log::endd;  // debug level only: one line per press
+}
+
+visu::Symbol resultSymbol() { return g_symbol; }
+
 void stopLife() {
     g_running = false;
     stopOverlay();
+    g_resultShown = false;
+    g_symbol = visu::Symbol::None;
+    g_appliedSymbol = visu::Symbol::None;
     g_sched->cancel(g_minuteTimer);
     g_minuteTimer = sched::kInvalidHandle;
     g_appliedLamp = true;

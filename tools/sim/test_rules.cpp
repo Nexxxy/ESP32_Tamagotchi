@@ -1010,6 +1010,116 @@ void testAggStages() {
     check(acts > 1000, "Test ohne Aussagekraft");
 }
 
+/* ------------------------------------------------------------------ Mangel jetzt (deficitNow) */
+
+// deficitNow(c) rates the current values with the conditions of step 4: right after tick() it equals deficit(c) in every
+// mode, profile and life; an action between two minutes changes it at once while deficit(c) keeps the old flag.
+void testDeficitNow() {
+    std::vector<std::pair<std::string, SimConfig>> cfgs;
+    cfgs.emplace_back("Standard", SimConfig{});
+    cfgs.emplace_back("vernachlaessigt (keine HP-Verluste)", neglectCfg({}));
+    cfgs.emplace_back("ohne mittlere Zone", neglectCfg({{"hp.mittel_unter", 0}}));
+    cfgs.emplace_back("Schonzeit-Haeufchen (Liegezeit eigen)", neglectCfg({{"schlaf.schonzeit_haeufchen", 1}}));
+    cfgs.emplace_back("Betreuung sinkt langsam", neglectCfg({{"betreuung.modus", 1}}));
+    long compared = 0;
+    long seen[game::kCauseCount] = {};
+    for (const auto& cfg : cfgs) {
+        game::Rules R;
+        game::compile(cfg.second.bal, R);
+        for (int r = 0; r < 3; r++) {
+            for (int32_t clock : {600, 1260}) {
+                rng::Mulberry32 rnd(seed(r));
+                game::Pet p;
+                p.start(R, rnd, clock);
+                for (int c = 0; c < game::kCauseCount; c++) check(!p.deficitNow(c), cfg.first + ": vor der ersten Minute kein Mangel");
+                int32_t daycareEnd = -1;
+                while (p.alive() && p.minute() < 5000) {
+                    const game::MinuteInfo& in = p.tick();
+                    for (int c = 0; c < game::kCauseCount; c++) {
+                        if (p.deficitNow(c) != p.deficit(c)) {
+                            check(false, cfg.first + ": deficitNow != deficit, Ursache " + std::to_string(c) + ", Minute " + std::to_string(in.minute));
+                        }
+                        if (p.deficit(c)) seen[c]++;
+                        compared++;
+                    }
+                    if (in.died || in.egg) continue;
+                    // some care so that the life goes on and the heaps, the sleep and the daycare happen
+                    if (p.mode() == game::kDaycare) {
+                        if (p.minute() >= daycareEnd && p.canDaycareEnd()) p.daycareEnd();
+                    } else if (p.minute() % 700 == 699) {
+                        p.daycareStart();
+                        daycareEnd = p.minute() + 90;
+                    }
+                    if (p.satt < 45 && p.canFeed() && p.minute() % 3 == 0) p.feed();
+                    if (p.hyg < 35 && p.canBath()) p.bath();
+                    if (p.poopCount() > 0 && p.minute() % 400 == 0) p.clean(p.poopCount() - 1);
+                    if (p.canLightOff() && p.minute() % 5 == 0) p.lightOff();
+                    p.clampAll();
+                }
+            }
+        }
+    }
+    note("deficitNow = deficit: " + std::to_string(compared) + " Vergleiche; Mangel gesehen je Ursache " + std::to_string(seen[0]) + "/" +
+         std::to_string(seen[1]) + "/" + std::to_string(seen[2]) + "/" + std::to_string(seen[3]) + "/" + std::to_string(seen[4]));
+    for (int c = 0; c < game::kCauseCount; c++) {
+        if (c != game::kCauseTired) check(seen[c] > 100, "Test ohne Aussagekraft: Ursache " + std::to_string(c) + " kaum gesehen");  // fitness: below
+    }
+
+    // egg: no deficit even with bad values
+    {
+        game::Rules R;
+        game::compile(SimConfig{}.bal, R);
+        rng::Mulberry32 rnd(seed(0));
+        game::Pet p;
+        p.start(R, rnd, 600);
+        p.satt = 0;
+        p.hyg = 0;
+        p.fit = 0;
+        p.spass = 0;
+        p.tick();
+        check(p.mode() == game::kEgg, "Ei nach der ersten Minute");
+        for (int c = 0; c < game::kCauseCount; c++) check(!p.deficitNow(c) && !p.deficit(c), "Ei: kein Mangel (Ursache " + std::to_string(c) + ")");
+    }
+
+    // actions between two minutes
+    {
+        game::Rules R;
+        game::compile(SimConfig{}.bal, R);
+        rng::Mulberry32 rnd(seed(1));
+        game::Pet p;
+        p.start(R, rnd, 600);
+        while (p.alive() && !(p.minute() > 0 && p.mode() != game::kEgg && p.deficit(game::kCauseHunger))) p.tick();
+        check(p.deficit(game::kCauseHunger) && p.deficitNow(game::kCauseHunger), "hungrig nach dem Minuten-Schritt");
+        int meals = 0;
+        while (p.canFeed() && p.satt < R.midU) {
+            p.feed();
+            meals++;
+        }
+        check(meals > 0 && p.satt >= R.midU, "gefuettert bis ueber die mittlere Zone");
+        check(!p.deficitNow(game::kCauseHunger), "deficitNow hebt Hunger sofort auf");
+        check(p.deficit(game::kCauseHunger), "deficit behaelt den Stand des letzten Minuten-Schritts");
+        p.tick();
+        check(!p.deficit(game::kCauseHunger) && !p.deficitNow(game::kCauseHunger), "naechste Minute: beides gleich");
+        // one portion that does not reach the threshold keeps the deficit
+        p.satt = 10;
+        p.tick();
+        check(p.deficitNow(game::kCauseHunger), "Satt 10: Mangel");
+        p.feed();
+        check(p.satt < R.midU ? p.deficitNow(game::kCauseHunger) : !p.deficitNow(game::kCauseHunger), "eine Portion: Mangel nur, wenn Satt unter der Zone bleibt");
+        // dirt and tiredness from the current values
+        p.hyg = 10;
+        check(p.deficitNow(game::kCauseDirt), "Hygiene 10: schmutzig sofort");
+        while (p.canBath() && p.hyg < R.midU) p.bath();
+        check(!p.deficitNow(game::kCauseDirt), "gebadet: nicht mehr schmutzig sofort");
+        p.fit = R.muedeU - 1;
+        check(p.deficitNow(game::kCauseTired), "Fitness unter der Schwelle: muede sofort");
+        p.fit = R.muedeU;
+        check(!p.deficitNow(game::kCauseTired), "Fitness auf der Schwelle: nicht muede");
+        p.spass = 1;
+        check(p.deficitNow(game::kCauseBored), "Spass 1: gelangweilt sofort");
+    }
+}
+
 }  // namespace
 
 void ruleCases() {
@@ -1029,6 +1139,7 @@ void ruleCases() {
             testPoopLimit);
     runCase("Schmutz je Haeufchen: Hygiene sinkt je liegendem Haeufchen schneller (0/1/3), gedaempft wie der Abbau", testPoopDrain);
     runCase("Sauber machen: Standard 0 aendert die Hygiene nicht, nimmt nur das Haeufchen weg", testCleanKeepsHygiene);
+    runCase("Mangel jetzt: deficitNow == deficit nach jedem Minuten-Schritt (Profile, Leben), Aktionen wirken sofort", testDeficitNow);
     runCase("Determinismus: gleicher Seed -> gleiche Ergebnisse", testDeterminism);
     runCase("Beispiel-Laeufe aendern die Ergebnisse nicht", testTracesNeutral);
     runCase("Plausibilitaet mit Standardwerten", testPlausibility);

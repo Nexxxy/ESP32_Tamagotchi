@@ -2,7 +2,8 @@
 // bounces are filtered, no events on release or while held, initial state without an event.
 // And of the hold detector (src/core/input/hold.h): fires once per grip of an exact button
 // combination, restart after interruption, again only after release. And of the virtual buttons
-// (src/core/input/virtual_buttons.h): the serial button commands and their hold timing.
+// (src/core/input/virtual_buttons.h): the serial button commands and their hold timing. And of the single press
+// counted on release (src/core/input/single_press.h) fed by debouncers like src/hal/buttons.cpp does.
 
 #include <cstdint>
 #include <string>
@@ -10,6 +11,7 @@
 
 #include "src/core/input/debounce.h"
 #include "src/core/input/hold.h"
+#include "src/core/input/single_press.h"
 #include "src/core/input/virtual_buttons.h"
 #include "tools/fw/test_util.h"
 
@@ -25,6 +27,37 @@ int feed(input::Debouncer& d, const std::string& samples) {
     }
     return events;
 }
+
+// Three debouncers and the single-press logic like src/hal/buttons.cpp. A step is one poll; the raw state of the buttons is a
+// digit '0'..'7' (mask bits L = 1, M = 2, R = 4). run() returns the single presses as a string of the returned masks of the
+// polls that reported one, e.g. "1" or "14" (L, then R).
+struct Pad {
+    input::Debouncer d[3];
+    input::SinglePress sp;
+
+    uint8_t step(uint8_t raw) {
+        uint8_t held = 0;
+        bool anyDown = false;
+        for (int i = 0; i < 3; ++i) {
+            const bool low = (raw >> i & 1) != 0;
+            d[i].update(low);
+            if (d[i].pressed()) held |= static_cast<uint8_t>(1u << i);
+            if (low || d[i].pressed()) anyDown = true;
+        }
+        return sp.update(held, anyDown);
+    }
+
+    std::string run(const std::string& raws) {
+        std::string out;
+        for (char c : raws) {
+            const uint8_t p = step(static_cast<uint8_t>(c - '0'));
+            if (p != 0) out += static_cast<char>('0' + p);
+        }
+        return out;
+    }
+};
+
+std::string rep(char c, int n) { return std::string(static_cast<size_t>(n), c); }
 
 }  // namespace
 
@@ -145,6 +178,111 @@ void inputCases() {
         check(h.update(L | R, 100), "1 s");
         h.reset();
         check(h.update(L | R, 1000), "reset also re-arms a fired grip");
+    });
+
+    // ---- single press on release (single_press.h) ----
+
+    runCase("single: a press counts on release, not on press, whatever the length", [] {
+        Pad p;
+        check(p.run("0000") == "", "released at start");
+        check(p.run("1111") == "", "pressed (debounced): nothing yet");
+        check(p.run("11") == "", "still held: nothing");
+        check(p.run("000") == "1", "released: L counts once");
+        check(p.run("0000") == "", "and not again");
+        Pad q;
+        q.run("000");
+        check(q.run(rep('2', 1000)) == "", "10 s held: nothing while down");
+        check(q.run("000") == "2", "released after a long hold: M counts (any length)");
+        Pad r;
+        r.run("000");
+        check(r.run("4444") == "" && r.run("000") == "4", "R, short press");
+        check(r.run("0000") == "", "nothing more");
+    });
+
+    runCase("single: a tap shorter than the debounce time and bounces give no press", [] {
+        Pad p;
+        p.run("000");
+        check(p.run("0110100110000") == "", "short pulses: nothing");
+        check(p.run("1111") == "" && p.run("000") == "1", "a real press after the noise still counts");
+    });
+
+    runCase("single: bounces on release give exactly one press", [] {
+        Pad p;
+        p.run("000");
+        check(p.run("111111") == "", "pressed");
+        check(p.run("1101101") == "", "dropouts while held: nothing");
+        check(p.run("0010001") == "1", "release with bounce: one press");
+        check(p.run("000") == "", "and no second one");
+    });
+
+    runCase("single: L+R in one grip gives no single press (and the hold detector fires)", [] {
+        Pad p;
+        input::HoldDetector h(L | R, 5000);
+        p.run("000");
+        int fired = 0;
+        std::string singles;
+        auto feedStep = [&](uint8_t raw) {
+            const uint8_t s = p.step(raw);
+            if (s != 0) singles += static_cast<char>('0' + s);
+            uint8_t held = 0;
+            for (int i = 0; i < 3; ++i) {
+                if (p.d[i].pressed()) held |= static_cast<uint8_t>(1u << i);
+            }
+            if (h.update(held, 10)) ++fired;
+        };
+        for (int i = 0; i < 3; ++i) feedStep(L);  // L first, 30 ms before R
+        for (int i = 0; i < 600; ++i) feedStep(L | R);
+        for (int i = 0; i < 3; ++i) feedStep(R);  // L released first
+        for (int i = 0; i < 6; ++i) feedStep(0);
+        check(singles.empty(), "no single press from either button");
+        check(fired == 1, "the hold fires once at 5 s");
+    });
+
+    runCase("single: overlapping grips of two buttons give none, later presses count again", [] {
+        Pad p;
+        p.run("000");
+        check(p.run("1111" "3333" "2222" "000") == "", "L down, M down, L up, M up: none");
+        check(p.run("2222" "6666" "4444" "000") == "", "M, then R while M down: none");
+        check(p.run("7777" "000") == "", "all three at once: none");
+        check(p.run("1111" "000") == "1", "a clean press afterwards counts");
+    });
+
+    runCase("single: presses one after the other are separate grips", [] {
+        Pad p;
+        p.run("000");
+        check(p.run("1111" "000" "2222" "000" "4444" "000") == "124", "L, M, R in turn");
+        check(p.run("1111" "000" "1111" "000") == "11", "the same button twice");
+    });
+
+    runCase("single: the press that woke the device is swallowed, also on release", [] {
+        Pad p;
+        p.run("000");
+        p.sp.swallow();                            // the wake: the button is still down, not yet debounced
+        check(p.run("1111111") == "", "the waking press: nothing while down");
+        check(p.run("000") == "", "release of the waking press: nothing");
+        check(p.run("1111" "000") == "1", "the next press counts");
+    });
+
+    runCase("single: swallow before the button is debounced, or after it was released", [] {
+        Pad p;
+        p.run("000");
+        p.sp.swallow();
+        check(p.run("11" "0000") == "", "released before it was debounced: nothing");
+        check(p.run("1111" "000") == "1", "the swallow is spent, the next press counts");
+        Pad q;
+        q.run("000");
+        q.sp.swallow();
+        check(q.run("000") == "", "no button down at the next poll: no effect");
+        check(q.run("1111" "000") == "1", "the next press counts");
+    });
+
+    runCase("single: a button held while booting does not count", [] {
+        Pad p;
+        check(p.run("1111111") == "", "held from the start");
+        check(p.run("000") == "", "release: nothing");
+        check(p.run("1111" "000") == "1", "next press counts");
+        Pad q;
+        check(q.run("3333333" "000") == "", "two buttons held at boot: nothing");
     });
 
     // ---- virtual buttons (virtual_buttons.h) ----

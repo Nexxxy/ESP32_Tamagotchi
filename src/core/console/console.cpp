@@ -527,21 +527,65 @@ bool Console::needLife(const char* cmd) {
     return false;
 }
 
+// The checks before every command on the life: a life, a game minute, alive, no egg (eggOk: the egg is fine, for the lamp).
+Refusal Console::gate(bool eggOk) const {
+    if (!started_) return Refusal::NoLife;
+    if (pet_.minute() < 0) return Refusal::NoMinute;
+    if (pet_.dead()) return Refusal::Dead;
+    if (pet_.mode() == game::kEgg && !eggOk) return Refusal::Egg;
+    return Refusal::None;
+}
+
+namespace {
+
+// Reply text of a refusal of gate() (the protocol texts, unchanged).
+const char* gateText(Refusal r) {
+    switch (r) {
+        case Refusal::NoLife: return "kein Leben (start)";
+        case Refusal::NoMinute: return "noch keine Spielminute (time run)";
+        case Refusal::Dead: return "Tier ist tot";
+        case Refusal::Egg: return "noch ein Ei";
+        default: return "";
+    }
+}
+
+// Reply text of a refusal by the rules of an action (after "> err act: <action>: "), the protocol texts, unchanged. buf takes
+// the text built from the cause (medicine).
+const char* refusalText(const ActResult& r, char* buf, size_t size) {
+    switch (r.reason) {
+        case Refusal::Full: return "nicht moeglich (satt)";
+        case Refusal::CakeNotPossible: return "nicht moeglich (HP bzw. satt)";
+        case Refusal::PlayHp:
+        case Refusal::PlayFitness:
+        case Refusal::PlayHungry: return "nicht moeglich (HP, Fitness bzw. Satt zu niedrig)";
+        case Refusal::BathClean: return "nicht moeglich (sauber genug)";
+        case Refusal::NoPoop: return "kein Haeufchen";
+        case Refusal::PoopIndex: return "Index ausserhalb";
+        case Refusal::MedicineDeficit:
+            if (size < 32) return "abgelehnt";
+            std::strcpy(buf, "abgelehnt (");
+            std::strcat(buf, causeName(r.cause));
+            std::strcat(buf, ")");
+            return buf;
+        case Refusal::MedicineNotSick:
+        case Refusal::MedicineActive: return "nicht moeglich (nicht krank bzw. wirkt noch)";
+        case Refusal::LightStillDay:
+        case Refusal::LightAlreadyOff: return "nicht moeglich (aus bzw. Uhrzeit)";
+        case Refusal::LightAlreadyOn: return "nicht moeglich (schon an)";
+        case Refusal::AlreadyInDaycare: return "schon in Betreuung";
+        case Refusal::NotInDaycare: return "nicht in Betreuung";
+        case Refusal::DaycareTooShort: return "noch nicht moeglich (Mindestdauer)";
+        default: return "";
+    }
+}
+
+}  // namespace
+
 bool Console::needMinute(const char* cmd) {
-    if (!needLife(cmd)) return false;
-    if (pet_.minute() < 0) {
-        replyErr(cmd, "noch keine Spielminute (time run)");
-        return false;
-    }
-    if (pet_.dead()) {
-        replyErr(cmd, "Tier ist tot");
-        return false;
-    }
-    if (pet_.mode() == game::kEgg) {
-        replyErr(cmd, "noch ein Ei");
-        return false;
-    }
-    return true;
+    const Refusal r = gate(false);
+    if (r == Refusal::None) return true;
+    replyErr(cmd, gateText(r));
+    return false;
 }
 
 void Console::beginLife() {
@@ -985,17 +1029,18 @@ void Console::cmdAct(int argc, char** argv) {
         replyErr("act", "act <aktion> (help)");
         return;
     }
-    enum Act { kLook, kFeed, kCake, kPlay, kBath, kClean, kMed, kLight, kLightOn, kDayIn, kDayOut, kWake };
     struct ActName {
         const char* name;
-        Act act;
+        Action act;
         bool arg;  // ein optionales Argument
     };
-    static const ActName kActs[] = {{"blick", kLook, false},      {"fuettern", kFeed, false},     {"kuchen", kCake, false},
-                                    {"spielen", kPlay, true},     {"baden", kBath, false},        {"sauber", kClean, true},
-                                    {"medizin", kMed, false},     {"licht", kLight, false},       {"licht_aus", kLight, false},
-                                    {"licht_an", kLightOn, false}, {"abgabe", kDayIn, false},     {"betreuung", kDayIn, false},
-                                    {"abholen", kDayOut, false},  {"wecken", kWake, false}};
+    static const ActName kActs[] = {{"blick", Action::Look, false},        {"fuettern", Action::Feed, false},
+                                    {"kuchen", Action::Cake, false},       {"spielen", Action::Play, true},
+                                    {"baden", Action::Bath, false},        {"sauber", Action::Clean, true},
+                                    {"medizin", Action::Medicine, false},  {"licht", Action::LightOff, false},
+                                    {"licht_aus", Action::LightOff, false}, {"licht_an", Action::LightOn, false},
+                                    {"abgabe", Action::DaycareIn, false},  {"betreuung", Action::DaycareIn, false},
+                                    {"abholen", Action::DaycareOut, false}, {"wecken", Action::Wake, false}};
     const char* a = argv[1];
     const ActName* an = nullptr;
     for (const ActName& x : kActs) {
@@ -1011,109 +1056,137 @@ void Console::cmdAct(int argc, char** argv) {
     }
     double skill = 1;  // spielen: Geschick des Minispiels (Ergebnis 0-1)
     int32_t q = -1;    // sauber: Index des Haeufchens, Standard das juengste
-    if (argc == 3 && an->act == kPlay && !(parseNumber(argv[2], skill) && skill >= 0 && skill <= 1)) {
+    if (argc == 3 && an->act == Action::Play && !(parseNumber(argv[2], skill) && skill >= 0 && skill <= 1)) {
         replyErr("act", "spielen: Geschick 0-1 erwartet");
         return;
     }
-    if (argc == 3 && an->act == kClean && !(parseI32(argv[2], q) && q >= 0)) {
+    if (argc == 3 && an->act == Action::Clean && !(parseI32(argv[2], q) && q >= 0)) {
         replyErr("act", "sauber: Index ab 0 erwartet");
         return;
     }
-    if (!needMinute("act")) return;
+    const ActResult r = act(an->act, skill, q);
+    if (r.reason == Refusal::NoLife || r.reason == Refusal::NoMinute || r.reason == Refusal::Dead || r.reason == Refusal::Egg) {
+        replyErr("act", gateText(r.reason));
+        return;
+    }
+    if (!r.done) {
+        char why[32];  // Medizin: das fehlende Beduerfnis nennen (wie medizin_grund)
+        const char* deny = refusalText(r, why, sizeof why);
+        w_.str("> err act: ").str(a).str(": ").str(deny).end();
+        return;
+    }
+    w_.str("> ok").key("act").str(a).key("geweckt").i32(r.woke ? 1 : 0);
+    status(w_);
+    w_.end();
+}
+
+ActResult Console::refuse(Refusal reason, int cause) const {
+    ActResult r;
+    r.reason = reason;
+    r.cause = static_cast<int8_t>(cause);
+    return r;
+}
+
+ActResult Console::act(Action action, double skill, int index) {
+    const bool lamp = action == Action::LightOff || action == Action::LightOn || action == Action::LightToggle;
+    const Refusal gateReason = gate(lamp);  // the egg takes no care, only the lamp is a state of the room
+    if (gateReason != Refusal::None) return refuse(gateReason);
     game::Pet& p = pet_;
-    if (an->act == kClean && q < 0) q = p.poopCount() - 1;
-    const char* deny = nullptr;
-    char why[32];  // Text der Ablehnung (Medizin)
-    switch (an->act) {
-        case kFeed:
-            if (!p.canFeed()) deny = "nicht moeglich (satt)";
+    if (action == Action::LightToggle) action = p.lampOn() ? Action::LightOff : Action::LightOn;
+    if (action == Action::Clean && index < 0) index = p.poopCount() - 1;
+    // Refusals of the rules of the action
+    switch (action) {
+        case Action::Feed:
+            if (!p.canFeed()) return refuse(Refusal::Full);
             break;
-        case kCake:
-            if (!p.canCake()) deny = "nicht moeglich (HP bzw. satt)";
+        case Action::Cake:
+            if (!p.canCake()) return refuse(Refusal::CakeNotPossible);
             break;
-        case kPlay:
-            if (!p.canPlay()) deny = "nicht moeglich (HP, Fitness bzw. Satt zu niedrig)";
-            break;
-        case kBath:
-            if (!p.canBath()) deny = "nicht moeglich (sauber genug)";
-            break;
-        case kClean:
-            if (p.poopCount() == 0) deny = "kein Haeufchen";
-            else if (q >= p.poopCount()) deny = "Index ausserhalb";
-            break;
-        case kMed:
-            if (p.medicineBlockedBy() >= 0) {
-                // abgelehnt: das fehlende Beduerfnis nennen (wie medizin_grund)
-                std::strcpy(why, "abgelehnt (");
-                std::strcat(why, causeName(p.medicineBlockedBy()));
-                std::strcat(why, ")");
-                deny = why;
-            } else if (!p.canMedicine()) {
-                deny = "nicht moeglich (nicht krank bzw. wirkt noch)";
+        case Action::Play:
+            if (!p.canPlay()) {
+                // the first cause in the order HP, fitness, satiety (the conditions of Pet::canPlay)
+                if (!(p.hp >= rules_.playHp || rules_.quietSpass > 0)) return refuse(Refusal::PlayHp);
+                if (p.fit < rules_.playFit) return refuse(Refusal::PlayFitness);
+                return refuse(Refusal::PlayHungry);
             }
             break;
-        case kLight:
-            if (!p.canLightOff()) deny = "nicht moeglich (aus bzw. Uhrzeit)";
+        case Action::Bath:
+            if (!p.canBath()) return refuse(Refusal::BathClean);
             break;
-        case kLightOn:
-            if (!p.canLightOn()) deny = "nicht moeglich (schon an)";
+        case Action::Clean:
+            if (p.poopCount() == 0) return refuse(Refusal::NoPoop);
+            if (index >= p.poopCount()) return refuse(Refusal::PoopIndex);
             break;
-        case kDayIn:
-            if (p.mode() == game::kDaycare) deny = "schon in Betreuung";
+        case Action::CleanAll:
+            if (p.poopCount() == 0) return refuse(Refusal::NoPoop);
             break;
-        case kDayOut:
-            if (p.mode() != game::kDaycare) deny = "nicht in Betreuung";
-            else if (!p.canDaycareEnd()) deny = "noch nicht moeglich (Mindestdauer)";
+        case Action::Medicine:
+            if (p.medicineBlockedBy() >= 0) return refuse(Refusal::MedicineDeficit, p.medicineBlockedBy());
+            if (!p.canMedicine()) return refuse(p.sick() ? Refusal::MedicineActive : Refusal::MedicineNotSick);
+            break;
+        case Action::LightOff:
+            if (!p.lampOn()) return refuse(Refusal::LightAlreadyOff);
+            if (!p.canLightOff()) return refuse(Refusal::LightStillDay);
+            break;
+        case Action::LightOn:
+            if (!p.canLightOn()) return refuse(Refusal::LightAlreadyOn);
+            break;
+        case Action::DaycareIn:
+            if (p.mode() == game::kDaycare) return refuse(Refusal::AlreadyInDaycare);
+            break;
+        case Action::DaycareOut:
+            if (p.mode() != game::kDaycare) return refuse(Refusal::NotInDaycare);
+            if (!p.canDaycareEnd()) return refuse(Refusal::DaycareTooShort);
             break;
         default:
             break;
     }
-    if (deny) {
-        w_.str("> err act: ").str(a).str(": ").str(deny).end();
-        return;
-    }
-    bool woke = false;
-    switch (an->act) {
-        case kLook:
+    ActResult r;
+    r.done = true;
+    switch (action) {
+        case Action::Look:
             p.noteLook();
             break;
-        case kFeed:
-            woke = p.feed();
+        case Action::Feed:
+            r.woke = p.feed();
             break;
-        case kCake:
-            woke = p.cake();
+        case Action::Cake:
+            r.woke = p.cake();
             break;
-        case kPlay:
-            woke = p.play(skill);
+        case Action::Play:
+            r.woke = p.play(skill);
             break;
-        case kBath:
-            woke = p.bath();
+        case Action::Bath:
+            r.woke = p.bath();
             break;
-        case kClean:
-            woke = p.clean(q);
+        case Action::Clean:
+            r.woke = p.clean(index);
             break;
-        case kMed:
-            woke = p.giveMedicine();
+        case Action::CleanAll:
+            while (p.poopCount() > 0) r.woke = p.clean(p.poopCount() - 1) || r.woke;
             break;
-        case kLight:
+        case Action::Medicine:
+            r.woke = p.giveMedicine();
+            break;
+        case Action::LightOff:
             p.lightOff();
             break;
-        case kLightOn:
+        case Action::LightOn:
             p.lightOn();
             break;
-        case kDayIn:
+        case Action::DaycareIn:
             p.daycareStart();
             break;
-        case kDayOut:
+        case Action::DaycareOut:
             p.daycareEnd();
             break;
-        case kWake:
-            woke = p.wake();
+        case Action::Wake:
+            r.woke = p.wake();
+            break;
+        case Action::LightToggle:  // resolved above
             break;
     }
-    w_.str("> ok").key("act").str(a).key("geweckt").i32(woke ? 1 : 0);
-    status(w_);
-    w_.end();
+    return r;
 }
 
 void Console::cmdTime(int argc, char** argv) {

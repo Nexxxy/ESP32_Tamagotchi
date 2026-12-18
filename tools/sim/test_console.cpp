@@ -56,6 +56,7 @@ public:
         return startsWith(r, "> err") && contains(r, sub);
     }
     console::Console& con() { return con_; }
+    const game::Pet& pet() const { return con_.pet(); }
     // Everything written since the last send()/take(), and clears it (for calls that bypass execute()).
     std::string take() {
         std::string t;
@@ -223,7 +224,7 @@ void testActions() {
     S.ok("start seed=1 uhr=12:00");
     const std::string hatch = S.reply("time run until rng");
     const int32_t hatchMin = fieldInt(hatch, "min");
-    check(field(hatch, "stop") == "rng" && hatchMin >= 15 && hatchMin <= 30 && fieldInt(hatch, "stufe") == 1,
+    check(field(hatch, "stop") == "rng" && hatchMin >= 2 && hatchMin <= 4 && fieldInt(hatch, "stufe") == 1,
           "time run until rng haelt beim Schluepfen (Haeufchen-Uhr wuerfelt): " + hatch);
     check(S.err("act quatsch", "unbekannte Aktion") && S.err("act", "act <aktion>"), "act ungueltig");
     check(S.err("act fuettern", "satt"), "act fuettern bei vollem Bauch");
@@ -330,6 +331,202 @@ void testActions() {
     }
     check(S.ok("act blick") && S.ok("act wecken"), "blick, wecken");
     check(S.ok("fmt exakt") && startsWith(field(S.reply("get"), "hp"), "0x"), "fmt exakt: Hex-Gleitkomma");
+}
+
+// Lamp in the egg (the egg takes no care, but the lamp is a state of the room), Taghell in the egg, and Console::act().
+void testLampInEgg() {
+    using console::Action;
+    using console::Refusal;
+    // before the first game minute even the lamp is refused; every care action in the egg keeps the old text
+    {
+        Session S;
+        S.ok("start seed=1 uhr=21:00");
+        check(S.err("act licht", "noch keine Spielminute") && S.err("act licht_an", "noch keine Spielminute"), "Ei vor der ersten Minute: auch Licht abgelehnt");
+        S.ok("time run 1");
+        check(S.reply("act fuettern") == "> err act: noch ein Ei", "Ei: fuettern wie bisher abgelehnt");
+        check(S.reply("act blick") == "> err act: noch ein Ei" && S.reply("act spielen") == "> err act: noch ein Ei", "Ei: blick, spielen abgelehnt");
+        check(S.reply("act baden") == "> err act: noch ein Ei" && S.reply("act medizin") == "> err act: noch ein Ei", "Ei: baden, medizin abgelehnt");
+        check(S.reply("act sauber") == "> err act: noch ein Ei" && S.reply("act wecken") == "> err act: noch ein Ei", "Ei: sauber, wecken abgelehnt");
+        check(S.reply("act abgabe") == "> err act: noch ein Ei" && S.reply("act kuchen") == "> err act: noch ein Ei", "Ei: abgabe, kuchen abgelehnt");
+        check(S.pet().mode() == game::kEgg && S.pet().lampOn(), "Ei, Lampe an");
+        check(S.err("act licht_an", "schon an"), "Ei: licht_an bei brennender Lampe: Regel des Lichts, nicht Ei");
+        const std::string off = S.reply("act licht_aus");
+        check(startsWith(off, "> ok act=licht_aus geweckt=0") && field(off, "licht") == "0" && !S.pet().lampOn(), "Ei: licht_aus nachts: " + off);
+        check(S.err("act licht", "aus bzw. Uhrzeit"), "Ei: licht bei ausgeschalteter Lampe: Regel des Lichts");
+        const std::string on = S.reply("act licht_an");
+        check(startsWith(on, "> ok act=licht_an geweckt=0") && field(on, "licht") == "1" && S.pet().lampOn(), "Ei: licht_an: " + on);
+        check(S.ok("act licht") && !S.pet().lampOn(), "Ei: licht (aus) wie licht_aus");
+        check(S.pet().mode() == game::kEgg, "das Ei merkt nichts");
+        // the lamp stays off after the hatch (no rule of the egg switches it on)
+        S.reply("time run until rng");
+        check(S.pet().mode() != game::kEgg && S.pet().stage() == 1 && !S.pet().lampOn(), "geschluepft, die Lampe bleibt aus");
+    }
+    // Daytime: licht in the egg is refused by the rule of the lamp (still day)
+    {
+        Session S;
+        S.ok("start seed=1 uhr=12:00");
+        S.ok("time run 1");
+        check(S.err("act licht", "aus bzw. Uhrzeit") && S.err("act licht_aus", "aus bzw. Uhrzeit"), "Ei am Tag: Licht aus nicht moeglich");
+    }
+    // Taghell (08:00) switches the lamp on in the egg
+    {
+        Session S;
+        S.ok("set alter.ei_min 4");
+        S.ok("set alter.ei_max 4");
+        S.ok("start seed=1 uhr=07:57");
+        S.ok("time run 1");  // minute 0 = 07:57
+        check(S.pet().mode() == game::kEgg && S.ok("act licht_aus") && !S.pet().lampOn(), "07:57 im Ei: Lampe aus");
+        S.ok("time run 2");  // 07:58, 07:59
+        check(S.pet().mode() == game::kEgg && !S.pet().lampOn(), "07:59 im Ei: Lampe noch aus");
+        S.ok("time run 1");  // 08:00
+        check(S.pet().mode() == game::kEgg && S.pet().minute() == 3 && S.pet().info().mod == 480 && S.pet().lampOn(), "08:00 im Ei: Taghell schaltet die Lampe an");
+    }
+    // dead pet: nothing, not even the lamp
+    {
+        Session S;
+        S.ok("start seed=1 uhr=21:00");
+        S.reply("time run until rng");
+        S.ok("set hp 0");
+        S.ok("set satt 0");
+        const std::string run = S.reply("time run 5");
+        check(S.pet().dead(), "tot: " + run);
+        check(S.err("act licht", "Tier ist tot") && S.err("act fuettern", "Tier ist tot"), "tot: alles abgelehnt");
+    }
+}
+
+// Console::act(): the reasons of the refusals and the effects (the texts of "act" come from the same function).
+void testActFunction() {
+    using console::Action;
+    using console::ActResult;
+    using console::Refusal;
+    auto refused = [](const ActResult& r, Refusal why) { return !r.done && r.reason == why && !r.woke; };
+    {
+        Session S;
+        console::Console& C = S.con();
+        check(refused(C.act(Action::Feed), Refusal::NoLife) && refused(C.act(Action::LightOn), Refusal::NoLife), "ohne Leben: NoLife");
+        check(S.take().empty(), "act schreibt keine Zeile");
+        S.ok("start seed=1 uhr=21:00");
+        S.take();
+        check(refused(C.act(Action::Look), Refusal::NoMinute) && refused(C.act(Action::LightToggle), Refusal::NoMinute), "ohne Spielminute: NoMinute");
+        S.ok("time run 1");
+        S.take();
+        check(refused(C.act(Action::Feed), Refusal::Egg) && refused(C.act(Action::Play), Refusal::Egg) && refused(C.act(Action::Look), Refusal::Egg) &&
+                  refused(C.act(Action::CleanAll), Refusal::Egg) && refused(C.act(Action::Wake), Refusal::Egg) &&
+                  refused(C.act(Action::DaycareIn), Refusal::Egg),
+              "Ei: Egg");
+        // lamp in the egg
+        ActResult r = C.act(Action::LightToggle);
+        check(r.done && !S.pet().lampOn(), "Ei: LightToggle (an -> aus)");
+        r = C.act(Action::LightOff);
+        check(refused(r, Refusal::LightAlreadyOff), "Ei: LightOff bei ausgeschalteter Lampe: LightAlreadyOff");
+        r = C.act(Action::LightToggle);
+        check(r.done && S.pet().lampOn(), "Ei: LightToggle (aus -> an)");
+        check(refused(C.act(Action::LightOn), Refusal::LightAlreadyOn), "LightOn bei brennender Lampe: LightAlreadyOn");
+        check(S.take().empty(), "act schreibt keine Zeile (Ei)");
+        S.reply("time run until rng");
+        S.take();
+        check(S.pet().mode() != game::kEgg, "geschluepft");
+        // Satt, HP, Fitness
+        S.ok("set satt 95");
+        check(refused(C.act(Action::Feed), Refusal::Full) && refused(C.act(Action::Cake), Refusal::CakeNotPossible), "satt: Full, CakeNotPossible");
+        S.ok("set satt 10");
+        check(C.act(Action::Feed).done && S.pet().satt > 10, "fuettern ok");
+        S.ok("set hyg 100");
+        check(refused(C.act(Action::Bath), Refusal::BathClean), "sauber genug: BathClean");
+        check(refused(C.act(Action::Clean), Refusal::NoPoop) && refused(C.act(Action::CleanAll), Refusal::NoPoop) &&
+                  refused(C.act(Action::Clean, 1.0, 0), Refusal::NoPoop),
+              "kein Haeufchen: NoPoop");
+        check(refused(C.act(Action::DaycareOut), Refusal::NotInDaycare), "NotInDaycare");
+        check(C.act(Action::Look).done, "Look ok");
+        // Medicine
+        check(refused(C.act(Action::Medicine), Refusal::MedicineNotSick), "gesund: MedicineNotSick");
+        S.ok("set hp 40");
+        S.ok("time run 1");
+        S.ok("set satt 5");
+        r = C.act(Action::Medicine);
+        check(refused(r, Refusal::MedicineDeficit) && r.cause == game::kCauseHunger, "krank und hungrig: MedicineDeficit, Ursache hunger");
+        S.ok("set hyg 5");
+        r = C.act(Action::Medicine);
+        check(refused(r, Refusal::MedicineDeficit) && r.cause == game::kCauseDirt, "Hygiene vor Hunger: Ursache schmutz");
+        S.ok("set hyg 100");
+        S.ok("set satt 100");
+        S.ok("set spass 100");
+        r = C.act(Action::Medicine);
+        check(r.done && r.reason == Refusal::None && r.cause == -1, "Medizin ok");
+        check(refused(C.act(Action::Medicine), Refusal::MedicineActive), "Heil-Buff laeuft: MedicineActive");
+    }
+    {
+        // Play: the first cause in the order HP, fitness, satiety
+        Session S;
+        console::Console& C = S.con();
+        S.ok("start seed=1 uhr=12:00");
+        S.reply("time run until rng");
+        S.ok("set aktionen.spielen_krank_spass 0");
+        S.ok("set hp 10");
+        S.ok("set fit 0");
+        S.ok("set satt 0");
+        check(refused(C.act(Action::Play), Refusal::PlayHp), "HP, Fitness und Satt zu niedrig: PlayHp zuerst");
+        S.ok("set hp 100");
+        check(refused(C.act(Action::Play), Refusal::PlayFitness), "Fitness und Satt zu niedrig: PlayFitness");
+        S.ok("set fit 100");
+        check(refused(C.act(Action::Play), Refusal::PlayHungry), "nur Satt zu niedrig: PlayHungry");
+        S.ok("set satt 100");
+        check(S.pet().canPlay() && C.act(Action::Play, 0.5).done, "spielen ok");
+        // quiet play under the HP limit counts as possible (rule on): no PlayHp
+        S.ok("set aktionen.spielen_krank_spass 50");
+        S.ok("set hp 10");
+        S.ok("set fit 100");
+        S.ok("set satt 100");
+        check(C.act(Action::Play).done, "ruhiges Spiel: kein PlayHp");
+        // Light by day and by night
+        check(refused(C.act(Action::LightOff), Refusal::LightStillDay) && refused(C.act(Action::LightToggle), Refusal::LightStillDay),
+              "mittags: LightStillDay (auch ueber LightToggle)");
+        check(refused(C.act(Action::LightOn), Refusal::LightAlreadyOn), "Lampe an: LightAlreadyOn");
+        // Daycare
+        check(C.act(Action::DaycareIn).done && refused(C.act(Action::DaycareIn), Refusal::AlreadyInDaycare), "Betreuung: abgeben, AlreadyInDaycare");
+        check(refused(C.act(Action::DaycareOut), Refusal::DaycareTooShort), "DaycareTooShort");
+        S.ok("time run 60");
+        check(C.act(Action::DaycareOut).done, "Abholen nach 60 min");
+    }
+    {
+        // Heaps: CleanAll takes every heap (always the youngest), Clean with an index beyond the heaps is refused
+        Session S;
+        console::Console& C = S.con();
+        S.ok("start seed=1 uhr=12:00");
+        S.reply("time run until rng");
+        for (int i = 0; i < 1500 && S.pet().poopCount() < 2; i++) {
+            if (S.pet().satt < 50) {
+                S.ok("set satt 10");
+                C.act(Action::Feed);
+            }
+            S.ok("set hyg 100");
+            S.ok("set hp 100");
+            S.ok("set spass 100");
+            S.ok("set fit 100");
+            S.ok("time run 1");
+        }
+        const int heaps = S.pet().poopCount();
+        check(heaps >= 1, "ein Haeufchen liegt (" + std::to_string(heaps) + ")");
+        check(refused(C.act(Action::Clean, 1.0, heaps), Refusal::PoopIndex), "Index hinter den Haeufchen: PoopIndex");
+        check(refused(C.act(Action::Clean, 1.0, 99), Refusal::PoopIndex), "Index 99: PoopIndex");
+        const ActResult all = C.act(Action::CleanAll);
+        check(all.done && S.pet().poopCount() == 0, "CleanAll nimmt alle Haeufchen weg");
+        check(refused(C.act(Action::CleanAll), Refusal::NoPoop), "danach NoPoop");
+    }
+    {
+        // woke: an action wakes a sleeping pet, CleanAll too
+        Session S;
+        console::Console& C = S.con();
+        S.ok("start seed=1 uhr=19:00");
+        S.reply("time run until 60");
+        S.ok("act licht_aus");
+        S.ok("time run 10");
+        check(S.pet().mode() == game::kNightSleep, "Nachtschlaf");
+        S.ok("set hyg 5");
+        const ActResult r = C.act(Action::Bath);
+        check(r.done && r.woke && S.pet().mode() == game::kAwake, "baden im Schlaf: geweckt");
+        check(!C.act(Action::Look).woke, "Look weckt nicht");
+    }
 }
 
 void testTimeRun() {
@@ -746,6 +943,8 @@ void consoleCases() {
     runCase("Konsole: Zahlen lesen und schreiben (exakt, dezimal), Dauer, Uhrzeit, Ganzzahlen", testNumbers);
     runCase("Konsole: Befehle, Antwortformat, Fehler, Tasten nicht verfuegbar", testCommands);
     runCase("Konsole: Aktionen, Bedingungen, spaete Begrenzung", testActions);
+    runCase("Konsole: Licht im Ei, Taghell im Ei, jede andere Aktion im Ei abgelehnt (Text unveraendert)", testLampInEgg);
+    runCase("Konsole: Console::act, Gruende der Ablehnungen und Wirkung ohne Antwortzeile", testActFunction);
     runCase("Konsole: time run (Dauer, until, Bedingungen, draw), Ereignisse, time warp", testTimeRun);
     runCase("Konsole: Gastgeber-Aufrufe begin, advance, lifeCount, setEvents (ohne Antwortzeile)", testHostCalls);
     runCase("Konsole: Gastgeber-Haken command und help (Firmware)", testHostHooks);

@@ -264,6 +264,10 @@ public:
     // Betreuung und Schonzeit-Schlaf, wo er kein HP kostet). Bei Satt, Spass und Hygiene
     // starke oder mittlere Zone.
     bool deficit(int c) const { return defAct_[c]; }
+    // Mangel c aus den AKTUELLEN Werten: dieselben Bedingungen wie Schritt 4 des Minuten-Schritts, aber ohne den Stand des
+    // letzten Schritts (eine Aktion zwischen zwei Minuten, z. B. Fuettern, hebt ihn sofort auf). Direkt nach tick() gleich
+    // deficit(c); im Ei und vor der ersten Minute false. Aendert nichts.
+    bool deficitNow(int c) const;
     // Mangel c in der starken Zone (nur Verhungern, Langeweile, Schmutz: Wert unter der
     // Schwelle); Muedigkeit und Haeufchen haben keine Zonen und sind hier nie gesetzt.
     bool deficitStrong(int c) const { return defStrong_[c]; }

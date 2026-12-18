@@ -16,6 +16,10 @@
 // (y 0..63) reaches into its upper edge, but the pet fills the box from the bottom and only
 // covers the part it really needs.
 //
+// Symbol of a refusal (showSymbol), room only, drawn after the pet:
+//   symbol 32 x 32     top right of the pet box, (236, 44); the pet fills the box from the bottom and does not reach it, lamp (x 124..155),
+//                      window, heaps and debug text are outside. The placeholder label (unused so far) may lie under it.
+//
 // On top of both screens (drawn last):
 //   placeholder label  scale 2, top of the pet box, right of the lamp (x 160..271, y 44); only in the room
 //   debug text         scale 1 on black, bottom, right of the heaps, below the pet box (x 100, y 206)
@@ -71,6 +75,11 @@ constexpr int kLabelScale = 2;
 constexpr int kLabelAreaX = 160;
 constexpr int kLabelAreaW = 112;
 constexpr int kLabelY = kBoxY + 4;
+
+// Symbol of a refusal: 32 x 32 (the LUXEL symbols), in the top right corner of the pet box.
+constexpr int kSymbolSize = 32;
+constexpr int kSymbolX = kBoxX + kBoxW - kSymbolSize - 4;
+constexpr int kSymbolY = kBoxY + 4;
 
 // Debug text (scale 1), padded by 2 pixels on a black rectangle.
 constexpr int kDebugMaxChars = 24;
@@ -134,6 +143,11 @@ static_assert(rectVisible(kBoxX, kBoxY, kBoxW, kBoxH), "pet box in a display cor
 static_assert(kPooX[1] + kPooSize <= kBoxX && kWindowX + kWindowSize <= kBoxX, "the pet box must not overlap window and heaps");
 static_assert(rectVisible(kLabelAreaX, kLabelY, kLabelAreaW, 8 * kLabelScale), "placeholder label in a display corner");
 static_assert(kLabelAreaX >= kLampX + kLampW, "placeholder label must not cover the lamp");
+static_assert(rectVisible(kSymbolX, kSymbolY, kSymbolSize, kSymbolSize), "symbol in a display corner");
+static_assert(kSymbolX >= kLampX + kLampW && kSymbolX >= kBoxX && kSymbolX + kSymbolSize <= kBoxX + kBoxW &&
+                  kSymbolY + kSymbolSize <= kBoxY + kBoxH,
+              "symbol must lie inside the pet box and not cover the lamp");
+static_assert(kSymbolY + kSymbolSize <= kDebugY - kDebugPad, "symbol must not cover the debug text");
 static_assert(rectVisible(kDebugX - kDebugPad, kDebugY - kDebugPad, kDebugMaxW, kDebugH), "debug text in a display corner");
 static_assert(kDebugX - kDebugPad >= kPooX[1] + kPooSize && kDebugY - kDebugPad >= kBoxY + kBoxH, "debug text must not cover heaps or pet box");
 static_assert(rectVisible(kArrowLeftX, kArrowY, kArrowW, kArrowH) && rectVisible(kArrowRightX, kArrowY, kArrowW, kArrowH), "arrow in a display corner");
@@ -179,6 +193,7 @@ struct State {
     Sky sky = Sky::Day;
     uint16_t stars = 0;        // stars shown at night, 0..kMaxStars
     View view = View::Room;
+    Symbol symbol = Symbol::None;               // symbol of a refusal in the room (showSymbol)
     const char* label = nullptr;                // placeholder label in the room (string literal), nullptr: none
     luxel::Color labelBg = luxel::Color::Black;
     const char* eggName = "";                   // egg selection: name below the egg (string literal)
@@ -197,6 +212,43 @@ luxel::SpeciesId toLibrary(Species species) {
         case Species::Owl: return luxel::SpeciesId::Owl;
     }
     return luxel::SpeciesId::Cat;
+}
+
+// The LUXEL picture of a symbol; false for None and for what LUXEL has no picture for (Cross: placeholder, see buildSymbol()).
+bool symbolImage(Symbol symbol, luxel::ImageId& out) {
+    switch (symbol) {
+        case Symbol::Hunger: out = luxel::ImageId::SymHunger; return true;
+        case Symbol::Boredom: out = luxel::ImageId::SymBored; return true;
+        case Symbol::Dirt: out = luxel::ImageId::SymDirty; return true;
+        case Symbol::Full: out = luxel::ImageId::SymFull; return true;
+        case Symbol::Tired: out = luxel::ImageId::SymTired; return true;
+        case Symbol::Weak: out = luxel::ImageId::SymWeak; return true;
+        case Symbol::Clean: out = luxel::ImageId::SymAlreadyClean; return true;
+        case Symbol::NoPoo: out = luxel::ImageId::SymNoPoop; return true;
+        case Symbol::StillDay: out = luxel::ImageId::SymStillDay; return true;
+        case Symbol::Clock: out = luxel::ImageId::SymClock; return true;
+        case Symbol::Disease: out = luxel::ImageId::SymIllnessDeath; return true;
+        case Symbol::Sick: out = luxel::ImageId::SymSick; return true;
+        case Symbol::Zzz: out = luxel::ImageId::SymZzz; return true;
+        case Symbol::None:
+        case Symbol::Cross: break;
+    }
+    return false;
+}
+
+// The symbol of a refusal on top of the room: the LUXEL picture, or for the cross a placeholder.
+void buildSymbol(State& s) {
+    using luxel::Color;
+    if (s.symbol == Symbol::None) return;
+    luxel::ImageId lib;
+    if (symbolImage(s.symbol, lib)) {
+        s.scene.image(lib, kSymbolX, kSymbolY);
+        return;
+    }
+    // PLACEHOLDER: LUXEL has no cross yet (ordered from the graphics developer, docs/plan/todo.md): a red square with a big "X".
+    s.scene.rect(kSymbolX, kSymbolY, kSymbolSize, kSymbolSize, Color::White, Color::Red);
+    constexpr int kCrossScale = 3;
+    s.scene.text(kSymbolX + (kSymbolSize - 6 * kCrossScale) / 2, kSymbolY + (kSymbolSize - 8 * kCrossScale) / 2, "X", kCrossScale, Color::White);
 }
 
 // Describes the whole room anew (the scene compares it with the last picture itself).
@@ -220,6 +272,7 @@ void buildRoom(State& s) {
         const int w = luxel::Scene::textWidth(s.label, kLabelScale);
         s.scene.text(kLabelAreaX + (kLabelAreaW - w) / 2, kLabelY, s.label, kLabelScale, Color::White, s.labelBg);
     }
+    buildSymbol(s);
 }
 
 // THE ASSIGNMENT of the code names of the pictures that are no pet pictures (image_id.h, the list of names is
@@ -548,6 +601,13 @@ bool showStatus(const StatusView& view) {
     return true;
 }
 
+// The symbol belongs to the room: it is drawn there only, and it stays until showSymbol(Symbol::None).
+bool showSymbol(Symbol symbol) {
+    g_state.changed = true;
+    g_state.symbol = symbol;
+    return true;
+}
+
 bool showScreen(Screen screen) {
     g_state.changed = true;
     if (screen != Screen::Room) return false;  // New, ComingSoon, Reset: not supported yet
@@ -578,7 +638,6 @@ bool showText(const char* utf8) {
 bool setStage(Stage) { return false; }
 bool showAngel(Species, AngelPhase) { return false; }
 bool setDoorNote(bool) { return false; }
-bool showSymbol(Symbol) { return false; }
 bool showMenu(Menu, uint8_t) { return false; }
 
 }  // namespace visu

@@ -220,6 +220,24 @@ int Pet::medicineBlockedBy() const {
     return kCauseNone;
 }
 
+// The conditions of step 4 of tick() for the values as they are now (same thresholds, no hysteresis, nothing is stored).
+bool Pet::deficitNow(int c) const {
+    if (r_ == nullptr || minute_ < 0 || mode_ == kEgg) return false;  // like deficit(): the egg and the time before the first minute
+    const Rules& K = *r_;
+    switch (c) {
+        case kCauseHunger: return satt < K.hungerU || satt < K.midU;
+        case kCauseTired: return fit < K.muedeU;
+        case kCauseBored: return spass < K.lwU || spass < K.midU;
+        case kCausePoop: {
+            if (poopCount_ <= 0) return false;
+            const int32_t poopAge = K.poopAgeOwn ? poopAge_[0] : minute_ - poops_[0];
+            return poopAge >= K.poopTol;
+        }
+        case kCauseDirt: return hyg < K.dreckU || hyg < K.midU;
+        default: return false;
+    }
+}
+
 bool Pet::giveMedicine() {
     // Nachtschlaf: wecken wie jede Pflege-Aktion (Nickerchen nicht)
     const bool woke = r_->nightMedWake == 1 && mode_ == kNightSleep ? wake() : false;
@@ -379,11 +397,7 @@ const MinuteInfo& Pet::tick() {
             planPoop();
         }
     }
-    if (mode_ == kEgg) {
-        in.egg = true;
-        in.mode0 = mode_;
-        return in;
-    }
+    // Taghell: the lamp goes on by itself, also in the egg (the lamp is a state of the room, the egg does not notice it).
     if (mod == K.taghell) {
         lampOn_ = true;
         // bei Licht an wieder eingeschlafen: ab Taghell zaehlt das Licht neu (Morgen-Aufwachen)
@@ -391,6 +405,11 @@ const MinuteInfo& Pet::tick() {
             sleepLit_ = false;
             lightOnMin_ = 0;
         }
+    }
+    if (mode_ == kEgg) {
+        in.egg = true;
+        in.mode0 = mode_;
+        return in;
     }
     const bool schonWin = K.schon.has(mod);
     in.schon = schonWin;

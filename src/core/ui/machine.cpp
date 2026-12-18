@@ -23,6 +23,7 @@ enum class Action : uint8_t {
     RestartPet,      // start the pet anew with its species (the selected egg if there is no pet)
     OpenMenu,       // action menu opens with the cursor on Play
     SelectMenuItem,  // M in the action menu: report the entry (nothing for Back)
+    ToggleLight,     // R in the room: report that the lamp is to be toggled
     ResetPet,        // remove the pet, egg selection on the cat
     WakeUp           // the display is on again
 };
@@ -35,7 +36,7 @@ struct Row {
     Screen to;
 };
 
-// THE TABLE. Read it against the diagram tools/html-helper/poc3_state_machine.md (transitions by
+// THE TABLE. Read it against the diagram tools/html-helper/poc4_state_machine.md (transitions by
 // screen, ring entries EGG_CAT/DOG/OWL and MENU_PLAY..MENU_BACK are one row each here because the
 // cursor is the position in the ring). The first row that matches screen, event and condition wins;
 // an event without a matching row does nothing.
@@ -50,9 +51,15 @@ constexpr Row kRows[] = {
     // room (diagram: ROOM)
     {Screen::Room,       Event::L,           Cond::Alive,  Action::None,            Screen::Status},
     {Screen::Room,       Event::M,           Cond::Alive,  Action::OpenMenu,        Screen::ActionMenu},
+    {Screen::Room,       Event::R,           Cond::Alive,  Action::ToggleLight,     Screen::Room},
     {Screen::Room,       Event::HoldLR,      Cond::Ended,  Action::ResetPet,        Screen::EggSelect},
+    {Screen::Room,       Event::ResultShown, Cond::Always, Action::None,            Screen::Result},
     {Screen::Room,       Event::IdleTimeout, Cond::Always, Action::None,            Screen::DisplayOff},
     {Screen::Room,       Event::LifeStarted, Cond::Always, Action::RestartPet,      Screen::Room},
+    // result picture (diagram: RESULT): L, M, R and Hold L+R have no row, so they do nothing; the app reports the end
+    {Screen::Result,     Event::ResultDone,  Cond::Always, Action::None,            Screen::Room},
+    {Screen::Result,     Event::IdleTimeout, Cond::Always, Action::None,            Screen::DisplayOff},
+    {Screen::Result,     Event::LifeStarted, Cond::Always, Action::RestartPet,      Screen::Room},
     // status view (diagram: STATUS): every press goes back
     {Screen::Status,     Event::L,           Cond::Always, Action::None,            Screen::Room},
     {Screen::Status,     Event::M,           Cond::Always, Action::None,            Screen::Room},
@@ -135,6 +142,7 @@ Result Machine::handle(Event event) {
                     result.chosenItem = menuItem();
                 }
                 break;
+            case Action::ToggleLight: result.lightToggle = true; break;
             case Action::ResetPet:
                 pet_.reset();
                 eggs_.setCursor(0);  // back on the cat
@@ -154,6 +162,7 @@ const char* Machine::screenName() const {
     switch (screen_) {
         case Screen::Room: return "ROOM";
         case Screen::Status: return "STATUS";
+        case Screen::Result: return "RESULT";
         case Screen::DisplayOff: return "DISPLAY_OFF";
         case Screen::EggSelect:
             switch (selectedEgg()) {

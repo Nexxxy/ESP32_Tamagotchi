@@ -45,6 +45,12 @@ const char* stateName(State state);
 constexpr uint32_t kHatchMs = 2100;      // hatching: the LUXEL animation Hatching, 3 phases x 700 ms (libs/LUXEL/States.cpp)
 constexpr uint32_t kEvolutionMs = 2100;  // evolution: the LUXEL animation Evolving, 3 phases x 700 ms (libs/LUXEL/States.cpp)
 
+// Length of the result picture of an action (real time; the buttons do nothing while it is shown).
+constexpr uint32_t kEatingMs = 5000;    // feeding
+constexpr uint32_t kBathMs = 5000;      // bathing
+constexpr uint32_t kMedicineMs = 5000;  // medicine
+constexpr uint32_t kRefuseMs = 2000;    // refusal: head shake with the symbol of the reason
+
 class Pet {
 public:
     // No pet at the start.

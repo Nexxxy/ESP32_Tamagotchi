@@ -21,6 +21,13 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# symbol: the enum of the symbols (visu::Symbol), header only, no LUXEL dependency (the core maps a refusal to a symbol).
+cc_library(
+    name = "symbol",
+    hdrs = ["symbol.h"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "visu",
     srcs = ["visu.cpp"],
@@ -29,6 +36,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":image_id",
+        ":symbol",
         "//libs/LUXEL",
         "//src/hal:panel",
     ],

@@ -34,6 +34,7 @@ host_cc_binary(
         "//libs/WorldTime",
         "//src/core/balance",
         "//src/core/cmdline",
+        "//src/core/console",
         "//src/core/game",
         "//src/core/gametime",
         "//src/core/input",
@@ -44,5 +45,6 @@ host_cc_binary(
         "//src/core/ui",
         "//src/hal:panel",
         "//src/visu:image_id",
+        "//src/visu:symbol",
     ],
 )
