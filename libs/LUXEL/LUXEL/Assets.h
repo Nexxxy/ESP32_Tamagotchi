@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include "LUXEL/Types.h"
+
 namespace luxel {
 
 class Scene;
@@ -35,6 +37,13 @@ constexpr int kColorCount = 16;
 
 uint16_t color565(Color c);  // RGB565 (CPU byte order); None -> 0
 const char* colorName(Color c);
+
+// Art palette: the images use 64 colours. 0..15 are the Color values above, 16..63 are extra shades
+// (wood, sky, metal, highlights ...) that only the shape lists (Art.h) can address by number.
+constexpr int kArtColorCount = 64;
+Rgb artRgb(uint8_t index);  // 8:8:8 of an art colour (index >= 64 -> black)
+Rgb colorRgb(Color c);      // 8:8:8 of a base colour (None -> black)
+uint16_t artColor565(uint8_t index);
 
 // Id, name, width, height, phases, frames per second.
 // clang-format off

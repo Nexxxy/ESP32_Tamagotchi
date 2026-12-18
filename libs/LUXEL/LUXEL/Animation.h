@@ -25,6 +25,10 @@
  *            (event weights from the species); Snout: dy, nose twitching in short
  *            sequences by a whole pixel (only species with a stroke, e.g. rabbit)
  *   Posture  Body: angle, rare posture changes
+ *   Follow   secondary motion: damped springs that trail the primary motion. Tail (follows head turns,
+ *            gait acceleration and now and then flicks), wings of birds (shoulders ruffle when the head turns,
+ *            flutter now and then), torso squash and stretch (from the vertical acceleration of the gait: wider at the
+ *            lowest point of a step or a landing, slimmer while it rises). Pose limits and damping scales still apply.
  * Channel frequencies are slightly incommensurate, intervals come from one PCG32 per
  * channel (seed from SeedSalt::Behavior; no global state).
  *
@@ -73,7 +77,7 @@ namespace luxel {
 // gait (if the species lacks it, it takes its fast gait: dog Hop -> Run, rabbit Run ->
 // Hop).
 enum class AnimationId : uint8_t { None = 0, Idle, Walk, Run, Hop, Count };
-enum class AnimChannel : uint8_t { Breath = 0, Blink, Tail, Ears, Head, Posture, Count };
+enum class AnimChannel : uint8_t { Breath = 0, Blink, Tail, Ears, Head, Posture, Follow, Count };
 // Placeholder for later (part B: only slightly affects wagging and breathing).
 enum class Emotion : uint8_t { Neutral = 0, Happy, Calm, Count };
 enum class EyeLid : uint8_t { Open = 0, Half, Closed };
@@ -234,6 +238,7 @@ private:
         int32_t v;  // velocity per step
     };
 
+    void stepFollow(int32_t dHead16);
     void step();
     void planBlink();
     void planEarTwitch();
@@ -311,6 +316,17 @@ private:
     Tween postureTilt16_;
     uint32_t nextPosture_;
     Pcg32 rngPosture_;
+
+    // Follow-through springs (Follow channel): x = deflection, v = velocity per step.
+    struct Spring {
+        int32_t x;
+        int32_t v;
+    };
+    Spring tailS_;     // tail angle, 1/256 angle unit
+    Spring wingS_[2];  // wing far/near angle, 1/256 angle unit (birds)
+    Spring squashS_;   // torso grow, Q8.8
+    uint32_t nextFlutter_;
+    Pcg32 rngFollow_;
 
     // Nose twitching (part of the head channel)
     uint32_t noseStart_;

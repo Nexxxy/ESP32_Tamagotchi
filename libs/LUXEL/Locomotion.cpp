@@ -289,6 +289,7 @@ void Locomotor::reset() {
     flight_ = false;
     dy1_ = dy2_ = 0;
     earKick_ = 0;
+    accel_ = 0;
     pose_ = LocoPose{};
     pose_.tailKeep = 256;
 }
@@ -357,6 +358,7 @@ void Locomotor::chooseGait(const LocoTuning& t) {
 void Locomotor::step(const LocomotionDef& def, const LocoTuning& t) {
     if (!active()) {
         earKick_ = 0;
+        accel_ = 0;
         pose_.weight = 0;
         return;
     }
@@ -518,6 +520,7 @@ void Locomotor::step(const LocomotionDef& def, const LocoTuning& t) {
     dy2_ = dy1_;
     dy1_ = dy;
     earKick_ = mul256(-accY * kEarAccelGain * t.earSign, w);
+    accel_ = mul256(accY, w);
 
     pose_.weight = w;
     pose_.bodyDy = dy;

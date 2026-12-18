@@ -12,6 +12,10 @@
  * Later elements cover earlier ones. The list is written completely for each frame;
  * the scene compares it with the last frame itself. Overlapping or touching rectangles
  * are merged; if there are more than kMaxDirty, the whole image is sent. No heap.
+ *
+ * Besides the opaque elements there are translucent ones that are blended over what is below them:
+ * shade() (a tinted rectangle, optionally fading), glow() (a soft light or shadow spot) and the particle
+ * effects (Particles.h). All blending is integer arithmetic on RGB565.
  */
 #ifndef LUXEL_SCENE_H
 #define LUXEL_SCENE_H
@@ -19,7 +23,9 @@
 #include <stdint.h>
 
 #include "LUXEL/Assets.h"
+#include "LUXEL/Blend.h"
 #include "LUXEL/Creature.h"
+#include "LUXEL/Particles.h"
 
 namespace luxel {
 
@@ -68,6 +74,12 @@ public:
 
     // Rectangle with 1-px border and fill, both can be turned off with Color::None.
     void rect(int x, int y, int w, int h, Color border, Color fill);
+    // Translucent rectangle: color over what is below it, alpha 0..255 (255 = opaque). With alphaBottom >= 0 the
+    // alpha changes linearly from alpha at the top edge to alphaBottom at the bottom edge (a fade).
+    void shade(int x, int y, int w, int h, Color color, int alpha, int alphaBottom = -1);
+    // Soft spot: an ellipse around (cx, cy) with the radii rx, ry whose colour fades out towards the rim; alpha is the
+    // covering in the centre. A light colour makes a lamp light, a dark one a soft shadow.
+    void glow(int cx, int cy, int rx, int ry, Color color, int alpha);
     // UTF-8 text (see Font.h), cell 6x8 times scale; bg = Color::None: transparent.
     void text(int x, int y, const char* utf8, int scale, Color fg, Color bg = Color::None);
     static int textWidth(const char* utf8, int scale);
@@ -81,12 +93,20 @@ public:
 
     // Creature: renders it into canvas and draws the buffer with factor scale, top-left
     // corner (x, y). canvas must stay valid until draw() and be separate for each creature.
-    // shadow: color of the ground shadow, None = none.
-    void pet(Creature& c, PetCanvas& canvas, int x, int y, int scale, Color shadow = Color::DarkGray);
+    // shadow: color of the ground shadow (blended over the floor, softer at the rim), None = none.
+    void pet(Creature& c, PetCanvas& canvas, int x, int y, int scale, Color shadow = Color::Black);
     // Like pet(), with the largest integer factor at which the creature (getBounds())
     // fits into the box; horizontally centered, flush with the bottom. Accessories (Zzz etc.)
     // may extend beyond the box.
-    void petInBox(Creature& c, PetCanvas& canvas, int x, int y, int w, int h, Color shadow = Color::DarkGray);
+    void petInBox(Creature& c, PetCanvas& canvas, int x, int y, int w, int h, Color shadow = Color::Black);
+
+    // The particles (Particles.h) as they are now; nothing is added when none is visible. The system must stay valid
+    // until draw(). While particles live the scene asks for the next frame after Creature::kAnimFrameMs.
+    void particles(const ParticleSystem& system);
+
+    // Display profile (gamma and saturation of the panel, Blend.h). The default does not change any colour.
+    void setDisplayProfile(const DisplayProfile& profile);
+    const DisplayProfile& displayProfile() const { return profile_; }
 
     // Clock for the duration statistics (e.g. micros).
     void setClock(uint32_t (*micros)()) { clock_ = micros; }
@@ -105,7 +125,7 @@ public:
     const SceneStats& stats() const { return stats_; }
 
 private:
-    enum class Kind : uint8_t { Rect, Text, Bar, Image, Pet };
+    enum class Kind : uint8_t { Rect, Text, Bar, Image, Pet, Shade, Glow, Particles };
 
     struct Item {
         Kind kind;
@@ -113,6 +133,7 @@ private:
         int16_t x, y, w, h;
         int16_t v0, v1, v2;  // scale, percent, marks, phase, text offset
         const PetCanvas* canvas;
+        const ParticleSystem* particles;
         int16_t ox, oy;  // Pet: origin of the buffer
     };
     struct Shown {
@@ -123,6 +144,8 @@ private:
         uint16_t* p;
         int x, y, w, h;
         void fill(int fx, int fy, int fw, int fh, uint16_t color);
+        // Blends the colour (swapped RGB565) over the strip: alpha 0..255.
+        void fillAlpha(int fx, int fy, int fw, int fh, uint16_t color, int alpha);
     };
 
     Item* add(Kind kind, int x, int y, int w, int h);
@@ -130,8 +153,15 @@ private:
     void drawItem(const Item& it, Strip& s) const;
     void drawArt(Strip& s, ImageId id, int x, int y, int phase) const;
     void drawText(Strip& s, int x, int y, const char* t, int scale, uint16_t fg) const;
+    void drawPet(const Item& it, Strip& s) const;
+    void drawGlow(const Item& it, Strip& s) const;
+    void drawParticles(const Item& it, Strip& s) const;
     void addDirty(SceneRect r);
     void wake(uint32_t ms) { nextMs_ = ms < nextMs_ ? ms : nextMs_; }
+    // Colour -> strip colour (profile applied, byte-swapped).
+    uint16_t wire(Color c) const { return wireRgb(colorRgb(c)); }
+    uint16_t wireRgb(Rgb c) const { return swap16(toRgb565(applyProfile(c, profile_))); }
+    uint16_t wire565(uint16_t c) const { return profile_.neutral() ? swap16(c) : wireRgb(expand565(c)); }
 
     Item items_[kMaxItems];
     Shown shown_[kMaxItems];
@@ -139,6 +169,7 @@ private:
     char text_[kTextBytes];
     uint32_t (*clock_)() = nullptr;
     SceneStats stats_;
+    DisplayProfile profile_;
     uint32_t now_ = 0;
     uint32_t nextMs_ = Creature::kNeverMs;
     int width_, height_;

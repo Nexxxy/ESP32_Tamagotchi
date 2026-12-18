@@ -10,13 +10,6 @@ namespace luxel {
 
 namespace {
 
-constexpr uint16_t swap16(uint16_t c) {
-    return static_cast<uint16_t>((c << 8) | (c >> 8));
-}
-uint16_t wire(Color c) {
-    return swap16(color565(c));
-}
-
 int16_t i16(int v) {
     return static_cast<int16_t>(pvClamp<int>(v, -16000, 16000));
 }
@@ -33,6 +26,9 @@ bool touches(const SceneRect& a, const SceneRect& b) {
     return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
 
+// Covering of the ground shadow of the creature (0..255); the rim of the shadow gets half of it.
+constexpr int kShadowAlpha = 120;
+
 }  // namespace
 
 void Scene::Strip::fill(int fx, int fy, int fw, int fh, uint16_t color) {
@@ -48,6 +44,25 @@ void Scene::Strip::fill(int fx, int fy, int fw, int fh, uint16_t color) {
     }
 }
 
+void Scene::Strip::fillAlpha(int fx, int fy, int fw, int fh, uint16_t color, int alpha) {
+    if (alpha >= 255) {
+        fill(fx, fy, fw, fh, color);
+        return;
+    }
+    if (alpha <= 0) return;
+    int x0 = fx - x, y0 = fy - y;
+    int x1 = x0 + fw, y1 = y0 + fh;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > w) x1 = w;
+    if (y1 > h) y1 = h;
+    const uint16_t fg = swap16(color);
+    for (int j = y0; j < y1; ++j) {
+        uint16_t* row = p + j * w;
+        for (int i = x0; i < x1; ++i) row[i] = swap16(blend565(fg, swap16(row[i]), static_cast<uint32_t>(alpha)));
+    }
+}
+
 Scene::Scene(int width, int height) : width_(pvClamp(width, 1, kStripPixels)), height_(pvClamp(height, 1, 4096)) {}
 
 void Scene::begin(Color background, uint32_t nowMs) {
@@ -57,6 +72,11 @@ void Scene::begin(Color background, uint32_t nowMs) {
     textUsed_ = 0;
     dropped_ = 0;
     nextMs_ = Creature::kNeverMs;
+}
+
+void Scene::setDisplayProfile(const DisplayProfile& profile) {
+    profile_ = profile;
+    full_ = true;  // every colour changes
 }
 
 Scene::Item* Scene::add(Kind kind, int x, int y, int w, int h) {
@@ -79,6 +99,27 @@ void Scene::rect(int x, int y, int w, int h, Color border, Color fill) {
     if (Item* it = add(Kind::Rect, x, y, w, h)) {
         it->a = static_cast<uint8_t>(border);
         it->b = static_cast<uint8_t>(fill);
+    }
+}
+
+void Scene::shade(int x, int y, int w, int h, Color color, int alpha, int alphaBottom) {
+    if (color == Color::None) return;
+    if (Item* it = add(Kind::Shade, x, y, w, h)) {
+        it->a = static_cast<uint8_t>(color);
+        it->b = static_cast<uint8_t>(pvClamp(alpha, 0, 255));
+        it->v0 = i16(alphaBottom < 0 ? -1 : pvMin(alphaBottom, 255));
+    }
+}
+
+void Scene::glow(int cx, int cy, int rx, int ry, Color color, int alpha) {
+    if (color == Color::None) return;
+    rx = pvClamp(rx, 1, 140);  // the width of one row is bounded by the 280 columns of a strip
+    ry = pvClamp(ry, 1, 140);
+    if (Item* it = add(Kind::Glow, cx - rx, cy - ry, 2 * rx, 2 * ry)) {
+        it->a = static_cast<uint8_t>(color);
+        it->b = static_cast<uint8_t>(pvClamp(alpha, 0, 255));
+        it->v1 = static_cast<int16_t>(rx);
+        it->v2 = static_cast<int16_t>(ry);
     }
 }
 
@@ -169,6 +210,14 @@ void Scene::petInBox(Creature& c, PetCanvas& canvas, int x, int y, int w, int h,
     pet(c, canvas, x + (w - b.w * scale) / 2 - b.x * scale, y + h - (b.y + b.h) * scale, scale, shadow);
 }
 
+void Scene::particles(const ParticleSystem& system) {
+    if (system.count() > 0 || system.emitting()) wake(Creature::kAnimFrameMs);
+    int x, y, w, h;
+    system.bounds(x, y, w, h);
+    if (w <= 0) return;
+    if (Item* it = add(Kind::Particles, x, y, w, h)) it->particles = &system;
+}
+
 uint32_t Scene::hashOf(const Item& it) const {
     uint32_t h = 2166136261u;
     h = fnv(h, static_cast<uint32_t>(it.kind) | (static_cast<uint32_t>(it.a) << 8) | (static_cast<uint32_t>(it.b) << 16) |
@@ -181,6 +230,7 @@ uint32_t Scene::hashOf(const Item& it) const {
         h = fnv(h, static_cast<uint16_t>(it.v1));
     }
     if (it.kind == Kind::Pet) h = fnv(h, canvasHash(*it.canvas));
+    if (it.kind == Kind::Particles) h = fnv(h, it.particles->hash());
     return h;
 }
 
@@ -212,7 +262,10 @@ void Scene::drawArt(Strip& s, ImageId id, int ix, int iy, int phase) const {
     for (int k = 0; k < art.count; ++k) {
         const ArtShape& sh = art.shapes[k];
         if (sh.phase() >= 0 && sh.phase() != phase) continue;
-        const uint16_t color = wire(static_cast<Color>(sh.color));
+        const int mode = sh.mode();
+        const int alpha = sh.alpha();
+        const Rgb c1 = applyProfile(artRgb(sh.color), profile_);
+        const uint16_t color = swap16(toRgb565(c1));
         const ShapeKind kind = sh.kind();
         const int thick = pvMax(1, sh.thick() * info.w / art.gridW);
         int x0, y0, x1, y1;
@@ -230,56 +283,183 @@ void Scene::drawArt(Strip& s, ImageId id, int ix, int iy, int phase) const {
         const int cx0 = pvMax(x0, clipX0), cx1 = pvMin(x1, clipX1);
         const int cy0 = pvMax(y0, clipY0), cy1 = pvMin(y1, clipY1);
         if (cx0 >= cx1 || cy0 >= cy1) continue;
-        if (kind == ShapeKind::Rect) {
-            s.fill(cx0, cy0, cx1 - cx0, cy1 - cy0, color);
+        if (kind == ShapeKind::Rect && mode == 0) {
+            s.fillAlpha(cx0, cy0, cx1 - cx0, cy1 - cy0, color, alpha);
             continue;
         }
         const int64_t bw = x1 - x0, bh = y1 - y0;
+        const int spanX = pvMax(1, x1 - x0), spanY = pvMax(1, y1 - y0);
+        const Rgb c2 = applyProfile(artRgb(sh.color2), profile_);
+        // Line: segment in half pixels.
+        const int64_t ax = 2 * gx(sh.x), ay = 2 * gy(sh.y);
+        const int64_t vx = 2 * gx(sh.w) - ax, vy = 2 * gy(sh.h) - ay;
+        const int64_t len2 = vx * vx + vy * vy;
+        const int64_t thickSq = static_cast<int64_t>(thick) * thick + 1;
         for (int y = cy0; y < cy1; ++y) {
+            // Per-row values of the effect: gradient colour (1/16 steps of the channel) or alpha.
+            int rowAlpha = alpha;
+            int rowR = 0, rowG = 0, rowB = 0;
+            if (mode == 1 || mode == 3 || mode == 4) {
+                const int t = ((y - y0) * 2 + 1) * 256 / (spanY * 2);  // 0..255 from top to bottom
+                if (mode == 1) {
+                    rowR = (c1.r * (256 - t) + c2.r * t) >> 4;
+                    rowG = (c1.g * (256 - t) + c2.g * t) >> 4;
+                    rowB = (c1.b * (256 - t) + c2.b * t) >> 4;
+                } else {
+                    rowAlpha = alpha * (mode == 3 ? 256 - t : t) >> 8;
+                }
+            }
+            uint16_t* row = s.p + (y - s.y) * s.w - s.x;
             for (int x = cx0; x < cx1; ++x) {
-                // Position relative to the center or corner in half pixels.
-                const int64_t dx = 2 * x + 1 - (x0 + x1), dy = 2 * y + 1 - (y0 + y1);
-                const int64_t fromTop = 2 * (y - y0) + 2, fromLeft = 2 * (x - x0) + 2;
-                const int64_t adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
-                bool in = false;
-                switch (kind) {
-                    case ShapeKind::Ellipse:
-                        in = dx * dx * bh * bh + dy * dy * bw * bw <= bw * bw * bh * bh;
+                if (kind != ShapeKind::Rect) {
+                    // Position relative to the center or corner in half pixels.
+                    const int64_t dx = 2 * x + 1 - (x0 + x1), dy = 2 * y + 1 - (y0 + y1);
+                    const int64_t fromTop = 2 * (y - y0) + 2, fromLeft = 2 * (x - x0) + 2;
+                    const int64_t adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+                    bool in = false;
+                    switch (kind) {
+                        case ShapeKind::Ellipse:
+                            in = dx * dx * bh * bh + dy * dy * bw * bw <= bw * bw * bh * bh;
+                            break;
+                        case ShapeKind::Ring: {
+                            const int64_t iw = bw - 2 * thick, ih = bh - 2 * thick;
+                            in = dx * dx * bh * bh + dy * dy * bw * bw <= bw * bw * bh * bh &&
+                                 (iw <= 0 || ih <= 0 || dx * dx * ih * ih + dy * dy * iw * iw > iw * iw * ih * ih);
+                            break;
+                        }
+                        case ShapeKind::TriUp:
+                            in = adx * 2 * bh <= bw * fromTop;
+                            break;
+                        case ShapeKind::TriDown:
+                            in = adx * 2 * bh <= bw * (2 * bh - fromTop + 2);
+                            break;
+                        case ShapeKind::TriLeft:
+                            in = ady * 2 * bw <= bh * fromLeft;
+                            break;
+                        case ShapeKind::TriRight:
+                            in = ady * 2 * bw <= bh * (2 * bw - fromLeft + 2);
+                            break;
+                        case ShapeKind::Line: {
+                            const int64_t px = 2 * x + 1 - ax, py = 2 * y + 1 - ay;
+                            int64_t t = px * vx + py * vy;
+                            t = t < 0 ? 0 : (t > len2 ? len2 : t);
+                            // Distance to the nearest point of the segment <= half the thickness.
+                            const int64_t ex = len2 ? px - vx * t / len2 : px, ey = len2 ? py - vy * t / len2 : py;
+                            in = ex * ex + ey * ey <= thickSq;
+                            break;
+                        }
+                        default:
+                            break;
+                    }
+                    if (!in) continue;
+                }
+                uint16_t c = color;
+                int a = rowAlpha;
+                switch (mode) {
+                    case 1:
+                        c = swap16(packDithered(rowR, rowG, rowB, x, y));
                         break;
-                    case ShapeKind::Ring: {
-                        const int64_t iw = bw - 2 * thick, ih = bh - 2 * thick;
-                        in = dx * dx * bh * bh + dy * dy * bw * bw <= bw * bw * bh * bh &&
-                             (iw <= 0 || ih <= 0 || dx * dx * ih * ih + dy * dy * iw * iw > iw * iw * ih * ih);
+                    case 2: {
+                        const int t = ((x - x0) * 2 + 1) * 256 / (spanX * 2);
+                        c = swap16(packDithered((c1.r * (256 - t) + c2.r * t) >> 4, (c1.g * (256 - t) + c2.g * t) >> 4,
+                                                (c1.b * (256 - t) + c2.b * t) >> 4, x, y));
                         break;
                     }
-                    case ShapeKind::TriUp:
-                        in = adx * 2 * bh <= bw * fromTop;
-                        break;
-                    case ShapeKind::TriDown:
-                        in = adx * 2 * bh <= bw * (2 * bh - fromTop + 2);
-                        break;
-                    case ShapeKind::TriLeft:
-                        in = ady * 2 * bw <= bh * fromLeft;
-                        break;
-                    case ShapeKind::TriRight:
-                        in = ady * 2 * bw <= bh * (2 * bw - fromLeft + 2);
-                        break;
-                    case ShapeKind::Line: {
-                        const int64_t ax = 2 * gx(sh.x), ay = 2 * gy(sh.y);
-                        const int64_t vx = 2 * gx(sh.w) - ax, vy = 2 * gy(sh.h) - ay;
-                        const int64_t px = 2 * x + 1 - ax, py = 2 * y + 1 - ay;
-                        const int64_t len2 = vx * vx + vy * vy;
-                        int64_t t = px * vx + py * vy;
-                        t = t < 0 ? 0 : (t > len2 ? len2 : t);
-                        // Distance to the nearest point of the segment <= half the thickness.
-                        const int64_t ex = len2 ? px - vx * t / len2 : px, ey = len2 ? py - vy * t / len2 : py;
-                        in = ex * ex + ey * ey <= static_cast<int64_t>(thick) * thick + 1;
+                    case 5:
+                    case 6: {
+                        const int t = ((x - x0) * 2 + 1) * 256 / (spanX * 2);
+                        a = alpha * (mode == 5 ? 256 - t : t) >> 8;
                         break;
                     }
                     default:
                         break;
                 }
-                if (in) s.p[(y - s.y) * s.w + (x - s.x)] = color;
+                if (a >= 255) {
+                    row[x] = c;
+                } else if (a > 0) {
+                    row[x] = blendWire(c, row[x], static_cast<uint32_t>(a));
+                }
+            }
+        }
+    }
+}
+
+void Scene::drawPet(const Item& it, Strip& s) const {
+    const Color shadow = static_cast<Color>(it.a);
+    const PetCanvas& cv = *it.canvas;
+    const int scale = it.v0;
+    uint16_t pal[PetCanvas::kPaletteSize];
+    for (int i = 0; i < PetCanvas::kPaletteSize; ++i) pal[i] = wire565(cv.palette[i]);
+    const uint16_t shadowColor = shadow == Color::None ? 0 : wire(shadow);
+    for (int j = 0; j < PetCanvas::kHeight; ++j) {
+        const int y = it.oy + j * scale;
+        if (y >= s.y + s.h || y + scale <= s.y) continue;
+        for (int i = 0; i < PetCanvas::kWidth; ++i) {
+            const uint8_t v = cv.pixels[j * PetCanvas::kWidth + i];
+            if (v == 0) continue;
+            if (v == kPalGroundShadow) {
+                if (shadow == Color::None) continue;
+                // Soft rim: a shadow pixel that touches empty space only half covers.
+                const bool rim = cv.at(i - 1, j) == 0 || cv.at(i + 1, j) == 0 || cv.at(i, j - 1) == 0 || cv.at(i, j + 1) == 0;
+                s.fillAlpha(it.ox + i * scale, y, scale, scale, shadowColor, rim ? kShadowAlpha / 2 : kShadowAlpha);
+                continue;
+            }
+            s.fill(it.ox + i * scale, y, scale, scale, pal[v]);
+        }
+    }
+}
+
+void Scene::drawGlow(const Item& it, Strip& s) const {
+    const int rx = it.v1, ry = it.v2;
+    const int cx = it.x + rx, cy = it.y + ry;
+    const Rgb fg = applyProfile(colorRgb(static_cast<Color>(it.a)), profile_);
+    const int x0 = pvMax<int>(it.x, s.x), x1 = pvMin<int>(it.x + it.w, s.x + s.w);
+    const int y0 = pvMax<int>(it.y, s.y), y1 = pvMin<int>(it.y + it.h, s.y + s.h);
+    if (x0 >= x1 || y0 >= y1) return;
+    // Squared distance from the centre in 1/256 of the squared radius, per column and per row.
+    uint16_t col[280];
+    for (int x = x0; x < x1; ++x) {
+        const int d = (2 * (x - cx) + 1);  // half pixels
+        col[x - x0] = static_cast<uint16_t>(pvMin<int>(d * d * 256 / (4 * rx * rx), 512));
+    }
+    for (int y = y0; y < y1; ++y) {
+        const int dy = (2 * (y - cy) + 1);
+        const int rowT = pvMin<int>(dy * dy * 256 / (4 * ry * ry), 512);
+        if (rowT >= 256) continue;
+        uint16_t* row = s.p + (y - s.y) * s.w - s.x;
+        for (int x = x0; x < x1; ++x) {
+            const int t = col[x - x0] + rowT;
+            if (t >= 256) continue;
+            const int f = (256 - t) * (256 - t) >> 8;  // 0..256, soft shoulder
+            const int a = it.b * f >> 8;
+            if (a <= 0) continue;
+            // Blend in 8 bits and pack with an ordered dither: a soft glow over a flat wall would show rings in RGB565.
+            const Rgb bg = expand565(swap16(row[x]));
+            const int ia = 255 - a;
+            row[x] = swap16(packDithered((bg.r * ia + fg.r * a) * 16 / 255, (bg.g * ia + fg.g * a) * 16 / 255, (bg.b * ia + fg.b * a) * 16 / 255, x, y));
+        }
+    }
+}
+
+void Scene::drawParticles(const Item& it, Strip& s) const {
+    const ParticleSystem& ps = *it.particles;
+    ParticleDraw d;
+    for (int i = 0; i < ps.count(); ++i) {
+        if (!ps.describe(i, d)) continue;
+        if (d.x >= s.x + s.w || d.x + d.sprite->w <= s.x || d.y >= s.y + s.h || d.y + d.sprite->h <= s.y) continue;
+        const uint16_t ca = wireRgb(d.a), cb = wireRgb(d.b);
+        for (int j = 0; j < d.sprite->h; ++j) {
+            const int y = d.y + j;
+            if (y < s.y || y >= s.y + s.h) continue;
+            for (int k = 0; k < d.sprite->w; ++k) {
+                const int x = d.x + k;
+                if (x < s.x || x >= s.x + s.w) continue;
+                const char ch = d.sprite->rows[j][k];
+                if (ch == '.' || ch == '\0') continue;
+                const int a = ch == 'h' ? d.alpha * 100 / 255 : d.alpha;
+                uint16_t& px = s.p[(y - s.y) * s.w + (x - s.x)];
+                px = a >= 255 ? (ch == 'w' ? ca : cb)
+                              : blendWire(ch == 'w' ? ca : cb, px, static_cast<uint32_t>(a));
             }
         }
     }
@@ -335,27 +515,27 @@ void Scene::drawItem(const Item& it, Strip& s) const {
         case Kind::Image:
             drawArt(s, static_cast<ImageId>(it.a), it.x, it.y, it.v0);
             break;
-        case Kind::Pet: {
-            const PetCanvas& cv = *it.canvas;
-            const int scale = it.v0;
-            for (int j = 0; j < PetCanvas::kHeight; ++j) {
-                const int y = it.oy + j * scale;
-                if (y >= s.y + s.h || y + scale <= s.y) continue;
-                for (int i = 0; i < PetCanvas::kWidth; ++i) {
-                    const uint8_t v = cv.pixels[j * PetCanvas::kWidth + i];
-                    if (v == 0) continue;
-                    uint16_t col;
-                    if (v == kPalGroundShadow) {
-                        if (a == Color::None) continue;
-                        col = wire(a);
-                    } else {
-                        col = swap16(cv.palette[v]);
-                    }
-                    s.fill(it.ox + i * scale, y, scale, scale, col);
-                }
+        case Kind::Pet:
+            drawPet(it, s);
+            break;
+        case Kind::Shade: {
+            const uint16_t color = wire(a);
+            if (it.v0 < 0) {
+                s.fillAlpha(it.x, it.y, it.w, it.h, color, it.b);
+                break;
+            }
+            for (int y = pvMax<int>(it.y, s.y); y < pvMin<int>(it.y + it.h, s.y + s.h); ++y) {
+                const int alpha = it.b + (it.v0 - it.b) * (2 * (y - it.y) + 1) / (2 * it.h);
+                s.fillAlpha(it.x, y, it.w, 1, color, alpha);
             }
             break;
         }
+        case Kind::Glow:
+            drawGlow(it, s);
+            break;
+        case Kind::Particles:
+            drawParticles(it, s);
+            break;
     }
 }
 

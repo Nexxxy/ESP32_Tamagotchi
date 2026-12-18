@@ -29,6 +29,7 @@ enum Fx : uint8_t {
     kFxSpot,
 };
 static_assert(kFxSpot < PetCanvas::kPaletteSize, "palette too small for the effects");
+static_assert(static_cast<int>(kPalOutlineSecondary) > static_cast<int>(kFxSpot) && kPalOutlineSecondary < PetCanvas::kPaletteSize, "outline entry must follow the effect colours");
 
 // clang-format off
 constexpr StateDef kStates[] = {
@@ -397,6 +398,8 @@ void Creature::refreshPalette() {
     }
 
     for (int i = kPalFx; i < PetCanvas::kPaletteSize; ++i) palette_[i] = 0;
+    // Outline next to the secondary coat: the same very dark tone as the primary outline, derived from the secondary base.
+    palette_[kPalOutlineSecondary] = mix565(palette_[kPalSecondaryBase], Rgb{19, 13, 32}, 192);
     if (state_ == PetState::Normal && stage_ != LifeStage::Egg) return;
     static constexpr Rgb kFx[] = {{255, 255, 255}, {52, 42, 58},   {226, 74, 92}, {250, 208, 72},
                                   {110, 180, 236}, {150, 102, 66}, {96, 172, 96}, {168, 166, 176}};

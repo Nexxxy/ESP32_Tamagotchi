@@ -1,5 +1,6 @@
 #include "src/visu/visu.h"
 
+#include <LUXEL/Particles.h>
 #include <LUXEL/Scene.h>
 
 #include "src/hal/panel.h"
@@ -9,6 +10,7 @@
 //   room background    (0, 0)
 //   lamp  32 x 64      top center, (124, 0)
 //   window 64 x 64     left, upper half, (24, 56); stars inside at night
+//   (night: a dimming shade and the lamp glow lie over the room, the window is redrawn on top of the shade)
 //   heaps of poo 40x40 bottom left, (8, 192) and (56, 192)
 //   pet box            (96, 40) 176 x 160 = right of the window and the heaps, 2/3 of the screen height
 //
@@ -54,6 +56,24 @@ constexpr int kLampY = 0;
 constexpr int kWindowX = 24;
 constexpr int kWindowY = 56;
 constexpr int kWindowSize = 64;
+
+// Light and mood (all alpha values 0..255): at night the room is dimmed, the lamp throws a light pool, by day a
+// patch of sunlight lies below the window.
+constexpr int kNightDimLampOn = 90;
+constexpr int kNightDimLampOff = 140;
+constexpr int kLampGlowRx = 96;
+constexpr int kLampGlowRy = 80;
+constexpr int kLampGlowAlpha = 96;
+constexpr int kSunPatchY = 176;  // on the floor, below the window
+constexpr int kSunPatchRx = 44;
+constexpr int kSunPatchRy = 14;
+constexpr int kSunPatchAlpha = 56;
+
+// Display profile of the panel (gamma and saturation, see luxel::DisplayProfile). Neutral until somebody tunes it
+// on the real panel: a negative midtone value darkens the mids, saturation 128 is unchanged. The ST7789 gamma
+// registers (panel HAL) are a second, independent knob.
+constexpr int kProfileMidtone = 0;       // -64..64
+constexpr int kProfileSaturation = 128;  // 0..255
 
 constexpr int kStarSize = 8;
 constexpr int kMaxStars = 4;
@@ -181,6 +201,7 @@ struct State {
     luxel::Scene scene;        // ~4 KB, therefore static and never on the stack
     luxel::Creature pet;       // ~3 KB
     luxel::PetCanvas canvas;
+    luxel::ParticleSystem fx;  // hearts, sparkles, bubbles, dust: see refreshEffects()
     luxel::SceneOutput* output = nullptr;  // set by init(), the strips go there
     uint32_t nowMs = 0;        // own clock: sum of all dtMs, drives the image animations
     bool changed = true;       // something was set since the last tick(): the next picture must be built now
@@ -258,21 +279,68 @@ void buildRoom(State& s) {
     s.scene.begin(Color::Black, s.nowMs);
     s.scene.image(ImageId::RoomBackground, 0, 0);
     s.scene.image(s.lampOn ? ImageId::LampOn : ImageId::LampOff, kLampX, kLampY);
-    if (s.sky == Sky::Night) {
+    const bool night = s.sky == Sky::Night;
+    if (night) {
+        // Night: the room is dimmed, the window (moon, stars) stays bright; the lamp, if on, throws a light pool.
+        s.scene.shade(0, 0, panel::kWidth, panel::kHeight, Color::DarkBlue, s.lampOn ? kNightDimLampOn : kNightDimLampOff);
         s.scene.image(ImageId::WindowMoon, kWindowX, kWindowY);
         for (int i = 0; i < s.stars; ++i) {
             s.scene.image(ImageId::Star, kWindowX + kStarOffsets[i][0], kWindowY + kStarOffsets[i][1]);
         }
+        if (s.lampOn) s.scene.glow(kLampX + kLampW / 2, kLampY + kLampH, kLampGlowRx, kLampGlowRy, Color::Yellow, kLampGlowAlpha);
     } else {
         s.scene.image(ImageId::WindowSun, kWindowX, kWindowY);
+        // A soft patch of sunlight on the floor below the window.
+        s.scene.glow(kWindowX + kWindowSize / 2 + 8, kSunPatchY, kSunPatchRx, kSunPatchRy, Color::Yellow, kSunPatchAlpha);
     }
     for (int i = 0; i < s.poo; ++i) s.scene.image(ImageId::Poop, kPooX[i], kPooY);
     if (s.hasPet) s.scene.petInBox(s.pet, s.canvas, kBoxX, kBoxY, kBoxW, kBoxH);
+    s.scene.particles(s.fx);  // over the pet, under label and symbol
     if (s.label != nullptr) {  // on top of the pet: the label must stay readable
         const int w = luxel::Scene::textWidth(s.label, kLabelScale);
         s.scene.text(kLabelAreaX + (kLabelAreaW - w) / 2, kLabelY, s.label, kLabelScale, Color::White, s.labelBg);
     }
     buildSymbol(s);
+}
+
+// ---- Particle effects ------------------------------------------------------------------------
+
+constexpr int kPetCenterX = kBoxX + kBoxW / 2;
+constexpr int kPetCenterY = kBoxY + kBoxH / 2;
+
+// Ambient effects for the pet state shown (one continuous emitter): soap bubbles in the bath, sparkles for
+// angel, ghost and evolution, dust motes in the day light of the room. Called whenever state or sky change.
+void refreshEmitter(State& s) {
+    using luxel::ParticleKind;
+    if (s.view != View::Room) {  // nothing floats around the menus
+        s.fx.clear();
+        return;
+    }
+    const bool petShown = s.hasPet;
+    const luxel::PetState state = s.pet.state();
+    if (petShown && state == luxel::PetState::Bathing) {
+        s.fx.emit(ParticleKind::Bubble, kBoxX + 32, kBoxY + 60, kBoxW - 64, 90, 6);
+    } else if (petShown && (state == luxel::PetState::Angel || state == luxel::PetState::Ghost)) {
+        s.fx.emit(ParticleKind::Sparkle, kBoxX + 24, kBoxY + 16, kBoxW - 48, kBoxH - 40, 3);
+    } else if (petShown && state == luxel::PetState::Evolving) {
+        s.fx.emit(ParticleKind::Sparkle, kBoxX + 16, kBoxY + 8, kBoxW - 32, kBoxH - 24, 10);
+    } else if (s.sky == Sky::Day) {
+        s.fx.emit(ParticleKind::Dust, kWindowX + 8, kWindowY + 40, 150, 90, 1);
+    } else {
+        s.fx.emit(ParticleKind::Dust, 0, 0, 0, 0, 0);  // no emitter; particles still alive fade out by themselves
+    }
+}
+
+// One-shot effects on a change of the pet state: a happy burst of hearts after eating, bathing or the medicine,
+// sparkles when the pill is taken.
+void burstOnChange(State& s, luxel::PetState from, luxel::PetState to) {
+    using luxel::ParticleKind;
+    using luxel::PetState;
+    if (from == to) return;
+    if (to == PetState::TakingPill) s.fx.burst(ParticleKind::Sparkle, kPetCenterX, kPetCenterY, 6);
+    if (to == PetState::Normal && (from == PetState::Eating || from == PetState::Bathing || from == PetState::TakingPill)) {
+        s.fx.burst(ParticleKind::Heart, kPetCenterX, kPetCenterY - 8, 4);
+    }
 }
 
 // THE ASSIGNMENT of the code names of the pictures that are no pet pictures (image_id.h, the list of names is
@@ -476,6 +544,10 @@ Look lookOf(ImageId id) {
 
 void init(luxel::SceneOutput& output) {
     g_state.output = &output;
+    luxel::DisplayProfile profile;
+    profile.midtone = static_cast<int8_t>(kProfileMidtone);
+    profile.saturation = static_cast<uint8_t>(kProfileSaturation);
+    g_state.scene.setDisplayProfile(profile);
     invalidate();
 }
 
@@ -489,6 +561,7 @@ bool tick(uint32_t dtMs) {
     if (s.output == nullptr) return false;
     s.nowMs += dtMs;
     if (s.hasPet) s.pet.update(dtMs);
+    s.fx.update(dtMs);
     buildScene(s);
     s.changed = false;
     return s.scene.draw(*s.output);
@@ -554,6 +627,7 @@ bool setSky(Sky sky, uint16_t stars) {
     g_state.changed = true;
     g_state.sky = sky;
     g_state.stars = stars < kMaxStars ? stars : kMaxStars;
+    refreshEmitter(g_state);
     return true;
 }
 
@@ -564,6 +638,7 @@ bool showEgg(Species species, EggPhase phase) {
     s.view = View::EggSelect;
     s.label = nullptr;
     s.eggName = eggNameOf(species);
+    refreshEmitter(s);
     s.pet.setStage(luxel::LifeStage::Egg);
     if (s.pet.state() != luxel::PetState::Normal) s.pet.setState(luxel::PetState::Normal);  // the egg stands
     return true;
@@ -578,8 +653,11 @@ bool showPetImage(ImageId id) {
     s.label = look.label;
     s.labelBg = look.labelBg;
     // Stage first (it rebuilds the pet), then the state; an unchanged value is not restarted.
+    const luxel::PetState before = s.pet.state();
     s.pet.setStage(look.stage);
     if (s.pet.state() != look.state) s.pet.setState(look.state);
+    refreshEmitter(s);
+    burstOnChange(s, before, look.state);
     return true;
 }
 
@@ -589,6 +667,7 @@ bool showActionMenu(ImageId entry) {
     const OtherImage* row = otherImageOf(entry);
     if (row == nullptr || imageKind(entry) != ImageKind::Menu) return false;
     s.view = View::ActionMenu;
+    refreshEmitter(s);
     s.menuEntry = entry;
     return true;
 }
@@ -597,6 +676,7 @@ bool showStatus(const StatusView& view) {
     g_state.changed = true;
     State& s = g_state;
     s.view = View::Status;
+    refreshEmitter(s);
     s.status = view;
     return true;
 }
@@ -612,6 +692,7 @@ bool showScreen(Screen screen) {
     g_state.changed = true;
     if (screen != Screen::Room) return false;  // New, ComingSoon, Reset: not supported yet
     g_state.view = View::Room;
+    refreshEmitter(g_state);
     return true;
 }
 

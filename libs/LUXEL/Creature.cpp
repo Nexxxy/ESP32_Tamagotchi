@@ -511,7 +511,61 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
     oy = posY_ - pose.lift;
     if (!probe) drawBehind(canvas, ox, oy, mirror);
     outlinePass(canvas);
+#ifndef LUXEL_NO_LIGHTING_PASS  // switch for comparisons and tests: without the pass the picture is the one of the flat tones
+    if (!probe) lightingPass(canvas);
+#endif
     if (!probe) drawEffects(canvas, world, ox, oy, mirror);
+}
+
+// Tone of a coat pixel moved by d steps (shadow 0, base 1, light 2) within its coat; other pixels are returned unchanged.
+static uint8_t shiftTone(uint8_t c, int d) {
+    if (!isPrimaryTone(c) && !isSecondaryTone(c)) return c;
+    const uint8_t base = isPrimaryTone(c) ? kPalPrimaryShadow : kPalSecondaryShadow;
+    int t = c - base + d;
+    t = t < 0 ? 0 : (t > 2 ? 2 : t);
+    return static_cast<uint8_t>(base + t);
+}
+
+// What the flat tones of the parts do not give: the outline takes the colour of the coat it borders (dark secondary next to the
+// secondary coat), the silhouette edges that face the light (top and left) get a rim of the light tone, and where a part in front
+// overlaps another the covered one is shaded on the far side of the contact line (the light comes from the top left). Only coat
+// pixels change, never eyes, nose, clothing or the ground shadow. The decisions use the group buffer, not the changing pixels.
+void Creature::lightingPass(PetCanvas& canvas) {
+    static const int kDx[4] = {-1, 0, 1, 0};
+    static const int kDy[4] = {0, -1, 0, 1};
+    auto groupAt = [&](int x, int y) -> uint8_t { return (x < 0 || y < 0 || x >= W || y >= H) ? kNoGroup : group_[y * W + x]; };
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            const int i = y * W + x;
+            const uint8_t g = group_[i];
+            uint8_t c = canvas.pixels[i];
+            if (g == kOutlineGroup) {
+                int sec = 0, other = 0;
+                for (int d = 0; d < 4; ++d) {
+                    if (!isCreatureGroup(groupAt(x + kDx[d], y + kDy[d]))) continue;
+                    const uint8_t n = canvas.pixels[(y + kDy[d]) * W + x + kDx[d]];
+                    (isSecondaryTone(n) || n == kPalInnerLineSecondary ? sec : other)++;
+                }
+                if (sec > other) canvas.pixels[i] = kPalOutlineSecondary;
+                continue;
+            }
+            if (!isCreatureGroup(g) || (!isPrimaryTone(c) && !isSecondaryTone(c))) continue;
+            const bool light = (c == kPalPrimaryLight || c == kPalSecondaryLight);
+            const bool shadow = (c == kPalPrimaryShadow || c == kPalSecondaryShadow);
+            // Rim light on the edges that face the light.
+            if (S >= 2 && !shadow && !light && (groupAt(x, y - 1) == kOutlineGroup || groupAt(x - 1, y) == kOutlineGroup)) {
+                canvas.pixels[i] = shiftTone(c, 1);
+                continue;
+            }
+            // Contact shadow: the contour line of a front part lies just up or left of this pixel.
+            if (S >= 2 && !shadow) {
+                const uint8_t up = canvas.pixels[(y > 0 ? y - 1 : y) * W + x], left = canvas.pixels[y * W + (x > 0 ? x - 1 : x)];
+                const bool contour = up == kPalInnerLinePrimary || up == kPalInnerLineSecondary || left == kPalInnerLinePrimary ||
+                                     left == kPalInnerLineSecondary;
+                if (contour && up != c && left != c) canvas.pixels[i] = shiftTone(c, -1);
+            }
+        }
+    }
 }
 
 void Creature::outlinePass(PetCanvas& canvas) {

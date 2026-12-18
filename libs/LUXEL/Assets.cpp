@@ -2,6 +2,7 @@
 
 #include "LUXEL/Assets.h"
 
+#include "LUXEL/Art.h"
 #include "LUXEL/Scene.h"
 #include "LUXEL/Types.h"
 
@@ -20,6 +21,21 @@ constexpr Named kColors[kColorCount] = {
     {{64, 176, 72}, "Grün"},       {{24, 100, 48}, "Dkl-grün"}, {{48, 104, 224}, "Blau"},   {{24, 40, 120}, "Dkl-blau"},
     {{140, 200, 244}, "Hellblau"}, {{140, 72, 196}, "Lila"},    {{140, 92, 52}, "Braun"},   {{244, 144, 184}, "Rosa"},
 };
+
+// Extra shades of the art palette (indices 16.., names in Art.h namespace ac, same order).
+// clang-format off
+constexpr Rgb kArtExtra[] = {
+    // Room and window
+    {146, 194, 236}, {190, 222, 244}, {236, 230, 218}, {178, 168, 154}, {182, 124,  70}, {132,  86,  48}, { 92,  58,  32}, {212, 156,  96},
+    { 64, 136, 230}, {176, 224, 252}, {  8,  12,  48}, { 38,  52, 120}, {196, 198, 210}, {255, 238, 130}, {255, 200,  60}, {196, 210, 232},
+    // Icons
+    {255, 124, 112}, {255, 196, 108}, {212, 160,  24}, {132, 176, 255}, { 30,  72, 176}, {192, 140,  86}, { 96,  60,  30}, {136, 224, 124},
+    { 28, 118,  54}, {255, 200, 224}, {204,  92, 138}, {128, 128, 140}, {224, 224, 232}, {250, 234, 200}, {214, 188, 148}, {150, 164, 186},
+    { 88, 100, 126}, {216, 228, 242}, {234, 198,  92}, {190, 146,  50}, {176, 224, 255}, {194, 136, 242}, {178, 122,  62}, {255, 214,  80},
+    {236, 236, 214}, {196, 196, 176}, { 10,  14,  40}, {255, 226, 150}, {116,  66, 104}, {164, 108, 144},
+};
+// clang-format on
+static_assert(16 + sizeof(kArtExtra) / sizeof(kArtExtra[0]) == ac::End, "kArtExtra must have one entry per name in ac");
 
 constexpr ImageInfo kImages[] = {
 #define LUXEL_INFO(id, name, w, h, phases, fps) {name, w, h, phases, fps},
@@ -85,6 +101,21 @@ char* number(char* out, int v) {
 uint16_t color565(Color c) {
     const int i = static_cast<int>(c);
     return i < kColorCount ? toRgb565(kColors[i].rgb) : 0;
+}
+
+Rgb colorRgb(Color c) {
+    const int i = static_cast<int>(c);
+    return i < kColorCount ? kColors[i].rgb : Rgb{0, 0, 0};
+}
+
+Rgb artRgb(uint8_t index) {
+    if (index < kColorCount) return kColors[index].rgb;
+    const int e = index - kColorCount;
+    return e < static_cast<int>(sizeof(kArtExtra) / sizeof(kArtExtra[0])) ? kArtExtra[e] : Rgb{0, 0, 0};
+}
+
+uint16_t artColor565(uint8_t index) {
+    return toRgb565(artRgb(index));
 }
 
 const char* colorName(Color c) {

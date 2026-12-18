@@ -149,6 +149,8 @@ public:
     bool inFlight() const { return flight_; }
     int32_t periodMs() const { return periodMs_; }
     int32_t earKick() const { return earKick_; }
+    // Vertical acceleration of the torso (Q8.8 px per step^2, weighted): drives the secondary motion (squash, tail, wings).
+    int32_t bodyAccel() const { return accel_; }
     uint32_t stateHash() const;
 
 private:
@@ -173,6 +175,7 @@ private:
     bool flight_;
     int32_t dy1_, dy2_;
     int32_t earKick_;
+    int32_t accel_;
     LocoPose pose_;
 };
 

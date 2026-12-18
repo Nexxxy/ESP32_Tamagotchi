@@ -66,10 +66,27 @@ Reihenfolge = Zeichenreihenfolge; spätere überdecken frühere.
 | `image(id, x, y)` / `imagePhase(id, x, y, phase)` | Bild in Tabellengröße; Phase aus `nowMs` bzw. fest. |
 | `pet(kreatur, canvas, x, y, faktor, schatten)` | Kreatur, Puffergröße (25·Detail × 20·Detail) mal `faktor`, Ursprung oben links. Ruft `render()` selbst. |
 | `petInBox(kreatur, canvas, x, y, w, h, schatten)` | Größter ganzzahliger Faktor, der in den Kasten passt, unten bündig (z. B. 96×96). |
+| `shade(x, y, w, h, farbe, alpha, alphaUnten = -1)` | Durchscheinende Fläche (alpha 0..255); mit `alphaUnten` blendet sie senkrecht von `alpha` (oben) nach `alphaUnten` aus: Dämmerung, Nebel, Vignette. |
+| `glow(mx, my, rx, ry, farbe, alpha)` | Weicher Fleck (Ellipse, zum Rand hin ausblendend, gerastert): helle Farbe = Lichtkegel, dunkle = weicher Schatten. |
+| `particles(system)` | Teilchen (`ParticleSystem`, siehe unten) in ihrem aktuellen Stand; das System muss bis `draw()` gültig bleiben. |
 
 16 Farben `Color`: `Black, White, DarkGray, LightGray, Red, DarkRed, Orange, Yellow, Green,
 DarkGreen, Blue, DarkBlue, LightBlue, Purple, Brown, Pink`; `color565()`, `colorName()`.
 Höchstens `kMaxItems` = 64 Elemente und 768 Byte Text; `dropped()` zählt, was nicht passte.
+
+### Weiche Effekte
+
+- **Bodenschatten der Kreatur:** `pet()`/`petInBox()` blenden den Bodenschatten (Standard `Black`) mit festem Alpha über den Boden,
+  am Rand halb so stark. `Color::None` schaltet ihn ab.
+- **Teilchen** (`LUXEL/Particles.h`): feste Menge von 32, ganzzahlige Bewegung, eigener PCG32 (gleiche Aufrufe und Zeitschritte
+  ergeben auf ESP32 und PC dasselbe Bild), kein Heap. Arten `Sparkle, Heart, Bubble, Dust, Snow, Rain`.
+  `burst(art, x, y, anzahl)` einmalig, `emit(art, x, y, w, h, proSekunde)` ein dauernder Erzeuger (0 stoppt ihn), `update(dtMs)`
+  einmal je Bild, `clear()`. Solange Teilchen leben oder der Erzeuger läuft, meldet `nextChangeMs()` `Creature::kAnimFrameMs`;
+  neu gezeichnet wird nur das Rechteck um die Teilchen.
+- **Anzeigeprofil:** `setDisplayProfile({mittelton, sättigung})` (`LUXEL/Blend.h`) gleicht Gamma und Sättigung des Panels an;
+  `mittelton` > 0 dunkelt die Mitteltöne ab (−64..64), `sättigung` 128 = unverändert (Standard, ändert keine Farbe). Wirkt auf alles,
+  auch auf die Paletten der Kreatur. Die ST7789-Gamma-Register gehören zur Display-HAL.
+- **Alpha-Mischung** (`blend565`, `blendWire`): SWAR-Mischung zweier RGB565-Werte, Fehler höchstens 1 Stufe je Kanal.
 
 ### Teil-Updates und Takt
 
@@ -92,6 +109,11 @@ Alle Kennungen stehen mit Name, Größe, Phasen und Bildrate in `LUXEL/Assets.h`
 werden **prozedural** gezeichnet (kurze Formlisten, keine Bitmaps im Flash); Flächen ohne
 Form bleiben durchsichtig. Die Vollbilder enthalten keinen Text, den legt das Spiel mit
 `text()` darüber.
+
+**Formlisten** (`Art.h`): `ArtShape` hat neben Form, Farbe und Geometrie ein Effektbyte `fx` und eine zweite Farbe `color2`.
+`fx` = Modus (obere 4 Bit: `afx::Solid`, `GradV`/`GradH` = Verlauf von `color` nach `color2`, gerastert, `FadeDown/Up/Right/Left` =
+Alpha-Rampe) plus Alpha (untere 4 Bit, `afx::Alpha(n)`, 15 = deckend). Die Bildpalette hat 64 Farben: 0..15 = `Color`, 16..63 =
+Zusatztöne (`ac::`: Holz, Himmel, Metall, Lichter, Schatten …). Das Zimmer-Bild nutzt ein Raster von 140×120.
 
 ### Prüfbilder und PC-Vorschau
 
@@ -210,6 +232,15 @@ eine Einstellung beim Build, `LUXEL_PET_DETAIL` = 1, 2 oder 3:
 - `getBounds()` und alle Pixelangaben von `PetCanvas` zählen in Puffer-Pixeln;
   `kPetDefaultScale` = 8 / Detail. `petInBox` wählt den größten ganzzahligen Faktor, ein
   höheres Detail zeigt das Tier daher bei gleichem Kasten etwas kleiner.
+
+## Sekundärbewegung und Licht
+
+- **Nachschwingen** (Kanal `Follow` des Animators): Schwanz, Flügel (Eule) und der Körper federn. Der Schwanz schwingt dem Kopf und der
+  Rumpfbeschleunigung nach, dazu gelegentliches Zucken; beim Anlaufen und Bremsen staucht und streckt sich der Körper um höchstens
+  0,7 logische Pixel. Alles ist gedämpft (Federn mit eigener Konstante, deterministisch) und fügt sich in die Gelenkgrenzen ein.
+- **Licht und Kontur** (`Creature::lightingPass`, nach der Außenkontur): Die Kontur zum Zweitfell hin wird weicher
+  (`kPalOutlineSecondary`), ab Detail 2 bekommen die oberen und linken Kanten ein Randlicht und innere Linien werfen einen leichten Schatten auf
+  die Fläche darunter. Es ändern sich nur die Fell-Töne 2..7. Mit `-DLUXEL_NO_LIGHTING_PASS` aus (zum Vergleichen und für Tests).
 
 ## Puffer und Ausgabe
 

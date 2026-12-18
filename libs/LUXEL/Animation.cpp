@@ -77,7 +77,21 @@ enum Stream : uint32_t {
     kStreamHead = 0x4EADu,
     kStreamPosture = 0x9057u,
     kStreamNose = 0x405Eu,
+    kStreamFollow = 0xF011u,
 };
+
+// Follow-through springs (stiffness K and damping C per step in /256, kicks in 1/256 units, maximum deflection).
+// Tail: trails the head turns and the torso acceleration of the gait; wings (birds): ruffle with the head and flutter; squash: torso grow.
+constexpr int32_t kTailK = 12, kTailC = 30, kTailMax = 6 * 256;
+constexpr int32_t kTailHeadKick = 40;  // per 1/16 angle unit of head rotation per step
+constexpr int32_t kTailAccelKick = 3;  // per Q8.8 px/step^2 of torso acceleration
+constexpr int32_t kWingK = 20, kWingC = 44, kWingMax = 4 * 256;
+constexpr int32_t kWingHeadKick = 56;
+constexpr int32_t kWingAccelKick = 2;
+constexpr int32_t kSquashK = 40, kSquashC = 72;
+constexpr int32_t kSquashMax = 7 * kFxOne / 10;  // 0.7 px of torso radius
+constexpr int32_t kSquashDiv = 2;                // torso acceleration / this = velocity kick
+
 
 uint32_t msSteps(uint32_t ms) {
     return (ms + kAnimStepMs / 2) / kAnimStepMs;
@@ -213,6 +227,7 @@ Animator::Animator()
       rngEar_(0, kStreamEar),
       rngHead_(0, kStreamHead),
       rngPosture_(0, kStreamPosture),
+      rngFollow_(0, kStreamFollow),
       rngNose_(0, kStreamNose) {
     for (Tween& w : weight_) w.set(256);
     tune_ = IdleTuning{};
@@ -336,6 +351,12 @@ void Animator::reset() {
 
     postureTilt16_.set(0);
     nextPosture_ = msSteps(static_cast<uint32_t>(rngPosture_.range(3000, pvMax<int>(tune_.posture[1], 3001))));
+
+    tailS_ = Spring{0, 0};
+    wingS_[0] = wingS_[1] = Spring{0, 0};
+    squashS_ = Spring{0, 0};
+    rngFollow_ = Pcg32(seed_, kStreamFollow);
+    nextFlutter_ = msSteps(static_cast<uint32_t>(rngFollow_.range(2500, 7000)));
 
     // Nose twitching only for species with a stroke (own stream: the other channels stay the same).
     noseStart_ = 0;
@@ -557,10 +578,60 @@ void Animator::step() {
                 if (e.v < 0) e.v = 0;
             }
         }
+        stepFollow(dHead);
     }
 
     // Posture.
     if (now >= nextPosture_) planPosture();
+}
+
+// Secondary motion: damped springs that trail the primary motion. All integer, runs on the animation clock.
+void Animator::stepFollow(int32_t dHead16) {
+    const bool moving = loco_.active();
+    const int32_t accel = moving ? loco_.bodyAccel() : 0;  // Q8.8 px/step^2 of the torso height
+    const bool bird = family_ == SkeletonFamily::Bird;
+
+    // Occasional flick of the tail and a flutter of the wings (own random stream).
+    if (steps_ >= nextFlutter_) {
+        const int32_t sign = rngFollow_.chance(128) ? 1 : -1;
+        tailS_.v += sign * rngFollow_.range(110, 260);
+        if (bird) {
+            wingS_[0].v += rngFollow_.range(220, 420);
+            wingS_[1].v += rngFollow_.range(220, 420);
+        }
+        nextFlutter_ = steps_ + msSteps(static_cast<uint32_t>(rngFollow_.range(3000, 9000)));
+    }
+
+    auto spring = [](Spring& sp, int32_t k, int32_t c, int32_t maxX) {
+        const int32_t acc = -((k * sp.x + c * sp.v + 128) >> 8);
+        sp.v += acc;
+        sp.x += sp.v;
+        if (sp.x > maxX) {
+            sp.x = maxX;
+            if (sp.v > 0) sp.v = 0;
+        } else if (sp.x < -maxX) {
+            sp.x = -maxX;
+            if (sp.v < 0) sp.v = 0;
+        }
+    };
+
+    // Tail: lags behind head turns and the vertical bounce of the gait.
+    tailS_.v -= (dHead16 * 16 * kTailHeadKick) >> 8;
+    tailS_.v += accel * kTailAccelKick;
+    spring(tailS_, kTailK, kTailC, kTailMax);
+
+    // Wings (birds): the shoulders move with the head and the bounce, and flutter now and then.
+    if (bird) {
+        for (int i = 0; i < 2; ++i) {
+            wingS_[i].v += ((dHead16 < 0 ? -dHead16 : dHead16) * 16 * kWingHeadKick) >> 8;  // any turn lifts them a little
+            wingS_[i].v += (accel < 0 ? -accel : accel) * kWingAccelKick;
+            spring(wingS_[i], kWingK, kWingC, kWingMax);
+        }
+    }
+
+    // Squash and stretch of the torso: wider at the lowest point of a step or a landing, slimmer while rising.
+    squashS_.v -= accel / kSquashDiv;
+    spring(squashS_, kSquashK, kSquashC, kSquashMax);
 }
 
 void Animator::planWagBurst() {
@@ -743,6 +814,16 @@ void Animator::channelDelta(AnimChannel c, PoseDelta& out) const {
                 out.bone[kBoneWingNear].angle16 = (t < 0 ? -t : t) * 10;
             }
             break;
+        case AnimChannel::Follow: {
+            out.bone[B(QuadBone::TailMid)].angle16 = scale256(tailS_.x >> 4, tune_.tailScale);
+            out.bone[B(QuadBone::TailBase)].angle16 = scale256(tailS_.x >> 5, tune_.tailScale);
+            if (family_ == SkeletonFamily::Bird) {
+                out.bone[kBoneWingFar].angle16 = wingS_[0].x >> 4;
+                out.bone[kBoneWingNear].angle16 = wingS_[1].x >> 4;
+            }
+            out.bone[B(QuadBone::Body)].grow = scale256(squashS_.x, tune_.bodyScale);
+            break;
+        }
         case AnimChannel::Blink:
         default:
             break;
@@ -810,6 +891,15 @@ uint32_t Animator::stateHash() const {
     add(static_cast<uint32_t>(headTurn16_));
     add(static_cast<uint32_t>(postureTilt16_.value(steps_)));
     add(nextPosture_);
+    add(static_cast<uint32_t>(tailS_.x));
+    add(static_cast<uint32_t>(tailS_.v));
+    for (const Spring& w : wingS_) {
+        add(static_cast<uint32_t>(w.x));
+        add(static_cast<uint32_t>(w.v));
+    }
+    add(static_cast<uint32_t>(squashS_.x));
+    add(static_cast<uint32_t>(squashS_.v));
+    add(nextFlutter_);
     add(noseStart_);
     add(nextNose_);
     add(noseCount_);

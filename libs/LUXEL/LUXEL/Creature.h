@@ -171,6 +171,7 @@ private:
     void drawBehind(PetCanvas& canvas, fx ox, fx oy, bool mirror);
     void drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx oy, bool mirror);
     void outlinePass(PetCanvas& canvas);
+    void lightingPass(PetCanvas& canvas);
 
     void rebuild();
     // probe: measurement image for the eye contrast (lid open, without clothing).

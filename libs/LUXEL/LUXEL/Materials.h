@@ -57,6 +57,7 @@ enum PaletteIndex : uint8_t {
     kPalInnerLineSecondary = 15,
     kPalCount = 16,
     kPalFx = 32,  // from here on extras of the states and egg (States.cpp)
+    kPalOutlineSecondary = 43,  // outline next to the secondary coat (Creature::lightingPass); after the effect colours of States.cpp
 };
 static_assert(kPalCount <= PetCanvas::kPaletteSize, "palette has at most 16 entries");
 
