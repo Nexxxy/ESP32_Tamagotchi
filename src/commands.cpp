@@ -1,6 +1,5 @@
 #include "src/commands.h"
 
-#include <Arduino.h>
 #include <stdlib.h>
 #include <string.h>
 #include <Log/Log.h>
@@ -9,6 +8,7 @@
 #include "src/core/input/virtual_buttons.h"
 #include "src/hal/buttons.h"
 #include "src/hal/system.h"
+#include "src/platform/platform.h"
 #include "src/timekeeping.h"
 
 namespace commands {
@@ -23,7 +23,7 @@ constexpr uint32_t kUartWakeGraceMs = 200;
 bool g_graceActive = false;
 uint32_t g_graceStartMs = 0;
 
-bool inGrace() { return g_graceActive && static_cast<uint32_t>(millis() - g_graceStartMs) < kUartWakeGraceMs; }
+bool inGrace() { return g_graceActive && static_cast<uint32_t>(platform::nowMs() - g_graceStartMs) < kUartWakeGraceMs; }
 
 void help() {
     Log::info << "commands: time | time ntp | reboot | panic | wake | >L >M >R | >L+R 5s | help" << Log::endd;
@@ -83,13 +83,13 @@ void dispatch(char* line) {
         }
     } else if (cmdline::equals(w[0], "reboot")) {
         Log::info << "command: reboot (esp_restart)" << Log::endd;
-        Serial.flush();
-        delay(50);
+        platform::serialFlush();
+        platform::delayMs(50);
         sys::restart();
     } else if (cmdline::equals(w[0], "panic")) {
         Log::warn << "command: panic, calling abort() on purpose" << Log::endd;
-        Serial.flush();
-        delay(50);
+        platform::serialFlush();
+        platform::delayMs(50);
         abort();
     } else if (cmdline::equals(w[0], "wake")) {
         Log::debug << "command: wake (no action: the serial line itself wakes the device from light sleep)" << Log::endd;
@@ -105,8 +105,8 @@ void dispatch(char* line) {
 }
 
 void poll(void*) {
-    while (Serial.available() > 0) {
-        const int c = Serial.read();
+    while (platform::serialAvailable() > 0) {
+        const int c = platform::serialRead();
         if (c < 0) break;
         if (g_reader.feed(static_cast<char>(c))) {
             // The reader's buffer stays valid until the next feed(); dispatch() splits it in place.
@@ -127,7 +127,7 @@ void poll(void*) {
 
 void noteUartWake() {
     g_graceActive = true;
-    g_graceStartMs = millis();
+    g_graceStartMs = platform::nowMs();
     g_reader.wipe();  // whatever half line was there
 }
 

@@ -1,13 +1,18 @@
 #include "src/hal/display.h"
 
 #include <cstring>
+#include <new>
 
 #include <driver/gpio.h>
 #include <driver/spi_master.h>
 #include <esp_attr.h>
 #include <esp_err.h>
 #include <esp_heap_caps.h>
+#include <esp_lcd_panel_io.h>
+#include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_vendor.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <esp_timer.h>
 #include <freertos/task.h>
 #include <Log/Log.h>
@@ -96,25 +101,48 @@ bool ok(esp_err_t err, const char* what) {
 
 }  // namespace
 
-// Called by the SPI driver in interrupt context when a color transfer is finished (only
-// color transfers, not the short command transfers). Gives one buffer token back.
-bool IRAM_ATTR Display::onColorTransDone(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t*,
-                                         void* ctx) {
-    Display* self = static_cast<Display*>(ctx);
+// ESP32 state of the display (esp_lcd, FreeRTOS), kept out of display.h so that the header is platform neutral.
+struct Display::Impl {
+    bool busInitialized = false;
+    int64_t sleptAtUs = 0;             // esp_timer time of sleep()
+    esp_lcd_panel_io_handle_t io = nullptr;
+    esp_lcd_panel_handle_t panel = nullptr;
+    SemaphoreHandle_t free = nullptr;  // counting: number of DMA buffers not in flight (0..2)
+    uint16_t* buffers[2] = {nullptr, nullptr};
+    int next = 0;                      // index of the buffer the next acquire() returns
+    int winX = 0, winY = 0, winW = 0, winH = 0;
+};
+
+namespace {
+
+// Called by the SPI driver in interrupt context when a color transfer is finished (only color transfers, not the short
+// command transfers). Gives one buffer token back. ctx points to Impl::free.
+bool IRAM_ATTR onColorTransDone(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t*, void* ctx) {
+    SemaphoreHandle_t sem = *static_cast<SemaphoreHandle_t*>(ctx);
     BaseType_t woken = pdFALSE;
-    xSemaphoreGiveFromISR(self->free_, &woken);
+    xSemaphoreGiveFromISR(sem, &woken);
     return woken == pdTRUE;
 }
 
+}  // namespace
+
 bool Display::init() {
     if (ready_) return true;
+    if (impl_ == nullptr) {
+        impl_ = new (std::nothrow) Impl;
+        if (impl_ == nullptr) {
+            Log::error << "display: no memory for the display state" << Log::endd;
+            return false;
+        }
+    }
+    Impl& m = *impl_;
 
-    free_ = xSemaphoreCreateCounting(2, 2);
-    if (free_ == nullptr) {
+    m.free = xSemaphoreCreateCounting(2, 2);
+    if (m.free == nullptr) {
         Log::error << "display: semaphore creation failed" << Log::endd;
         return false;
     }
-    for (uint16_t*& buf : buffers_) {
+    for (uint16_t*& buf : m.buffers) {
         buf = static_cast<uint16_t*>(heap_caps_malloc(kStripBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
         if (buf == nullptr) {
             Log::error << "display: no DMA memory for the strip buffers (" << static_cast<unsigned long>(kStripBytes)
@@ -123,7 +151,7 @@ bool Display::init() {
             return false;
         }
     }
-    next_ = 0;
+    m.next = 0;
 
     // SPI bus: write only (no MISO), DMA channel chosen by the driver.
     spi_bus_config_t bus = {};
@@ -137,7 +165,7 @@ bool Display::init() {
         release();
         return false;
     }
-    busInitialized_ = true;
+    m.busInitialized = true;
 
     // Panel IO on the bus. In IDF 4.4 the bus handle is the SPI host number as a pointer.
     esp_lcd_panel_io_spi_config_t io_cfg = {};
@@ -146,12 +174,12 @@ bool Display::init() {
     io_cfg.spi_mode = 0;
     io_cfg.pclk_hz = APP_DISPLAY_SPI_HZ;
     io_cfg.trans_queue_depth = 2;
-    io_cfg.on_color_trans_done = &Display::onColorTransDone;
-    io_cfg.user_ctx = this;
+    io_cfg.on_color_trans_done = &onColorTransDone;
+    io_cfg.user_ctx = &m.free;
     io_cfg.lcd_cmd_bits = 8;
     io_cfg.lcd_param_bits = 8;
     if (!ok(esp_lcd_new_panel_io_spi(reinterpret_cast<esp_lcd_spi_bus_handle_t>(static_cast<intptr_t>(kSpiHost)), &io_cfg,
-                                     &io_),
+                                     &m.io),
             "esp_lcd_new_panel_io_spi")) {
         release();
         return false;
@@ -162,14 +190,14 @@ bool Display::init() {
     panel_cfg.reset_gpio_num = APP_DISPLAY_PIN_RST;
     panel_cfg.color_space = APP_DISPLAY_BGR ? ESP_LCD_COLOR_SPACE_BGR : ESP_LCD_COLOR_SPACE_RGB;
     panel_cfg.bits_per_pixel = 16;
-    if (!ok(esp_lcd_new_panel_st7789(io_, &panel_cfg, &panel_), "esp_lcd_new_panel_st7789") ||
-        !ok(esp_lcd_panel_reset(panel_), "esp_lcd_panel_reset") ||
-        !ok(esp_lcd_panel_init(panel_), "esp_lcd_panel_init") ||
-        !ok(esp_lcd_panel_invert_color(panel_, APP_DISPLAY_INVERT != 0), "esp_lcd_panel_invert_color") ||
-        !ok(esp_lcd_panel_swap_xy(panel_, kRotation.swapXy), "esp_lcd_panel_swap_xy") ||
-        !ok(esp_lcd_panel_mirror(panel_, kRotation.mirrorX, kRotation.mirrorY), "esp_lcd_panel_mirror") ||
-        !ok(esp_lcd_panel_set_gap(panel_, kGapX, kGapY), "esp_lcd_panel_set_gap") ||
-        !ok(esp_lcd_panel_disp_on_off(panel_, true), "esp_lcd_panel_disp_on_off")) {
+    if (!ok(esp_lcd_new_panel_st7789(m.io, &panel_cfg, &m.panel), "esp_lcd_new_panel_st7789") ||
+        !ok(esp_lcd_panel_reset(m.panel), "esp_lcd_panel_reset") ||
+        !ok(esp_lcd_panel_init(m.panel), "esp_lcd_panel_init") ||
+        !ok(esp_lcd_panel_invert_color(m.panel, APP_DISPLAY_INVERT != 0), "esp_lcd_panel_invert_color") ||
+        !ok(esp_lcd_panel_swap_xy(m.panel, kRotation.swapXy), "esp_lcd_panel_swap_xy") ||
+        !ok(esp_lcd_panel_mirror(m.panel, kRotation.mirrorX, kRotation.mirrorY), "esp_lcd_panel_mirror") ||
+        !ok(esp_lcd_panel_set_gap(m.panel, kGapX, kGapY), "esp_lcd_panel_set_gap") ||
+        !ok(esp_lcd_panel_disp_on_off(m.panel, true), "esp_lcd_panel_disp_on_off")) {
         release();
         return false;
     }
@@ -199,27 +227,29 @@ bool Display::clearScreen() {
 
 void Display::release() {
     ready_ = false;
-    if (panel_ != nullptr) {
-        esp_lcd_panel_del(panel_);
-        panel_ = nullptr;
+    if (impl_ == nullptr) return;
+    Impl& m = *impl_;
+    if (m.panel != nullptr) {
+        esp_lcd_panel_del(m.panel);
+        m.panel = nullptr;
     }
-    if (io_ != nullptr) {
-        esp_lcd_panel_io_del(io_);
-        io_ = nullptr;
+    if (m.io != nullptr) {
+        esp_lcd_panel_io_del(m.io);
+        m.io = nullptr;
     }
-    if (busInitialized_) {
+    if (m.busInitialized) {
         spi_bus_free(kSpiHost);
-        busInitialized_ = false;
+        m.busInitialized = false;
     }
-    for (uint16_t*& buf : buffers_) {
+    for (uint16_t*& buf : m.buffers) {
         if (buf != nullptr) {
             heap_caps_free(buf);
             buf = nullptr;
         }
     }
-    if (free_ != nullptr) {
-        vSemaphoreDelete(free_);
-        free_ = nullptr;
+    if (m.free != nullptr) {
+        vSemaphoreDelete(m.free);
+        m.free = nullptr;
     }
 }
 
@@ -230,67 +260,72 @@ void Display::setBacklight(bool on) {
 void Display::sleep() {
     if (!ready_ || asleep_) return;
     setBacklight(false);
-    ok(esp_lcd_panel_disp_on_off(panel_, false), "esp_lcd_panel_disp_on_off(off)");
+    Impl& m = *impl_;
+    ok(esp_lcd_panel_disp_on_off(m.panel, false), "esp_lcd_panel_disp_on_off(off)");
     // The command waits until the transfers still queued are done (esp_lcd drains its queue first).
-    ok(esp_lcd_panel_io_tx_param(io_, kCmdSleepIn, nullptr, 0), "SLPIN");
+    ok(esp_lcd_panel_io_tx_param(m.io, kCmdSleepIn, nullptr, 0), "SLPIN");
     vTaskDelay(pdMS_TO_TICKS(kAfterSleepInMs));
-    sleptAtUs_ = esp_timer_get_time();
+    m.sleptAtUs = esp_timer_get_time();
     asleep_ = true;
     Log::info << "display: sleep" << Log::endd;
 }
 
 void Display::wake() {
     if (!ready_ || !asleep_) return;
-    const int64_t sleptMs = (esp_timer_get_time() - sleptAtUs_) / 1000;
+    Impl& m = *impl_;
+    const int64_t sleptMs = (esp_timer_get_time() - m.sleptAtUs) / 1000;
     if (sleptMs < kSleepInToOutMs) vTaskDelay(pdMS_TO_TICKS(static_cast<uint32_t>(kSleepInToOutMs - sleptMs)));
-    ok(esp_lcd_panel_io_tx_param(io_, kCmdSleepOut, nullptr, 0), "SLPOUT");
+    ok(esp_lcd_panel_io_tx_param(m.io, kCmdSleepOut, nullptr, 0), "SLPOUT");
     vTaskDelay(pdMS_TO_TICKS(kAfterSleepOutMs));
-    ok(esp_lcd_panel_disp_on_off(panel_, true), "esp_lcd_panel_disp_on_off(on)");
+    ok(esp_lcd_panel_disp_on_off(m.panel, true), "esp_lcd_panel_disp_on_off(on)");
     asleep_ = false;
     setBacklight(true);
     Log::info << "display: wake" << Log::endd;
 }
 
 void Display::window(int x, int y, int w, int h) {
-    win_x_ = x;
-    win_y_ = y;
-    win_w_ = w;
-    win_h_ = h;
+    if (impl_ == nullptr) return;
+    impl_->winX = x;
+    impl_->winY = y;
+    impl_->winW = w;
+    impl_->winH = h;
 }
 
 uint16_t* Display::acquire() {
     if (!ready_ || asleep_) return nullptr;
+    Impl& m = *impl_;
     // A token means "one buffer is not in flight". The DMA transfers finish in the order they
     // were queued, so the free buffer is always the one that was queued earliest: alternate.
-    if (xSemaphoreTake(free_, kAcquireTimeoutTicks) != pdTRUE) {
+    if (xSemaphoreTake(m.free, kAcquireTimeoutTicks) != pdTRUE) {
         // The done callback did not arrive (SPI stuck?). Continue with the next buffer
         // anyway: a torn strip is better than a crash in the renderer.
         Log::error << "display: timeout waiting for a free DMA buffer" << Log::endd;
     }
-    uint16_t* buf = buffers_[next_];
-    next_ ^= 1;
+    uint16_t* buf = m.buffers[m.next];
+    m.next ^= 1;
     return buf;
 }
 
 void Display::giveBackLast() {
-    next_ ^= 1;
-    xSemaphoreGive(free_);
+    impl_->next ^= 1;
+    xSemaphoreGive(impl_->free);
 }
 
 void Display::send(uint16_t* buffer, int pixels) {
     if (!ready_) return;
-    const int expected = win_w_ * win_h_;
-    if (win_w_ <= 0 || win_h_ <= 0 || pixels != expected || pixels > luxel::kStripPixels ||
-        buffer != buffers_[next_ ^ 1]) {
+    Impl& m = *impl_;
+    const int expected = m.winW * m.winH;
+    if (m.winW <= 0 || m.winH <= 0 || pixels != expected || pixels > luxel::kStripPixels ||
+        buffer != m.buffers[m.next ^ 1]) {
         Log::error << "display: send rejected (count=" << pixels
-                   << " window=" << win_w_ << "x" << win_h_ << ")" << Log::endd;
+                   << " window=" << m.winW << "x" << m.winH << ")" << Log::endd;
         giveBackLast();
         return;
     }
     // draw_bitmap takes exclusive end coordinates. It first sends the address window as short
     // polling commands (waits until the previous color transfer is done), then queues the
     // pixels as a DMA transfer and returns; the callback releases the buffer later.
-    const esp_err_t err = esp_lcd_panel_draw_bitmap(panel_, win_x_, win_y_, win_x_ + win_w_, win_y_ + win_h_, buffer);
+    const esp_err_t err = esp_lcd_panel_draw_bitmap(m.panel, m.winX, m.winY, m.winX + m.winW, m.winY + m.winH, buffer);
     if (err != ESP_OK) {
         Log::error << "display: esp_lcd_panel_draw_bitmap failed: " << errName(err) << Log::endd;
         giveBackLast();

@@ -11,6 +11,8 @@
 #              //src/visu (pet rendering library behind it) and the hardware layer //src/hal
 #              (the display there is the output of the library). Compile flags from the
 #              toolchain (reference flags), then copts.
+#   :app_pc    the same app.cpp, commands.cpp, timekeeping.cpp for the PC simulator (HOST_ONLY), on //src/hal:hal_pc and
+#              //src/platform:platform_pc; linked into //tools/pcsim:tamasim (no main.cpp).
 #   :firmware  esp32_link (//tools/esp:firmware.bzl): objects of :app directly on the link
 #              line, core archive and SDK libs in one group, like PlatformIO.
 #              Outputs: bazel-bin/src/firmware.elf and bazel-bin/src/firmware.map.
@@ -48,6 +50,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//tools/esp:firmware.bzl", "esp32_link")
 load("//tools/esp:flash.bzl", "esp32_flash", "esp32_monitor")
 load("//tools/esp:image.bzl", "esp32_image")
+load("//tools/toolchain:host_binary.bzl", "HOST_ONLY")
 
 _ESP32_ONLY = ["//platforms:mcu_esp32"]
 
@@ -69,7 +72,6 @@ cc_library(
         "//h:headers",
         "//libs/NexLogMonitor",
         "//libs/WorldTime",
-        "//libs/WorldTime:esp32",
         "//libs/arduino_esp32",
         "//src/core/balance",
         "//src/core/cmdline",
@@ -78,6 +80,41 @@ cc_library(
         "//src/core/sched",
         "//src/core/ui",
         "//src/hal",
+        "//src/platform:platform_esp32",
+        "//src/visu",
+        "//src/visu:image_id",
+    ],
+)
+
+# The same application wiring for the PC simulator (HOST_ONLY): app.cpp, commands.cpp and timekeeping.cpp unchanged, on the PC versions
+# of the hardware layer (//src/hal:hal_pc) and of the platform seam (//src/platform:platform_pc). No main.cpp (setup/loop are the
+# Arduino entry points): the simulator program //tools/pcsim:tamasim calls app::boot() and app::run().
+cc_library(
+    name = "app_pc",
+    srcs = [
+        "app.cpp",
+        "commands.cpp",
+        "commands.h",
+        "timekeeping.cpp",
+        "timekeeping.h",
+    ],
+    hdrs = ["app.h"],
+    copts = ["-std=gnu++17"],
+    local_defines = ["APP_WLAN_STATUS=0"],  # the PC has no WLAN (src/hal/pc/wlan_pc.cpp)
+    target_compatible_with = HOST_ONLY,
+    visibility = ["//tools/pcsim:__pkg__"],
+    deps = [
+        "//h:headers",
+        "//libs/NexLogMonitor:NexLogMonitor_host",
+        "//libs/WorldTime",
+        "//src/core/balance",
+        "//src/core/cmdline",
+        "//src/core/input",
+        "//src/core/pet",
+        "//src/core/sched",
+        "//src/core/ui",
+        "//src/hal:hal_pc",
+        "//src/platform:platform_pc",
         "//src/visu",
         "//src/visu:image_id",
     ],

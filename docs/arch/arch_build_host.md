@@ -115,6 +115,10 @@ Hallo-Welt-Programm der Toolchain: `bz build //tools/sim:hello` ergibt
 kommen die Bibliothek `simlib` und die Programme `pflege_sim` und `test`
 ([[arch_sim]]); `bz run //tools/sim:test` startet die Tests,
 `bz run //tools/sim:pflege_sim '--' <Optionen>` den Simulator.
+`tools/pcsim/BUILD.bazel` baut mit `host_cc_binary` den PC-Simulator
+`//tools/pcsim:tamasim` (Win32, `-lgdi32 -luser32`) und `//tools/pcsim:pixelcheck`
+([[arch_pcsim]]).
+
 `tools/fw/BUILD.bazel` baut mit `host_cc_binary` die Fachtests `//tools/fw:test`
 (Scheduler, Tasten-Entprellung, Halte-Erkenner und virtuelle Tasten, Panel-Geometrie, Zeilenleser der
 Konsole, Kern der Zeit-Lib, Bild-ID und Pet-Modell, Ring-Menü und Screen-Maschine:

@@ -18,7 +18,11 @@ kommt, in [[todo]].
 ## Überblick
 
 `display::Display` (`src/hal/display.h`, `display.cpp`) ist die
-`luxel::SceneOutput` der Firmware, ohne Zwischenschicht: Die Szene von LUXEL
+`luxel::SceneOutput` der Firmware, ohne Zwischenschicht. `display.h` ist
+plattformneutral (kein FreeRTOS, kein `esp_lcd`): Der Zustand des ESP32 (SPI-Bus,
+Panel-Handles, DMA-Puffer, Semaphor) liegt in einem privaten `Impl` in `display.cpp`,
+die PC-Fassung in `src/hal/pc/display_pc.cpp` schreibt in einen Bildpuffer
+([[arch_pcsim]]). Die Szene von LUXEL
 ([[arch_visu]]) holt einen Puffer, füllt ihn mit einem Streifen RGB565-Pixel
 (Bytes vertauscht, wie das SPI sie braucht), setzt das Fenster und schiebt den
 Puffer in die HAL. Die HAL schickt die Pixel unverändert an das Panel, ohne

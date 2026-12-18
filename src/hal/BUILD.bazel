@@ -19,6 +19,7 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//src/core:core.bzl", "CORE_COPTS")
+load("//tools/toolchain:host_binary.bzl", "HOST_ONLY")
 
 _ESP32_ONLY = ["//platforms:mcu_esp32"]
 
@@ -58,5 +59,39 @@ cc_library(
         "//libs/arduino_esp32",
         "//src/core/cmdline",
         "//src/core/input",
+    ],
+)
+
+# The same interface for the PC simulator (HOST_ONLY, src/hal/pc/): the display writes into a frame buffer (display_pc.h), the buttons
+# read the keys of the simulator window, power waits for window events, console lines and time, system keeps the NVS in a file, wlan
+# has no network. The platform state they share with tools/pcsim is //src/platform:pchost.
+cc_library(
+    name = "hal_pc",
+    srcs = [
+        "pc/buttons_pc.cpp",
+        "pc/display_pc.cpp",
+        "pc/power_pc.cpp",
+        "pc/system_pc.cpp",
+        "pc/wlan_pc.cpp",
+    ],
+    hdrs = [
+        "buttons.h",
+        "display.h",
+        "pc/display_pc.h",
+        "power.h",
+        "system.h",
+        "wlan.h",
+    ],
+    copts = ["-std=gnu++17"],
+    local_defines = ["APP_WLAN_STATUS=0"],  # app_config.h wants it; the PC has no WLAN
+    target_compatible_with = HOST_ONLY,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":panel",
+        "//h:headers",
+        "//libs/LUXEL",
+        "//libs/NexLogMonitor:NexLogMonitor_host",
+        "//src/core/input",
+        "//src/platform:pchost",
     ],
 )

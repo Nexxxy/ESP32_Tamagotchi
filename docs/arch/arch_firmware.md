@@ -24,8 +24,9 @@ kommt, in [[todo]].
 ```text
 src/main.cpp        setup(): app::boot();  loop(): app::run()
 src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Zeit, Befehle, Timer, Tasten, Spielablauf
-src/timekeeping.*   Verdrahtung der Zeit-Lib: Quellen, Abgleich-Timer, Log (ESP32)
-src/commands.*      serielle Befehle (ESP32)
+src/timekeeping.*   Verdrahtung der Zeit-Lib: Quellen, Abgleich-Timer, Log (plattformneutral über src/platform)
+src/commands.*      serielle Befehle (plattformneutral über src/platform)
+src/platform/       Plattform-Naht platform.h: Zeit, Speicherzahlen, Konsole, Zeitquellen; je Plattform eine Implementierung (ESP32, PC-Simulator)
 src/core/sched/     Scheduler (plattformneutral, Zeitquelle von außen)
 src/core/input/     Entprellung einer Taste, Halte-Erkenner für eine Tastenkombination, virtuelle Tasten und Tastenbefehl-Parser (plattformneutral, nur Header)
 src/core/cmdline/   Zeilenleser und Wort-Zerleger für Befehle (plattformneutral)
@@ -43,16 +44,18 @@ h/app_config.h      Baudrate, Pins von Display, Tasten und RTC, Werte des Displa
 `src/core/ui`, `src/visu`, `src/hal/panel.h`, `libs/LUXEL` und der Kern von
 `libs/WorldTime` enthalten weder
 Arduino- noch IDF-Header und bauen auch als PC-Programm (Tests);
-`src/app.*`, `src/timekeeping.*`, `src/commands.*` und `src/hal/*` (außer
-`panel.h`) sowie die Adapter von `libs/WorldTime` (`:esp32`) gibt es nur für den
-ESP32 (`target_compatible_with`).
+`src/hal/*` (außer `panel.h`), `src/platform/platform_esp32.cpp` sowie die Adapter von
+`libs/WorldTime` (`:esp32`) gibt es nur für den ESP32 (`target_compatible_with`);
+`src/hal/*` hat zusätzlich eine PC-Fassung in `src/hal/pc/`. `src/app.*`,
+`src/timekeeping.*` und `src/commands.*` binden weder Arduino- noch IDF-Header ein:
+Sie bauen für den ESP32 (`//src:app`) und für den PC-Simulator (`//src:app_pc`,
+[[arch_pcsim]]).
 
-**Schichtungsregel:** FreeRTOS und IDF ruft nur `src/hal` (und die ESP32-Adapter der
-Libs). `src/timekeeping.*` und `src/commands.*` halten sich daran: Reset-Grund, Boot-Zähler,
-NVS und Neustart kommen vom Modul `sys` ([[#System-Modul]]). Bekannte Ausnahme ist
-`src/app.cpp`: Es ruft für die Zeit des Scheduler `esp_timer_get_time` und in
-`reportMemory` die Heap-Abfragen (`esp_get_free_heap_size`, `heap_caps_*`) und die
-Linker-Symbole direkt; Aufräumen steht in [[todo]].
+**Schichtungsregel:** FreeRTOS und IDF ruft nur `src/hal` und `src/platform`
+(und die ESP32-Adapter der Libs). `src/app.cpp`, `src/timekeeping.*` und
+`src/commands.*` halten sich daran: Zeit des Scheduler, Speicherzahlen, Konsole und
+Zeitquellen kommen von der Plattform-Naht `platform` ([[arch_pcsim#Plattform-Naht]]),
+Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 
 | Pfad | Inhalt |
 |---|---|
@@ -60,6 +63,7 @@ Linker-Symbole direkt; Aufräumen steht in [[todo]].
 | `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`; hält den einen `sched::Scheduler`, das `display::Display`, das Tier (`pet::Pet`) und die Screen-Maschine (`ui::Machine`); Speicherbericht, Timer, Tasten und Spielablauf |
 | `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit; `power::lightSleep(maxMs)`: Light Sleep bis zu einer Weckquelle, `WakeCause`, `kNoTimer` ([[#Ruhezustand und Light Sleep]]) |
 | `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput`; `sleep()`/`wake()` ([[arch_display]]) |
+| `src/platform/platform.h`, `platform_esp32.cpp` | Plattform-Naht (`platform::nowUs`, Heap-Zahlen, Konsole, Zeitquellen); ESP32-Fassung mit `esp_timer`, `heap_caps`, `Serial`, DS3231, SNTP; die PC-Fassung beschreibt [[arch_pcsim]] |
 | `src/hal/panel.h` | Größe und runde Ecken des Bildes ([[spec_visu#Panel-Geometrie]]) |
 | `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Druck melden und Haltezustand (`held`) liefern; `injectPress`/`injectHold` für virtuelle Tasten, `swallowPress` für den weckenden Druck ([[#Tasten]]) |
 | `src/hal/wlan.h`, `wlan.cpp` | WLAN-Station auf Anfrage von `src/timekeeping`, eigene API `wlan::Link` ohne Lib-Schnittstelle ([[arch_wlan]]) |
@@ -80,7 +84,7 @@ Linker-Symbole direkt; Aufräumen steht in [[todo]].
 Bauziele: `//src:app` (`cc_library`, `-std=gnu++17`) hängt an `//src/core/sched`,
 `//src/core/cmdline`, `//src/core/input`, `//src/core/pet`, `//src/core/ui`,
 `//src/core/balance` (Standardwerte des Balancings), `//src/visu`, `//src/visu:image_id`,
-`//src/hal`, `//libs/WorldTime` (mit `:esp32`),
+`//src/hal`, `//src/platform:platform_esp32`, `//libs/WorldTime`,
 `//h:headers`, `@local_config//:config` (WLAN-Einstellung, [[arch_wlan#Einstellung WLAN ein oder aus]]),
 dem Arduino-Core und dem Logger;
 `//src/hal` ist eine `cc_library` nur für den ESP32 und hängt an `//libs/LUXEL`
@@ -178,8 +182,8 @@ nicht gebaut ([[arch_visu#Takt]]).
 
 ## Timer
 
-Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `esp_timer_get_time`
-(Mikrosekunden seit dem Start) läuft im Arduino-Loop-Task. Die Timer der Firmware:
+Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `platform::nowUs`
+(am Gerät `esp_timer_get_time`, Mikrosekunden seit dem Start) läuft im Arduino-Loop-Task. Die Timer der Firmware:
 
 | Name | Art | Takt | Zweck |
 |---|---|---|---|

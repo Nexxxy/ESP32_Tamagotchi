@@ -16,16 +16,16 @@
 
 #include <LUXEL/Scene.h>
 
-#include <freertos/FreeRTOS.h>
-#include <freertos/semphr.h>
-
-#include <esp_lcd_panel_io.h>
-#include <esp_lcd_panel_ops.h>
-
 namespace display {
 
+// Platform neutral interface: the ESP32 implementation (display.cpp) keeps the esp_lcd/FreeRTOS state in a private Impl, the PC
+// simulator (src/hal/pc/display_pc.cpp) a frame buffer. Not copyable.
 class Display final : public luxel::SceneOutput {
 public:
+    Display() = default;
+    Display(const Display&) = delete;
+    Display& operator=(const Display&) = delete;
+
     // Brings up SPI bus, panel and DMA buffers, clears the screen to black and switches the
     // backlight on. Returns false (after logging the reason) if a step fails; the display
     // is then unusable and acquire() returns nullptr. Calling it again after success
@@ -56,22 +56,14 @@ public:
     void send(uint16_t* buffer, int pixels) override;
 
 private:
-    static bool onColorTransDone(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t* data,
-                                 void* ctx);
+    struct Impl;                     // platform state, defined in the platform's .cpp (allocated by init())
     void release();                  // frees everything that init() created so far
     void giveBackLast();             // undo of acquire() when its send() fails
     bool clearScreen();              // sends black strips over the whole panel
 
     bool ready_ = false;
-    bool busInitialized_ = false;
-    bool asleep_ = false;               // sleep() was called and wake() not yet
-    int64_t sleptAtUs_ = 0;             // esp_timer time of sleep()
-    esp_lcd_panel_io_handle_t io_ = nullptr;
-    esp_lcd_panel_handle_t panel_ = nullptr;
-    SemaphoreHandle_t free_ = nullptr;  // counting: number of DMA buffers not in flight (0..2)
-    uint16_t* buffers_[2] = {nullptr, nullptr};
-    int next_ = 0;                      // index of the buffer the next acquire() returns
-    int win_x_ = 0, win_y_ = 0, win_w_ = 0, win_h_ = 0;
+    bool asleep_ = false;            // sleep() was called and wake() not yet
+    Impl* impl_ = nullptr;
 };
 
 }  // namespace display
