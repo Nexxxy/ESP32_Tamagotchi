@@ -27,8 +27,9 @@
 //   neutrale Werte Normal 100/100/100  e6e70833   (= alte simulation.schwierigkeit 100)
 //   neutrale Werte Schwer 110/110/110  0a9e12ad
 //   neutrale Werte Ultra 125/125/125   7155121c
-//   Standardwerte (Stufe Normal)       4aad6d0b   (Standardwerte Fragerunde K)
-//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: 75c912bf / 0d6b1d47 / c8205975
+//   Standardwerte (Stufe Normal)       f2e48005   (egg time 2-4 min; before 4aad6d0b with 15-30 min)
+//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: 110aadf2 / e809b221 / 6b36f116 (before 75c912bf / 0d6b1d47 / c8205975)
+// The neutral values pin the egg time to 15-30 min (neutralCfg), so their hashes did not change.
 
 #include <chrono>
 #include <cmath>
@@ -313,6 +314,9 @@ SimConfig neutralCfg() {
         sim::setNum(c, std::string("alter.") + s + ".hygiene", 100);
     }
     sim::setNum(c, "alter.baby.hunger", 150);
+    // Egg time as before the shortened default (2-4 min): the neutral fingerprints stay comparable with the frozen hashes.
+    sim::setNum(c, "alter.ei_min", 15);
+    sim::setNum(c, "alter.ei_max", 30);
     return c;
 }
 
@@ -384,10 +388,11 @@ void testDefaultHashes() {
         // Neu eingefroren mit den Standardwerten Fragerunde K (Schwierigkeit Normal 80/70/100,
         // Schwer 120/85/100, Ultra 165/85/100; Jugend Hunger 130 %, Spieltrieb 150 %); vorher
         // f9028a9e bzw. 5b3e9649/3d31f320/954bea0c (Standardwerte Runde J und N1), davor
-        // 92e3c1f1 bzw. db85e4e7/5b5cddb2/9d447b3e.
+        // 92e3c1f1 bzw. db85e4e7/5b5cddb2/9d447b3e. Refrozen for the egg time 2-4 min (alter.ei_min/ei_max
+        // defaults; before 4aad6d0b and 75c912bf/0d6b1d47/c8205975 with 15-30 min).
         const sim::JobResult r = run(SimConfig{});
         const std::string h = sim::summaryHash(r.levels[0]);
-        check(h == "4aad6d0b", "Standardwerte: Hash " + h + ", soll 4aad6d0b");
+        check(h == "f2e48005", "Standardwerte: Hash " + h + ", soll f2e48005");
     }
     {
         SimConfig c;
@@ -395,7 +400,7 @@ void testDefaultHashes() {
         sim::setNum(c, "simulation.laeufe", 20);
         sim::setNum(c, "simulation.seed", 7);
         const sim::JobResult r = run(c);
-        const char* const want[] = {"75c912bf", "0d6b1d47", "c8205975"};  // Standardwerte Fragerunde K
+        const char* const want[] = {"110aadf2", "e809b221", "6b36f116"};  // default values, egg time 2-4 min
         check(r.all && r.levels.size() == 3, "Alle: drei Stufen");
         for (size_t l = 0; l < r.levels.size() && l < 3; l++) {
             const std::string h = sim::summaryHash(r.levels[l]);
@@ -418,7 +423,7 @@ int main() {
     configCases();
     runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash e6e70833", testNeutralNormal);
     runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (0a9e12ad) und Ultra 125/125/125 (7155121c)", testNeutralLevels);
-    runCase("Standardwerte: Hash 4aad6d0b; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
+    runCase("Standardwerte: Hash f2e48005; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
     ruleCases();
     reglerCases();
     consoleCases();

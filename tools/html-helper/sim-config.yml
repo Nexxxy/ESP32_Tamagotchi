@@ -253,8 +253,8 @@ start:
 # Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. „Normal“ ist
 # 100 %. Nach „Alt“ fliegt das Tier als Engel davon.
 alter:
-  ei_min: 15  # Schlüpfen frühestens nach [min], 5–120 in 5er-Schritten
-  ei_max: 30  # Schlüpfen spätestens nach [min], 5–120 in 5er-Schritten
+  ei_min: 2  # Schlüpfen frühestens nach [min], 1–120 in 1er-Schritten
+  ei_max: 4  # Schlüpfen spätestens nach [min], 1–120 in 1er-Schritten
 
   # --- Baby ---
   # frisst oft kleine Portionen, macht schnell Häufchen, wird schnell

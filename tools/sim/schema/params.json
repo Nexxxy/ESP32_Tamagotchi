@@ -256,8 +256,8 @@
       "id": "alter_ei", "tab": "alter", "title": "Ei", "yaml": "alter", "profile": null,
       "help": "Das Ei liegt zufällig lange da (gleichverteilt zwischen den Grenzen), dann schlüpft das Tier. Die Stufen darunter: Dauer in Stunden; Hunger = Faktor auf den Satt-Abbau, Spieltrieb = Faktor auf den Spaß-Abbau, Krankheit = Faktor auf die Chance der Zufallskrankheit, Portion = Faktor auf Satt je Fisch/Knochen, Häufchen alle = Abstand zwischen zwei Häufchen in Minuten (vor dem Würfeln, siehe Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. „Normal“ ist 100 %.",
       "params": [
-        {"path": "alter.ei_min", "label": "Schlüpfen frühestens nach", "def": 15, "min": 5, "max": 120, "step": 5, "unit": "min", "type": "num", "help": "Das Ei liegt mindestens so lange da, bevor das Tier schlüpft."},
-        {"path": "alter.ei_max", "label": "Schlüpfen spätestens nach", "def": 30, "min": 5, "max": 120, "step": 5, "unit": "min", "type": "num", "help": "Das Ei liegt höchstens so lange da, bevor das Tier schlüpft."}
+        {"path": "alter.ei_min", "label": "Schlüpfen frühestens nach", "def": 2, "min": 1, "max": 120, "step": 1, "unit": "min", "type": "num", "help": "Das Ei liegt mindestens so lange da, bevor das Tier schlüpft."},
+        {"path": "alter.ei_max", "label": "Schlüpfen spätestens nach", "def": 4, "min": 1, "max": 120, "step": 1, "unit": "min", "type": "num", "help": "Das Ei liegt höchstens so lange da, bevor das Tier schlüpft."}
       ]
     },
     {
