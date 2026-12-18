@@ -8,19 +8,13 @@ Bildern das ganze Bild zusammen und gibt es streifenweise aus.
 - Reines C++17, keine Arduino-, TFT- oder SDK-Abhängigkeit, kein Heap, kein Gleitkomma.
 - Speicher: `sizeof(Creature)` rund 3 KB, `PetCanvas` ~600 Byte mal Detail², `Scene` rund 4 KB. Alles
   statisch anlegen.
-- Zeiten auf dem ESP32 sind noch nicht auf Hardware gemessen.
 - Ein `Creature`-Objekt ist nicht threadsicher; mehrere Objekte sind unabhängig.
 - Alles liegt im Namespace `luxel`.
 
 ## Einbinden
 
-Paketinhalt: `LUXEL/` (die Lib), `examples/` (`usage.cpp`, `preview_scene.cpp`,
-`pet_blit.h`), diese Datei, `VERSION.txt`.
-
-| Build | Vorgehen |
-|---|---|
-| PlatformIO | `LUXEL/` nach `lib/` kopieren (`library.json` liegt bei). `build_flags = -std=gnu++17`, `build_unflags = -std=gnu++11`. |
-| Bazel | `LUXEL/` z. B. nach `libs/` kopieren, Abhängigkeit `//libs/LUXEL`. Die `BUILD.bazel` braucht nur `rules_cc`. |
+Die Lib liegt in `LUXEL/` (Header) und den `.cpp` daneben; `examples/` enthält `usage.cpp`, `preview_scene.cpp` und `pet_blit.h`
+(Beispiele, nicht Teil des Builds). Bazel: Abhängigkeit `//libs/LUXEL`, reines C++17 (`-std=gnu++17`).
 
 Include: `#include <LUXEL/Scene.h>` (bringt Creature, DNA, Outfit, Zustände, Farben und
 Bildkennungen mit).
@@ -94,7 +88,7 @@ Bildaufbau.
 ### Bilder
 
 Alle Kennungen stehen mit Name, Größe, Phasen und Bildrate in `LUXEL/Assets.h`
-(`ImageId`, `imageInfo()`): Zimmer, Symbole 32×32, Menü-Icons 48×48, Vollbilder. Alle
+(`ImageId`, `imageInfo()`): Zimmer, Symbole 32×32, Menü-Icons des Aktionsmenüs 144×144 (`MenuPlay` … `MenuBack`, `MenuSelect` = Eckklammern des Auswahlrahmens), übrige Icons 48×48, Vollbilder. Die Fenster (`WindowSun`, `WindowMoon`) sind mit 3 Phasen bei 2 Bildern/s animiert (Wolke, Sonnenglanz, funkelnde Sterne); die Lampe steht still. Alle
 werden **prozedural** gezeichnet (kurze Formlisten, keine Bitmaps im Flash); Flächen ohne
 Form bleiben durchsichtig. Die Vollbilder enthalten keinen Text, den legt das Spiel mit
 `text()` darüber.
@@ -121,6 +115,8 @@ zurück zu `Normal` und damit zum Laufen.
 | `HeadShake` | 4 Phasen, einmal |
 | `Hatching` | 3 Phasen, einmal (Stufe `Egg`) |
 | `Dead` | stehendes Bild |
+| `Dirty` | Schleife: schmutziger Farbton, Dreckflecken, Gestank und Fliegen |
+| `Ghost` | Schleife: Geist (Stufe `Senior`), blass, schwebt, der untere Körper löst sich gerastert auf |
 | `Ascending` / `Angel` | Flug 3 Phasen / schwebt |
 
 - `stateFinished()`: einmaliger Zustand ist durch (letzte Phase bleibt stehen).

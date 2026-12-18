@@ -2,9 +2,7 @@
 //
 // The game code only says WHAT is shown; the pet rendering library (libs/LUXEL, used only
 // by visu.cpp) decides how it looks. No library type appears here. What the library cannot
-// do yet is a stub that returns false and changes nothing. The exception are the pet pictures
-// of showPetImage(): what the library has no counterpart for (dirty, ghost) is a placeholder
-// made of library elements (text label) until the graphics developer delivers the real picture.
+// do yet is a stub that returns false and changes nothing.
 // When the library gains a feature, only visu.cpp has to change.
 //
 // Use: init() once, set what is to be shown, then call tick() at a fixed rate. One screen,
@@ -84,6 +82,12 @@ void invalidate();
 // Advances the animations by dtMs and sends what changed to the sink. Returns true if pixels
 // were sent (false: nothing changed, not initialized, or the output had no buffer).
 bool tick(uint32_t dtMs);
+
+// Milliseconds until the next tick() is useful, valid right after tick(): 0 as soon as something was set or shown
+// since the last tick() (and before the first one), otherwise the time to the next animation change of the picture,
+// at most 250 ms (the pet animation needs steps below 256 ms). A caller that does not want a fixed rate arms its
+// timer with this value and calls tick(elapsed time) when it fires; it must also tick right after any set*/show* call.
+uint32_t nextTickMs();
 
 // ---- Pet -----------------------------------------------------------------------------------
 // All functions below return true if the request is shown, false if it is not supported yet.

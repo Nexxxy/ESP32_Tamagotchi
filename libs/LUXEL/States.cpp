@@ -30,6 +30,7 @@ enum Fx : uint8_t {
 };
 static_assert(kFxSpot < PetCanvas::kPaletteSize, "palette too small for the effects");
 
+// clang-format off
 constexpr StateDef kStates[] = {
     {1, 0, true},     // Normal
     {2, 900, true},   // Lying
@@ -50,7 +51,10 @@ constexpr StateDef kStates[] = {
     {1, 0, true},     // Dead
     {3, 700, false},  // Ascending
     {2, 700, true},   // Angel
+    {2, 600, true},   // Dirty
+    {2, 700, true},   // Ghost
 };
+// clang-format on
 static_assert(sizeof(kStates) / sizeof(kStates[0]) == static_cast<size_t>(PetState::Count), "kStates");
 
 // Accessories as character patterns: '.' free, otherwise color. A sprite is drawn with its top-left corner
@@ -78,6 +82,8 @@ constexpr uint8_t spriteColor(char ch) {
             return kFxBrown;
         case 'g':
             return kFxGray;
+        case 'e':
+            return kFxGreen;
         default:
             return 0;
     }
@@ -139,6 +145,12 @@ const char* const kThought2[] = {"...wwwwwwwwwwww...", ".ww............ww.", "ww
 const char* const kWing1[] = {"ww....", "wwww..", ".wwww.", "..wwww", "...ww."};
 const char* const kWing2[] = {"ww..........", "wwww........", "wwwwww......", ".wwwwwww....", "..wwwwwww...",
                               "...wwwwwwww.", "....wwwwwww.", ".....wwwww..", "......www...", "............"};
+const char* const kStinkA1[] = {"e.e.e", "e.e.e", ".e.e."};
+const char* const kStinkB1[] = {".e.e.", "e.e.e", "e.e.e"};
+const char* const kStinkA2[] = {"e..e..e.", "e..e..e.", ".e..e..e", ".e..e..e", "e..e..e.", "e..e..e."};
+const char* const kStinkB2[] = {".e..e..e", ".e..e..e", "e..e..e.", "e..e..e.", ".e..e..e", ".e..e..e"};
+const char* const kFly1[] = {"w.w", ".k."};
+const char* const kFly2[] = {"w..w", "wkkw", ".kk."};
 
 const Sprite kZ = LUXEL_SPRITE(kZ1, kZ2);
 const Sprite kHeart = LUXEL_SPRITE(kHeart1, kHeart2);
@@ -154,6 +166,9 @@ const Sprite kFoodCake = LUXEL_SPRITE(kFoodCake1, kFoodCake2);
 const Sprite kBowl = LUXEL_SPRITE(kBowl1, kBowl2);
 const Sprite kThought = LUXEL_SPRITE(kThought1, kThought2);
 const Sprite kWing = LUXEL_SPRITE(kWing1, kWing2);
+const Sprite kStinkA = LUXEL_SPRITE(kStinkA1, kStinkA2);
+const Sprite kStinkB = LUXEL_SPRITE(kStinkB1, kStinkB2);
+const Sprite kFly = LUXEL_SPRITE(kFly1, kFly2);
 
 const Sprite& foodSprite(Food f) {
     return f == Food::Bone ? kFoodBone : (f == Food::Cake ? kFoodCake : kFoodFish);
@@ -311,6 +326,17 @@ Creature::StatePose Creature::statePose() const {
             p.lid = EyeLid::Closed;
             p.lidSet = true;
             break;
+        case PetState::Dirty:
+            p.headDy = ph ? px : px / 2;
+            p.lid = EyeLid::Half;
+            p.lidSet = true;
+            break;
+        case PetState::Ghost:
+            p.lift = ph ? 5 * px / 2 : 4 * px;
+            p.headDy = px / 2;
+            p.lid = EyeLid::Open;
+            p.lidSet = true;
+            break;
         default:
             break;
     }
@@ -354,6 +380,12 @@ void Creature::refreshPalette() {
     } else if (state_ == PetState::Angel || state_ == PetState::Ascending) {
         t = Rgb{255, 255, 255};
         k = 80;
+    } else if (state_ == PetState::Dirty) {
+        t = Rgb{110, 88, 52};
+        k = 56;
+    } else if (state_ == PetState::Ghost) {
+        t = Rgb{206, 226, 255};
+        k = 160;
     }
     for (int i = 1; i < kPalCount; ++i) {
         if (i == kPalGroundShadow) continue;
@@ -571,6 +603,59 @@ void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
         case PetState::Ascending:
             putAll(hx - 2, pvMax(top - 3, 0), kHalo);
             break;
+        case PetState::Dirty: {
+            // Dirt spots on the body (only on creature pixels, never on eyes or nose), stink lines and two flies.
+            const int bx = fxFloor(ox + anatomy_.bodyCx), by = fxFloor(oy + anatomy_.bodyCy);
+            const int brx = pvMax(fxFloor(anatomy_.bodyRx), 3), bry = pvMax(fxFloor(anatomy_.bodyRy), 3);
+            auto spot = [&](int lx, int ly, int lw) {
+                for (int j = 0; j < S; ++j) {
+                    for (int i = 0; i < S * lw; ++i) {
+                        const int cx = lx * S + i, cy = ly * S + j;
+                        const int x = mirror ? W - 1 - cx : cx;
+                        if (x < 0 || cy < 0 || x >= W || cy >= H) continue;
+                        const int k = cy * W + x;
+                        const uint8_t g = group_[k];
+                        if (g == kNoGroup || g >= static_cast<uint8_t>(PartGroup::Count) || g == static_cast<uint8_t>(PartGroup::Shadow)) continue;
+                        if (out[k] == kPalEyeDark || out[k] == kPalEyeIris || out[k] == kPalEyeGlint || out[k] == kPalNose) continue;
+                        out[k] = kFxBrown;
+                    }
+                }
+            };
+            spot(bx - brx / 2, by, 2);
+            spot(bx + brx / 3, by - bry / 3, 1);
+            spot(bx, by + bry / 2, 2);
+            spot(bx - brx + 2, by + bry / 3, 1);
+            putAll(pvMin(hx + 1, LW - 6), pvMax(top - 4, 0), ph ? kStinkB : kStinkA);
+            putAll(pvMax(hx - rx - 2 + ph, 0), pvMax(top - 1 + ph, 0), kFly);
+            putAll(pvMin(hx + rx + 1 - ph, LW - 4), pvMax(top + 1 - ph, 0), kFly);
+            break;
+        }
+        case PetState::Ghost: {
+            // No transparency in the palette buffer: the lower part of the body fades out by a checkerboard dither
+            // that gets coarser towards the bottom (and shimmers with the phase).
+            int y0 = H, y1 = -1;
+            for (int y = 0; y < H; ++y) {
+                for (int x = 0; x < W; ++x) {
+                    const uint8_t c = out[y * W + x];
+                    if (c == 0 || c == kPalGroundShadow || c >= kPalFx) continue;
+                    if (y < y0) y0 = y;
+                    y1 = y;
+                }
+            }
+            const int span = y1 - y0 + 1;
+            for (int y = y0; y1 >= 0 && y <= y1; ++y) {
+                const int t = (y - y0) * 8 / span;  // 0..7 from top to bottom
+                if (t < 4) continue;
+                for (int x = 0; x < W; ++x) {
+                    const int k = y * W + x;
+                    const uint8_t c = out[k];
+                    if (c == 0 || c == kPalGroundShadow || c >= kPalFx) continue;
+                    const bool even = ((x + y + ph) & 1) == 0;
+                    if (t >= 6 ? !(((x & 1) != 0) && ((y & 1) != 0)) : even) out[k] = 0;
+                }
+            }
+            break;
+        }
         default:
             break;
     }

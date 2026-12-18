@@ -1,5 +1,5 @@
-// Example without display dependency: uses the calls from API.md. The package script
-// compiles this file with the ESP32 compiler as a check.
+// Example without display dependency: uses the calls from API.md. The build
+// does not compile this file; it only shows the calls.
 #include <LUXEL/Creature.h>
 #include <LUXEL/Scene.h>
 #include <LUXEL/Species.h>
