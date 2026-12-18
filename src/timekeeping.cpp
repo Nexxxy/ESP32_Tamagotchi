@@ -4,14 +4,10 @@
 
 #include <cstdlib>
 
-#include <WorldTime/Ds3231.h>
-#include <WorldTime/Esp32Sntp.h>
-#include <WorldTime/Esp32SystemTime.h>
-#include <WorldTime/Esp32Timer.h>
-
 #include "app_config.h"
 #include "src/hal/system.h"
 #include "src/hal/wlan.h"
+#include "src/platform/platform.h"
 
 namespace timekeeping {
 
@@ -19,23 +15,7 @@ namespace {
 
 using namespace worldtime;
 
-worldtime::Esp32Timer g_espTime;
-worldtime::Esp32SystemTime g_systemTime;
-worldtime::Esp32Sntp g_ntp(APP_NTP_SERVER_1, APP_NTP_SERVER_2);
-
-Ds3231::Config rtcConfig() {
-    Ds3231::Config c;
-    c.port = APP_RTC_I2C_PORT;
-    c.sdaPin = APP_RTC_SDA;
-    c.sclPin = APP_RTC_SCL;
-    c.address = APP_RTC_ADDR;
-    c.speedHz = APP_RTC_I2C_HZ;
-    c.timeoutMs = APP_RTC_TIMEOUT_MS;
-    return c;
-}
-
-Ds3231 g_rtc(rtcConfig());
-
+// The time sources (RTC, NTP, retained system time, monotonic clock) come from the platform seam (src/platform).
 Clock* g_clock = nullptr;
 sched::Scheduler* g_sched = nullptr;
 sched::Handle g_syncTimer = sched::kInvalidHandle;   // one-shot timer "timesync", set again after every sync
@@ -55,6 +35,12 @@ void localText(char* buf, size_t cap, Seconds utc) {
     if (n + 1 < cap) buf[n++] = ' ';
     for (const char* p = lt.name; *p != '\0' && n + 1 < cap; ++p) buf[n++] = *p;
     buf[n] = '\0';
+}
+
+// Reads the RTC now; Absent if the platform has none.
+RtcState readRtc(Seconds& utc) {
+    RtcSource* rtc = platform::rtcSource();
+    return rtc != nullptr ? rtc->read(utc) : RtcState::Absent;
 }
 
 const char* wlanSetting() { return APP_WLAN_STATUS ? "enabled" : "disabled"; }
@@ -196,7 +182,7 @@ void describe(TimeText& out) {
 }
 
 void init(sched::Scheduler& scheduler) {
-    static Clock clockInstance(g_espTime, Sources{&g_rtc, &g_ntp, &g_systemTime}, [] {
+    static Clock clockInstance(platform::monotonicClock(), Sources{platform::rtcSource(), platform::ntpSource(), platform::systemTimeSource()}, [] {
         Config c;
         c.ntpTimeoutMs = APP_NTP_TIMEOUT_MS;
         c.jumpThresholdS = APP_TIME_JUMP_THRESHOLD_S;
@@ -207,9 +193,9 @@ void init(sched::Scheduler& scheduler) {
     g_sched = &scheduler;
     g_clock->setEventHandler(&onEvent, nullptr);
 
-    if (!g_rtc.begin()) Log::warn << "time: RTC bus setup failed, no RTC" << Log::endd;
-    Log::info << "time: wlan=" << wlanSetting() << " rtc=I2C" << APP_RTC_I2C_PORT << " sda=" << APP_RTC_SDA << " scl=" << APP_RTC_SCL
-              << " reset=" << sys::resetReasonName() << " boot_id=" << ul(sys::bootId()) << Log::endd;
+    if (!platform::rtcBegin()) Log::warn << "time: RTC bus setup failed, no RTC" << Log::endd;
+    Log::info << "time: wlan=" << wlanSetting() << " rtc=" << platform::rtcDescription() << " reset=" << sys::resetReasonName()
+              << " boot_id=" << ul(sys::bootId()) << Log::endd;
     SyncResult boot;
     boot.report = g_clock->sync();
     addNtp(true, boot);   // interactive: the WLAN module may ask for credentials on the serial port
@@ -231,7 +217,7 @@ void logStatus() {
     describe(t);
     const Status st = g_clock->status();
     Seconds rtcUtc = 0;
-    const RtcState rtcNow = g_rtc.read(rtcUtc);   // read now, not the state of the last sync
+    const RtcState rtcNow = readRtc(rtcUtc);   // read now, not the state of the last sync
     char rtcText[24] = "-";
     if (rtcNow != RtcState::Absent) formatDateTime(rtcText, sizeof(rtcText), fromSeconds(rtcUtc));
 
@@ -251,7 +237,7 @@ void setRtcFromNtp() {
     Log::info << "time: setting the RTC from NTP ..." << Log::endd;
     const char* result = kNoNetwork;
     Seconds ignored = 0;
-    if (g_rtc.read(ignored) == RtcState::Absent) {   // no point in bringing the network up for a missing RTC
+    if (readRtc(ignored) == RtcState::Absent) {   // no point in bringing the network up for a missing RTC
         result = setRtcResultName(SetRtcResult::NoRtc);
     } else {
         SetRtcResult r = SetRtcResult::Error;

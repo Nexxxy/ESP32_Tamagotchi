@@ -1,5 +1,5 @@
 /*
- * LUXEL - native offscreen buffer: 25x20 pixels, 8-bit indexed, RGB565 palette.
+ * LUXEL - native offscreen buffer: (25 * detail) x (20 * detail) pixels, 8-bit indexed, RGB565 palette.
  *
  * Index 0 is transparent (the display adapter fills in its background there), the
  * other indices point into palette[] (PaletteIndex in Materials.h). 500 bytes of pixels +
@@ -13,9 +13,22 @@
 
 namespace luxel {
 
+// Detail factor S of the pet drawing (build setting, 1..3): the creature is modelled on a 25x20
+// grid ("logical pixels": anatomy, animation and gait fitting) and rasterized into a canvas that is
+// S times finer in each direction. 1 = the classic coarse 25x20 look; larger = finer pets, but the
+// canvas, the work buffer and the drawing time grow with S^2. Set by the Bazel flag
+// --//libs/LUXEL:pet_detail (libs/LUXEL/pet_detail.bzl); without it the header default 1 applies.
+#ifndef LUXEL_PET_DETAIL
+#define LUXEL_PET_DETAIL 1
+#endif
+static_assert(LUXEL_PET_DETAIL >= 1 && LUXEL_PET_DETAIL <= 3, "LUXEL_PET_DETAIL must be 1, 2 or 3");
+
 struct PetCanvas {
-    static constexpr int kWidth = 25;
-    static constexpr int kHeight = 20;
+    static constexpr int kDetail = LUXEL_PET_DETAIL;
+    static constexpr int kLogicalWidth = 25;  // modelling grid, independent of the detail
+    static constexpr int kLogicalHeight = 20;
+    static constexpr int kWidth = kLogicalWidth * kDetail;
+    static constexpr int kHeight = kLogicalHeight * kDetail;
     static constexpr int kPixels = kWidth * kHeight;
     static constexpr int kPaletteSize = 48;  // 0..15 animal, 16..31 clothing, 32.. extras
 
@@ -33,8 +46,8 @@ struct PetCanvas {
     }
 };
 
-// Integer scale factor of the default output (25x20 -> 200x160).
-constexpr int kPetDefaultScale = 8;
+// Integer scale factor of the default output: 8 / detail (200x160 on screen for detail 1 and 2, 150x120 for 3).
+constexpr int kPetDefaultScale = 8 / PetCanvas::kDetail;
 
 }  // namespace luxel
 

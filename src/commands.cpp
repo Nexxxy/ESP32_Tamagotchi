@@ -1,6 +1,5 @@
 #include "src/commands.h"
 
-#include <Arduino.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +12,7 @@
 #include "src/gameplay.h"
 #include "src/hal/buttons.h"
 #include "src/hal/system.h"
+#include "src/platform/platform.h"
 #include "src/timekeeping.h"
 
 namespace commands {
@@ -33,7 +33,7 @@ uint32_t g_graceStartMs = 0;
 constexpr uint32_t kShortPressMaxMs = 500;
 constexpr uint32_t kSpeedMax = gametime::kMaxFactor;
 
-bool inGrace() { return g_graceActive && static_cast<uint32_t>(millis() - g_graceStartMs) < kUartWakeGraceMs; }
+bool inGrace() { return g_graceActive && static_cast<uint32_t>(platform::nowMs() - g_graceStartMs) < kUartWakeGraceMs; }
 
 // Buttons of a mask as text ("L", "L+R", "L+M+R").
 void maskText(uint8_t mask, char* out, size_t size) {
@@ -133,14 +133,14 @@ public:
         } else if (cmdline::equals(word, "reboot")) {
             Log::info << "command: reboot (esp_restart)" << Log::endd;
             c.replyOk("reboot");
-            Serial.flush();
-            delay(50);
+            platform::serialFlush();
+            platform::delayMs(50);
             sys::restart();
         } else if (cmdline::equals(word, "panic")) {
             Log::warn << "command: panic, calling abort() on purpose" << Log::endd;
             c.replyOk("panic");
-            Serial.flush();
-            delay(50);
+            platform::serialFlush();
+            platform::delayMs(50);
             abort();
         } else if (cmdline::equals(word, "wake")) {
             Log::debug << "command: wake (no action: the serial line itself wakes the device from light sleep)" << Log::endd;
@@ -181,8 +181,8 @@ public:
 };
 
 void poll(void*) {
-    while (Serial.available() > 0) {
-        const int c = Serial.read();
+    while (platform::serialAvailable() > 0) {
+        const int c = platform::serialRead();
         if (c < 0) break;
         if (g_reader.feed(static_cast<char>(c))) {
             // The reader's buffer stays valid until the next feed(); the console copies the line.
@@ -209,7 +209,7 @@ tama::console::Host& host() {
 
 void noteUartWake() {
     g_graceActive = true;
-    g_graceStartMs = millis();
+    g_graceStartMs = platform::nowMs();
     g_reader.wipe();  // whatever half line was there
 }
 

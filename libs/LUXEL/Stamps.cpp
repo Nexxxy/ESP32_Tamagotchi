@@ -1,5 +1,9 @@
 // LUXEL - stamp tables (see LUXEL/Stamps.h). Facing right; mirroring
 // happens during rasterization.
+//
+// One table per detail (PetCanvas::kDetail): 1 = classic 25x20 art, 2 = redrawn for the finer canvas
+// (every classic pixel is a 2x2 block there; the hand-drawn shapes round off the corners),
+// 3 = the classic art enlarged by 3.
 
 #include "LUXEL/Stamps.h"
 
@@ -14,21 +18,92 @@ constexpr uint8_t G = kStampGlint;
 constexpr uint8_t O = kStampNose;
 constexpr uint8_t U = kStampTongue;
 
-constexpr StampDef kStamps[static_cast<int>(StampId::Count)] = {
-    {2, 2, 0, 0, {D, G, I, D, N, N, N, N, N}, StampId::EyeRoundDark},  // EyeRound
-    {1, 1, 0, 0, {D, N, N, N, N, N, N, N, N}, StampId::EyeDotDark},    // EyeDot
-    {1, 2, 0, 0, {D, I, N, N, N, N, N, N, N}, StampId::EyeTallDark},   // EyeTall
-    {3, 2, 1, 0, {N, D, N, D, N, D, N, N, N}, StampId::EyeHappyDark},  // EyeHappy
-    {1, 1, 0, 0, {O, N, N, N, N, N, N, N, N}, StampId::Nose},          // Nose
-    {2, 1, 1, 0, {O, O, N, N, N, N, N, N, N}, StampId::NoseWide},      // NoseWide
-    {1, 2, 0, 0, {U, U, N, N, N, N, N, N, N}, StampId::Tongue},        // Tongue
-    {2, 2, 0, 0, {I, D, I, D, N, N, N, N, N}, StampId::EyeSlitDark},   // EyeSlit
-    {2, 2, 0, 0, {I, G, I, D, N, N, N, N, N}, StampId::EyeRoundDark},  // EyeRoundDark
-    {1, 1, 0, 0, {G, N, N, N, N, N, N, N, N}, StampId::EyeDotDark},    // EyeDotDark
-    {1, 2, 0, 0, {G, I, N, N, N, N, N, N, N}, StampId::EyeTallDark},   // EyeTallDark
-    {3, 2, 1, 0, {N, I, N, I, N, I, N, N, N}, StampId::EyeHappyDark},  // EyeHappyDark
-    {3, 2, 0, 0, {I, D, I, I, D, I, N, N, N}, StampId::EyeSlitDark},   // EyeSlitDark
+constexpr int kStampCount = static_cast<int>(StampId::Count);
+
+#if LUXEL_PET_DETAIL == 2
+
+// Rows are always a multiple of 2 high (the blink logic works on pairs of rows).
+constexpr StampDef kStamps[kStampCount] = {
+    // EyeRound
+    {4, 4, 0, 0, {N, D, D, N, D, G, I, D, D, I, I, D, N, D, D, N}, StampId::EyeRoundDark},
+    // EyeDot
+    {2, 2, 0, 0, {D, D, D, D}, StampId::EyeDotDark},
+    // EyeTall
+    {2, 4, 0, 0, {D, D, D, D, I, I, I, I}, StampId::EyeTallDark},
+    // EyeHappy
+    {6, 4, 2, 0, {N, N, D, D, N, N, N, D, N, N, D, N, D, N, N, N, N, D, N, N, N, N, N, N}, StampId::EyeHappyDark},
+    // Nose
+    {2, 2, 0, 0, {O, O, O, O}, StampId::Nose},
+    // NoseWide
+    {4, 2, 2, 0, {O, O, O, O, N, O, O, N}, StampId::NoseWide},
+    // Tongue
+    {2, 4, 0, 0, {U, U, U, U, U, U, U, U}, StampId::Tongue},
+    // EyeSlit
+    {4, 4, 0, 0, {N, I, D, N, I, I, D, I, I, I, D, I, N, I, D, N}, StampId::EyeSlitDark},
+    // EyeRoundDark
+    {4, 4, 0, 0, {N, I, I, N, I, G, I, I, I, I, D, D, N, I, D, N}, StampId::EyeRoundDark},
+    // EyeDotDark
+    {2, 2, 0, 0, {G, I, I, I}, StampId::EyeDotDark},
+    // EyeTallDark
+    {2, 4, 0, 0, {G, I, I, I, I, I, I, I}, StampId::EyeTallDark},
+    // EyeHappyDark
+    {6, 4, 2, 0, {N, N, I, I, N, N, N, I, N, N, I, N, I, N, N, N, N, I, N, N, N, N, N, N}, StampId::EyeHappyDark},
+    // EyeSlitDark
+    {5, 4, 0, 0, {N, I, D, I, N, I, I, D, I, I, I, I, D, I, I, N, I, D, I, N}, StampId::EyeSlitDark},
 };
+
+#else
+
+// Classic art (detail 1) or the classic art enlarged (detail 3).
+constexpr int kK = PetCanvas::kDetail;  // enlargement of the classic art, 1 or 3
+
+struct ClassicStamp {
+    uint8_t w, h, ox, oy;
+    uint8_t code[9];
+    StampId dark;
+};
+
+constexpr ClassicStamp kClassic[kStampCount] = {
+    {2, 2, 0, 0, {D, G, I, D}, StampId::EyeRoundDark},  // EyeRound
+    {1, 1, 0, 0, {D}, StampId::EyeDotDark},             // EyeDot
+    {1, 2, 0, 0, {D, I}, StampId::EyeTallDark},         // EyeTall
+    {3, 2, 1, 0, {N, D, N, D, N, D}, StampId::EyeHappyDark},  // EyeHappy
+    {1, 1, 0, 0, {O}, StampId::Nose},                   // Nose
+    {2, 1, 1, 0, {O, O}, StampId::NoseWide},            // NoseWide
+    {1, 2, 0, 0, {U, U}, StampId::Tongue},              // Tongue
+    {2, 2, 0, 0, {I, D, I, D}, StampId::EyeSlitDark},   // EyeSlit
+    {2, 2, 0, 0, {I, G, I, D}, StampId::EyeRoundDark},  // EyeRoundDark
+    {1, 1, 0, 0, {G}, StampId::EyeDotDark},             // EyeDotDark
+    {1, 2, 0, 0, {G, I}, StampId::EyeTallDark},         // EyeTallDark
+    {3, 2, 1, 0, {N, I, N, I, N, I}, StampId::EyeHappyDark},  // EyeHappyDark
+    {3, 2, 0, 0, {I, D, I, I, D, I}, StampId::EyeSlitDark},   // EyeSlitDark
+};
+
+struct StampTable {
+    StampDef def[kStampCount];
+};
+
+constexpr StampTable enlarge(const ClassicStamp (&src)[kStampCount], int k) {
+    StampTable t{};
+    for (int n = 0; n < kStampCount; ++n) {
+        const ClassicStamp& s = src[n];
+        StampDef& d = t.def[n];
+        d.w = static_cast<uint8_t>(s.w * k);
+        d.h = static_cast<uint8_t>(s.h * k);
+        d.ox = static_cast<uint8_t>(s.ox * k);
+        d.oy = static_cast<uint8_t>(s.oy * k);
+        d.dark = s.dark;
+        for (int j = 0; j < d.h; ++j) {
+            for (int i = 0; i < d.w; ++i) d.code[j * d.w + i] = s.code[(j / k) * s.w + i / k];
+        }
+    }
+    return t;
+}
+
+constexpr StampTable kTable = enlarge(kClassic, kK);
+constexpr const StampDef* kStamps = kTable.def;
+
+#endif
 
 }  // namespace
 

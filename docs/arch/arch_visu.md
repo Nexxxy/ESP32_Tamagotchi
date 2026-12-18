@@ -58,6 +58,18 @@ Display-HAL (sie implementiert `luxel::SceneOutput`) binden Header aus
   Tier), Animationen und Zustände laufen über `update(dtMs)`. Es rendert in
   einen kleinen Puffer (`PetCanvas`, je Tier einer); die Szene skaliert ihn mit
   dem größten ganzzahligen Faktor, der in einen Kasten passt (`petInBox`).
+- **Detailfaktor der Tiere (`pet_detail`):** Das Tier wird auf einem Raster von
+  25 × 20 „logischen Pixeln“ gebaut (Körper, Animation, Gang-Anpassung, alle Maße
+  in dieser Einheit) und erst beim Zeichnen in einen Puffer von (25·S) × (20·S)
+  Pixeln gerastert. S ist 1, 2 oder 3 und wird beim Build eingestellt
+  ([[spec_build]]); 1 ist der grobe Ursprungslook, größere Werte machen die Tiere
+  feiner und kosten Zeichenzeit und RAM etwa mit S². Gleich bleiben dabei Form,
+  Gang und Animation; Rumpf und Beine rasten weiter auf dem logischen Raster.
+  Augen, Nase, Zunge und die Effekte (Zzz, Herz, Gedankenblase, Futter, Ei …) sind
+  für S = 1 und S = 2 jeweils eigens gezeichnet, für S = 3 wird die Zeichnung von
+  S = 1 vergrößert. Die Szene skaliert nur ganzzahlig: Bei S ≥ 2 sinkt der
+  Bildschirmfaktor (Kasten 176 × 160: bei S = 1 Faktor 7, bei S = 2 Faktor 3), die
+  Tiere werden also etwas kleiner als im groben Look.
 - **Ausgabe in Streifen:** Es gibt keinen Bildpuffer. Die Szene rendert Streifen
   von 280 × 20 Pixeln in einen Puffer der Ausgabe (`luxel::SceneOutput`:
   `acquire`, `window`, `send`) und schickt jeden gleich ab; das Bild liegt nie

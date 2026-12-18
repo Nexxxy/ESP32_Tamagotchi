@@ -2,8 +2,6 @@
 
 #include <cstdio>
 
-#include <esp_system.h>
-#include <esp_timer.h>
 #include <Log/Log.h>
 
 #include "app_config.h"
@@ -12,6 +10,7 @@
 #include "src/core/console/console.h"
 #include "src/core/gametime/gametime.h"
 #include "src/core/pet/from_game.h"
+#include "src/platform/platform.h"
 #include "src/timekeeping.h"
 #include "src/visu/image_id.h"
 
@@ -25,7 +24,7 @@ constexpr int32_t kMinPerDay = 1440;
 constexpr int32_t kFallbackStartClock = 900;
 constexpr uint32_t kMaxTimerMs = 0xFFFFFFFEu;  // sched::kNever is 0xFFFFFFFF
 
-uint64_t nowUs() { return static_cast<uint64_t>(esp_timer_get_time()); }
+uint64_t nowUs() { return platform::nowUs(); }
 
 unsigned long ul(uint64_t v) { return static_cast<unsigned long>(v); }
 
@@ -108,7 +107,7 @@ uint32_t seedValue() {
 #if APP_GAME_SEED >= 0
     return static_cast<uint32_t>(APP_GAME_SEED);
 #else
-    return esp_random();
+    return platform::random32();
 #endif
 }
 

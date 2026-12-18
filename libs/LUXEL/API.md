@@ -2,11 +2,11 @@
 
 Prozedurale Pixel-Art-Haustiere für ESP32: Hund, Katze, Hase, Fuchs und Eule, mit
 Altersstufen, Zuständen, Animation und Kleidung, ohne Sprite-Sheets. Die Kreatur entsteht
-in einem **25×20-Puffer**; die **Szene** setzt daraus und aus Rechtecken, Text, Balken und
+auf einem **25×20-Raster** (bei Detail 2 oder 3 in einen feineren Puffer gerastert, s. [Detail der Tiere](#detail-der-tiere)); die **Szene** setzt daraus und aus Rechtecken, Text, Balken und
 Bildern das ganze Bild zusammen und gibt es streifenweise aus.
 
 - Reines C++17, keine Arduino-, TFT- oder SDK-Abhängigkeit, kein Heap, kein Gleitkomma.
-- Speicher: `sizeof(Creature)` rund 3 KB, `PetCanvas` ~600 Byte, `Scene` rund 4 KB. Alles
+- Speicher: `sizeof(Creature)` rund 3 KB, `PetCanvas` ~600 Byte mal Detail², `Scene` rund 4 KB. Alles
   statisch anlegen.
 - Zeiten auf dem ESP32 sind noch nicht auf Hardware gemessen.
 - Ein `Creature`-Objekt ist nicht threadsicher; mehrere Objekte sind unabhängig.
@@ -70,7 +70,7 @@ Reihenfolge = Zeichenreihenfolge; spätere überdecken frühere.
 | `text(x, y, utf8, faktor, fg, bg)` | 5×7-Schrift (Zelle 6×8), ASCII und `ÄÖÜäöüß`; `textWidth()`. |
 | `bar(x, y, w, h, prozent, voll, leer, rand, marke1, marke2, zahl)` | Balken; Marken in Prozent (−1 = keine), `zahl` = „NN%“ zentriert. |
 | `image(id, x, y)` / `imagePhase(id, x, y, phase)` | Bild in Tabellengröße; Phase aus `nowMs` bzw. fest. |
-| `pet(kreatur, canvas, x, y, faktor, schatten)` | Kreatur, 25×20 mal `faktor`, Ursprung oben links. Ruft `render()` selbst. |
+| `pet(kreatur, canvas, x, y, faktor, schatten)` | Kreatur, Puffergröße (25·Detail × 20·Detail) mal `faktor`, Ursprung oben links. Ruft `render()` selbst. |
 | `petInBox(kreatur, canvas, x, y, w, h, schatten)` | Größter ganzzahliger Faktor, der in den Kasten passt, unten bündig (z. B. 96×96). |
 
 16 Farben `Color`: `Black, White, DarkGray, LightGray, Red, DarkRed, Orange, Yellow, Green,
@@ -181,7 +181,7 @@ void loop() {
 | `render(canvas)` | Aktuelle Pose zeichnen; überschreibt Pixel und Palette. |
 | `setAnimation(id, fadeMs = 300)` | `None` (Rest-Pose), `Idle`, `Walk`, `Run`, `Hop`. Fehlt einer Art die Gangart, nimmt sie ihre schnelle. |
 | `animation()` | Laufender Zustand. |
-| `setMovementSpeed(v)` | Zieltempo in Q8.8 px/s des 25×20-Puffers, 0 = anhalten. Die Gangart folgt dem Tempo mit weichen Übergängen. |
+| `setMovementSpeed(v)` | Zieltempo in Q8.8 px/s des 25×20-Rasters (logische Pixel), 0 = anhalten. Die Gangart folgt dem Tempo mit weichen Übergängen. |
 | `animator().gaitCruise(id)` / `gaitMaxSpeed(id)` | Passende Reise- und Höchsttempi dieses Tiers. |
 | `groundOffset()` | Zurückgelegte Strecke (Q8.8). Das Tier läuft auf der Stelle: den Hintergrund bei Weltkoordinate `x + (groundOffset() >> 8)` zeichnen. |
 | `setFacing(Facing::Right / Left)` | Blickrichtung (spiegelt sofort). |
@@ -193,9 +193,31 @@ void loop() {
 Nur `generate` und `setDNA` sind teuer (Anatomie und Hüllen-Prüfung): beim Wechsel des
 Tiers aufrufen, nicht je Frame.
 
+## Detail der Tiere
+
+Die Kreatur wird auf einem Raster von 25×20 „logischen Pixeln“ gebaut (Körper, Animation,
+Gang-Anpassung; Längen, Tempo und `setPosition` sind in dieser Einheit) und erst beim
+Zeichnen in den Puffer gerastert, der `PetCanvas::kDetail` mal feiner ist. Das Detail ist
+eine Einstellung beim Build, `LUXEL_PET_DETAIL` = 1, 2 oder 3:
+
+| Detail | Puffer | Look |
+|---|---|---|
+| 1 | 25×20 | grob, schnellster Weg; ohne die Einstellung gilt 1 |
+| 2 | 50×40 | Standard im Projekt; Augen, Nase, Zunge und Effekte eigens gezeichnet |
+| 3 | 75×60 | wie 2, aber Augen, Nase, Zunge und Effekte sind die vergrößerten von Detail 1 |
+
+- Bazel: `--//libs/LUXEL:pet_detail=1|2|3` (`pet_detail.bzl`, Standard 2); sonst
+  `-DLUXEL_PET_DETAIL=<n>` für **alle** Dateien, die `LUXEL/PetCanvas.h` einbinden.
+- Zeichenzeit, `PetCanvas` und `Creature` wachsen etwa mit Detail²; Form, Gang und
+  Animation bleiben gleich. Rumpf und Beine bewegen sich weiter in Schritten des
+  logischen Rasters.
+- `getBounds()` und alle Pixelangaben von `PetCanvas` zählen in Puffer-Pixeln;
+  `kPetDefaultScale` = 8 / Detail. `petInBox` wählt den größten ganzzahligen Faktor, ein
+  höheres Detail zeigt das Tier daher bei gleichem Kasten etwas kleiner.
+
 ## Puffer und Ausgabe
 
-`PetCanvas::pixels[y * 25 + x]` ist ein Index in `palette[48]` (RGB565, nicht getauscht):
+`PetCanvas::pixels[y * PetCanvas::kWidth + x]` ist ein Index in `palette[48]` (RGB565, nicht getauscht):
 
 - `0` = transparent: hier zeichnet der Aufrufer seinen Hintergrund.
 - `kPalGroundShadow` (13) = Bodenschatten; der Eintrag darf nach `render()` an den eigenen
