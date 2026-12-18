@@ -45,10 +45,7 @@ Alle Aufrufe der Gruppen Tier, Zimmer, Overlays und Screens liefern `bool`:
   kann oder weil sie die Grenzen des Zimmers übersteigt; der Zustand bleibt, wie
   er war, bzw. nimmt die Grenze an (s. die Tabellen). Das ist kein Fehler: Das
   Spiel darf die Aufrufe schon heute absetzen. Was `false` liefert, zeigt
-  `visu` auch nicht als eigenen Platzhalter. **Ausnahme:** die Bilder von
-  `showPetImage`, für die LUXEL kein Gegenstück hat (schmutzig, Geist), zeigt `visu`
-  als Platzhalter aus LUXEL-Elementen und liefert dafür `true`
-  ([[#Abbildung auf LUXEL]]).
+  `visu` auch nicht als eigenen Platzhalter.
 
 ## Frame
 
@@ -57,6 +54,7 @@ Alle Aufrufe der Gruppen Tier, Zimmer, Overlays und Screens liefern `bool`:
 | `init(output)` | bindet die Ausgabe (`luxel::SceneOutput&`, muss alle späteren Aufrufe überleben); der nächste `tick` zeichnet das ganze Bild |
 | `invalidate()` | erzwingt das ganze Bild beim nächsten `tick` (etwas anderes hat in das Display geschrieben) |
 | `tick(dtMs)` | lässt Uhr und Tier um `dtMs` Millisekunden weiterlaufen und sendet, was sich geändert hat; `true`, wenn Pixel gesendet wurden; `false`, wenn nichts zu senden war, `init` fehlt oder die Ausgabe keinen Puffer lieferte |
+| `nextTickMs()` | gleich nach `tick`: Millisekunden bis zum nächsten sinnvollen `tick`; 0, sobald seit dem letzten `tick` etwas gesetzt oder gezeigt wurde (und vor dem ersten), sonst die Zeit bis zur nächsten Animationsänderung, höchstens 250 ms (das Tier verlangt Schritte unter 256 ms) |
 
 `tick` wird in festem Takt gerufen; `dtMs` ist die echte vergangene Zeit seit dem
 letzten Aufruf. LUXEL verlangt für die Animation höchstens 256 ms je Schritt,
@@ -134,17 +132,17 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Bild-ID `ICON_STAT_HP`, `ICON_STAT_SATIETY`, `ICON_STAT_FITNESS`, `ICON_STAT_FUN` | LUXEL-Bilder `StatHp` (Herz), `StatSatiety` (Keule mit Knochen), `StatFitness` (Blitz), `StatFun` (Notenpaar) |
 | Bild-ID `ICON_SICK` | LUXEL-Bild `SymSick` (Fieberthermometer) |
 | Bild-ID `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_BACK` | LUXEL-Bilder `MenuPlay`, `MenuFeed`, `MenuClean`, `MenuBathe`, `MenuMedicine`, `MenuBack`; der deutsche Name darunter steht in `visu` |
-| Aktionsmenü | auf Dunkelblau ein **Platzhalter-Rahmen** 144 × 144 px (300 % des 48-px-Icons, gelber 2-px-Rand, blaue Füllung) mit dem 48-px-Icon in der Mitte, die Pfeile mittig am Rahmen; die Icons von LUXEL sind dafür zu klein (größere bestellt, [[todo#Bestellungen]]); liefert LUXEL sie, zeigt `visu` das Icon selbst in dieser Größe |
+| Aktionsmenü | auf Dunkelblau eine blaue Platte 144 × 144 px mit dem LUXEL-Icon (144 px) und den Eckklammern `MenuSelect` darüber, die Pfeile mittig am Icon |
 | Status-Ansicht | je Zeile das Icon (48 px) und `Scene::bar` (Balken mit zwei Marken und Prozent) auf Dunkelblau, Farbe nach Zone: Rot, Orange, Grün; das Thermometer nur bei `sick` |
 | Bild-ID `<ART>_ANGEL` | LUXEL-Stufe `Senior`, Zustand `Angel` |
-| Bild-ID Zustand `DIRTY` | **Platzhalter:** Tier im Zustand `Normal`, dazu das Wort „DIRTY“ (weiß auf Braun) |
-| Bild-ID `<ART>_GHOST` | **Platzhalter:** Tier der Stufe `Senior` in der Pose `Angel`, dazu das Wort „GEIST“ (weiß auf Lila) |
+| Bild-ID Zustand `DIRTY` | LUXEL-Zustand `Dirty` |
+| Bild-ID `<ART>_GHOST` | LUXEL-Stufe `Senior`, Zustand `Ghost` |
 | Ei-Auswahl | stehendes Ei der Art (LUXEL-Stufe `Egg`, Zustand `Normal`, `Scene::petInBox`), Text auf Dunkelblau |
 | `showText` | `Scene::text` auf einem schwarzen Rechteck |
 | `Facing` | `Creature::setFacing` (`Facing::Right`, `Left`) |
 | Zimmer | `ImageId::RoomBackground` |
 | Lampe | `ImageId::LampOn`, `LampOff` |
-| Fenster | `ImageId::WindowSun` (Tag), `WindowMoon` (Nacht), `Star` |
+| Fenster | `ImageId::WindowSun` (Tag), `WindowMoon` (Nacht), beide animiert; `Star` |
 | Häufchen | `ImageId::Poop` |
 | Tier | `Scene::petInBox` mit Schatten in der Standardfarbe |
 

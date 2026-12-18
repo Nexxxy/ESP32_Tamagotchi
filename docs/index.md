@@ -38,6 +38,8 @@ als eine handgepflegte Liste es je könnte.
   [[arch_firmware]], [[arch_spielablauf]], [[arch_display]], Scheduler [[spec_sched]]; Visualisierung
   (LUXEL und `visu`) [[arch_visu]], [[spec_visu]]; Spielablauf am Gerät prüfen und
   Fachtests [[howto_build_flash]]
+- Firmware ohne Board am PC ausprobieren (Simulator mit Fenster und Skripten)? →
+  [[howto_pcsim]], Aufbau und Grenzen [[arch_pcsim]]
 - State Machine des Spiels (Screen- und Pet-Zustände, Bild-ID, Ring-Menü, Halten)? →
   [[spec_state_machine]]
 - Uhrzeit (RTC, NTP, Zeiträume über Resets) und WLAN? → [[arch_worldtime]],

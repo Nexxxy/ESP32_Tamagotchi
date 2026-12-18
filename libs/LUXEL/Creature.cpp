@@ -13,8 +13,13 @@ namespace {
 constexpr uint8_t kNoGroup = 0xFF;
 constexpr uint8_t kOutlineGroup = 0xFE;
 
+// The creature is modelled in logical pixels (25x20, fixed point) and rasterized S times finer: all
+// geometry (bones, parts, radii, poses) stays in logical units, only the coordinates and radii that go
+// into the rasterizer are multiplied by S. W and H are the canvas size in (fine) canvas pixels.
+constexpr int S = PetCanvas::kDetail;
 constexpr int W = PetCanvas::kWidth;
 constexpr int H = PetCanvas::kHeight;
+constexpr int LW = PetCanvas::kLogicalWidth;
 
 bool isCreatureGroup(uint8_t g) {
     return g < static_cast<uint8_t>(PartGroup::Count) && g != static_cast<uint8_t>(PartGroup::Shadow);
@@ -242,15 +247,15 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
     // mirrored anchor (W - x), and the column is mirrored on write (W-1-x). This makes the
     // silhouette exactly mirror-symmetric; the light stays in world direction via -nx.
     const bool mirror = (facing_ == Facing::Left);
-    const fx ox = mirror ? fxFromInt(W) - posX_ : posX_;
+    const fx ox = mirror ? fxFromInt(LW) - posX_ : posX_;  // logical units
     fx oy = posY_;  // per part: lifted (state), the ground shadow is not
 
-    // Creature system -> raster space (facing right).
+    // Creature system -> raster space (facing right), canvas pixels.
     auto toCanvas = [&](const Part& p, fx lx, fx ly, fx& cx, fx& cy) {
         fx wx, wy;
         Skeleton::toWorld(world[p.bone], lx, ly, wx, wy);
-        cx = ox + wx;
-        cy = oy + wy;
+        cx = (ox + wx) * S;
+        cy = (oy + wy) * S;
     };
     auto plot = [&](int x, int y, uint8_t c, uint8_t g) { raster::put(target, mirror ? (W - 1 - x) : x, y, c, g); };
 
@@ -269,8 +274,8 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
         const bool moved = bw.x != br.x || bw.y != br.y || bw.angle != br.angle;
         const int relAngle = (br.angle - bw.angle) & 255;
         auto restCoords = [&](int x, int y, fx& lx, fx& ly) {
-            lx = static_cast<fx>(x) * kFxOne + kFxHalf - ox;
-            ly = static_cast<fx>(y) * kFxOne + kFxHalf - oy;
+            lx = (static_cast<fx>(x) * kFxOne + kFxHalf) / S - ox;  // canvas pixel center -> logical units
+            ly = (static_cast<fx>(y) * kFxOne + kFxHalf) / S - oy;
             if (!moved) return;
             fx rx, ry;
             rotateFx(lx - bw.x, ly - bw.y, relAngle, rx, ry);
@@ -351,13 +356,14 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
             case ShapeType::Ellipse: {
                 fx cx, cy;
                 toCanvas(p, p.p[0], p.p[1], cx, cy);
-                raster::ellipseRot(W, H, cx, cy, p.p[2] + bw.grow, p.p[3] + bw.grow, bw.angle, shade);
+                raster::ellipseRot(W, H, cx, cy, (p.p[2] + bw.grow) * S, (p.p[3] + bw.grow) * S, bw.angle, shade);
                 break;
             }
             case ShapeType::Capsule: {
                 fx x0, y0, x1, y1;
                 capsuleEnds(p, world, x0, y0, x1, y1);
-                raster::capsule(W, H, ox + x0, oy + y0, ox + x1, oy + y1, p.p[4] + bw.grow, p.p[5] + bw.grow, shade);
+                raster::capsule(W, H, (ox + x0) * S, (oy + y0) * S, (ox + x1) * S, (oy + y1) * S, (p.p[4] + bw.grow) * S,
+                                (p.p[5] + bw.grow) * S, shade);
                 break;
             }
             case ShapeType::Polygon: {
@@ -376,7 +382,11 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
                     if (p.id == PartId::Eye) {
                         drawGlasses(canvas, world, ox, oy, mirror, paint);
                     } else {
-                        plot(px, py, paint, groupId);
+                        // A single logical pixel of the accessory: an S x S block of canvas pixels.
+                        const int bx = fxFloor(ax / S) * S, by = fxFloor(ay / S) * S;
+                        for (int j = 0; j < S; ++j) {
+                            for (int i = 0; i < S; ++i) plot(bx + i, by + j, paint, groupId);
+                        }
                     }
                     break;
                 }
@@ -396,8 +406,9 @@ void Creature::renderImpl(PetCanvas& canvas, bool probe) {
                         if (eye) {
                             bool column = false;
                             for (int jj = 0; jj < s.h; ++jj) column = column || s.code[jj * s.w + i] != kStampNone;
-                            const bool bottom = (j == s.h - 1);
-                            const bool lidPx = (lid == EyeLid::Closed) ? (!bottom && code != kStampNone) : (j == 0 && s.h > 1 && code != kStampNone);
+                            // The lid works on rows of S canvas pixels (one logical row).
+                            const bool bottom = (j >= s.h - S);
+                            const bool lidPx = (lid == EyeLid::Closed) ? (!bottom && code != kStampNone) : (j < S && s.h > S && code != kStampNone);
                             const bool linePx = (lid == EyeLid::Closed) && bottom && column;
                             if (lidPx || linePx) {
                                 const int x = px + i - s.ox;
@@ -546,7 +557,7 @@ void Creature::drawGlasses(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
         const StampDef& s = eyeDark_ ? stampDef(s0.dark) : s0;
         fx wx, wy;
         Skeleton::toWorld(world[p.bone], p.p[0], p.p[1], wx, wy);
-        const int x0 = fxFloor(ox + wx) - s.ox, y0 = fxFloor(oy + wy) - s.oy;
+        const int x0 = fxFloor((ox + wx) * S) - s.ox, y0 = fxFloor((oy + wy) * S) - s.oy;
         const int x1 = x0 + s.w - 1, y1 = y0 + s.h - 1;
         for (int y = y0; y <= y1; ++y) {
             plot(x0 - 1, y);
@@ -592,17 +603,17 @@ PetRect Creature::getBounds() const {
     }
     // Like render(): compute in raster space facing right, swap the columns when mirrored.
     const bool mirror = (facing_ == Facing::Left);
-    const fx ox = mirror ? fxFromInt(W) - posX_ : posX_;
-    // Pixels whose center lies in the envelope, plus 1 px outline.
-    int px0 = fxCeil(ox + b.x0 - kFxHalf) - 1;
-    int px1 = fxFloor(ox + b.x1 - kFxHalf) + 1;
+    const fx ox = mirror ? fxFromInt(LW) - posX_ : posX_;
+    // Canvas pixels whose center lies in the envelope, plus 1 px outline.
+    int px0 = fxCeil((ox + b.x0) * S - kFxHalf) - 1;
+    int px1 = fxFloor((ox + b.x1) * S - kFxHalf) + 1;
     if (mirror) {
         const int t = px0;
         px0 = W - 1 - px1;
         px1 = W - 1 - t;
     }
-    int py0 = fxCeil(posY_ + b.y0 - kFxHalf) - 1;
-    int py1 = fxFloor(posY_ + b.y1 - kFxHalf) + 1;
+    int py0 = fxCeil((posY_ + b.y0) * S - kFxHalf) - 1;
+    int py1 = fxFloor((posY_ + b.y1) * S - kFxHalf) + 1;
     px0 = pvMax(px0, 0);
     py0 = pvMax(py0, 0);
     px1 = pvMin(px1, W - 1);

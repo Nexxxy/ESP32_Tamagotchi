@@ -18,6 +18,7 @@
 load("@dbgmon_project//:defs.bzl", "NEXLOG_DEFINES")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//tools/idf:idf.bzl", "idf_headers")
+load("//tools/toolchain:host_binary.bzl", "HOST_ONLY")
 
 _ESP32_ONLY = ["//platforms:mcu_esp32"]
 
@@ -46,4 +47,24 @@ cc_library(
         "//libs/SoftwareSerial",
         "//libs/arduino_esp32",
     ],
+)
+
+# The same logger sources for the PC simulator (HOST_ONLY): compiled unchanged with __ESP32__ against the small stand-in for the
+# Arduino core in //src/platform:shim (String, millis, Serial -> stdout). Only the arduino-free pieces are built (no
+# LogOut_ArduinoRS232). Include root = lib root: #include <Log/Log.h>.
+cc_library(
+    name = "NexLogMonitor_host",
+    srcs = [
+        "Log.cpp",
+        "LogOutInterface.cpp",
+        "LogOut_ESP32.cpp",
+    ],
+    hdrs = glob(["Log/*.h"]),
+    copts = ["-std=gnu++17"],
+    defines = ["__ESP32__"],
+    includes = ["."],
+    local_defines = ["__LOG_LEVEL_DEBUG"] + NEXLOG_DEFINES,
+    target_compatible_with = HOST_ONLY,
+    visibility = ["//visibility:public"],
+    deps = ["//src/platform:shim"],
 )

@@ -1,0 +1,77 @@
+# Platform seam (namespace platform): the services of the chip that the application wiring (src/app.cpp, src/commands.cpp,
+# src/timekeeping.cpp) needs besides the hardware layer (src/hal) and the logger. One implementation per platform:
+#
+#   :platform          platform.h only (the interface; WorldTime interfaces for the time sources). Platform neutral.
+#   :platform_esp32    the ESP32: esp_timer, heap_caps, Serial, DS3231, SNTP, retained system time (Arduino core + IDF).
+#   :pchost            PC simulator: simulated time, key state, console queue, restart, paths (Windows API only).
+#   :shim              PC simulator: minimal Arduino.h (String, millis, Serial), SoftwareSerial.h and esp_system.h so that the
+#                      logger NexLogMonitor builds unchanged for the PC (//libs/NexLogMonitor:NexLogMonitor_host).
+#   :platform_pc       the PC simulator version of platform.h; defines TAMA_PLATFORM_PC for its dependents (kIsSimulator).
+#
+# The PC targets are host only (HOST_ONLY): //... builds them under the esp32 configuration as inert targets and the simulator
+# program //tools/pcsim:tamasim (host_cc_binary) with the PC compiler.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+load("//tools/toolchain:host_binary.bzl", "HOST_ONLY")
+
+_ESP32_ONLY = ["//platforms:mcu_esp32"]
+
+cc_library(
+    name = "platform",
+    hdrs = ["platform.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = ["//libs/WorldTime"],
+)
+
+cc_library(
+    name = "platform_esp32",
+    srcs = ["platform_esp32.cpp"],
+    copts = ["-std=gnu++17"],
+    target_compatible_with = _ESP32_ONLY,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":platform",
+        "@local_config//:config",  # app_config.h wants APP_WLAN_STATUS
+        "//h:headers",
+        "//libs/NexLogMonitor",
+        "//libs/WorldTime:esp32",
+        "//libs/arduino_esp32",
+    ],
+)
+
+cc_library(
+    name = "pchost",
+    srcs = ["pchost.cpp"],
+    hdrs = ["pchost.h"],
+    copts = CORE_COPTS,
+    target_compatible_with = HOST_ONLY,
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "shim",
+    srcs = ["shim/shim.cpp"],
+    hdrs = glob(["shim/*.h"]),
+    copts = CORE_COPTS,
+    includes = ["shim"],
+    target_compatible_with = HOST_ONLY,
+    visibility = ["//visibility:public"],
+    deps = [":pchost"],
+)
+
+cc_library(
+    name = "platform_pc",
+    srcs = ["platform_pc.cpp"],
+    copts = CORE_COPTS,
+    defines = ["TAMA_PLATFORM_PC=1"],
+    target_compatible_with = HOST_ONLY,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":pchost",
+        ":platform",
+        ":shim",
+        "//libs/NexLogMonitor:NexLogMonitor_host",
+    ],
+)

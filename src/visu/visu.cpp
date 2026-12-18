@@ -25,9 +25,8 @@
 //   egg                in a box (70, 36) 140 x 120, the largest integer scale that fits
 //   name               scale 2, centered below the egg (y 168)
 //
-// Action menu (same background as the egg selection), placeholder until LUXEL delivers bigger menu icons:
-//   box 144 x 144      selection frame (rect, 300 % of the icon), centered, (68, 32)
-//   icon 48 x 48       centered in the box, (116, 80), unscaled
+// Action menu (same background as the egg selection):
+//   icon 144 x 144     LUXEL menu icon on a blue plate, centered, (68, 32), with the corner brackets of MenuSelect on top
 //   "<" and ">"        as in the egg selection, vertically centered on the box (y 88)
 //   name               scale 2, centered below the box (y 184)
 //
@@ -96,12 +95,10 @@ constexpr int kArrowRightX = panel::kWidth - 22 - kArrowW;
 constexpr int kEggNameY = 168;
 constexpr int kEggNameScale = 2;
 
-// Action menu: the icon of the entry (48 px) in a placeholder box of 300 % of the icon size (144 px). The box
-// stands in for an icon about 3 times as big until LUXEL delivers bigger menu icons (ordered from the graphics developer).
+// Action menu: the icon of the entry (144 px, LUXEL draws it at that size) on a plate of the same size.
 // Vertical layout: box 32..175, name 184..199 (scale 2, 8 px gap), arrows centered on the box (y 88).
-constexpr int kMenuIconSize = 48;
-constexpr int kMenuScale = 3;
-constexpr int kMenuBoxSize = kMenuScale * kMenuIconSize;
+constexpr int kMenuIconSize = 144;
+constexpr int kMenuBoxSize = kMenuIconSize;
 constexpr int kMenuBoxX = (panel::kWidth - kMenuBoxSize) / 2;
 constexpr int kMenuBoxY = 32;
 constexpr int kMenuIconX = kMenuBoxX + (kMenuBoxSize - kMenuIconSize) / 2;
@@ -161,6 +158,9 @@ static_assert(kThermoY >= kStatRowY + (kStatRows - 1) * kStatRowPitch + kStatIco
 static_assert(kThermoX >= kDebugX + kStatusDebugChars * 6 + 2 * kDebugPad && kThermoY + kThermoSize <= panel::kHeight,
               "thermometer must not be covered by the debug text of the status view");
 
+// Longest wait between two ticks: the creature animation wants steps of at most 256 ms (luxel::Creature::update).
+constexpr uint32_t kMaxTickGapMs = 250;
+
 enum class View : uint8_t { Room, EggSelect, ActionMenu, Status };
 
 struct State {
@@ -169,6 +169,7 @@ struct State {
     luxel::PetCanvas canvas;
     luxel::SceneOutput* output = nullptr;  // set by init(), the strips go there
     uint32_t nowMs = 0;        // own clock: sum of all dtMs, drives the image animations
+    bool changed = true;       // something was set since the last tick(): the next picture must be built now
     Species species = Species::Cat;
     uint32_t seed = 0;
     bool hasPet = false;       // setPet() was called
@@ -288,10 +289,7 @@ void buildEggSelect(State& s) {
     s.scene.text((panel::kWidth - w) / 2, kEggNameY, s.eggName, kEggNameScale, Color::White);
 }
 
-// Action menu: same background as the egg selection, the entry in a big selection box in the middle, its name below.
-// PLACEHOLDER: the 48 px LUXEL menu icons are too small (bigger ones ordered from the graphics developer; how LUXEL
-// provides them is up to him). Until then the box (144 x 144 = 300 % of the icon) is drawn with rect() as the selection
-// frame (replaces the 48 px MenuSelect image) and the 48 px icon sits in its center. Later: draw the big icon instead.
+// Action menu: same background as the egg selection, the entry (big icon on a plate, selection brackets) in the middle, its name below.
 void buildActionMenu(State& s) {
     using luxel::Color;
     s.scene.begin(Color::DarkBlue, s.nowMs);
@@ -299,9 +297,9 @@ void buildActionMenu(State& s) {
     s.scene.text(kArrowRightX, kMenuArrowY, ">", kArrowScale, Color::White);
     const OtherImage* entry = otherImageOf(s.menuEntry);
     if (entry == nullptr) return;
-    s.scene.rect(kMenuBoxX, kMenuBoxY, kMenuBoxSize, kMenuBoxSize, Color::Yellow, Color::Blue);
-    s.scene.rect(kMenuBoxX + 1, kMenuBoxY + 1, kMenuBoxSize - 2, kMenuBoxSize - 2, Color::Yellow, Color::None);  // 2 px frame
+    s.scene.rect(kMenuBoxX, kMenuBoxY, kMenuBoxSize, kMenuBoxSize, Color::None, Color::Blue);
     s.scene.image(entry->lib, kMenuIconX, kMenuIconY);
+    s.scene.image(luxel::ImageId::MenuSelect, kMenuBoxX, kMenuBoxY);
     if (entry->name != nullptr) {
         const int w = luxel::Scene::textWidth(entry->name, kEggNameScale);
         s.scene.text((panel::kWidth - w) / 2, kMenuNameY, entry->name, kEggNameScale, Color::White);
@@ -400,8 +398,7 @@ Look lookOf(ImageId id) {
         case ImageKind::Icon:  // not pet pictures: showPetImage() rejects them before this point
         case ImageKind::Menu: break;
         case ImageKind::Angel: return {LifeStage::Senior, PetState::Angel, nullptr, Color::Black};
-        // Placeholder: the angel pose with a label, distinct from the angel and from the library's Dead state.
-        case ImageKind::Ghost: return {LifeStage::Senior, PetState::Angel, "GEIST", Color::Purple};
+        case ImageKind::Ghost: return {LifeStage::Senior, PetState::Ghost, nullptr, Color::Black};
         case ImageKind::Living: break;
     }
     Look look{toLibrary(imageStage(id)), PetState::Normal, nullptr, Color::Black};
@@ -411,10 +408,7 @@ Look lookOf(ImageId id) {
         case ImageState::Hungry: look.state = PetState::Hungry; break;
         case ImageState::Sick: look.state = PetState::Sick; break;
         case ImageState::Bored: look.state = PetState::Bored; break;
-        case ImageState::Dirty:  // placeholder: the library has no dirty pet, the normal pet gets a label
-            look.label = "DIRTY";
-            look.labelBg = Color::Brown;
-            break;
+        case ImageState::Dirty: look.state = PetState::Dirty; break;
         case ImageState::Sleeping: look.state = PetState::Sleeping; break;
         case ImageState::Eating: look.state = PetState::Eating; break;
         case ImageState::Bath: look.state = PetState::Bathing; break;
@@ -432,7 +426,10 @@ void init(luxel::SceneOutput& output) {
     invalidate();
 }
 
-void invalidate() { g_state.scene.invalidate(); }
+void invalidate() {
+    g_state.scene.invalidate();
+    g_state.changed = true;
+}
 
 bool tick(uint32_t dtMs) {
     State& s = g_state;
@@ -440,10 +437,20 @@ bool tick(uint32_t dtMs) {
     s.nowMs += dtMs;
     if (s.hasPet) s.pet.update(dtMs);
     buildScene(s);
+    s.changed = false;
     return s.scene.draw(*s.output);
 }
 
+// Right after tick(): the scene knows when its animations change next; a set/show call since then means "now".
+uint32_t nextTickMs() {
+    const State& s = g_state;
+    if (s.output == nullptr || s.changed) return 0;
+    const uint32_t ms = s.scene.nextChangeMs();
+    return ms < kMaxTickGapMs ? ms : kMaxTickGapMs;
+}
+
 bool setPet(Species species, uint32_t seed) {
+    g_state.changed = true;
     State& s = g_state;
     if (s.hasPet && s.species == species && s.seed == seed) return true;
     s.pet.generate(toLibrary(species), seed);
@@ -457,6 +464,7 @@ bool setPet(Species species, uint32_t seed) {
 }
 
 bool setPetState(PetState state) {
+    g_state.changed = true;
     if (state != PetState::Idle && state != PetState::Walking) return false;
     State& s = g_state;
     const bool walking = state == PetState::Walking;
@@ -468,11 +476,13 @@ bool setPetState(PetState state) {
 }
 
 bool setFacing(Facing facing) {
+    g_state.changed = true;
     g_state.pet.setFacing(facing == Facing::Left ? luxel::Facing::Left : luxel::Facing::Right);
     return true;
 }
 
 bool setLamp(bool on) {
+    g_state.changed = true;
     g_state.lampOn = on;
     return true;
 }
@@ -480,6 +490,7 @@ bool setLamp(bool on) {
 // The room has space for two heaps. With more, two are shown and the request is reported as
 // not (fully) shown (false).
 bool setPoo(uint8_t count) {
+    g_state.changed = true;
     g_state.poo = count < kMaxPooShown ? count : kMaxPooShown;
     return count <= kMaxPooShown;
 }
@@ -487,12 +498,14 @@ bool setPoo(uint8_t count) {
 // At night the window shows the moon and up to kMaxStars stars; more stars are not shown (the
 // request still counts as shown).
 bool setSky(Sky sky, uint16_t stars) {
+    g_state.changed = true;
     g_state.sky = sky;
     g_state.stars = stars < kMaxStars ? stars : kMaxStars;
     return true;
 }
 
 bool showEgg(Species species, EggPhase phase) {
+    g_state.changed = true;
     State& s = g_state;
     if (phase != EggPhase::Select || !s.hasPet || s.species != species) return false;
     s.view = View::EggSelect;
@@ -504,6 +517,7 @@ bool showEgg(Species species, EggPhase phase) {
 }
 
 bool showPetImage(ImageId id) {
+    g_state.changed = true;
     State& s = g_state;
     if (!isPetImage(id) || !s.hasPet || toSpecies(imageSpecies(id)) != s.species) return false;
     const Look look = lookOf(id);
@@ -517,6 +531,7 @@ bool showPetImage(ImageId id) {
 }
 
 bool showActionMenu(ImageId entry) {
+    g_state.changed = true;
     State& s = g_state;
     const OtherImage* row = otherImageOf(entry);
     if (row == nullptr || imageKind(entry) != ImageKind::Menu) return false;
@@ -526,6 +541,7 @@ bool showActionMenu(ImageId entry) {
 }
 
 bool showStatus(const StatusView& view) {
+    g_state.changed = true;
     State& s = g_state;
     s.view = View::Status;
     s.status = view;
@@ -533,6 +549,7 @@ bool showStatus(const StatusView& view) {
 }
 
 bool showScreen(Screen screen) {
+    g_state.changed = true;
     if (screen != Screen::Room) return false;  // New, ComingSoon, Reset: not supported yet
     g_state.view = View::Room;
     return true;
@@ -540,6 +557,7 @@ bool showScreen(Screen screen) {
 
 // Copies at most kDebugMaxChars characters (UTF-8 aware: a character starts at every byte that is not a continuation byte).
 bool showText(const char* utf8) {
+    g_state.changed = true;
     State& s = g_state;
     int bytes = 0;
     if (utf8 != nullptr) {

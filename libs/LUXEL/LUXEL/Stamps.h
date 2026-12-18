@@ -1,7 +1,7 @@
 /*
  * LUXEL - tiny indexed bitmap components (eyes, nose, tongue, inner ear).
  *
- * At 25x20 pixels eyes are 1..3 pixels in size; an ellipse would never hit them cleanly.
+ * At 25x20 pixels (detail 1) eyes are 1..3 pixels in size; an ellipse would never hit them cleanly.
  * The engine therefore stamps such details as small patterns (at most 3x3, one code
  * per pixel) at an anchor point of a bone. These are facial details, not
  * animal sprites: silhouette and body arise from primitives and DNA.
@@ -16,6 +16,8 @@
 #define LUXEL_STAMPS_H
 
 #include <stdint.h>
+
+#include "LUXEL/PetCanvas.h"
 
 namespace luxel {
 
@@ -47,11 +49,16 @@ enum StampCode : uint8_t {
     kStampTongue = 5,
 };
 
+// Stamps are tables per detail (PetCanvas::kDetail): detail 1 is the classic 25x20 art, detail 2 is
+// redrawn for the finer canvas, detail 3 is the detail-1 art enlarged. Sizes are in canvas pixels and
+// are a multiple of the detail in height (the blink logic works on rows of `detail` pixels).
+constexpr int kMaxStampPixels = 9 * PetCanvas::kDetail * PetCanvas::kDetail;
+
 struct StampDef {
     uint8_t w, h;
-    uint8_t ox, oy;   // pixel of the stamp that falls on the anchor point
-    uint8_t code[9];  // row by row, w*h <= 9
-    StampId dark;     // variant on a dark coat (eyes), otherwise the stamp itself
+    uint8_t ox, oy;                // pixel of the stamp that falls on the anchor point
+    uint8_t code[kMaxStampPixels]; // row by row, w*h <= kMaxStampPixels
+    StampId dark;                  // variant on a dark coat (eyes), otherwise the stamp itself
 };
 
 const StampDef& stampDef(StampId id);

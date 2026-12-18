@@ -166,6 +166,11 @@ Freigabe. Das Layout ist das der Bibliothek selbst (`*.cpp` im Lib-Root, Header 
   baut für den ESP32 und als Abhängigkeit eines `host_cc_binary` für den PC; es steht
   im Sammelziel `//libs`.
 - Die `BUILD.bazel` wird von Hand im Repo gepflegt.
+- **Detailfaktor der Tiere:** Die Einstellung `--//libs/LUXEL:pet_detail=1|2|3`
+  (Standard 2; eigene Bazel-Regel in `pet_detail.bzl`, kein `bazel_skylib`) setzt über
+  `defines` das Makro `LUXEL_PET_DETAIL` für `//libs/LUXEL` und alle, die es einbinden.
+  Sie gilt für Firmware und PC-Programme gleichermaßen; ohne das Makro (Quelldateien
+  außerhalb von Bazel) gilt 1. Wirkung: [[arch_visu]].
 - Einbinden dürfen die Header nur `//src/visu` und `//src/hal` ([[arch_visu#Zuständigkeit]]).
 
 ## WorldTime

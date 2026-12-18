@@ -1,0 +1,60 @@
+# PC simulator of the firmware (Windows, Win32 GDI, no extra libraries): the application wiring of the firmware (//src:app_pc: app.cpp,
+# commands.cpp, timekeeping.cpp unchanged) on the PC versions of the hardware layer (//src/hal:hal_pc) and the platform seam
+# (//src/platform:platform_pc), with the game core, //src/visu and LUXEL as on the device. Shows what the 280x240 display would show.
+# Not emulated: ESP32 CPU/SPI timing, RAM limits, light sleep (see main.cpp).
+#
+#   :tamasim      the simulator (window; --headless --script for scripted runs without a window)
+#   :pixelcheck   proves that the picture of the simulator is the one of visu/LUXEL: renders a state directly through visu and compares it
+#                 with a screenshot of the simulator
+#
+#   bz run //tools/pcsim:tamasim
+#   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/smoke.txt
+#   bz run //tools/pcsim:tamasim '--' --help
+#   bz run //tools/pcsim:pixelcheck '--' <screenshot.ppm> <egg|room> <frames>
+#
+# Built by ".\bz.ps1 build //..." with the PC compiler (host_cc_binary, see //tools/toolchain:host_binary.bzl).
+
+load("//src/core:core.bzl", "CORE_COPTS")
+load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
+
+host_cc_binary(
+    name = "tamasim",
+    srcs = [
+        "main.cpp",
+        "script.cpp",
+        "script.h",
+        "shot.cpp",
+        "shot.h",
+        "window.cpp",
+        "window.h",
+    ],
+    copts = CORE_COPTS,
+    # The toolchain puts linkopts before the objects, and a library listed that early is not searched for the symbols that follow:
+    # -u makes the one gdi32 function we use an open symbol first (user32 comes with the default libraries of the MinGW driver).
+    linkopts = [
+        "-Wl,-u,__imp_StretchDIBits",
+        "-lgdi32",
+        "-luser32",
+    ],
+    deps = [
+        "//libs/WorldTime",
+        "//src:app_pc",
+        "//src/hal:hal_pc",
+        "//src/hal:panel",
+        "//src/platform:pchost",
+    ],
+)
+
+host_cc_binary(
+    name = "pixelcheck",
+    srcs = ["pixelcheck.cpp"],
+    copts = CORE_COPTS,
+    deps = [
+        "//src/core/pet",
+        "//src/core/ui",
+        "//src/hal:panel",
+        "//src/visu",
+        "//src/visu:image_id",
+        "//libs/LUXEL",
+    ],
+)

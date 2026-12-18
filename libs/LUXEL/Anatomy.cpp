@@ -675,9 +675,9 @@ bool isLegBone(int i) {
 AnatomyLimits defaultAnatomyLimits() {
     // Anchor (12.5 | 18) in the 25x20 buffer; 1 px margin for the outline left, right, top.
     AnatomyLimits l;
-    l.minX = -fxFromInt(PetCanvas::kWidth) / 2 + kFxOne;
-    l.maxX = fxFromInt(PetCanvas::kWidth) / 2 - kFxOne;
-    l.minY = -fxFromInt(PetCanvas::kHeight - 2) + kFxOne;
+    l.minX = -fxFromInt(PetCanvas::kLogicalWidth) / 2 + kFxOne;
+    l.maxX = fxFromInt(PetCanvas::kLogicalWidth) / 2 - kFxOne;
+    l.minY = -fxFromInt(PetCanvas::kLogicalHeight - 2) + kFxOne;
     l.maxY = kFxOne / 8;  // paws end on the ground (y = 0)
     return l;
 }
@@ -738,9 +738,11 @@ FxBox partBounds(const Part& p, const BoneWorld* w) {
             // (eyes) is included.
             const StampDef& s = stampDef(static_cast<StampId>(p.aux));
             const StampDef& v = stampDef(s.dark);
-            const int side = pvMax<int>(pvMax<int>(s.ox, s.w - 1 - s.ox), pvMax<int>(v.ox, v.w - 1 - v.ox)) + 1;
-            const int oy = pvMax<int>(s.oy, v.oy);
-            const int bottom = pvMax<int>(s.h - s.oy, v.h - v.oy);
+            // The stamp is given in canvas pixels, the hull in logical pixels (rounded up).
+            constexpr int kD = PetCanvas::kDetail;
+            const int side = (pvMax<int>(pvMax<int>(s.ox, s.w - 1 - s.ox), pvMax<int>(v.ox, v.w - 1 - v.ox)) + kD - 1) / kD + 1;
+            const int oy = (pvMax<int>(s.oy, v.oy) + kD - 1) / kD;
+            const int bottom = (pvMax<int>(s.h - s.oy, v.h - v.oy) + kD - 1) / kD;
             const fx row = y & ~(kFxOne - 1);
             b = {x - fxFromInt(side), row - fxFromInt(oy), x + fxFromInt(side), row + fxFromInt(bottom)};
             break;

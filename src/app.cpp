@@ -1,12 +1,7 @@
 #include "src/app.h"
 
-#include <Arduino.h>
-
 #include <cstdio>
 
-#include <esp_heap_caps.h>
-#include <esp_system.h>
-#include <esp_timer.h>
 #include <Log/Log.h>
 
 #include "app_config.h"  // APP_SERIAL_BAUD (h/app_config.h)
@@ -20,20 +15,16 @@
 #include "src/hal/display.h"
 #include "src/hal/power.h"
 #include "src/hal/system.h"
+#include "src/platform/platform.h"
 #include "src/timekeeping.h"
 #include "src/visu/image_id.h"
 #include "src/visu/visu.h"
-
-// Section boundaries from the linker script (static RAM: .data incl. IRAM data, .bss).
-extern "C" {
-extern char _data_start, _data_end, _bss_start, _bss_end;
-}
 
 namespace app {
 
 namespace {
 
-uint64_t timeNowUs() { return static_cast<uint64_t>(esp_timer_get_time()); }
+uint64_t timeNowUs() { return platform::nowUs(); }
 
 sched::Scheduler g_sched(&timeNowUs);
 display::Display g_display;
@@ -41,16 +32,15 @@ display::Display g_display;
 unsigned long ul(uint64_t v) { return static_cast<unsigned long>(v); }
 
 void reportMemory() {
-    Log::info << "heap: free=" << static_cast<unsigned long>(esp_get_free_heap_size())
-              << " min_free=" << static_cast<unsigned long>(esp_get_minimum_free_heap_size())
-              << " largest_block="
-              << static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT))
-              << " free_dma="
-              << static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_DMA))
-              << Log::endd;
-    Log::info << "static ram: data="
-              << static_cast<unsigned long>(&_data_end - &_data_start)
-              << " bss=" << static_cast<unsigned long>(&_bss_end - &_bss_start) << Log::endd;
+    Log::info << "heap: free=" << ul(platform::freeHeap()) << " min_free=" << ul(platform::minFreeHeap())
+              << " largest_block=" << ul(platform::largestFreeBlock()) << " free_dma=" << ul(platform::freeDmaMemory()) << Log::endd;
+    Log::info << "static ram: data=" << ul(platform::staticDataBytes()) << " bss=" << ul(platform::staticBssBytes()) << Log::endd;
+}
+
+// Simulator only: how long the PC needed for an expensive call (the ESP32 needs much longer for the same work).
+void logComputeTime(const char* what, uint64_t startCpuUs) {
+    if (!platform::kIsSimulator) return;
+    Log::info << "sim: " << what << " took " << ul(platform::cpuUs() - startCpuUs) << " us (PC time)" << Log::endd;
 }
 
 // ---- PoC 3: the game core on the device: egg selection, room, action menu, status view, display off and light sleep ----
@@ -204,7 +194,9 @@ void showState() {
         case ui::Screen::DisplayOff: return;
         case ui::Screen::EggSelect: {
             const pet::Species egg = g_ui.selectedEgg();
+            const uint64_t c0 = platform::cpuUs();
             visu::setPet(toVisu(egg), seedOf(egg));
+            logComputeTime("visu::setPet", c0);
             visu::showEgg(toVisu(egg), visu::EggPhase::Select);
             visu::showText(g_ui.screenName());
             return;
@@ -221,7 +213,9 @@ void showState() {
     }
     const pet::Species species = g_pet.species();
     const visu::ImageId id = pet::imageId(g_pet);
+    const uint64_t c0 = platform::cpuUs();
     visu::setPet(toVisu(species), seedOf(species));
+    logComputeTime("visu::setPet", c0);
     visu::setFacing(visu::Facing::Right);
     if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
     visu::showText(visu::imageName(id));
@@ -293,10 +287,11 @@ void onIdle(void*) { handleEvent(ui::Event::IdleTimeout); }
 
 void frameTick(void*) {
     const uint64_t t0 = timeNowUs();
+    const uint64_t c0 = platform::cpuUs();  // duration of the frame: real time (in the simulator the game time may run differently)
     const uint32_t dtMs = static_cast<uint32_t>((t0 - g_visu.lastFrameUs) / 1000);
     g_visu.lastFrameUs += static_cast<uint64_t>(dtMs) * 1000;  // keep the sub-millisecond rest
     if (visu::tick(dtMs)) ++g_visu.frames;
-    const uint32_t us = static_cast<uint32_t>(timeNowUs() - t0);
+    const uint32_t us = static_cast<uint32_t>(platform::cpuUs() - c0);
     if (us > g_visu.frameMaxUs) g_visu.frameMaxUs = us;
 }
 
@@ -459,7 +454,7 @@ const char* gameValues(char* out, size_t size) {
 // Once per second: one line with the alive counter, screen and pet picture, the values of the game (while a life runs), the
 // frame counters of the last second (then reset), the free heap and the time. Also checks the window (day or night).
 void aliveTick(void*) {
-    const unsigned long heap = ul(esp_get_free_heap_size());
+    const unsigned long heap = ul(platform::freeHeap());
     timekeeping::TimeText t;
     timekeeping::describe(t);
     char game[112];
@@ -479,9 +474,9 @@ void aliveTick(void*) {
 
 // Brings up the display (cleared to black); logs time and memory.
 void bootDisplay() {
-    const uint64_t t0 = timeNowUs();
+    const uint64_t t0 = platform::cpuUs();
     const bool ok = g_display.init();
-    const unsigned long ms = static_cast<unsigned long>((timeNowUs() - t0) / 1000);
+    const unsigned long ms = static_cast<unsigned long>((platform::cpuUs() - t0) / 1000);
     if (!ok) {
         Log::error << "display: init failed after " << ms << " ms" << Log::endd;
         return;
@@ -492,9 +487,7 @@ void bootDisplay() {
               << (APP_DISPLAY_SPI_HZ / 1000000) << " MHz)"
               << Log::endd;
 
-    Log::info << "display: heap free=" << static_cast<unsigned long>(esp_get_free_heap_size())
-              << " free_dma=" << static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_DMA))
-              << Log::endd;
+    Log::info << "display: heap free=" << ul(platform::freeHeap()) << " free_dma=" << ul(platform::freeDmaMemory()) << Log::endd;
 }
 
 }  // namespace
@@ -506,9 +499,13 @@ bool displayReady() { return g_display.ready(); }
 void noteActivity() { resetIdle(); }
 
 void boot() {
-    Serial.begin(APP_SERIAL_BAUD);
-    Log::setGlobalOutputDev(&Serial);  // writes the boot marker
-    sys::init();                       // NVS ready, boot counter (used by timekeeping and wlan)
+    platform::serialBegin(APP_SERIAL_BAUD);
+    platform::attachLogger();  // the logger writes to the serial console, boot marker
+    if (platform::kIsSimulator) {
+        Log::warn << "sim: PC simulator - the timing of the ESP32 is much slower (SPI, CPU), RAM, DMA and light sleep are not emulated"
+                  << Log::endd;
+    }
+    sys::init();  // NVS ready, boot counter (used by timekeeping and wlan)
     reportMemory();
     bootDisplay();
     timekeeping::init(g_sched);  // first sync (may block, see timekeeping.h), then the timer "timesync" once a day

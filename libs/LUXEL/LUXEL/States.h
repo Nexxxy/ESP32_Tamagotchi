@@ -37,6 +37,8 @@ enum class PetState : uint8_t {
     Dead,
     Ascending,  // flight into the sky
     Angel,      // hovers
+    Dirty,      // soiled: grimy tint, dirt spots, stink lines and flies
+    Ghost,      // bad ending: pale, hovering, fading into a wisp below
     Count
 };
 
