@@ -49,6 +49,11 @@ uint16_t artColor565(uint8_t index);
 // clang-format off
 #define LUXEL_IMAGES(X)                             \
     X(RoomBackground, "Zimmer", 280, 240, 1, 0)     \
+    X(RoomKitchen, "Küche", 280, 240, 1, 0)         \
+    X(RoomBathroom, "Bad", 280, 240, 1, 0)          \
+    X(RoomSickroom, "Krankenzimmer", 280, 240, 1, 0)\
+    X(RoomPlayroom, "Spielzimmer", 280, 240, 1, 0)  \
+    X(RoomUtility, "Abstellraum", 280, 240, 1, 0)   \
     X(WindowSun, "Sonne", 64, 64, 3, 2)             \
     X(WindowMoon, "Mond", 64, 64, 3, 2)             \
     X(Star, "Stern", 8, 8, 1, 0)                    \

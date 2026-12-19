@@ -48,6 +48,9 @@ enum class Facing : uint8_t { Right, Left };
 enum class EggPhase : uint8_t { Select, Lying, Hatching };
 enum class AngelPhase : uint8_t { Flying, Floating };
 enum class Sky : uint8_t { Day, Night };  // what the window of the room shows
+// The rooms of the home, in the order along which the pet walks (the same order as the action menu, with the home room between feeding and
+// cleaning): Playroom (Play), Kitchen (Feed), Home (the living room), Utility (Clean), Bathroom (Bath), Sickroom (Medicine).
+enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
 enum class Menu : uint8_t { None, Food, Difficulty, Confirm, Lock };  // further menus (not supported yet); the action menu is showActionMenu()
 enum class Screen : uint8_t { Room, New, ComingSoon, Reset };
 
@@ -120,6 +123,22 @@ bool showAngel(Species species, AngelPhase phase);
 // ---- Room ----------------------------------------------------------------------------------
 
 bool setSky(Sky sky, uint16_t stars);  // stars: one per angel, visible at night (the room shows at most 4)
+
+// Sends the pet to a room, e.g. the kitchen for feeding and back home afterwards. The pet walks out of the room it is in at the edge of the screen
+// that points to the new room (to the right for a room further on in the order of enum Room, else to the left), the picture changes to
+// the new room, and the pet walks in from the other edge to its place. Until it has arrived it walks and nothing of the picture of the pet
+// asked for with showPetImage() is shown; then it takes on that picture (so the call order of setRoom() and showPetImage() does not matter).
+// A new setRoom() during a walk is taken up when the pet has arrived. The room changes at once (no walk) when there is no pet or the pet
+// cannot walk (egg, hatching, evolution, angel, ghost). A walk takes a few seconds, see kRoomWalkMaxMs. Lamp, window, sunlight, stars and heaps
+// are part of the home room and are not shown in the others; the night dims every room. showEgg() and a new pet (setPet with another
+// species or seed) bring the pet home at once. Returns true (the request is always shown).
+bool setRoom(Room room);
+// The room that is drawn now (during a walk the room the pet leaves, or, after the change, the room it enters).
+Room room();
+// true while the pet walks between two rooms (setRoom() was called and the pet has not arrived yet).
+bool inTransit();
+// Upper bound of one walk from room to room (leaving and entering together) for a pet of any species and stage, in milliseconds.
+constexpr uint32_t kRoomWalkMaxMs = 4500;
 bool setLamp(bool on);
 bool setPoo(uint8_t count);            // 0..kMaxPoo heaps; the room has space for 2: more shows 2 and returns false
 bool setDoorNote(bool shown);          // note on the door (pet is in day care)

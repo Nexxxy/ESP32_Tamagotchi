@@ -86,6 +86,10 @@ Animation höchstens 256 ms je Schritt, größere Werte laufen langsamer ([[arch
 | `setPoo(count)` | Zahl der Häufchen, 0 bis `kMaxPoo` (3); das Zimmer hat Platz für 2: bei mehr zeigt es 2 | `true` für 0 bis 2, `false` darüber |
 | `setSky(Sky, stars)` | Fenster: `Day` zeigt die Sonne, `Night` den Mond und bis zu 4 Sterne (einen je Engel); mehr als 4 Sterne zeigt das Zimmer nicht | `true` (auch bei mehr als 4 Sternen) |
 | `setDoorNote(shown)` | Zettel an der Tür (Tier in der Tagesbetreuung) | `false` |
+| `setRoom(Room)` | schickt das Tier in ein Zimmer (`Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`; Reihenfolge wie das Aktionsmenü, `Home` zwischen Füttern und Putzen). Das Tier läuft aus dem alten Zimmer über den Bildrand, das Bild wechselt, es läuft vom anderen Rand an seinen Platz; bis es da ist, zeigt es kein `showPetImage`-Bild und läuft (danach nimmt es das zuletzt gesetzte Bild an, die Reihenfolge von `setRoom` und `showPetImage` ist egal). Ohne Tier oder bei einem Tier, das nicht läuft (Ei, Schlüpfen, Entwicklung, Engel, Geist), wechselt das Zimmer sofort. Lampe, Fenster, Sonnenfleck, Sterne und Häufchen gehören zum Wohnzimmer (`Home`); die Nacht dunkelt jedes Zimmer ab | `true` (`false` bei ungültigem Wert) |
+| `room()`, `inTransit()` | gezeichnetes Zimmer; ob das Tier gerade zwischen zwei Zimmern läuft | – |
+
+`kRoomWalkMaxMs` (`visu.h`) ist die Obergrenze für einen Weg von Zimmer zu Zimmer (Hinausgehen und Hereinkommen zusammen) für jede Art und Stufe. `setPet` mit anderer Art oder anderem Seed und `showEgg` holen das Tier sofort ins Wohnzimmer. Das Spiel muss `setRoom` nicht rufen: ohne den Aufruf bleibt das Tier im Wohnzimmer.
 
 Die Lage der Elemente steht in [[arch_visu#Das Zimmer]].
 
@@ -140,8 +144,8 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Ei-Auswahl | stehendes Ei der Art (LUXEL-Stufe `Egg`, Zustand `Normal`, `Scene::petInBox`), Text auf Dunkelblau |
 | `showText` | `Scene::text` auf einem schwarzen Rechteck |
 | `Facing` | `Creature::setFacing` (`Facing::Right`, `Left`) |
-| Zimmer | `ImageId::RoomBackground` |
-| Lampe | `ImageId::LampOn`, `LampOff` |
+| Zimmer | `ImageId::RoomBackground` (Wohnzimmer), `RoomKitchen`, `RoomBathroom`, `RoomSickroom`, `RoomPlayroom`, `RoomUtility` (je nach `setRoom`) |
+| Lampe | `ImageId::LampOn`, `LampOff` (nur Wohnzimmer; die anderen Zimmer haben ihre Lampe im Bild) |
 | Fenster | `ImageId::WindowSun` (Tag), `WindowMoon` (Nacht), beide animiert; `Star` |
 | Häufchen | `ImageId::Poop` |
 | Tier | `Scene::petInBox` mit Schatten in der Standardfarbe |

@@ -74,6 +74,8 @@ constexpr ArtShape kRoomBackground[] = {
     {RING, ac::RugLight, 55, 93, 78, 20, afx::Alpha(8)},
     {ELL, ac::RugLight, 62, 97, 64, 12, afx::Alpha(2)},
 };
+#include "ArtRooms.inc"
+
 constexpr ArtShape kWindowSun[] = {
     // Frame with a bevel, sky gradient, sun with a halo that pulses (phases 1, 2), a cloud with a shaded belly that drifts and bobs
     // (phases 0..2), glass reflection, cross bars.
@@ -619,6 +621,11 @@ constexpr ArtShape kScreenReset[] = {
 #define LUXEL_ART(id, gw, gh) {k##id, sizeof(k##id) / sizeof(k##id[0]), gw, gh}
 constexpr ArtDef kArt[] = {
     LUXEL_ART(RoomBackground,  140, 120),
+    LUXEL_ART(RoomKitchen,      140, 120),
+    LUXEL_ART(RoomBathroom,     140, 120),
+    LUXEL_ART(RoomSickroom,     140, 120),
+    LUXEL_ART(RoomPlayroom,     140, 120),
+    LUXEL_ART(RoomUtility,      140, 120),
     LUXEL_ART(WindowSun,        32, 32),
     LUXEL_ART(WindowMoon,       32, 32),
     LUXEL_ART(Star,              8,  8),

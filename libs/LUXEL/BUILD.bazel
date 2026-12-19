@@ -29,7 +29,10 @@ pet_detail(
 
 cc_library(
     name = "LUXEL",
-    srcs = glob(["*.cpp"]),
+    srcs = glob([
+        "*.cpp",
+        "*.inc",
+    ]),
     hdrs = glob([
         "LUXEL/*.h",
         "examples/pet_blit.h",

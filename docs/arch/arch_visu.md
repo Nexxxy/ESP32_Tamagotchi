@@ -176,6 +176,12 @@ von unten und überdeckt nur, was es braucht. Das Element-Limit von LUXEL
 (`Scene::kMaxItems`, `dropped()` zählt Überläufe) wird vom Zimmer bei Weitem
 nicht erreicht.
 
+## Zimmer und Wege
+
+Das Spiel kann das Tier für eine Aktion in ein eigenes Zimmer schicken (`setRoom`, [[spec_visu]]): Spielzimmer, Küche, Wohnzimmer, Abstellraum (Putzen), Bad, Krankenzimmer. Jedes Zimmer ist ein eigenes LUXEL-Bild (`RoomBackground` ist das Wohnzimmer), dessen Möbel in der Formliste stehen; es kostet kein RAM und im Flash nur die Formliste. Lampe, Fenster, Sonnenfleck, Sterne, Staub und Häufchen zeichnet `buildRoom` nur im Wohnzimmer, die anderen Zimmer haben die Lampe im Bild, und die Nacht legt über jedes Zimmer dieselbe Abdunklung.
+
+Der Weg von Zimmer zu Zimmer ist eine kleine Ablaufsteuerung in `visu.cpp` (`Trip`: `Leave`, `Enter`), die `tick` weiterschiebt, ohne dass das Spiel sie sieht: Das Tier geht mit seinem Gang aus dem Zimmer hinaus (nach rechts, wenn das neue Zimmer in der Reihenfolge des Enums `Room` weiter hinten liegt, sonst nach links), das Bild wechselt, wenn es ganz hinaus ist, und es kommt vom anderen Rand herein, bremst und bleibt an seinem Platz stehen. Sein Ort folgt der Strecke, die die Beine zurückgelegt haben (`Creature::groundOffset`), die Pfoten rutschen also nicht. Während des Wegs ist das Tier im Zustand „geht“; das mit `showPetImage` gesetzte Bild merkt sich `visu` und übernimmt es bei der Ankunft. Der Takt ist auf `kTripTickMs` begrenzt; der Raumwechsel ist ein einzelnes Vollbild, solange das Tier außerhalb des Bildschirms ist.
+
 ## Takt
 
 LUXEL kann sagen, wann es wieder etwas zu zeichnen gibt (`nextChangeMs`); `visu::nextTickMs()` gibt das

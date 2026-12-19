@@ -105,7 +105,7 @@ Bildaufbau.
 ### Bilder
 
 Alle Kennungen stehen mit Name, Größe, Phasen und Bildrate in `LUXEL/Assets.h`
-(`ImageId`, `imageInfo()`): Zimmer, Symbole 32×32, Menü-Icons des Aktionsmenüs 144×144 (`MenuPlay` … `MenuBack`, `MenuSelect` = Eckklammern des Auswahlrahmens), übrige Icons 48×48, Vollbilder. Die Fenster (`WindowSun`, `WindowMoon`) sind mit 3 Phasen bei 2 Bildern/s animiert (Wolke, Sonnenglanz, funkelnde Sterne); die Lampe steht still. Alle
+(`ImageId`, `imageInfo()`): Zimmer (das Wohnzimmer `RoomBackground` und je Aktion ein eigenes: `RoomKitchen`, `RoomBathroom`, `RoomSickroom`, `RoomPlayroom`, `RoomUtility`, alle 280×240 mit Möbeln und eigener Lampe im Bild; ihre Formlisten stehen in `ArtRooms.inc`), Symbole 32×32, Menü-Icons des Aktionsmenüs 144×144 (`MenuPlay` … `MenuBack`, `MenuSelect` = Eckklammern des Auswahlrahmens), übrige Icons 48×48, Vollbilder. Die Fenster (`WindowSun`, `WindowMoon`) sind mit 3 Phasen bei 2 Bildern/s animiert (Wolke, Sonnenglanz, funkelnde Sterne); die Lampe steht still. Alle
 werden **prozedural** gezeichnet (kurze Formlisten, keine Bitmaps im Flash); Flächen ohne
 Form bleiben durchsichtig. Die Vollbilder enthalten keinen Text, den legt das Spiel mit
 `text()` darüber.
@@ -113,7 +113,7 @@ Form bleiben durchsichtig. Die Vollbilder enthalten keinen Text, den legt das Sp
 **Formlisten** (`Art.h`): `ArtShape` hat neben Form, Farbe und Geometrie ein Effektbyte `fx` und eine zweite Farbe `color2`.
 `fx` = Modus (obere 4 Bit: `afx::Solid`, `GradV`/`GradH` = Verlauf von `color` nach `color2`, gerastert, `FadeDown/Up/Right/Left` =
 Alpha-Rampe) plus Alpha (untere 4 Bit, `afx::Alpha(n)`, 15 = deckend). Die Bildpalette hat 64 Farben: 0..15 = `Color`, 16..63 =
-Zusatztöne (`ac::`: Holz, Himmel, Metall, Lichter, Schatten …). Das Zimmer-Bild nutzt ein Raster von 140×120.
+Zusatztöne (`ac::`: Holz, Himmel, Metall, Lichter, Schatten, Fliesen …). Die Zimmer-Bilder nutzen ein Raster von 140×120 (Wand bis y 75, Sockel 75..80, Boden 80..120; das Tier steht auf Höhe y 99, seine Pfoten liegen auf dem Teppich in der Mitte, rechts der Möbel).
 
 ### Prüfbilder und PC-Vorschau
 

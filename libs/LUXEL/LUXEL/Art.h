@@ -27,6 +27,8 @@ enum : uint8_t {
     RedLight, OrangeLight, YellowDark, BlueLight, BlueDark, BrownLight, BrownDark, GreenLight, GreenDark,
     PinkLight, PinkDark, Gray, GrayLight, Cream, CreamShade, Steel, SteelDark, SteelLight, Straw, StrawDark,
     Bubble, PurpleLight, WoodHandle, Gold, Moon, MoonShade, NightBlack, LampGlow, Rug, RugLight,
+    // Rooms
+    Tile, TileLine,
     End
 };
 }  // namespace ac
