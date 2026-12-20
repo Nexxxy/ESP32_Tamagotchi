@@ -235,7 +235,9 @@ außer `device_owned` und einem schon laufenden Flash. Verträge im debugMonitor
    auch bei esptool-Fehler oder Strg+C.
 
 **`--dry-run` von `esp32_flash`** zeigt zusätzlich den gewählten Weg samt Grund, das
-Projekt, das Board (`own`, `other` oder `unknown`) und die Schritte, die ein echter Lauf
+Projekt mit dem wirksamen Port und seiner Herkunft (`COM3 (fest)` bzw. `COM5 (gefunden)`, aus
+`project.port` und `project.port_pinned` des Handshakes; ohne wirksamen Port, `board: null`, eine
+Hinweiszeile), das Board (`own`, `other` oder `unknown`) und die Schritte, die ein echter Lauf
 ausführen würde: bei Daemon-Flash den Request, sonst `release`/`mark`/`acquire`. Es macht dazu
 höchstens ein lesendes `GET /api/handshake?project=<id>` bzw. `GET /api/status`.
 

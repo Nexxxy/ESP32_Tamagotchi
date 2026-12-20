@@ -18,7 +18,7 @@
 //   Langeweile ruht      hp.langeweile_muede_pause (J2)
 //   Medizin-Ablehnung    hp.medizin_ablehnen (J4; Kind pflegt das gesperrte Beduerfnis)
 //   Nickerchen abends    schlaf.unruhig_nickerchen (J6)
-//   Nachtschlaf          schlaf.nacht_medizin_weckt, schlaf.wieder_einschlafen_aus/_an (J7)
+//   Nachtschlaf          Medizin weckt (Nachtschlaf und Nickerchen), schlaf.wieder_einschlafen_aus/_an (J7)
 //   Heil-Buff-Dauer      Bugfix N1 (genau hp.medizin_dauer Minuten)
 
 #include <algorithm>
@@ -740,9 +740,12 @@ void testNightLight() {
                 if (!(sNow & 8) || (sBefore & 8)) continue;  // kein Einschalten
                 checks++;
                 const int mod = (static_cast<int>(tr.startMin) + t) % 1440;
-                // Licht an weckt nicht sofort: am Ende der Minute schlaeft das Tier noch
-                check(R.schon.has(mod) && (sNow & 7) == game::kNightSleep, "Kontroll-Blick nur im Nachtschlaf der Schonzeit");
                 const bool withMed = e.second & (1 << 4);
+                // Licht an weckt nicht sofort: am Ende der Minute schlaeft das Tier noch; nur die Medizin (sie weckt jedes
+                // schlafende Tier, Nachtschlaf wie Nickerchen) weckt es
+                check(R.schon.has(mod), "Kontroll-Blick nur in der Schonzeit");
+                check((sNow & 7) == (withMed ? game::kAwake : game::kNightSleep),
+                      withMed ? "Kontroll-Blick mit Medizin: Tier wach" : "Kontroll-Blick ohne Medizin: Tier schlaeft weiter");
                 med += withMed ? 1 : 0;
                 int t2 = t + 1;
                 while (t2 < tr.len && (tr.state[static_cast<size_t>(t2)] & 8)) t2++;
@@ -795,26 +798,38 @@ void testLightWindow() {
     const int32_t sBis = static_cast<int32_t>(c.bal.schlaf.schonzeit_bis);
     check(lAb == 1080 && tag == 480 && sBis == 420, "Standard: Licht aus ab 18:00, Taghell 8:00, Schonzeit bis 7:00");
     {
-        // ein Tag mit brennendem Licht: Licht aus moeglich genau in [18:00, 8:00)
+        // ein Tag mit brennendem Licht: das Tier hat kein Zeitfenster, Licht aus geht in jeder Minute
         Lab L(c);
         int wrong = 0, ok = 0;
-        bool at730 = false, at801 = true, at800 = true, at659 = false, at700 = false;
+        bool at800 = false, at801 = false, at1200 = false;
         for (int k = 0; k < 1440; k++) {
             L.set(100, 100, 100, 100, 100);
             L.step();
             const int32_t mod = L.p.info().mod;
-            const bool want = mod >= lAb || mod < tag;
-            if (L.p.canLightOff() != want) wrong++;
+            if (!L.p.lampOn() || !L.p.canLightOff()) wrong++;
             else ok++;
-            if (mod == 450) at730 = L.p.canLightOff();
             if (mod == 480) at800 = L.p.canLightOff();
             if (mod == 481) at801 = L.p.canLightOff();
-            if (mod == 419) at659 = L.p.canLightOff();
-            if (mod == 420) at700 = L.p.canLightOff();
+            if (mod == 720) at1200 = L.p.canLightOff();
         }
-        check(wrong == 0 && ok == 1440, "Licht aus moeglich nur in [18:00, 8:00): " + std::to_string(wrong) + " Minuten falsch");
-        check(at659 && at700 && at730, "Licht aus um 6:59, 7:00 und 7:30 moeglich");
-        check(!at800 && !at801, "Licht aus um 8:00 bzw. 8:01 nicht moeglich");
+        check(wrong == 0 && ok == 1440, "Licht aus moeglich in jeder Minute: " + std::to_string(wrong) + " Minuten nicht");
+        check(at800 && at801 && at1200, "Licht aus um 8:00, 8:01 und 12:00 moeglich");
+        L.p.lightOff();
+        check(!L.p.lampOn() && !L.p.canLightOff() && L.p.canLightOn(), "Lampe aus: kein zweites Licht aus");
+    }
+    {
+        // das Zeitfenster gehoert dem simulierten Kind: [18:00, 8:00) in KidRules::lightWin
+        game::Rules R;
+        game::compile(c.bal, R);
+        sim::KidRules K;
+        sim::compileKid(c, R, kNormal, K);
+        int wrong = 0;
+        for (int32_t m = 0; m < 1440; m++) {
+            if (K.lightWin.has(m) != (m >= lAb || m < tag)) wrong++;
+        }
+        check(wrong == 0, "Fenster des Kindes: Licht aus nur in [18:00, 8:00): " + std::to_string(wrong) + " Minuten falsch");
+        check(K.lightWin.has(419) && K.lightWin.has(420) && K.lightWin.has(450) && !K.lightWin.has(480) && !K.lightWin.has(481),
+              "Fenster des Kindes: 6:59, 7:00, 7:30 ja; 8:00, 8:01 nein");
     }
     {
         // Licht aus um 7:30 (nach der Schonzeit): kein Einschlafen; um 8:00 ist es wieder hell
@@ -1052,16 +1067,16 @@ void testRoundJDefaults() {
     const SimConfig d;
     check(d.bal.betreuung.spass_min == 0 && d.bal.betreuung.max_dauer == 10, "Standard: Betreuung Spass-Untergrenze 0, hoechstens 10 h");
     check(d.bal.hp.langeweile_muede_pause == 1 && d.bal.hp.medizin_ablehnen == 1 && d.bal.schlaf.unruhig_nickerchen == 1 &&
-              d.bal.schlaf.nacht_medizin_weckt == 1 && d.bal.schlaf.wieder_einschlafen_aus == 15 &&
-              d.bal.schlaf.wieder_einschlafen_an == 60,
-          "Standard: Langeweile ruht, Medizin-Ablehnung, unruhige Nacht im Nickerchen, Medizin weckt nachts, wieder einschlafen 15/60 min");
+              d.bal.schlaf.wieder_einschlafen_aus == 15 && d.bal.schlaf.wieder_einschlafen_an == 60 && d.bal.schlaf.wecken_kosten == 5 &&
+              d.bal.schlaf.wecken_spass == 3,
+          "Standard: Langeweile ruht, Medizin-Ablehnung, unruhige Nacht im Nickerchen, wieder einschlafen 15/60 min, Wecken kostet 5 Fitness und 3 Spass");
     game::Rules Rd, R0;
     game::compile(d.bal, Rd);
     game::compile(oldCfg().bal, R0);
-    check(Rd.lwPause == 1 && Rd.medRefuse == 1 && Rd.lnNap == 1 && Rd.nightMedWake == 1 && Rd.reSleepOff == 15 && Rd.reSleepOn == 60 &&
+    check(Rd.lwPause == 1 && Rd.medRefuse == 1 && Rd.lnNap == 1 && Rd.weckSpass == 3 && Rd.reSleepOff == 15 && Rd.reSleepOn == 60 &&
               Rd.betrMax == 600 && Rd.bSpass == 0,
           "Regeln mit Standardwerten");
-    check(R0.lwPause == 0 && R0.medRefuse == 0 && R0.lnNap == 0 && R0.nightMedWake == 0 && R0.reSleepOff == 0 && R0.reSleepOn == 0 &&
+    check(R0.lwPause == 0 && R0.medRefuse == 0 && R0.lnNap == 0 && R0.weckSpass == 0 && R0.reSleepOff == 0 && R0.reSleepOn == 0 &&
               R0.betrMax == 480,
           "Regeln vor dem Balancing (alte Regeln, Hoechstdauer 8 h)");
 }
@@ -1347,29 +1362,41 @@ void testNapRestless() {
     }
 }
 
-// J7: Medizin weckt im Nachtschlaf (nicht im Nickerchen).
+// J7: Medizin weckt ein schlafendes Tier, im Nachtschlaf und im Nickerchen (kostet Fitness und Spass).
 void testNightMedicine() {
-    for (int rule : {1, 0}) {
-        const std::string m = std::string(rule ? "weckt" : "weckt nicht") + ": ";
-        Lab L(cfgWith({{"schlaf.nacht_medizin_weckt", rule}}), 1140);
+    {
+        Lab L(SimConfig{}, 1140);
         toNightSleep(L);
         L.set(40, 100, 60, 100, 100);  // krank (Ausgangswerte HP 40, Fitness 60)
         L.step(false);
-        check(L.p.mode() == game::kNightSleep && L.p.sick() && L.p.canMedicine(), m + "krank im Nachtschlaf");
+        check(L.p.mode() == game::kNightSleep && L.p.sick() && L.p.canMedicine(), "krank im Nachtschlaf");
         L.p.fit = 60;
+        L.p.spass = 80;
         const bool woke = L.p.giveMedicine();
-        check(woke == (rule == 1) && (L.p.mode() == game::kAwake) == (rule == 1), m + "Medizin im Nachtschlaf");
-        check(L.p.fit == (rule ? 60 - L.R.weckFit : 60), m + "Fitness " + num(L.p.fit) + " (Wecken kostet)");
+        check(woke && L.p.mode() == game::kAwake, "Medizin im Nachtschlaf weckt");
+        check(L.p.fit == 60 - L.R.weckFit && L.p.spass == 80 - L.R.weckSpass, "Fitness " + num(L.p.fit) + ", Spass " + num(L.p.spass) + " (Wecken kostet)");
     }
     {
-        // Nickerchen: Medizin weckt nicht
-        Lab L(cfgWith({{"schlaf.nacht_medizin_weckt", 1}}));
+        // Nickerchen: Medizin weckt ebenfalls
+        Lab L(SimConfig{});
         for (int k = 0; k < 20 && L.p.mode() != game::kNap; k++) {
             L.set(40, 100, 30, 100, 100);
             L.step(false);
         }
         check(L.p.mode() == game::kNap && L.p.canMedicine(), "Nickerchen, krank");
-        check(!L.p.giveMedicine() && L.p.mode() == game::kNap, "Medizin im Nickerchen weckt nicht");
+        L.p.spass = 80;
+        const double fit0 = L.p.fit;
+        check(L.p.giveMedicine() && L.p.mode() == game::kAwake, "Medizin im Nickerchen weckt");
+        check(L.p.fit == fit0 - L.R.weckFit && L.p.spass == 80 - L.R.weckSpass, "Nickerchen: Fitness " + num(L.p.fit) + ", Spass " + num(L.p.spass));
+    }
+    {
+        // wach: Medizin kostet nichts (kein Wecken)
+        Lab L(SimConfig{});
+        L.set(40, 100, 100, 80, 100);
+        L.step(false);
+        check(L.p.mode() == game::kAwake && L.p.canMedicine(), "wach, krank");
+        const double fit0 = L.p.fit, sp0 = L.p.spass;
+        check(!L.p.giveMedicine() && L.p.fit == fit0 && L.p.spass == sp0, "Medizin bei wachem Tier: kein Wecken, keine Kosten");
     }
 }
 
@@ -1631,7 +1658,7 @@ void reglerCases() {
             testBoredTired);
     runCase("J4 Medizin-Ablehnung bei starkem Mangel: Grund aus aktuellen Werten, Kind pflegt das Beduerfnis", testMedicineRefuse);
     runCase("J6 Unruhige Nacht auch im Nickerchen: gedaempfter Abbau, HP-Verlust und Boden, Fitness wie im Nickerchen", testNapRestless);
-    runCase("J7 Medizin weckt im Nachtschlaf, nicht im Nickerchen", testNightMedicine);
+    runCase("J7 Medizin weckt ein schlafendes Tier (Nachtschlaf und Nickerchen), kostet Fitness und Spass", testNightMedicine);
     runCase("J7 Wiedereinschlafen nach naechtlichem Wecken: Licht aus 15 min, Licht an 60 min, Licht weckt erst wieder nach aus/an bzw. Taghell",
             testReSleep);
     runCase("J7 Kind: Kontroll-Blick mit Medizin weckt, Licht aus, Tier schlaeft 15 min danach wieder", testNightMedicineKid);

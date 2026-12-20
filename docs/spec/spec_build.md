@@ -35,8 +35,10 @@ Windows-Randbedingungen. Präsens, datumsfrei. Die Umsetzung steht in
 - **Entwicklungsumgebung:** Windows, PowerShell 7 (die Skripte laufen auch unter
   Windows PowerShell 5.1).
 - **Serielle Logs:** Die Firmware loggt über NexLogMonitor. Der debugMonitor
-  (eigenes Projekt, Vertrag 0.6.2) ist **optional**: Er hält den COM-Port und
-  speichert die Zeilen; Build und Flash funktionieren ohne ihn. Der Boot-Marker
+  (eigenes Projekt, Vertrag 0.6.3) ist **optional**: Er hält den COM-Port und
+  speichert die Zeilen; Build und Flash funktionieren ohne ihn. Der Port ist je
+  Projekt optional fest: Der Monitor findet das Board des Projekts an jedem COM-Port
+  (Port-Wächter), `dbgmon init` braucht keinen Port. Der Boot-Marker
   der Firmware trägt die Projekt-`id` (`#NEXLOG BOOT reason=… project=<id>`), damit
   der Monitor das Board nach jedem Start diesem Projekt zuordnet; die `id` kommt
   beim Bauen aus `.dbgmon.json` (Repo-Regel `dbgmon_project`, s. u.).

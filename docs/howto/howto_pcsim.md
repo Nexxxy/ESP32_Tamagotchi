@@ -45,7 +45,7 @@ Pixel; `pixelcheck` vergleicht immer mit dem Bild, das zum selben Wert gebaut wu
 | P | Pause (nur Fenster) |
 | `.` | Einzelschritt von 50 ms bei Pause |
 | F12 | Screenshot in den `--out`-Ordner |
-| Zeilen im Konsolenfenster | wie am seriellen Anschluss: `>R`, `>L+R 5s`, `time`, `help` … |
+| Zeilen im Konsolenfenster | wie am seriellen Anschluss: `>R`, `>L+R 5s`, `time`, `room kitchen`, `help` … |
 
 `--no-console` schaltet das Lesen von stdin ab. Das Zurücksetzen des Tieres braucht
 L und R etwa 5 s gehalten (Konsole: `>L+R 5s`).
@@ -85,8 +85,12 @@ Zeiten sind Zahlen mit `s` oder `ms` (`2s`, `0.5s`, `300ms`; ohne Einheit Sekund
 
 Vorlagen: `tools/pcsim/scripts/smoke.txt` (Start, Ei-Auswahl, Zimmer, Zurücksetzen,
 Konsolenbefehl, Display-aus-Schlaf und Wecken) und `tools/pcsim/scripts/poc4.txt` (Pflege mit
-den Tasten: Einzeldruck beim Loslassen, Ablehnungen mit Symbol, Ergebnis-Bilder, Licht im Ei,
-Blick je Druck; Kopf des Skripts nennt die Szenen).
+den Tasten: Einzeldruck beim Loslassen, Ablehnungen mit Symbol, Ergebnisse samt Weg in das Zimmer
+der Aktion, Licht im Ei und am Mittag, schlafendes Tier, Blick je Druck; Kopf des Skripts nennt die
+Szenen). `tools/pcsim/scripts/rooms.txt` schickt das Tier mit dem Befehl `room` durch alle
+Zimmer (`Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`): jedes Zimmer von `Home`
+aus und zurück, Wege von Zimmer zu Zimmer, ein unterbrochener Weg, die Nacht, ein Ergebnis des
+Spiels bei gesetztem Zimmer und die Rückkehr mit `room auto`.
 
 Beim Schreiben von Skripten:
 
@@ -98,6 +102,11 @@ Beim Schreiben von Skripten:
   eines L+R-Griffs gehört wegen der Entprellung noch zum Griff; nach dem Griff kurz warten.
 - Ein Einzeldruck (`press`, `hold` einer Taste) zählt beim Loslassen, ein Griff mit zwei
   Tasten (`hold L+R`) ergibt kein `L` und kein `R` ([[spec_state_machine#Halte-Erkenner]]).
+- Ein Weg des Tieres in ein Zimmer hat keine feste Dauer (einige Sekunden): `expect log … within 15s`
+  statt einer festen Wartezeit; die Ergebnis-Zeit (5 s bzw. 2 s) beginnt erst bei
+  `game: arrived current_room=<zimmer>`. Der Befehl `room <name>` schickt das Tier unabhängig vom
+  Spiel in ein Zimmer, `room auto` gibt die Entscheidung dem Spiel zurück
+  ([[arch_firmware#Konsole]]).
 - `shot` schreibt relative Namen in den `--out`-Ordner, Standard `_build/pcsim/shots`.
 - `set` setzt in der Firmware (und damit im PC-Simulator) nur Zustandswerte des Tieres (`hp`,
   `satt`, `fit`, `spass`, `hyg`, `rng`, `seed`), keine Balancing-Parameter.

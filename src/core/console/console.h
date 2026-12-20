@@ -151,7 +151,6 @@ enum class Refusal : uint8_t {
     MedicineDeficit,  // Medicine: a strong deficit (cause in ActResult::cause, game::Cause) blocks it
     MedicineNotSick,  // Medicine: not sick
     MedicineActive,   // Medicine: the healing buff still works
-    LightStillDay,    // LightOff: the lamp is on, but the time is outside the window "lamp off"
     LightAlreadyOff,  // LightOff: the lamp is off already
     LightAlreadyOn,   // LightOn: the lamp is on already
     AlreadyInDaycare, // DaycareIn
@@ -160,11 +159,14 @@ enum class Refusal : uint8_t {
 };
 
 // Result of Console::act(). done = the action took effect; else reason says why not. woke: the pet was asleep and
-// the action woke it. cause: game::Cause for MedicineDeficit, else -1.
+// the action woke it (also a refused feed, cake, bath, play or medicine does: the awake pet then shakes its head).
+// asleep: the pet was asleep when the action came (after it, woke tells whether it still is: asleep && !woke). cause:
+// game::Cause for MedicineDeficit, else -1.
 struct ActResult {
     bool done = false;
     Refusal reason = Refusal::None;
     bool woke = false;
+    bool asleep = false;
     int8_t cause = -1;
 };
 

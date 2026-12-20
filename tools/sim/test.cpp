@@ -24,12 +24,18 @@
 // Exit-Code 0 = alles gruen, 1 = mindestens ein Fehler.
 //
 // Eingefrorene Hashes (Kennzahlen aller drei Profile, Seed 1, 100 Laeufe):
-//   neutrale Werte Normal 100/100/100  e6e70833   (= alte simulation.schwierigkeit 100)
-//   neutrale Werte Schwer 110/110/110  0a9e12ad
-//   neutrale Werte Ultra 125/125/125   7155121c
-//   Standardwerte (Stufe Normal)       f2e48005   (egg time 2-4 min; before 4aad6d0b with 15-30 min)
-//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: 110aadf2 / e809b221 / 6b36f116 (before 75c912bf / 0d6b1d47 / c8205975)
-// The neutral values pin the egg time to 15-30 min (neutralCfg), so their hashes did not change.
+//   neutrale Werte Normal 100/100/100  be32dc85   (= alte simulation.schwierigkeit 100)
+//   neutrale Werte Schwer 110/110/110  0112da9b
+//   neutrale Werte Ultra 125/125/125   fcf4bf72
+//   Standardwerte (Stufe Normal)       92eb579e   (egg time 2-4 min; before 4aad6d0b with 15-30 min)
+//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: c4e18029 / bdb86942 / e850fecb (before 75c912bf / 0d6b1d47 / c8205975)
+// The neutral values pin the egg time to 15-30 min (neutralCfg).
+// Refrozen after the sleep rules (light is a room state, cleaning never wakes, medicine always wakes, waking costs fun): all seven
+// hashes changed; before e6e70833 / 0a9e12ad / 7155121c / f2e48005 / 110aadf2 e809b221 6b36f116 (the light window moved into the kid
+// model without changing a hash; the care rules changed them).
+// Refrozen again after "an executed cleaning wakes a sleeping pet" (Pet::clean wakes like bath; a refused cleaning still does not): all
+// seven hashes and the fingerprints of the profiles active and normal changed (lazy unchanged); before d4cf6041 / e5fa2874 / 911bf772 /
+// 28bf6d4c / cd93934c c587e412 af9f31bc.
 
 #include <chrono>
 #include <cmath>
@@ -107,7 +113,7 @@ void setPreBalancing(SimConfig& c) {
                                                   {"hp.langeweile_muede_pause", 0},
                                                   {"hp.medizin_ablehnen", 0},
                                                   {"schlaf.unruhig_nickerchen", 0},
-                                                  {"schlaf.nacht_medizin_weckt", 0},
+                                                  {"schlaf.wecken_spass", 0},
                                                   {"schlaf.wieder_einschlafen_aus", 0},
                                                   {"schlaf.wieder_einschlafen_an", 0},
                                                   {"schwierigkeit.normal.abbau", 100},
@@ -353,10 +359,14 @@ void testNeutralNormal() {
     // und Schmutz je Haeufchen (S8: Standardwerte der Haeufchen-Regeln, nicht neutralisiert) sowie
     // beim Bugfix der Heil-Buff-Dauer (N1: wirkt genau hp.medizin_dauer Minuten statt eine Minute
     // weniger; kein Regler, darum auch in den neutralen Werten; vorher abd0b2f4)
-    const Fp fp[] = {{0, 17.0158, 59.9156, 10.6488, 46.86}, {75, 8.7261, 34.6832, 9.3975, 15.5565}, {100, 1.6229, 9.5157, 4.677, 4.422}};
+    // refrozen after the sleep rules (see the head of the file); before {0, 17.0158, 59.9156, 10.6488, 46.86}, {75, 8.7261, 34.6832,
+    // 9.3975, 15.5565}, {100, 1.6229, 9.5157, 4.677, 4.422}
+    // refrozen after "an executed cleaning wakes" (see the head of the file); before {0, 17.0158, 60.2441, 10.6906, 46.8124},
+    // {75, 8.6742, 35.7057, 9.5508, 15.615}, {100, 1.6178, 9.4779, 4.6422, 4.4114}
+    const Fp fp[] = {{0, 17.0158, 59.9012, 10.6512, 46.7741}, {79, 8.2458, 35.3972, 9.5643, 15.5943}, {100, 1.6178, 9.4779, 4.6422, 4.4114}};
     checkFingerprint(r.levels[0], fp, "Neutral Normal");
     const std::string h = sim::summaryHash(r.levels[0]);
-    check(h == "e6e70833", "Neutral Normal: Hash " + h + ", soll e6e70833");
+    check(h == "be32dc85", "Neutral Normal: Hash " + h + ", soll be32dc85");
 }
 
 void testNeutralLevels() {
@@ -368,8 +378,11 @@ void testNeutralLevels() {
         bool hasFp;
     };
     // seit dem Bugfix der Heil-Buff-Dauer (N1) neu eingefroren; vorher d1c1d548 / 89eefcfc
-    const L ls[] = {{"schwer", 1, 110, "0a9e12ad", true}, {"ultra", 2, 125, "7155121c", false}};
-    const Fp schwer[] = {{0, 17.0158, 60.5138, 11.0729, 46.8306}, {90, 6.6814, 35.8006, 10.0072, 15.5395}, {100, 1.3184, 9.1539, 4.9491, 4.435}};
+    // refrozen after the sleep rules (see the head of the file); before 0a9e12ad / 7155121c
+    // refrozen after "an executed cleaning wakes" (see the head of the file); before e5fa2874 / 911bf772 and {0, 17.0158, 60.6962,
+    // 11.1247, 46.8335}, {89, 7.1452, 36.0339, 9.9452, 15.4809}, {100, 1.3184, 9.169, 4.949, 4.4426}
+    const L ls[] = {{"schwer", 1, 110, "0112da9b", true}, {"ultra", 2, 125, "fcf4bf72", false}};
+    const Fp schwer[] = {{0, 17.0158, 60.4009, 11.0529, 46.8759}, {86, 7.5364, 35.7774, 9.8854, 15.5786}, {100, 1.3184, 9.169, 4.949, 4.4426}};
     for (const L& l : ls) {
         SimConfig c = neutralCfg();
         sim::setNum(c, "schwierigkeit.stufe", l.level);
@@ -392,7 +405,8 @@ void testDefaultHashes() {
         // defaults; before 4aad6d0b and 75c912bf/0d6b1d47/c8205975 with 15-30 min).
         const sim::JobResult r = run(SimConfig{});
         const std::string h = sim::summaryHash(r.levels[0]);
-        check(h == "f2e48005", "Standardwerte: Hash " + h + ", soll f2e48005");
+        // refrozen after "an executed cleaning wakes" (see the head of the file); before 28bf6d4c
+        check(h == "92eb579e", "Standardwerte: Hash " + h + ", soll 92eb579e");
     }
     {
         SimConfig c;
@@ -400,7 +414,8 @@ void testDefaultHashes() {
         sim::setNum(c, "simulation.laeufe", 20);
         sim::setNum(c, "simulation.seed", 7);
         const sim::JobResult r = run(c);
-        const char* const want[] = {"110aadf2", "e809b221", "6b36f116"};  // default values, egg time 2-4 min
+        // default values, egg time 2-4 min, sleep rules, executed cleaning wakes (before cd93934c / c587e412 / af9f31bc)
+        const char* const want[] = {"c4e18029", "bdb86942", "e850fecb"};
         check(r.all && r.levels.size() == 3, "Alle: drei Stufen");
         for (size_t l = 0; l < r.levels.size() && l < 3; l++) {
             const std::string h = sim::summaryHash(r.levels[l]);
@@ -421,9 +436,9 @@ int main() {
     runCase("Zahlformat: String(x) und toFixed wie im JS", testFormat);
     runCase("Schema: eindeutige Pfade, Standardwerte im Bereich und auf Schrittweite", testSchema);
     configCases();
-    runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash e6e70833", testNeutralNormal);
-    runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (0a9e12ad) und Ultra 125/125/125 (7155121c)", testNeutralLevels);
-    runCase("Standardwerte: Hash f2e48005; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
+    runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash be32dc85", testNeutralNormal);
+    runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (0112da9b) und Ultra 125/125/125 (fcf4bf72)", testNeutralLevels);
+    runCase("Standardwerte: Hash 92eb579e; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
     ruleCases();
     reglerCases();
     consoleCases();

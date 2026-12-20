@@ -65,10 +65,12 @@ noch stdio.
   eine Aktion ausgeführt wird: Es prüft die Ablehnung (`Refusal`: kein Leben, noch keine
   Spielminute, tot, Ei – dort sind nur die Lampen-Aktionen erlaubt –, dann die Regeln der
   Aktion) und führt sie aus, ohne eine Antwortzeile zu schreiben (`ActResult`: ausgeführt,
-  Grund, geweckt, Ursache). `cmdAct` baut daraus die Antworttexte des Protokolls; die
+  Grund, geweckt, schlief, Ursache; ein schlafendes Tier weckt jede Ablehnung von Füttern,
+  Kuchen, Baden, Spielen und Medizin sowie eine ausgeführte Reinigung (`Pet::clean`, bei
+  `CleanAll` nur die erste), nicht aber die Ablehnung der Reinigung). `cmdAct` baut daraus die Antworttexte des Protokolls; die
   Firmware ruft dieselbe Funktion für ihre Tasten auf ([[arch_spielablauf#Aktionen mit den Tasten]]).
-  Neben den Menü-Aktionen kennt `act` `licht_an` (jederzeit
-  bei ausgeschaltetem Licht) und `licht_aus`, auch im Ei; `abholen` prüft die Mindestdauer
+  Neben den Menü-Aktionen kennt `act` `licht_an` und `licht_aus` (jederzeit, je nach
+  Lampenzustand), auch im Ei; `abholen` prüft die Mindestdauer
   der Betreuung und antwortet davor mit einem Fehler. Die Buchstaben von `kann`
   bilden `Pet::can…()` ab; `E` (Licht an), `H` (Abholen möglich) und `R` (Spielen
   wäre ruhig) kommen zu den übrigen hinzu. `M` (Medizin) fehlt, solange
@@ -102,7 +104,9 @@ das Tier mit der Schnittstelle von `game::Pet`:
 
 Dieselbe Kind-Logik läuft so in beiden Fällen, nur die Tier-Anbindung wechselt.
 
-Zwei Rituale des Kind-Modells betreffen das Licht:
+Das Kind schaltet das Licht abends nur im Fenster `schlaf.licht_aus_ab` bis
+`schlaf.taghell_ab` aus (`KidRules::lightWin`); das Tier selbst lässt es jederzeit
+zu. Zwei weitere Rituale betreffen das Licht:
 
 - **Morgen-Licht:** Beim ersten Blick des Tages (nicht nachts) schaltet das Kind
   das Licht an, wenn es aus ist, mit der Wahrscheinlichkeit `licht_morgen`
@@ -123,7 +127,7 @@ Weitere Regeln des Kind-Modells:
 
 - **Medizin und Ablehnung:** Ist das Tier krank, versucht das Kind beim Blick
   die Medizin (außer mit der Vergessens-Wahrscheinlichkeit für Medizin). Geht
-  sie, weckt sie im Nachtschlaf; lehnt das Tier sie ab
+  sie, weckt sie ein schlafendes Tier; lehnt das Tier sie ab
   (`Pet::medicineBlockedBy()`, [[spec_pflege_sim#Langeweile bei Müdigkeit und Medizin-Ablehnung]]),
   kümmert sich das Kind um das gezeigte Bedürfnis (Baden, Füttern oder Spielen,
   auch nachts bzw. bei respektiertem Schlaf, ohne zu vergessen und

@@ -15,8 +15,8 @@ Konzept nicht, sondern den Parameter-Pfad aus `tools/sim/schema/params.json`
 ## Zusammenfassung
 
 Durch ein Fenster im Hintergrund sieht der Spieler tagsüber die Sonne, nachts
-den Mond. Ab `schlaf.licht_aus_ab` kann er das Licht ausschalten; dann schläft
-das Tier nach wenigen Minuten ein. Der Nachtschlaf ist bis
+den Mond. Das Licht im Zimmer kann der Spieler jederzeit ein- und ausschalten;
+schaltet er es nachts aus, schläft das Tier nach wenigen Minuten ein. Der Nachtschlaf ist bis
 `schlaf.schonzeit_bis` Schonzeit. Morgens weckt das Licht, spätestens das
 Tageslicht ab `schlaf.taghell_ab`, ein ausgeschlafenes Tier. Tagsüber macht ein
 müdes Tier ein Nickerchen, wenn man es lässt. Bleibt das Licht nachts an, wird
@@ -29,24 +29,30 @@ und altert nicht.
 
 | Zeit | Fenster | Licht |
 |---|---|---|
-| von `schlaf.schonzeit_bis` bis `schlaf.schonzeit_ab` | Sonne | ausschalten nur bis `schlaf.taghell_ab` möglich; ab spätestens `schlaf.taghell_ab` taghell |
-| von `schlaf.schonzeit_ab` bis `schlaf.schonzeit_bis` | Mond | ausschalten möglich (ab `schlaf.licht_aus_ab`) |
+| von `schlaf.schonzeit_bis` bis `schlaf.schonzeit_ab` | Sonne | ab `schlaf.taghell_ab` taghell, die Lampe geht von selbst an; das Tier schläft bei Licht aus nicht ein |
+| von `schlaf.schonzeit_ab` bis `schlaf.schonzeit_bis` | Mond | bei Licht aus schläft das Tier ein |
 
 Das Spiel kennt die echte Uhrzeit; das Gerät behält sie auch im
 ausgeschalteten Zustand ([[konzept_spiel#Rahmenbedingungen]]).
 
 ## Das Licht
 
-Im Zimmer steht eine Lampe. **Einschalten kann der Spieler sie jederzeit**,
-auch nachts. **Ausschalten ist immer eine Handlung des Spielers**, und zwar
-ab `schlaf.licht_aus_ab` bis zum Taghell (`schlaf.taghell_ab`), nicht nur bis
-zum Ende der Schonzeit (`schlaf.schonzeit_bis`): Wer beim Nachschauen nicht auf
-die Uhr achtet, kann das Licht auch kurz nach dem Ende der Schonzeit noch
-ausmachen.
+In `Home` steht eine Lampe. Das Licht ist ein **Zustand von `Home`**: Der
+Spieler kann es **jederzeit ein- und ausschalten**, am Tag, in der Nacht, im Ei
+und auch, wenn das Tier schläft; das Tier entscheidet das nicht und lehnt es nie
+ab, und das Ausschalten weckt es nicht. Eine Wirkung hat das Licht nur **auf das
+Tier**: Es schläft nur nachts bei ausgeschaltetem Licht ein, und eingeschaltetes
+Licht weckt es ([[#Schlafen und Aufwachen]]).
 
-Ab dem Taghell ist es hell genug: Die Lampe wird nicht mehr gebraucht und geht
-von selbst aus, und das Tageslicht zählt wie eingeschaltetes Licht. Abends
-brennt sie wieder, bis der Spieler sie ausschaltet.
+Wann das Kind abends das Licht ausmacht, ist eine Eigenschaft des Spielers, nicht
+des Tieres: In der Simulation schaltet das simulierte Kind es ab
+`schlaf.licht_aus_ab` bis zum Taghell (`schlaf.taghell_ab`) aus, nicht nur bis
+zum Ende der Schonzeit (`schlaf.schonzeit_bis`); das Fenster gilt nicht für das
+Spiel am Gerät.
+
+Ab dem Taghell ist es hell genug: Die Lampe geht von selbst an, und das
+Tageslicht zählt wie eingeschaltetes Licht. Abends brennt sie wieder, bis der
+Spieler sie ausschaltet.
 
 ## Schlafen und Aufwachen
 
@@ -75,11 +81,15 @@ schläft weiter.
 
 ### Aktionen in der Nacht
 
-Nachts kann das Kind alles tun, aber jede Aktion weckt das schlafende Tier,
-auch die Medizin (`schlaf.nacht_medizin_weckt`); das Wecken kostet etwas
-Fitness (`schlaf.wecken_kosten`). Nur **Licht an** weckt es nicht, weil es der
-Kontroll-Blick ist. Das Tier wacht nachts nicht von selbst auf, weil es etwas
-braucht: Es ruft nie. Ein nachts geweckte Tier schläft in der Schonzeit von
+Nachts kann das Kind alles tun. Füttern, Kuchen, Baden, Spielen und Medizin
+wecken das schlafende Tier, auch wenn das Tier die Aktion ablehnt; es schüttelt
+dann wach den Kopf, mit dem Symbol des Grundes ([[konzept_spiel_bedienung#Ablehnungen]]).
+Das Wecken kostet etwas Fitness (`schlaf.wecken_kosten`) und etwas Spaß
+(`schlaf.wecken_spass`). **Sauber machen** weckt das Tier, wenn es ausgeführt
+wird (dieselben Kosten; das Tier geht dafür nach `Utility`); eine abgelehnte
+Reinigung (kein Häufchen) weckt es nicht und zeigt nichts. Auch **Licht an** und **Licht aus** wecken es nicht,
+weil es der Kontroll-Blick ist. Das Tier wacht nachts nicht von selbst auf,
+weil es etwas braucht: Es ruft nie. Ein nachts geweckte Tier schläft in der Schonzeit von
 selbst wieder ein, die Nacht stellt sich also von allein wieder her:
 
 - **Bei Licht aus** `schlaf.wieder_einschlafen_aus` Minuten nach dem
@@ -156,9 +166,11 @@ dass das Licht ausgeht. Im Nickerchen holt es Fitness auf
 (`schlaf.fitness_nickerchen`) und wacht von selbst wieder auf, wenn es
 ausgeschlafen ist (Fitness ab `schlaf.nickerchen_bis`).
 
-Aktionen wie Füttern, Baden, Sauber machen oder Spielen wecken es; weil es
-geweckt wurde, verliert es etwas Fitness (`schlaf.wecken_kosten`). Medizin
-weckt ein Nickerchen nicht.
+Dieselben Regeln wie in der Nacht ([[#Aktionen in der Nacht]]): Füttern,
+Kuchen, Baden, Spielen und Medizin wecken es, auch wenn sie abgelehnt werden;
+Sauber machen weckt es nur, wenn es ausgeführt wird. Weil es geweckt wurde, verliert es etwas Fitness
+(`schlaf.wecken_kosten`) und Spaß (`schlaf.wecken_spass`); ein müdes Tier
+schläft dann bald wieder ein.
 
 Das Nickerchen ist keine Schonzeit; die übrigen Werte sinken normal weiter.
 Es hängt nur von der Fitness ab: Auch ein krankes, müdes Tier macht ein

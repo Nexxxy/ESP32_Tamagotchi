@@ -67,7 +67,7 @@ Reihenfolge:
 | `hygiene` | Häufchen (Abstand und Streuung, Verzögerung nach der Mahlzeit, Obergrenze `haeufchen_max`, Schmutz je Häufchen `haeufchen_abbau`, Toleranz), Wirkung von Sauber machen und Baden, Schwellen (s. u.) |
 | `hp` | Schwellen für Mängel und Krankheit, HP-Verlust je Mangel und Stunde, mittlere Zone, Erholung, Langeweile bei Müdigkeit, Heil-Buff mit Modus und Ablehnung, Zufallskrankheit (s. u.) |
 | `aktionen` | Voraussetzungen und Wirkung von Füttern (Fisch/Knochen, Kuchen) und Spielen, ruhiges Spiel unter der HP-Grenze (s. u.) |
-| `schlaf` | Schonzeit mit Spaß-Abbau und Häufchen, Licht, Einschlafen und Aufwachen, Medizin und Wieder-Einschlafen in der Nacht, Nickerchen; verschachtelt die Gruppe `unruhig` (unruhige Nacht, s. u.) |
+| `schlaf` | Schonzeit mit Spaß-Abbau und Häufchen, Licht, Einschlafen und Aufwachen, Wecken und Wieder-Einschlafen in der Nacht, Nickerchen; verschachtelt die Gruppe `unruhig` (unruhige Nacht, s. u.) |
 | `betreuung` | Mindest- und Höchstdauer, Modus, Abbau, Untergrenzen für Satt, Fitness und Spaß (s. u.) |
 | `allein` | Allein-Schutz: `ab`, `hp_verlust`, `hp_boden`, `max_pro_tag` (s. u.) |
 | `start` | Startwerte nach dem Schlüpfen: HP, Satt, Fitness, Spaß, Hygiene |
@@ -188,15 +188,22 @@ normalen Fitness-Kosten.
 | `haeufchen_nacht_max` | Im Schlaf der Schonzeit erscheint ein fälliges Häufchen nur, wenn weniger als so viele liegen; sonst bleibt es weg, und die Häufchen-Uhr startet neu wie an der Grenze `hygiene.haeufchen_max`. 0 = aus |
 | `schonzeit_haeufchen` | 0 = wie am Tag: liegende Häufchen kosten gedämpft Hygiene, und ihre Liegezeit bis zum HP-Verlust (`hygiene.haeufchen_toleranz`) läuft weiter. 1 = ruhen: sie kosten im Schlaf der Schonzeit keine Hygiene, und diese Minuten zählen nicht zur Liegezeit |
 
-### Medizin und Wieder-Einschlafen in der Nacht
+### Wecken und Wieder-Einschlafen in der Nacht
 
-Jede Pflege-Aktion weckt ein schlafendes Tier (Kosten `schlaf.wecken_kosten`
-Fitness); Licht an weckt nicht sofort. Ein aus dem Nachtschlaf geweckte Tier
-schläft in der Schonzeit von selbst wieder ein.
+Füttern, Kuchen, Baden, Spielen und Medizin wecken ein schlafendes Tier
+(Nickerchen und Nachtschlaf), auch wenn die Aktion abgelehnt wird (die
+Konsole weckt vor der Ablehnung, `ActResult::woke`). Sauber machen weckt es
+nur, wenn es ausgeführt wird (`Pet::clean` ruft `wake()` wie Baden); bei „alles
+sauber machen“ (`CleanAll`) weckt und kostet nur die erste Reinigung, weil das
+Tier danach wach ist. Eine abgelehnte Reinigung (kein Häufchen) weckt nicht und
+kostet nichts. Licht an und aus wecken nicht sofort. Das Wecken kostet Fitness
+und Spaß. Ein aus dem Nachtschlaf geweckte Tier schläft in der Schonzeit von
+selbst wieder ein.
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `nacht_medizin_weckt` | 0 = weckt nicht: Medizin weckt nie. 1 = weckt: Medizin weckt ein Tier im Nachtschlaf wie jede Pflege-Aktion; im Nickerchen weckt sie nicht |
+| `wecken_kosten` | Fitness, die das Wecken eines schlafenden Tieres kostet (nicht unter 0) |
+| `wecken_spass` | Spaß, den das Wecken zusätzlich kostet (nicht unter 0); gilt für jedes Wecken, auch für abgelehnte Aktionen |
 | `wieder_einschlafen_aus` | Minuten bei ausgeschaltetem Licht, nach denen ein nachts geweckte Tier von selbst wieder einschläft, gerechnet ab dem Ausschalten bzw. der letzten Aktion (das Spätere zählt). 0 = keine Sonderregel: wie `einschlafen`, gerechnet ab dem Ausschalten |
 | `wieder_einschlafen_an` | dasselbe bei brennendem Licht, gerechnet ab der letzten Aktion; 0 = das Tier bleibt wach. Danach weckt das Licht das Tier nicht (auch nicht nach `aufwachen_licht`), bis das Licht aus- und wieder angeschaltet wird oder `taghell_ab` erreicht ist; ab dann zählt das Licht neu |
 | `unruhig_nickerchen` | 0 = nur wach: Die unruhige Nacht gilt nur für ein waches Tier. 1 = auch im Nickerchen: Sie gilt auch, solange das Tier im Fenster der unruhigen Nacht ein Nickerchen macht; die Fitness steigt dabei wie im Nickerchen |
@@ -208,9 +215,14 @@ schläft in der Schonzeit von selbst wieder ein.
   Pflege. Es weckt nicht sofort: Ein schlafendes Tier wacht erst auf, wenn
   seine Fitness über `aufwachen_fitness` liegt und das Licht länger als
   `aufwachen_licht` Minuten brennt, auch in der Schonzeit.
-- **Licht aus** geht von `licht_aus_ab` bis `taghell_ab` (das Fenster darf über
-  Mitternacht gehen). Einschlafen kann das Tier nur in der Schonzeit; Licht aus
-  nach deren Ende lässt es nicht einschlafen.
+- **Licht aus** geht jederzeit, solange die Lampe an ist (`Pet::canLightOff()`):
+  Das Licht ist ein Zustand des Zimmers, das Tier lehnt es nie ab, und es weckt
+  ein schlafendes Tier nicht. Einschlafen kann das Tier nur in der Schonzeit bei
+  Licht aus; Licht aus nach deren Ende lässt es nicht einschlafen.
+- **`licht_aus_ab`** (Anzeigename „Spieler schaltet Licht aus ab“) und
+  `taghell_ab` bilden ein Fenster (darf über Mitternacht gehen), in dem das
+  **simulierte Kind** abends das Licht ausschaltet (`KidRules::lightWin`); für
+  das Tier und die Tasten gilt es nicht.
 - **Im Ei** ist die Lampe schaltbar wie sonst (die Konsole nimmt `act licht`,
   `licht_aus` und `licht_an` im Ei an, alle anderen Aktionen lehnt sie ab); das Ei
   merkt nichts, nach dem Schlupf wirkt der Lampenzustand auf das Tier. Um

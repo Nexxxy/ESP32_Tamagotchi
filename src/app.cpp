@@ -64,8 +64,9 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   "idle"     one-shot, kIdleTimeoutMs after the last press or serial line: Event::IdleTimeout -> screen DisplayOff
 //   "gameminute"  one-shot (src/gameplay), at the next whole game minute: advances the core, plans itself anew. Runs also
 //              in menu and status view; not in the sleep (the catch-up does it after the wake); none at speed 0
-//   "overlay"  one-shot (src/gameplay), 2.1 s after a stage change (hatching, evolution), 5 s after eating, bath and medicine, 2 s
-//              after a refusal (result picture): the picture ends
+//   "overlay"  one-shot (src/gameplay), 2.1 s after a stage change (hatching, evolution); the result of an action (eating, bath,
+//              medicine, playing, cleaning: 5 s, refusal: 2 s) starts its time only when the pet has arrived in the room of the
+//              action (see "Rooms"): the picture ends and the pet goes home
 //   "frame"    one-shot that re-arms itself after every step with visu::nextTickMs() (only with a display and not while the
 //              display is off): advances the picture by the real elapsed time; kickFrame() sets it to 0 after every change
 //              of what visu shows (set.../show.../invalidate), so the next step comes at once
@@ -86,15 +87,31 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   game: window -> night                    the window changed (day/night by the game clock, else by the local time)
 //   game: catch-up 35.2 s, 36 min -> CAT_BABY_NORMAL (PET_NORMAL)   after the light sleep, always
 //   power: sleep (idle 20 s), power: wake after 35.2 s (uart)
-//   alive #n screen=ROOM pet=CAT_BABY_NORMAL min=.. clock=.. speed=.. hp=.. satt=.. fit=.. spass=.. hyg=.. poo=.. frames=..
-//   (the values after pet= only while a life runs; further "game: poo=", "game: lamp=", "game: speed=" from src/gameplay)
+//   Diagnostics of the dark display after a light sleep (pin levels bl/rst/dc/cs, see display::formatPins()):
+//   display: sleep pins bl=1 rst=1 dc=0 cs=1 bl_out=1, power: pins after sleep <pins> (button/uart wake only),
+//   display: wake slept_ms=137900 pins <pins>, display: check pins <pins> since_wake_ms=1000 (one-shot "wakecheck", 1 s after the wake)
+//   Register diagnostics (display::formatRegs()/formatSpi(), formats in src/hal/display.h), each next to a pins line:
+//   display: init|sleep|wake|check regs <pad registers>, display: init|sleep|wake|check spi3 <SPI3 state>,
+//   power: regs after sleep <pad registers>, power: spi after sleep <SPI3 state>; the serial command "disp" (src/commands)
+//   alive #n screen=ROOM pet=CAT_BABY_NORMAL min=.. clock=.. speed=.. hp=.. satt=.. fit=.. spass=.. hyg=.. poo=.. current_room=home
+//     shown_room=home in_transit=0 frames=..
+//   (the values from min= to current_room= only while a life runs; shown_room= is the room visu draws; further "game: poo=",
+//   "game: lamp=", "game: speed=", "game: current_room=<room>", "game: arrived current_room=<room>" from src/gameplay)
+//
+// Rooms: while the result of an action runs, the pet is in the room of that action (current_room of src/gameplay: Playroom, Kitchen,
+// Utility, Bathroom, Sickroom, else Home). applyState() hands current_room to visu::setRoom() (screens room and result), visu walks the
+// pet there and back (also while the menu or the status view is shown). A result starts its time when the pet has arrived: frameTick()
+// reports it after visu::tick() (gameplay::petArrived()) as soon as visu is not in transit and draws current_room; without frames (no
+// display, display off) or with the command "room" at once. The heaps lie in Home only: a change of them goes to visu when Home is no
+// longer drawn (while the pet is on its way to Utility), so they are seen when the pet leaves and gone when it comes back.
 //
 // The game time (src/gameplay) is real time x factor and runs on in light sleep (the esp_timer time does); the wake from the
 // sleep catches the core up (gameplay::catchUp()) before the wake event.
 //
 // Display off: IdleTimeout -> screen DisplayOff -> "frame" and "idle" stop, display.sleep(), and run() sleeps in a loop
 // (power::lightSleep() until a waking timer is due). A wake by a button or the serial port: catch-up, the machine goes to
-// the room (Event::Wake), display.wake(), whole picture again, "frame" and "idle" start; the press that woke the device
+// the room (Event::Wake), display.wake() (backlight stays off), whole picture again, "frame" and "idle" start, the first frame turns
+// the backlight on ("display: picture on after_wake_ms=<ms>"); the press that woke the device
 // does nothing else (buttons::swallowPress()). A wake by a timer runs the due timers and sleeps again.
 
 constexpr uint32_t kResetHoldMs = 5000;  // L+R held this long resets the pet (at its end)
@@ -126,6 +143,10 @@ input::HoldDetector g_hold(buttons::mask(buttons::Button::L) | buttons::mask(but
 sched::Handle g_idleTimer = sched::kInvalidHandle;
 sched::Handle g_frameTimer = sched::kInvalidHandle;
 uint64_t g_sleepStartUs = 0;   // esp_time of the start of the sleep (display off)
+sched::Handle g_wakeCheckTimer = sched::kInvalidHandle;  // diagnostics: pin levels of the panel after the wake
+uint64_t g_wakeAtUs = 0;       // esp_time of the wake of the display
+bool g_backlightPending = false;  // the display woke with the backlight off; the first frame after the wake turns it on
+constexpr uint32_t kWakeCheckMs = 1000;
 
 struct Visu {
     bool on = false;                         // visu is bound to the display
@@ -137,6 +158,12 @@ struct Visu {
 
 Visu g_visu;
 unsigned long g_aliveCount = 0;
+bool g_debugRoomSet = false;                 // the command "room" overrides current_room of the game
+pet::Room g_debugRoom = pet::Room::Home;
+bool g_pooPending = false;                   // the heaps changed but visu has not been told yet (see flushPoo())
+
+// Frames run: visu is bound to the display and the display is on (the timer "frame" runs). Without frames nothing can wait for a tick.
+bool framesRunning() { return g_visu.on && g_ui.screen() != ui::Screen::DisplayOff; }
 
 // Something visu shows has changed (set.../show.../invalidate): the next frame step is due at once, not after the wait that
 // visu::nextTickMs() gave. Only while the frame timer runs (display on); 0 ms fires in the next run().
@@ -151,6 +178,52 @@ visu::Species toVisu(pet::Species species) {
         case pet::Species::Owl: return visu::Species::Owl;
     }
     return visu::Species::Cat;
+}
+
+// pet::Room has the names and the order of visu::Room.
+static_assert(static_cast<int>(pet::Room::Playroom) == static_cast<int>(visu::Room::Playroom) &&
+                  static_cast<int>(pet::Room::Kitchen) == static_cast<int>(visu::Room::Kitchen) &&
+                  static_cast<int>(pet::Room::Home) == static_cast<int>(visu::Room::Home) &&
+                  static_cast<int>(pet::Room::Utility) == static_cast<int>(visu::Room::Utility) &&
+                  static_cast<int>(pet::Room::Bathroom) == static_cast<int>(visu::Room::Bathroom) &&
+                  static_cast<int>(pet::Room::Sickroom) == static_cast<int>(visu::Room::Sickroom),
+              "pet::Room and visu::Room must stay in step");
+
+visu::Room toVisu(pet::Room room) {
+    switch (room) {
+        case pet::Room::Playroom: return visu::Room::Playroom;
+        case pet::Room::Kitchen: return visu::Room::Kitchen;
+        case pet::Room::Home: return visu::Room::Home;
+        case pet::Room::Utility: return visu::Room::Utility;
+        case pet::Room::Bathroom: return visu::Room::Bathroom;
+        case pet::Room::Sickroom: return visu::Room::Sickroom;
+    }
+    return visu::Room::Home;
+}
+
+// The room the pet is to be shown in: the room of the command "room" if one is set, else current_room of the game.
+pet::Room wantedRoom() { return g_debugRoomSet ? g_debugRoom : gameplay::currentRoom(); }
+
+// The heaps lie in Home only: while the pet is on its way out of Home for an action (current_room is another room, visu still draws
+// Home), visu is not told about changed heaps, so the player sees the heaps when the pet leaves and none when it comes back (AD2).
+bool pooHeldBack() { return framesRunning() && wantedRoom() != pet::Room::Home && visu::room() == visu::Room::Home; }
+
+// Hands the heaps of the game to visu once they may be shown (see pooHeldBack()); without frames at once.
+void flushPoo() {
+    if (!g_pooPending || !g_visu.on || pooHeldBack()) return;
+    g_pooPending = false;
+    const int heaps = gameplay::poopCount();
+    visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo));
+    kickFrame();
+    Log::debug << "game: poo to visu=" << heaps << " shown_room=" << gameplay::roomName(static_cast<pet::Room>(visu::room())) << Log::endd;
+}
+
+// A result waits for the pet to arrive in its room, which visu reports with its frames (frameTick()). Without frames (no display, display
+// off) or with the command "room" nothing walks: the pet counts as arrived at once, so a result cannot hang. Also hands over heaps that no
+// longer have to wait. Call after every change of what is shown.
+void settleArrival() {
+    if (gameplay::waitingForArrival() && (!framesRunning() || g_debugRoomSet)) gameplay::petArrived();
+    flushPoo();
 }
 
 // Seeds of the three individuals (the same as in the former room demo).
@@ -204,7 +277,8 @@ visu::StatusView statusView() {
 }
 
 // Hands the state of the machine to visu: the egg screen of the selected egg, the action menu entry, the status
-// view or the room with the picture of the pet (nothing while the display is off). Debug text: the screen name or
+// view or the room with the picture of the pet in current_room (nothing while the display is off). In the menu and the status view
+// the room is not touched: a walk goes on there (visu advances it in every view). Debug text: the screen name or
 // the picture name. Called after every change of the machine and of the pet (the status view is live).
 void applyState() {
     if (!g_visu.on) return;
@@ -235,6 +309,7 @@ void applyState() {
     const uint64_t c0 = platform::cpuUs();
     visu::setPet(toVisu(species), seedOf(species));
     logComputeTime("visu::setPet", c0);
+    visu::setRoom(toVisu(wantedRoom()));  // the room of the action while its result runs, else Home; visu walks the pet there
     visu::setFacing(visu::Facing::Right);
     if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
     visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal, None removes it
@@ -335,6 +410,18 @@ void frameTick(void*) {
     const uint32_t dtMs = static_cast<uint32_t>((t0 - g_visu.lastFrameUs) / 1000);
     g_visu.lastFrameUs += static_cast<uint64_t>(dtMs) * 1000;  // keep the sub-millisecond rest
     if (visu::tick(dtMs)) ++g_visu.frames;
+    // The walk of the pet: the heaps go to visu once Home is no longer drawn, and a result whose time waits for the pet starts when the
+    // pet has arrived in its room (visu is not on its way any more and draws the room the game wants; with the command "room" at once).
+    flushPoo();
+    if (gameplay::waitingForArrival() && (g_debugRoomSet || (!visu::inTransit() && visu::room() == toVisu(gameplay::currentRoom())))) {
+        gameplay::petArrived();
+    }
+    if (g_backlightPending) {
+        // First frame after the wake (the whole picture was rendered and queued): the backlight on once it has been sent.
+        g_backlightPending = false;
+        g_display.backlightOnWhenSent();
+        Log::info << "display: picture on after_wake_ms=" << ul((timeNowUs() - g_wakeAtUs) / 1000) << Log::endd;
+    }
     const uint32_t us = static_cast<uint32_t>(platform::cpuUs() - c0);
     if (us > g_visu.frameMaxUs) g_visu.frameMaxUs = us;
     // One-shot: the next step when visu needs it (a set.../show... call before that kicks the timer, see kickFrame()).
@@ -356,23 +443,57 @@ void stopFrameTimer() {
     g_frameTimer = sched::kInvalidHandle;
 }
 
+// Diagnostics of the dark display after a light sleep: the pin levels of the panel about 1 s after the wake (one-shot "wakecheck").
+void onWakeCheck(void*) {
+    char pins[64];
+    display::formatPins(pins, sizeof(pins));
+    Log::info << "display: check pins " << pins << " since_wake_ms=" << ul((timeNowUs() - g_wakeAtUs) / 1000) << Log::endd;
+    char regs[288];
+    char spi[96];
+    display::formatRegs(regs, sizeof(regs));
+    display::formatSpi(spi, sizeof(spi));
+    Log::info << "display: check regs " << regs << Log::endd;
+    Log::info << "display: check " << spi << Log::endd;
+    g_wakeCheckTimer = sched::kInvalidHandle;
+}
+
+void startWakeCheck() {
+    g_wakeAtUs = timeNowUs();
+    g_sched.cancel(g_wakeCheckTimer);
+    sched::Options opt;
+    opt.name = "wakecheck";
+    opt.wakes = false;
+    g_wakeCheckTimer = g_sched.after(kWakeCheckMs, &onWakeCheck, nullptr, opt);
+}
+
 // The machine went to DisplayOff: stop the idle time and the frames, switch the display off. run() sleeps from here on.
 void enterSleep() {
     g_sched.cancel(g_idleTimer);
     g_idleTimer = sched::kInvalidHandle;
+    g_sched.cancel(g_wakeCheckTimer);
+    g_wakeCheckTimer = sched::kInvalidHandle;
+    g_backlightPending = false;  // a sleep before the first frame: the display sleeps with the backlight off anyway
     stopFrameTimer();
+    // No frames from here on: a walk stands still, so the pet counts as arrived (a running result goes on) and the heaps go to visu.
+    gameplay::petArrived();
+    flushPoo();
     Log::info << "power: sleep (idle " << APP_IDLE_TIMEOUT_S << " s)" << Log::endd;
     g_sleepStartUs = timeNowUs();
     g_display.sleep();
 }
 
-// The machine left DisplayOff: display on, the whole picture anew (the controller kept the old one, the scene must not
-// rely on it), frames and idle time start.
+// The machine left DisplayOff: display on, the whole picture anew (the hardware reset of the controller in wake() lost the old
+// one), frames and idle time start. The backlight stays off until the first frame has been rendered and sent (frameTick()),
+// so no black screen and no picture being built strip by strip is visible; without visu there is no frame, it goes on at once.
 void leaveSleep() {
     g_display.wake();
+    startWakeCheck();
     if (g_visu.on) {
+        g_backlightPending = true;
         visu::invalidate();
         startFrameTimer();
+    } else {
+        g_display.backlightOnWhenSent();
     }
     armIdle();
 }
@@ -414,6 +535,7 @@ void handleEvent(ui::Event event, bool isPress) {
         }
     }
     showState();
+    settleArrival();
 }
 
 // What gameplay tells the app (picture, lamp, heaps and status values changed; a life started by a console command).
@@ -425,15 +547,17 @@ public:
         if (g_visu.on) {
             if ((changes & gameplay::kLamp) != 0) visu::setLamp(gameplay::lampOn());
             if ((changes & gameplay::kPoo) != 0) {
-                const int heaps = gameplay::poopCount();
-                visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo));
+                // The heaps may have to wait until the pet has left Home (cleaning); this runs before applyState() has sent the pet away,
+                // so the room to compare with is the one the game now wants (current_room).
+                g_pooPending = true;
+                flushPoo();
             }
-            if ((changes & (gameplay::kLamp | gameplay::kPoo)) != 0) kickFrame();
+            if ((changes & gameplay::kLamp) != 0) kickFrame();
         }
-        // The picture shows in the room, the values in the status view (the other screens show neither).
+        // The picture and the room show in the room, the values in the status view (the other screens show neither).
         const ui::Screen screen = g_ui.screen();
         const bool roomShown = screen == ui::Screen::Room || screen == ui::Screen::Result;
-        if (((changes & (gameplay::kPicture | gameplay::kSymbol)) != 0 && roomShown) ||
+        if (((changes & (gameplay::kPicture | gameplay::kSymbol | gameplay::kRoom)) != 0 && roomShown) ||
             ((changes & gameplay::kStatus) != 0 && screen == ui::Screen::Status)) {
             showState();
         }
@@ -450,6 +574,17 @@ GameHooks g_gameHooks;
 //   "power: wake after 35.2 s (uart)"   the time since the start of the sleep and the cause
 void sleepStep() {
     const power::WakeCause cause = power::lightSleep(g_sched.nextWakeMs(true));
+    if (cause != power::WakeCause::Timer) {  // diagnostics: the pins before anything touches the display
+        char pins[64];
+        display::formatPins(pins, sizeof(pins));
+        Log::info << "power: pins after sleep " << pins << Log::endd;
+        char regs[288];
+        char spi[96];
+        display::formatRegs(regs, sizeof(regs));
+        display::formatSpi(spi, sizeof(spi));
+        Log::info << "power: regs after sleep " << regs << Log::endd;
+        Log::info << "power: spi after sleep " << spi << Log::endd;
+    }
     char secs[16];
     formatSeconds(secs, sizeof(secs), (timeNowUs() - g_sleepStartUs) / 1000);
     Log::info << "power: wake after " << secs << " s (" << power::wakeCauseName(cause) << ")" << Log::endd;
@@ -511,8 +646,8 @@ const char* gameValues(char* out, size_t size) {
     }
     char hhmm[8];
     gameplay::formatClock(hhmm, in.clock);
-    std::snprintf(out, size, " min=%ld clock=%s speed=%lu hp=%d satt=%d fit=%d spass=%d hyg=%d poo=%d", static_cast<long>(in.minute), hhmm,
-                  ul(in.speed), in.hp, in.satt, in.fit, in.spass, in.hyg, in.poo);
+    std::snprintf(out, size, " min=%ld clock=%s speed=%lu hp=%d satt=%d fit=%d spass=%d hyg=%d poo=%d current_room=%s", static_cast<long>(in.minute),
+                  hhmm, ul(in.speed), in.hp, in.satt, in.fit, in.spass, in.hyg, in.poo, gameplay::roomName(gameplay::currentRoom()));
     return out;
 }
 
@@ -522,7 +657,7 @@ void aliveTick(void*) {
     const unsigned long heap = ul(platform::freeHeap());
     timekeeping::TimeText t;
     timekeeping::describe(t);
-    char game[112];
+    char game[160];
     gameValues(game, sizeof(game));
     if (!g_visu.on) {
         Log::info << "alive #" << g_aliveCount++ << " visu=off screen=" << g_ui.screenName() << " pet=" << petImageName() << game
@@ -531,6 +666,7 @@ void aliveTick(void*) {
     }
     updateSky();
     Log::info << "alive #" << g_aliveCount++ << " screen=" << g_ui.screenName() << " pet=" << petImageName() << game
+              << " shown_room=" << gameplay::roomName(shownRoom()) << " in_transit=" << (shownInTransit() ? 1 : 0)
               << " frames=" << ul(g_visu.frames) << " max_frame_us=" << ul(g_visu.frameMaxUs)
               << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
     g_visu.frames = 0;
@@ -561,7 +697,38 @@ sched::Scheduler& scheduler() { return g_sched; }
 
 bool displayReady() { return g_display.ready(); }
 
+display::Display& displayDevice() { return g_display; }
+
+void redrawAll() {
+    if (!g_visu.on || g_ui.screen() == ui::Screen::DisplayOff) return;
+    visu::invalidate();
+    kickFrame();
+}
+
 void noteActivity() { resetIdle(); }
+
+void setDebugRoom(pet::Room room) {
+    g_debugRoomSet = true;
+    g_debugRoom = room;
+    showState();
+    settleArrival();
+}
+
+void clearDebugRoom() {
+    g_debugRoomSet = false;
+    showState();
+    settleArrival();
+}
+
+bool debugRoom(pet::Room& room) {
+    if (!g_debugRoomSet) return false;
+    room = g_debugRoom;
+    return true;
+}
+
+pet::Room shownRoom() { return g_visu.on ? static_cast<pet::Room>(visu::room()) : pet::Room::Home; }
+
+bool shownInTransit() { return g_visu.on && visu::inTransit(); }
 
 void boot() {
     platform::serialBegin(APP_SERIAL_BAUD);

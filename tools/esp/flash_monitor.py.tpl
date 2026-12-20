@@ -70,7 +70,8 @@ des Boards und bietet eine REST-API. Direkt vor esptool:
        Projekt wiederholen, nur per Port, mit Hinweis auf "dbgmon init".
      - Jeder andere Fehler (keine Verbindung, Timeout, HTTP >= 400, kein JSON,
        unbrauchbare URL) heisst "kein Monitor": Hinweiszeile, weiter wie ohne Hook.
-     - "released": false (kein Projekt traegt den Port ein): Hinweiszeile, sonst nichts.
+     - "released": false (der Port hat keine Verbindung: kein Projekt legt ihn fest, kein
+       Board dort gefunden): Hinweiszeile, sonst nichts.
      - Strg+C waehrend der Freigabe: nicht flashen, Exit EXIT_ABORTED (130).
   c. Nur nach "released": true: Port und Projekt-id der Antwort merken. POST
      /api/mark?project=<id> "flash start", esptool, POST /api/mark?project=<id>
@@ -573,8 +574,8 @@ def dbgmon_probe_project(url, project):
             return dbgmon_request(url, "GET", path), None
         except DbgmonHttpError as exc:
             if project is not None and exc.status == 404:
-                note = "Projekt %s (%s) ist dem Monitor unbekannt ('dbgmon init --port COMn' " \
-                       "macht es bekannt)" % (project["name"], project["id"])
+                note = "Projekt %s (%s) ist dem Monitor unbekannt ('dbgmon init' macht es bekannt; " \
+                       "optional '--port COMn' legt einen festen Port fest)" % (project["name"], project["id"])
                 return dbgmon_request(url, "GET", "/api/handshake"), note
             raise
     except DbgmonError as exc:
@@ -587,22 +588,31 @@ def dbgmon_board_lines(project_info, flash_port, force, prefix, via="release"):
     """Zeilen zum Board des Projekts (Handshake-Feld project.board) fuer --dry-run und den
     Monitor-Modus. flash_port ist der Port des Flashs (Modus flash) oder None (Modus
     monitor); prefix steht vor jeder Zeile (ohne say-Praefix); via nennt die Anfrage, die
-    bei einem fremden Board mit 409 device_owned scheitern wuerde (release bzw. flash)."""
+    bei einem fremden Board mit 409 device_owned scheitern wuerde (release bzw. flash).
+    project.port ist der wirksame Port des Projekts (fester Port oder der Port, an dem der
+    Monitor das Board gefunden hat); project.port_pinned sagt, welcher von beiden."""
     lines = []
     if not isinstance(project_info, dict):
         return lines
     name = project_info.get("name") or "?"
     state = project_info.get("state") or "?"
     mon_port = project_info.get("port")
+    pinned = project_info.get("port_pinned")
+    if mon_port and pinned is True:
+        port_text = "%s (fest)" % mon_port
+    elif mon_port and pinned is False:
+        port_text = "%s (gefunden)" % mon_port
+    else:
+        port_text = mon_port or "(keiner)"
     lines.append("%sProjekt %s im Monitor: Zustand %s, Port %s"
-                 % (prefix, name, state, mon_port or "(keiner)"))
+                 % (prefix, name, state, port_text))
     board = project_info.get("board")
     owner = project_info.get("board_owner")
     owner_name = owner.get("name") if isinstance(owner, dict) else None
     who = owner_name or "einem anderen Projekt"
     scope = ""
     if flash_port and mon_port and str(mon_port).strip().upper() != flash_port.upper():
-        scope = " (bezieht sich auf den Port %s des Projekts, nicht auf %s)" % (mon_port, flash_port)
+        scope = " (bezieht sich auf den wirksamen Port %s des Projekts, nicht auf %s)" % (mon_port, flash_port)
     if board == "own":
         lines.append("%sBoard am Port gehoert diesem Projekt%s" % (prefix, scope))
     elif board == "other" and flash_port is None:
@@ -620,6 +630,13 @@ def dbgmon_board_lines(project_info, flash_port, force, prefix, via="release"):
     elif board == "unknown":
         lines.append("%sBoard am Port ist noch niemandem zugeordnet; der Flash wuerde es diesem "
                      "Projekt zuordnen%s" % (prefix, scope))
+    elif board is None and not mon_port:
+        # Since 0.6.3: no pinned port AND no board of the project connected (state no_port).
+        tail = ("; der Flash nutzt den angegebenen Port %s" % flash_port) if flash_port else \
+               " (Board anstecken, der Monitor findet es an jedem Port; oder einen festen Port setzen: " \
+               "'dbgmon project set %s --port COMn')" % name
+        lines.append("%sKein wirksamer Port: kein fester Port und gerade kein Board des Projekts verbunden%s"
+                     % (prefix, tail))
     return lines
 
 
@@ -830,7 +847,8 @@ def dbgmon_release(url, port, project, force):
         say("debugMonitor: kein Monitor unter %s (%s) - flashe ohne Port-Freigabe." % (url, exc))
         return None
     if not released:
-        say("debugMonitor: kein Projekt im Monitor traegt Port %s ein - nichts freigegeben." % port)
+        say("debugMonitor: Port %s hat im Monitor keine Verbindung (kein Projekt legt ihn fest und kein Board "
+            "ist dort gefunden) - nichts freigegeben." % port)
         return None
     rel_port = answer.get("port")
     if not isinstance(rel_port, str) or not rel_port.strip():

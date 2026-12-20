@@ -18,6 +18,21 @@ Stage stageOf(int coreStage) {
 
 }  // namespace
 
+Room roomOf(Overlay overlay) {
+    switch (overlay) {
+        case Overlay::Eating: return Room::Kitchen;
+        case Overlay::Bath: return Room::Bathroom;
+        case Overlay::Medicine: return Room::Sickroom;
+        case Overlay::Play: return Room::Playroom;
+        case Overlay::Clean: return Room::Utility;
+        case Overlay::None:
+        case Overlay::Hatching:
+        case Overlay::Evolution:
+        case Overlay::Refuse: break;
+    }
+    return Room::Home;
+}
+
 Look lookOf(const tama::game::Pet& core, Overlay overlay) {
     using namespace tama::game;
     const Stage stage = stageOf(core.stage());
@@ -31,7 +46,8 @@ Look lookOf(const tama::game::Pet& core, Overlay overlay) {
     if (core.stage() == 0) return {Stage::Egg, State::Egg};
     // 5. evolution
     if (overlay == Overlay::Evolution) return {stage, State::Evolution};
-    // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened)
+    // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened); Play and Clean
+    // have none (only their room, see roomOf()): they fall through to the normal priority
     if (overlay == Overlay::Eating) return {stage, State::Eating};
     if (overlay == Overlay::Bath) return {stage, State::Bath};
     if (overlay == Overlay::Medicine) return {stage, State::Medicine};

@@ -57,7 +57,9 @@ möglich. Das Menü ist versteckt: Es gibt keinen sichtbaren Eintrag dafür.
 
 ## Zimmer
 
-Der Hauptbildschirm ([[konzept_spiel#Präsentation]]). Ei-Phase, Schlaf und
+Der Hauptbildschirm ([[konzept_spiel#Präsentation]]). Er zeigt das Tier in
+`current_room`: meist `Home`, während eines Ergebnisses das Zimmer der Aktion
+([[#Ergebnis und Ausgang]]). Ei-Phase, Schlaf und
 Nickerchen sind Varianten des Zimmers, keine eigenen Screens. Die Tasten
 wirken in jeder Variante gleich (Tabelle). Das gilt auch für das volle
 Aktionsmenü im Ei: Ein Ei pflegt man nicht, darum lehnt es dort jede
@@ -79,7 +81,7 @@ frisst …); welcher bei mehreren Gründen zu sehen ist, regelt der Vorrang in
 |---|---|
 | L | Status-Ansicht: vier Balken für HP, Satt, Fitness und Spaß, je mit Icon und Prozent und mit Marken an den Zonen-Grenzen: starker Mangel (`hp.verhungern_unter`, `hp.langeweile_unter`) und leichter Mangel (`hp.mittel_unter`); ist das Tier krank, steht das Thermometer darunter. Hygiene hat keinen Balken, der Schmutz ist am Tier zu sehen ([[konzept_spiel_grafik#Menüs]]). Jede Taste führt zurück ins Zimmer |
 | M | öffnet das Aktionsmenü, Auswahl steht auf „Spielen“ |
-| R | Licht an/aus umschalten; einschalten geht jederzeit, ausschalten von `schlaf.licht_aus_ab` bis `schlaf.taghell_ab` ([[konzept_spiel_tag#Das Licht]]) |
+| R | Licht an/aus umschalten, jederzeit (Tag, Nacht, Ei, schlafendes Tier); es gibt keine Ablehnung und kein Ergebnis-Bild ([[konzept_spiel_tag#Das Licht]]) |
 
 ## Aktionsmenü
 
@@ -119,34 +121,58 @@ sich zuerst darum und bietet die Pille danach noch einmal an
 Jede Ablehnung sieht gleich aus: Das Tier schüttelt den Kopf und zeigt ein
 kleines Symbol für den Grund. So lernt das Kind die Regeln am Spiel selbst und
 muss nicht raten, warum etwas nicht geht. Beispiele: ein voller Bauch für
-„satt“, Zzz für „zu müde“, die Sonne für „noch Tag“ beim Licht, eine Uhr mit
-der Restzeit beim Abholen vor der Mindestdauer, ein Kreuz für „geht noch
-nicht“ (jede Aktion im Ei). Bei der Medizin ist das Symbol das fehlende
+„satt“, Zzz für „zu müde“, eine Uhr mit der Restzeit beim Abholen vor der
+Mindestdauer, ein Kreuz für „geht noch nicht“ (jede Aktion im Ei). Das Licht
+lehnt nie ab: Es lässt sich jederzeit ein- und ausschalten
+([[konzept_spiel_tag#Das Licht]]). Bei der Medizin ist das Symbol das fehlende
 Bedürfnis (Hunger, Langeweile, Schmutz), eine Uhr, solange die letzte Pille
 noch wirkt; einem gesunden Tier gibt man keine Pille: nur Kopfschütteln, kein
 Symbol.
 
+**Schläft das Tier**, kann es kein „Nein“ zeigen, ohne wach zu sein: Füttern,
+Kuchen, Baden, Spielen und Medizin wecken es, auch wenn sie abgelehnt werden;
+das wache Tier schüttelt dann den Kopf mit dem Symbol wie gewohnt. Das Wecken
+kostet Fitness und Spaß (`schlaf.wecken_kosten`, `schlaf.wecken_spass`). **Sauber
+machen** weckt das Tier nur, wenn es ausgeführt wird (dieselben Kosten): Ein
+schlafendes Tier kann nicht nach `Utility` gehen. Gibt es nichts zu reinigen,
+bleibt die Ablehnung stumm, das Tier schläft weiter, weder Kopfschütteln noch
+Symbol noch Ergebnis-Bild ([[konzept_spiel_tag#Aktionen in der Nacht]]).
+
 ### Ergebnis und Ausgang
 
-Eine Aktion wirkt sofort beim Auswählen; ein Ergebnis-Bild zeigt danach, was
-geschah: Fressen, Baden und die Pille etwa 5 s, eine Ablehnung (Kopfschütteln
-mit Symbol) etwa 2 s. Spielen und Sauber machen zeigen vorerst kein Bild
-([[#Platzhalter „coming soon“]]). Solange das Ergebnis-Bild steht, tun die
-Tasten nichts (auch L und R zusammen nicht): Das Kind soll das Ergebnis sehen,
-statt es wegzudrücken. Danach geht es zurück ins Zimmer, nicht ins Menü. Das
-Zimmer zeigt sofort, was die Aktion bewirkt hat (nach einer reichlichen
-Mahlzeit kein Hunger mehr; reicht eine kleine Portion nicht, bleibt das Tier
-hungrig und will noch einmal gefüttert werden); M öffnet das Aktionsmenü bei
-Bedarf wieder. Schlüpft das Tier oder entwickelt es sich gerade, ersetzt
-dieses Bild das Ergebnis-Bild.
+Eine Aktion wirkt sofort beim Auswählen. Danach geht das Tier in das Zimmer
+der Aktion: Spielen in den `Playroom`, Füttern in die `Kitchen`, Sauber machen
+in den `Utility`, Baden in den `Bathroom`, Medizin in den `Sickroom`. Es läuft
+aus dem Bild, das Zimmer wechselt, es kommt herein. Erst **ab der Ankunft**
+läuft das Ergebnis-Bild, 5 s für alle fünf Aktionen, wie lange der Weg auch
+dauert (langsame Arten und Babys laufen länger): Das Kind soll das Ergebnis
+sehen und wartet dafür. Fressen, Baden und die Pille haben ihr Pflege-Bild;
+bei Spielen und Sauber machen zeigt das Tier im Zimmer seinen normalen Zustand
+([[konzept_spiel_grafik#Welcher Zustand zu sehen ist]]). Beim Sauber machen
+sind die Häufchen weg, wenn das Tier zurückkommt. Eine Ablehnung (Kopfschütteln
+mit Symbol) bleibt in `Home` und dauert etwa 2 s; das Licht (R) zeigt nie ein
+Bild.
+
+Solange das Ergebnis-Bild steht, auch auf dem Hinweg, tun die Tasten nichts
+(auch L und R zusammen nicht): Das Kind soll das Ergebnis sehen, statt es
+wegzudrücken. Danach geht es zurück auf den Screen Zimmer, nicht ins Menü, und
+das Tier läuft nach `Home`. Auf dem Heimweg wirken die Tasten schon wieder;
+wählt das Kind eine neue Aktion, geht das Tier nach der Ankunft in `Home` weiter
+in deren Zimmer. Nach dem Heimweg zeigt `Home`, was die Aktion bewirkt hat (nach
+einer reichlichen Mahlzeit kein Hunger mehr; reicht eine kleine Portion nicht,
+bleibt das Tier hungrig und will noch einmal gefüttert werden); unterwegs läuft
+das Tier nur und zeigt keinen Zustand. M öffnet das Aktionsmenü bei Bedarf
+wieder. Schlüpft das Tier oder entwickelt es sich gerade, ersetzt dieses Bild
+das Ergebnis-Bild, und das Tier ist sofort wieder in `Home`.
 
 ### Platzhalter „coming soon“
 
 Bis die Minispiele feststehen, gibt es für Spielen, Baden, Sauber machen und
 Medizin kein Minispiel: Die Aktion wirkt sofort und gelingt. Spielen zählt als
-voll gelungen, Sauber machen entfernt alle Häufchen auf einmal; beide gehen
-ohne Bild sofort zurück ins Zimmer. Baden und Medizin zeigen ihr Pflege-Bild
-(Baden, Pille) als Ergebnis-Bild. Ein eigenes „coming soon“ erscheint nicht.
+voll gelungen, Sauber machen entfernt alle Häufchen auf einmal. Alle vier
+zeigen ihr Ergebnis im Zimmer der Aktion ([[#Ergebnis und Ausgang]]); Baden und
+Medizin mit ihrem Pflege-Bild (Baden, Pille), Spielen und Sauber machen ohne
+eigenes Bild. Ein eigenes „coming soon“ erscheint nicht.
 Lehnt das Tier ab, gilt die Ablehnung unverändert (Kopfschütteln und Symbol).
 
 ## Futter-Menü

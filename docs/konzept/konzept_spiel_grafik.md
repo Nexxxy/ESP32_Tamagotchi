@@ -153,6 +153,16 @@ Der Hauptbildschirm und seine Varianten
 ([[konzept_spiel_bedienung#Zimmer]], [[konzept_spiel_tag]]). Code-Name:
 `ROOM_<TEIL>`.
 
+Es gibt sechs Zimmer, in der Reihenfolge des Aktionsmenüs: `Playroom`,
+`Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`. Das Tier lebt in `Home`
+und geht für das Ergebnis einer Aktion in deren Zimmer und zurück
+([[konzept_spiel_bedienung#Ergebnis und Ausgang]]): Es läuft aus dem Bild, das
+Zimmer wechselt, es kommt herein (die Zimmer dazwischen werden nicht gezeigt).
+Ei, Schlupf, Entwicklung, Engel und Geist laufen nicht, sie sind sofort in
+`Home`. Die Teile unten (Fenster, Lampe, Sterne, Häufchen) gehören nur zu
+`Home`; die anderen Zimmer haben ihre Einrichtung samt Lampe im Bild. Die Nacht
+dunkelt jedes Zimmer ab.
+
 - **Hintergrund**
   - `ROOM_BACKGROUND` [S] [P] — Wand, Boden, Platz für Tier und Häufchen.
   - **Dunkelheit** — das Zimmer bei Licht aus in der Nacht. Vorschlag: eine
@@ -188,8 +198,11 @@ erscheinen. Code-Name: `ICON_<NAME>`.
   - `ICON_TIRED` (Zzz) — Spielen, weil zu müde.
   - `ICON_WEAK` — Kuchen, weil zu schwach; Spielen nur ruhig.
   - `ICON_CLEAN` — Baden, weil schon sauber.
-  - `ICON_NO_POO` — Sauber machen ohne Häufchen.
-  - `ICON_STILL_DAY` (Sonne) — Licht aus außerhalb der erlaubten Zeit.
+  - `ICON_NO_POO` — Sauber machen ohne Häufchen (nicht bei einem schlafenden
+    Tier: dort bleibt die Ablehnung stumm,
+    [[konzept_spiel_bedienung#Ablehnungen]]).
+  - `ICON_STILL_DAY` (Sonne) — Bild liegt vor, ist aber keinem Grund
+    zugeordnet: Das Licht lehnt nie ab ([[konzept_spiel_tag#Das Licht]]).
   - `ICON_CLOCK` mit Restzeit — Abholen vor der Mindestdauer
     ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]); die Restzeit als
     Text (s. [[#Schrift]]).

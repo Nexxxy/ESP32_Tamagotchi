@@ -113,16 +113,49 @@ Für den Light Sleep des Geräts ([[arch_spielablauf#Ruhezustand und Light Sleep
 HAL das Panel ab und wieder an:
 
 - **`sleep()`:** Licht aus, Display aus (`DISPOFF`), dann das Panel in seinen Schlafmodus
-  (`SLPIN`); das Panel-RAM behält das Bild. Der Befehl wartet, bis die noch eingereihten
-  Übertragungen fertig sind; der Aufrufer hält den Timer „frame“ vor dem Aufruf an. Es folgen
-  die Wartezeit des ST7789 nach `SLPIN` und die Log-Zeile `display: sleep`. Ohne
-  Initialisierung oder im Schlaf tut der Aufruf nichts.
-- **`wake()`:** hält die Mindestzeit zwischen `SLPIN` und `SLPOUT` ein (120 ms), sendet
-  `SLPOUT`, wartet die Zeit, die der Controller danach braucht (120 ms), schaltet das
-  Display und das Licht an und loggt `display: wake`. Der Aufrufer zeichnet danach das ganze
-  Bild neu (`visu::invalidate()`). Im Wachzustand tut der Aufruf nichts.
+  (`SLPIN`). Der Befehl wartet, bis die noch eingereihten Übertragungen fertig sind; der
+  Aufrufer hält den Timer „frame“ vor dem Aufruf an. Es folgen die Wartezeit des ST7789 nach
+  `SLPIN` (5 ms), das Lösen des Bits „CS keep active“ der SPI3-Peripherie (`esp_lcd` lässt es
+  nach einem Befehl ohne Parameter gesetzt) und das Parken des Chip-Select-Pins (GPIO 5): Er
+  wird zum gewöhnlichen GPIO-Ausgang auf HIGH, denn die gesperrte SPI-Peripherie ließe ihn
+  im Light Sleep auf LOW und das gewählte Panel läse Rauschen auf SCK/MOSI als Befehle. Zu
+  Beginn schreibt `sleep()` die Pin-Pegel und die Register ins Log (`display: sleep pins …`, `regs`, `spi3`).
+  Ohne Initialisierung oder im Schlaf tut der Aufruf nichts.
+- **`wake()`:** kein `SLPOUT` allein, sondern Hardware-Reset des Panels (solange CS noch auf
+  HIGH geparkt ist), das Bit „CS keep active“ lösen, CS an die Peripherie zurückgeben und das
+  Panel vollständig neu aufsetzen (Init-Folge, Invertierung, Drehung, Gap, Display an), dann
+  den Bildschirm schwarz löschen. **Das Licht bleibt aus:** Das Panel-RAM ist nach dem Reset
+  leer, der Nutzer soll das Bild nicht entstehen sehen. Der Aufrufer zeichnet das ganze Bild neu
+  (`visu::invalidate()`) und schaltet das Licht nach dem ersten vollständigen Bild mit
+  `backlightOnWhenSent()` ein (wartet, bis beide DMA-Puffer wieder frei sind, also das letzte
+  Strip beim Panel angekommen ist). `display: wake slept_ms=… ka=… panel=ok|failed pins …
+  took_ms=…` steht im Log. Im Wachzustand tut der Aufruf nichts.
 - **`asleep()`** meldet den Zustand. Solange das Panel schläft, liefert `acquire()`
   `nullptr`: Es wird nichts gesendet, die Szene zeichnet beim nächsten Mal alles.
+
+### Diagnose des dunklen Displays
+
+Die HAL kann ihren Zustand lesen, um ein dunkles Display nach dem Light Sleep einzugrenzen
+(`display::formatPins`, `formatRegs`, `formatSpi` in `src/hal/display.h`; der PC-Simulator liefert feste
+Werte bzw. `n/a`):
+
+- **Pins:** Pegel von Licht, Reset, DC und CS (`bl=… rst=… dc=… cs=…`, dazu `bl_out`, das Ausgangsregister
+  des Lichts). Dafür schaltet die HAL den Eingangspuffer der Pins ein, sonst ließe sich der Pegel eines
+  Ausgangs nicht lesen.
+- **Pad-Register:** je Pin (Licht 15, SCK 18, MOSI 23, CS 5, DC 2, RST 4) das IO_MUX-Register,
+  die Funktionswahl, die Ausgangswahl der GPIO-Matrix und das Ausgangs-Enable; `drift=` nennt die
+  Pins, die vom Schnappschuss abweichen, den `init()` nach dem Hochfahren nimmt.
+- **SPI3:** Takt-Freigabe, Reset-Bit und die Register `SPI_CLOCK`, `SPI_USER`, `SPI_PIN`, `SPI_CMD`.
+
+Die Firmware loggt sie bei `init()`, `sleep()`, `wake()`, beim Wecken aus dem Light Sleep
+(`power: pins/regs/spi after sleep`) und eine Sekunde nach dem Wecken (`display: check …`, Timer
+`wakecheck`, [[arch_firmware#Log-Zeilen]]). Die serielle Debug-Konsole bietet dazu den Befehl `disp`
+([[arch_firmware#Konsole]]); er braucht ein bereites Display und weckt nichts über das hinaus,
+was jede serielle Zeile weckt.
+Hinter dem Befehl stehen `Display::diagFill` (ganzer Bildschirm in einer Farbe über den rohen
+Streifen-Pfad, ohne LUXEL), `diagReinit` (Hardware-Reset, Neuaufbau, schwarz, Licht an),
+`diagBacklightDrive` (Licht-Pad wieder als gewöhnlicher Ausgang) und `diagRestoreSpiPads` (SCK und
+MOSI zurück auf die Registerwerte nach `init()`).
 
 ## DMA-Puffer
 

@@ -285,12 +285,13 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
 - **Befehle:** `help`, `info`, `fmt`, `start`/`reset` (neues Leben), `state`,
   `get`/`set` (Werte des Tieres, `rng`, `seed`, Balancing-Parameter nach
   YAML-Pfad wie `hp.erholung`, mit den Grenzen des Schemas), `act <aktion>`
-  (Aktion ohne Menü, darunter `licht_an` jederzeit bei ausgeschaltetem Licht; im Ei
+  (Aktion ohne Menü, darunter `licht_an` und `licht_aus` jederzeit; im Ei
   ist jede Aktion abgelehnt (`> err act: noch ein Ei`) außer `licht`, `licht_aus` und
   `licht_an`; `abholen` erst nach `betreuung.min_dauer`; `medizin` lehnt das Tier bei
-  starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; im
-  Nachtschlaf weckt sie mit `schlaf.nacht_medizin_weckt`, dann meldet die
-  Antwort `geweckt=1`), `time` (`time run <dauer> [until …] [draw <ab>]`,
+  starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; Füttern, Kuchen,
+  Baden, Spielen und Medizin wecken ein schlafendes Tier auch bei Ablehnung, dann
+  meldet die Antwort `geweckt=1`; eine ausgeführte Reinigung weckt ebenfalls, eine abgelehnte
+  (kein Häufchen) nicht), `time` (`time run <dauer> [until …] [draw <ab>]`,
   `time warp <dauer>`), `evt on|off` und `evt unter <wert> <schwelle>`. Die
   Tasten `B_L`, `B_M`, `B_R`, `B_LR` und `btn` kennt die Konsole, im SIL
   antwortet sie „im SIL nicht verfügbar“ (kein Menü-Modell); ein Gastgeber mit

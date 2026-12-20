@@ -13,8 +13,7 @@ namespace pet {
 
 // One-shot pictures that the app plays in REAL time: after a stage change it keeps the overlay for
 // kHatchMs / kEvolutionMs (the core has already moved on to the next stage then), after an action of the
-// player the result picture for kEatingMs / kBathMs / kMedicineMs / kRefuseMs; the mapping only applies what
-// it is given.
+// player the result for kResultMs (a refusal: kRefuseMs); the mapping only applies what it is given.
 enum class Overlay : uint8_t {
     None,
     Hatching,   // the egg has just hatched (the core is in stage 1 already): picture EggHatch
@@ -22,8 +21,18 @@ enum class Overlay : uint8_t {
     Eating,     // result of Feed: state Eating
     Bath,       // result of Bath: state Bath
     Medicine,   // result of Medicine: state Medicine
+    Play,       // result of Play: no picture of its own, the normal priority applies (the pet plays in the Playroom)
+    Clean,      // result of CleanAll: no picture of its own, the normal priority applies (the pet is in the Utility room)
     Refuse      // an action was refused: state Refuse (head shake)
 };
+
+// The rooms of the home (the same names and the same order as visu::Room, without depending on visu). The room the pet is in while a
+// result runs is current_room; Home is where it lives.
+enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
+
+// current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play -> Playroom, Clean -> Utility; every
+// other overlay (none, hatching, evolution, refusal) -> Home.
+Room roomOf(Overlay overlay);
 
 // Stage and state of the picture.
 struct Look {
@@ -38,7 +47,9 @@ struct Look {
 //   4. core stage 0 (egg)                                    -> Egg / Egg
 //   5. overlay Evolution                                     -> current stage / Evolution
 //   5b. overlay Eating, Bath, Medicine or Refuse (result of an action; the egg shows the egg, see 4) -> current stage / Eating, Bath,
-//      Medicine, Refuse (above sleeping, sick and the deficits; a hatching or an evolution has priority: it replaces the result picture)
+//      Medicine, Refuse (above sleeping, sick and the deficits; a hatching or an evolution has priority: it replaces the result picture).
+//      The overlays Play and Clean have no picture of their own: they only change the room (roomOf()), the picture follows the normal
+//      priority below (6 to 9)
 //   6. sleeping (night sleep or nap)                         -> Sleeping
 //   7. sick                                                  -> Sick
 //   8. deficit hunger, tired, dirt, bored (in this order; the core's deficitNow() rates the CURRENT values, so

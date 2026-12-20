@@ -57,7 +57,10 @@ und fragt nach (`[J]a / [s]überspringen / [a]bbrechen`; bei einem Fehler `[w]ie
    `-ForceSetup` führt sie trotzdem aus. Ist die Umgebung eines anderen Repos aktiv,
    bricht das Skript mit dem Hinweis ab, zuerst `deactivate-esp` auszuführen.
 3. Flash: Das Skript bestimmt den Port (`-Port`, sonst `ESP_PORT` aus `.env.local.ps1`,
-   sonst `ESP_PORT` der Sitzung, sonst Erkennung über die Windows-Geräteliste), macht
+   sonst `ESP_PORT` der Sitzung, sonst Erkennung über die Windows-Geräteliste, zuletzt der
+   wirksame Port des Projekts im debugMonitor: der feste oder der, an dem er das Board
+   gefunden hat; angezeigt mit `(fest)` bzw. `(gefunden)`) und übergibt ihn dem Flash-Ziel
+   als `--port`. Es macht
    immer zuerst den Trockenlauf `bz run //src:flash '--' --dry-run` (er nennt auch den
    gewählten Weg) und fragt dann `Jetzt flashen? [j/N]` (Standard: nein). Den Flash-Weg
    wählt das Flash-Ziel selbst: Kann der laufende debugMonitor flashen (Projekt bekannt,
@@ -67,13 +70,15 @@ und fragt nach (`[J]a / [s]überspringen / [a]bbrechen`; bei einem Fehler `[w]ie
    (`device_owned`) wird erkannt und nicht wiederholt; `--force-flash` nur auf
    ausdrückliche Anweisung des Nutzers.
 4. debugMonitor: Das Skript startet ihn nie und ruft weder die `dbgmon`-CLI noch den
-   Wrapper auf, sondern liest nur per REST (`GET /api/handshake` mit `version=0.6.2` und
+   Wrapper auf, sondern liest nur per REST (`GET /api/handshake` mit `version=0.6.3` und
    `project=<id aus .dbgmon.json>`, `/api/lines`, `/api/wait`). Der
    Handshake wird ausgewertet:
    - `board` = `own`: weiter; `unknown`: Hinweis (ein Flash über `bz run //src:flash`
      trägt das Board bei diesem Projekt ein; alternativ `dbgmon identify`, `assign`);
    - `board` = `other`: kein echter Flash angeboten, das Flash-Ziel würde mit Exit 5
-     verweigern; `null`: das Projekt hat im Monitor keinen Port;
+     verweigern; `null`: das Projekt hat im Monitor keinen wirksamen Port (kein fester Port
+     und kein Board des Projekts verbunden; Abhilfe: Board anstecken, der Monitor findet es an
+     jedem Port, oder der Nutzer setzt einen festen Port);
    - `spec_changed`: Hinweis, die Spec neu zu lesen und `lib check` auszuführen;
      `breaking`: die Prüfung wird übersprungen.
 5. Prüfung (nur nach echtem Flash): Das Skript wartet per `GET /api/wait` bis zu 90 s auf

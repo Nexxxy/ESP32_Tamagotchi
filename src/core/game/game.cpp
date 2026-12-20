@@ -133,8 +133,8 @@ void compile(const Balance& b, Rules& K) {
     K.napRuhe = b.schlaf.nickerchen_ruhe;
     K.napBis = b.schlaf.nickerchen_bis;
     K.weckFit = b.schlaf.wecken_kosten;
+    K.weckSpass = b.schlaf.wecken_spass;
     K.lnNap = b.schlaf.unruhig_nickerchen == 1 ? 1 : 0;
-    K.nightMedWake = b.schlaf.nacht_medizin_weckt == 1 ? 1 : 0;
     K.reSleepOff = b.schlaf.wieder_einschlafen_aus;
     K.reSleepOn = b.schlaf.wieder_einschlafen_an;
     K.betrMax = static_cast<int32_t>(js::round(b.betreuung.max_dauer * 60));
@@ -164,9 +164,6 @@ void compile(const Balance& b, Rules& K) {
     for (int32_t m = 0; m < kMinPerDay; m++) {
         const bool schon = inWindow(m, sAb, sBis);
         K.schon.set(m, schon);
-        // Licht aus: ab "Licht aus moeglich ab" bis "Taghell ab" (nicht nur bis Schonzeit-Ende);
-        // einschlafen kann das Tier trotzdem nur in der Schonzeit (Schritt 6)
-        K.lightOk.set(m, inWindow(m, lAb, K.taghell));
         K.unruhig.set(m, schon && inWindow(m, uAb, sBis));
     }
 }
@@ -196,13 +193,15 @@ void Pet::start(const Rules& rules, rng::Mulberry32& rng, int32_t startMinute) {
 
 bool Pet::wake() {
     bool woke = false;
-    if (mode_ == kNightSleep || mode_ == kNap) {
+    if (asleep()) {
         // aus dem Nachtschlaf: schlaeft in der Schonzeit von selbst wieder ein (Schritt 6)
         if (mode_ == kNightSleep) nightWoke_ = true;
         sleepLit_ = false;
         mode_ = kAwake;
         fit -= r_->weckFit;
         if (fit < 0) fit = 0;
+        spass -= r_->weckSpass;
+        if (spass < 0) spass = 0;
         woke = true;
     }
     lastAct_ = minute_;
@@ -239,8 +238,8 @@ bool Pet::deficitNow(int c) const {
 }
 
 bool Pet::giveMedicine() {
-    // Nachtschlaf: wecken wie jede Pflege-Aktion (Nickerchen nicht)
-    const bool woke = r_->nightMedWake == 1 && mode_ == kNightSleep ? wake() : false;
+    // Nickerchen und Nachtschlaf: wecken wie jede Pflege-Aktion (ein waches Tier: keine Aenderung von lastAct_ wie bisher)
+    const bool woke = asleep() ? wake() : false;
     // Heil-Buff in den Minuten-Schritten minute_+1 .. minute_+medDur (Schritt 4: i <= buffUntil_)
     buffUntil_ = minute_ + r_->medDur;
     return woke;
@@ -274,7 +273,7 @@ void Pet::removePoop(int q) {
 }
 
 bool Pet::clean(int q) {
-    const bool woke = wake();
+    const bool woke = wake();  // an executed cleaning wakes a sleeping pet like bath, feed, play and medicine (counts as an activity too)
     removePoop(q);
     hyg += r_->sauberHyg;
     // JS begrenzt Hygiene erst nach allen Haeufchen und dem Baden; die Vergleiche dazwischen

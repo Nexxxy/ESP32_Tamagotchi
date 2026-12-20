@@ -53,6 +53,10 @@ im Spiel ist, wird gelöscht.
 Schnittstelle: [[spec_visu]].
 
 - offen — Ablehnungs-Symbol „Kreuz“ (geht nicht, z. B. jede Aktion im Ei) im Stil und in der Größe der übrigen Symbole (`SymFull`, `SymNoPoop` …, 32 × 32), für `visu::showSymbol` neben dem Kopfschütteln (`PET_REFUSE`); bis dahin ein Platzhalter aus LUXEL-Elementen in `src/visu` (Game-Core-Loop PoC 4).
+- offen — Meldung „Bild fertig“ für Schlupf und Entwicklung (`PET_HATCHING`, `PET_EVOLVING`): `visu::petImageDone()` oder eine Dauer je Bild-ID; danach entfallen die aus LUXEL abgeschriebenen Dauern `kHatchMs`/`kEvolutionMs` in `src/core/pet/pet.h` (Zimmer je Aktion, AD8).
+- offen — eigenes Bild für Spielen im `Playroom` (z. B. ein `HAPPY`); bis dahin folgt das Bild bei Spielen und Sauber machen dem normalen Vorrang (Zimmer je Aktion, AD3).
+- offen — `visu::kRoomWalkMaxMs` (4500 ms) wird nicht eingehalten: langsame Arten und Babys laufen länger, `visu` bricht einen Weg erst nach 12 s ab (`kTripTimeoutMs`); entweder durchsetzen oder die Doku in [[spec_visu]] anpassen. Das Spiel hängt nicht davon ab (wartet auf die Ankunft).
+- offen, nur bei Bedarf — Sprung nach `Home` bei Display aus: heute bleibt ein Weg bei Display aus stehen und läuft danach weiter; ein sofortiger Sprung bräuchte eine neue Funktion in `visu`.
 
 ## Bugs
 

@@ -1,6 +1,7 @@
 #include "src/gameplay.h"
 
 #include <cstdio>
+#include <cstring>
 
 #include <Log/Log.h>
 
@@ -64,6 +65,8 @@ sched::Handle g_overlayTimer = sched::kInvalidHandle;
 
 bool g_running = false;                      // a life runs (the pet exists and the life has begun)
 pet::Overlay g_overlay = pet::Overlay::None;
+bool g_waitingForArrival = false;            // a result overlay is set but its time has not started: the pet is on its way to the room
+pet::Room g_room = pet::Room::Home;          // current_room as last logged and reported
 bool g_resultShown = false;                  // a result picture runs and the app knows it (act() reported picture = true)
 visu::Symbol g_symbol = visu::Symbol::None;  // the symbol of the refusal whose result picture runs
 int g_lastStage = 0;                         // stage of the core at the last refresh
@@ -135,7 +138,6 @@ const char* refusalName(tama::console::Refusal reason) {
         case Refusal::MedicineDeficit: return "medicine_deficit";
         case Refusal::MedicineNotSick: return "medicine_not_sick";
         case Refusal::MedicineActive: return "medicine_active";
-        case Refusal::LightStillDay: return "light_still_day";
         case Refusal::LightAlreadyOff: return "light_already_off";
         case Refusal::LightAlreadyOn: return "light_already_on";
         case Refusal::AlreadyInDaycare: return "already_in_daycare";
@@ -221,28 +223,31 @@ void replan() {
     g_minuteTimer = g_sched->after(delay, &onMinute, nullptr, opt);
 }
 
-// The result pictures of the actions (not hatching, evolution).
+// The results of the actions (not hatching, evolution): they run in the room of the action (pet::roomOf()) and start their time
+// when the pet has arrived there (petArrived()).
 bool isResultOverlay(pet::Overlay overlay) {
     return overlay == pet::Overlay::Eating || overlay == pet::Overlay::Bath || overlay == pet::Overlay::Medicine ||
-           overlay == pet::Overlay::Refuse;
+           overlay == pet::Overlay::Play || overlay == pet::Overlay::Clean || overlay == pet::Overlay::Refuse;
 }
 
 uint32_t overlayMs(pet::Overlay overlay) {
     switch (overlay) {
         case pet::Overlay::Hatching: return pet::kHatchMs;
         case pet::Overlay::Evolution: return pet::kEvolutionMs;
-        case pet::Overlay::Eating: return pet::kEatingMs;
-        case pet::Overlay::Bath: return pet::kBathMs;
-        case pet::Overlay::Medicine: return pet::kMedicineMs;
+        case pet::Overlay::Eating:
+        case pet::Overlay::Bath:
+        case pet::Overlay::Medicine:
+        case pet::Overlay::Play:
+        case pet::Overlay::Clean: return pet::kResultMs;
         case pet::Overlay::Refuse: return pet::kRefuseMs;
         case pet::Overlay::None: break;
     }
     return 0;
 }
 
-void startOverlay(pet::Overlay overlay) {
-    g_overlay = overlay;
-    const uint32_t ms = overlayMs(overlay);
+// Starts the time of the running overlay (the timer "overlay").
+void startOverlayTimer() {
+    const uint32_t ms = overlayMs(g_overlay);
     if (g_sched->restart(g_overlayTimer, ms)) return;
     sched::Options opt;
     opt.name = "overlay";
@@ -250,10 +255,25 @@ void startOverlay(pet::Overlay overlay) {
     g_overlayTimer = g_sched->after(ms, &onOverlay, nullptr, opt);
 }
 
+// A hatching or an evolution starts its time at once (the pet does not walk then, visu changes the room at once); the result of an
+// action waits for the arrival of the pet in its room (no timer until petArrived()).
+void startOverlay(pet::Overlay overlay) {
+    g_overlay = overlay;
+    if (isResultOverlay(overlay)) {
+        g_sched->cancel(g_overlayTimer);  // a result that replaces a running one starts waiting again
+        g_overlayTimer = sched::kInvalidHandle;
+        g_waitingForArrival = true;
+        return;
+    }
+    g_waitingForArrival = false;
+    startOverlayTimer();
+}
+
 void stopOverlay() {
     g_sched->cancel(g_overlayTimer);
     g_overlayTimer = sched::kInvalidHandle;
     g_overlay = pet::Overlay::None;
+    g_waitingForArrival = false;
 }
 
 // ---- the picture follows the core ----
@@ -317,6 +337,13 @@ void refresh() {
         changes |= kSymbol;
     }
 
+    const pet::Room room = currentRoom();
+    if (room != g_room) {
+        g_room = room;
+        changes |= kRoom;
+        Log::info << "game: current_room=" << roomName(room) << Log::endd;
+    }
+
     if (changes != 0) g_hooks->changed(changes);
     if (resultEnded) g_hooks->resultEnded();
 }
@@ -328,6 +355,7 @@ void beginTracking(bool byConsole) {
     g_resultShown = false;
     g_symbol = visu::Symbol::None;
     g_appliedSymbol = visu::Symbol::None;
+    g_room = pet::Room::Home;  // the pet starts at home (the app shows a new pet at home)
     if (!g_running) return;
     const tama::game::Pet& core = g_console.pet();
     g_lastStage = core.stage();
@@ -401,8 +429,10 @@ ActOutcome act(tama::console::Action action) {
         if (action == Action::Feed) overlay = pet::Overlay::Eating;
         if (action == Action::Bath) overlay = pet::Overlay::Bath;
         if (action == Action::Medicine) overlay = pet::Overlay::Medicine;
+        if (action == Action::Play) overlay = pet::Overlay::Play;
+        if (action == Action::CleanAll) overlay = pet::Overlay::Clean;  // an executed cleaning wakes a sleeping pet: it is awake for the result
     } else {
-        const ui::RefusalView view = ui::refusalView(r.reason, r.cause);
+        const ui::RefusalView view = ui::refusalView(r.reason, r.cause, r.asleep && !r.woke);  // a refusal that left the pet asleep shows nothing
         if (view.picture) {
             overlay = pet::Overlay::Refuse;
             symbol = view.symbol;
@@ -422,7 +452,7 @@ ActOutcome act(tama::console::Action action) {
                   << Log::endd;
     } else {
         Log::info << "game: act=" << actionName(action) << " refused=" << refusalName(r.reason)
-                  << " symbol=" << symbolName(out.picture ? symbol : visu::Symbol::None) << Log::endd;
+                  << " symbol=" << symbolName(out.picture ? symbol : visu::Symbol::None) << (r.woke ? " woke=1" : "") << Log::endd;
     }
     refresh();
     replan();
@@ -437,9 +467,47 @@ void look() {
 
 visu::Symbol resultSymbol() { return g_symbol; }
 
+pet::Room currentRoom() { return g_running ? pet::roomOf(g_overlay) : pet::Room::Home; }
+
+const char* roomName(pet::Room room) {
+    switch (room) {
+        case pet::Room::Playroom: return "playroom";
+        case pet::Room::Kitchen: return "kitchen";
+        case pet::Room::Home: return "home";
+        case pet::Room::Utility: return "utility";
+        case pet::Room::Bathroom: return "bathroom";
+        case pet::Room::Sickroom: return "sickroom";
+    }
+    return "?";
+}
+
+bool roomFromName(const char* name, pet::Room& room) {
+    const struct {
+        const char* name;
+        pet::Room room;
+    } kRooms[] = {{"playroom", pet::Room::Playroom}, {"kitchen", pet::Room::Kitchen},   {"home", pet::Room::Home},
+                  {"utility", pet::Room::Utility},   {"bathroom", pet::Room::Bathroom}, {"sickroom", pet::Room::Sickroom}};
+    for (const auto& entry : kRooms) {
+        if (std::strcmp(name, entry.name) != 0) continue;
+        room = entry.room;
+        return true;
+    }
+    return false;
+}
+
+bool waitingForArrival() { return g_waitingForArrival; }
+
+void petArrived() {
+    if (!g_waitingForArrival) return;
+    g_waitingForArrival = false;
+    startOverlayTimer();
+    Log::info << "game: arrived current_room=" << roomName(currentRoom()) << Log::endd;
+}
+
 void stopLife() {
     g_running = false;
     stopOverlay();
+    g_room = pet::Room::Home;
     g_resultShown = false;
     g_symbol = visu::Symbol::None;
     g_appliedSymbol = visu::Symbol::None;

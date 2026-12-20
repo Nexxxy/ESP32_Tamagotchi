@@ -609,7 +609,7 @@ void uiCases() {
             {Refusal::PlayFitness, true, Symbol::Tired},   {Refusal::PlayHungry, true, Symbol::Hunger},
             {Refusal::BathClean, true, Symbol::Clean},     {Refusal::NoPoop, true, Symbol::NoPoo},
             {Refusal::MedicineActive, true, Symbol::Clock}, {Refusal::MedicineNotSick, true, Symbol::None},
-            {Refusal::LightStillDay, true, Symbol::StillDay}, {Refusal::Egg, true, Symbol::Cross},
+            {Refusal::Egg, true, Symbol::Cross},
             {Refusal::NoMinute, true, Symbol::Cross},
             // not reachable with the three buttons: no picture, no symbol
             {Refusal::None, false, Symbol::None},          {Refusal::NoLife, false, Symbol::None},
@@ -622,6 +622,16 @@ void uiCases() {
             const ui::RefusalView v = ui::refusalView(row.reason, -1);
             check(v.picture == row.picture && v.symbol == row.symbol, "refusal " + std::to_string(static_cast<int>(row.reason)));
         }
+        // a refusal that left the pet asleep (stillAsleep) shows nothing: no picture, no symbol; one that woke it (stillAsleep false) as usual
+        for (const Row& row : rows) {
+            const ui::RefusalView v = ui::refusalView(row.reason, tama::game::kCauseHunger, true);
+            check(!v.picture && v.symbol == Symbol::None, "stillAsleep: nothing for refusal " + std::to_string(static_cast<int>(row.reason)));
+        }
+        check(ui::refusalView(Refusal::NoPoop, -1, true).picture == false && ui::refusalView(Refusal::NoPoop, -1, false).picture,
+              "clean without a heap: asleep = nothing, awake = head shake with the symbol");
+        check(ui::refusalView(Refusal::Full, -1, false).symbol == Symbol::Full && ui::refusalView(Refusal::Full, -1).picture,
+              "feed refused and woke (stillAsleep false): head shake with the symbol");
+        check(!ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseDirt, true).picture, "medicine deficit, still asleep: nothing");
         // medicine blocked by a strong deficit: the symbol follows the cause
         check(ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseHunger).symbol == Symbol::Hunger, "medicine / hunger");
         check(ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseBored).symbol == Symbol::Boredom, "medicine / boredom");

@@ -15,19 +15,32 @@
 // Timers of this module (both one-shot, wakes = false, so only a waking timer or a wake source ends the light sleep):
 //   "gameminute"  at the next whole game minute of the game clock (not with speed 0, no life or after its end): advances the
 //                 core by the minutes that are due and shows the result; plans itself anew.
-//   "overlay"     real time kHatchMs / kEvolutionMs after a stage change, kEatingMs / kBathMs / kMedicineMs / kRefuseMs after an
-//                 action of the buttons (the result picture): the picture goes back to the state of the core. A hatching or an
-//                 evolution replaces a running result picture (the app is told: Hooks::resultEnded()); an action does not
-//                 replace a running hatching or evolution (it takes effect, but shows no result picture).
+//   "overlay"     real time kHatchMs / kEvolutionMs right after a stage change; after an action of the buttons (the result: feeding,
+//                 bathing, medicine, playing, cleaning, or a refusal) kResultMs / kRefuseMs, but only from the moment the pet has
+//                 arrived in the room of the action (see below), not from the action. At its end the picture goes back to the state
+//                 of the core and the pet goes home. A hatching or an evolution replaces a running result (the app is told:
+//                 Hooks::resultEnded()); an action does not replace a running hatching or evolution (it takes effect, but shows no
+//                 result).
+//
+// Rooms: while a result runs the pet is in the room of the action, current_room (currentRoom(): Playroom for playing, Kitchen
+// for feeding, Utility for cleaning, Bathroom for bathing, Sickroom for medicine; Home for everything else, also for a refusal, a
+// hatching and an evolution). A result starts "waiting for arrival" (waitingForArrival(), no timer); the app tells the game when
+// the pet has arrived (petArrived(): visu has finished the walk, or at once when no frames run); then the timer starts.
 //
 // Log lines (formats in src/gameplay.cpp): "game: life start ...", "game: pet=<picture> (<state>) min=.. clock=..",
-// "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", and one line per action of the buttons:
+// "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", "game: current_room=<room>" when current_room changes,
+// "game: arrived current_room=<room>" when the pet has arrived (rooms: playroom kitchen home utility bathroom sickroom), and one
+// line per action of the buttons:
 //   game: act=feed done woke=0 -> PET_EATING          the action took effect; the state is the picture that follows (the
 //                                                      result picture, or what the core shows now)
 //   game: act=play refused=play_fitness symbol=tired  the action was refused: reason and symbol (none: head shake only or no picture)
+//   game: act=feed refused=full symbol=full woke=1    ... and it woke the sleeping pet (feed, cake, bath, play and medicine do, also
+//                                                      when refused; the awake pet shakes its head); no "woke=1": it did not wake
+//                                                      it (a refused cleaning does not wake it and shows no picture, symbol=none;
+//                                                      an executed cleaning wakes: "act=clean_all done woke=1")
 // Actions: look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake.
 // Reasons: no_life no_minute dead egg full cake_not_possible play_hp play_fitness play_hungry bath_clean no_poop poop_index
-// medicine_deficit medicine_not_sick medicine_active light_still_day light_already_off light_already_on already_in_daycare
+// medicine_deficit medicine_not_sick medicine_active light_already_off light_already_on already_in_daycare
 // not_in_daycare daycare_too_short. Symbols: none hunger boredom dirt full tired weak clean no_poo still_day clock disease sick zzz cross.
 #pragma once
 
@@ -35,6 +48,7 @@
 #include <cstdint>
 
 #include "src/core/console/console.h"
+#include "src/core/pet/from_game.h"
 #include "src/core/pet/pet.h"
 #include "src/core/sched/sched.h"
 #include "src/visu/symbol.h"
@@ -47,7 +61,8 @@ enum Change : uint8_t {
     kLamp = 2,     // lamp on/off (lampOn())
     kPoo = 4,      // number of heaps (poopCount())
     kStatus = 8,   // a value of the status view (status())
-    kSymbol = 16   // the symbol of a refusal (resultSymbol())
+    kSymbol = 16,  // the symbol of a refusal (resultSymbol())
+    kRoom = 32     // current_room (currentRoom())
 };
 
 // Implemented by the app.
@@ -93,10 +108,30 @@ struct ActOutcome {
 };
 
 // One care action of the player with the buttons (menu entry or R in the room): Console::act() with the skill 1 (playing counts as
-// fully succeeded), then the picture follows (refresh) and the timers are planned anew. Starts the result picture for feeding, bathing,
-// medicine and every refusal that has a reason the buttons can reach (not for playing, cleaning and the lamp, which show none); the
-// symbol of a refusal comes with it. One log line (see above). Without a life it does nothing.
+// fully succeeded), then the picture follows (refresh) and the timers are planned anew. Starts the result for feeding, bathing, medicine,
+// playing, cleaning (all heaps, Action::CleanAll) and every refusal that has a reason the buttons can reach (not for the lamp, which
+// shows none); the symbol of a refusal comes with it. The result waits for the arrival of the pet in its room (petArrived()). An executed
+// cleaning wakes a sleeping pet and shows its result (the pet is awake then). A refusal that left a sleeping pet asleep (cleaning without
+// a heap) shows nothing; one that woke it (feed, cake, bath, play, medicine) shows the head shake as usual. The lamp (R) is always done
+// or refused only when it is on/off already (not reachable with the toggle). One log line (see above). Without a life it does nothing.
 ActOutcome act(tama::console::Action action);
+
+// The room the pet is in (current_room): the room of the running result (pet::roomOf(overlay)), else Home. Changes with the start and
+// the end of a result (Hooks::changed(kRoom) and the log line "game: current_room=<room>").
+pet::Room currentRoom();
+
+// "playroom", "kitchen", "home", "utility", "bathroom", "sickroom" (the names of the log lines and of the command "room").
+const char* roomName(pet::Room room);
+// The room of a name (case sensitive, as roomName() writes it); false for any other text.
+bool roomFromName(const char* name, pet::Room& room);
+
+// A result is set and its time has not started yet: the pet is on its way to current_room (or the app has not looked yet).
+bool waitingForArrival();
+
+// The app tells the game that the pet has arrived in current_room (after the walk, or at once when no frames run): the time of the result
+// starts (kResultMs, a refusal kRefuseMs) and "game: arrived current_room=<room>" is logged. Without a result waiting it does nothing,
+// so repeated calls are harmless.
+void petArrived();
 
 // The player looked at the pet (every press of a button, real or virtual, also one that has no effect on the screen; the press that
 // woke the display, after catchUp()): Console::act(Look). Logs "game: look" at debug level when it counted; a refusal (egg, no game

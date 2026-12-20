@@ -99,7 +99,7 @@ alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
 - **An einem Tag:** Morgens das Licht an und das Tier aufwachen lassen,
   füttern, vor der Schule in die Betreuung geben. Nachmittags abholen und
   spielen, denn der Spaß ist gesunken. Ein Nickerchen respektieren. Abends
-  (ab `schlaf.licht_aus_ab`) das Licht aus, das Tier schläft.
+  das Licht aus, das Tier schläft.
 - **Über Wochen:** Das Tier durchläuft die Altersstufen, und jede fordert
   anders: Das Baby will viel, der Jugendliche ist anstrengend, der Erwachsene
   ruhig, der Alte anfällig. Nach der Stufe „Alt“ kommt der Engel oder vorher
@@ -146,11 +146,11 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 |---|---|---|
 | Füttern | Fisch (Kätzchen und Eule; die Eule mit eigenem Bild), Knochen (Hund): viel Satt (`aktionen.fisch_satt`). Kuchen: wenig Satt, schnell Spaß, kostet HP (`aktionen.kuchen_satt`, `aktionen.kuchen_spass`, `aktionen.kuchen_hp`; [[konzept_spiel_werte#Futter]]) | Satt unter `aktionen.fuettern_unter`; Kuchen nur ab HP `aktionen.kuchen_ab_hp` |
 | Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness-Kosten `aktionen.spielen_fitness`, Spaß `aktionen.spielen_spass` plus Bonus bis `aktionen.spielen_bonus` je nach Ergebnis; unter HP `aktionen.spielen_ab_hp` nur als ruhiges Spiel (Teil des Spaßes und der Fitness-Kosten: `aktionen.spielen_krank_spass`, `aktionen.spielen_krank_fitness`) | Fitness mindestens `aktionen.spielen_ab_fitness`, Satt mindestens `aktionen.spielen_ab_satt`; HP mindestens `aktionen.spielen_ab_hp` (darunter ruhiges Spiel) |
-| Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg; es gibt keine Hygiene zurück (`hygiene.sauber`), sondern stoppt nur den Abfluss des liegenden Häufchens; Gestank und Fliegen verschwinden | ein Häufchen liegt da |
+| Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg; es gibt keine Hygiene zurück (`hygiene.sauber`), sondern stoppt nur den Abfluss des liegenden Häufchens; Gestank und Fliegen verschwinden; weckt ein schlafendes Tier nie (die übrigen Pflegen wecken es, [[konzept_spiel_tag#Aktionen in der Nacht]]) | ein Häufchen liegt da |
 | Baden | ein kurzes Minispiel; Hygiene plus `hygiene.baden` ([[konzept_spiel_werte#Balancing-Werte]]) | Hygiene unter `hygiene.baden_unter` (ein sauberes Tier lässt sich nicht baden) |
 | Medizin | Pille anbieten; gibt einen Heil-Buff, der `hp.medizin_dauer` Minuten lang zusätzlich HP regeneriert (`hp.medizin_hp`); bei starkem Mangel lehnt das Tier ab und zeigt das fehlende Bedürfnis, bei Müdigkeit und Häufchen hält der Heil-Buff HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter `hp.krank_unter`) und hat keinen starken Mangel |
 | Betreuung | gibt das Tier ab, z. B. für die Schule (mit Rückfrage); später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | Abgabe jederzeit; abholen nach mindestens `betreuung.min_dauer`, spätestens nach `betreuung.max_dauer` von selbst |
-| Licht an / aus | bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | Licht an jederzeit; Licht aus von `schlaf.licht_aus_ab` bis `schlaf.taghell_ab` |
+| Licht an / aus | Zustand des Zimmers; bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | jederzeit, in jedem Zustand; das Tier lehnt nie ab |
 | Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer und in der Engel- bzw. Geist-Szene, mehrstufige Tastenfolge |
 
 ## Zeit und Rhythmus
@@ -162,10 +162,10 @@ Altersstufe ([[konzept_spiel_werte#Balancing-Werte]]). Ein volles Tier ist so
 erst nach vielen Stunden am Verhungern (Satt unter `hp.verhungern_unter`).
 
 Tag und Nacht folgen der echten Uhr: Ein Fenster zeigt von
-`schlaf.schonzeit_bis` bis `schlaf.schonzeit_ab` die Sonne, sonst den Mond. Ab
-`schlaf.licht_aus_ab` kann der Spieler das Licht ausschalten, dann schläft das
-Tier nach wenigen Minuten ein (`schlaf.einschlafen`); einschalten kann er es
-jederzeit. Ausschalten ist immer eine Handlung des Spielers. Der
+`schlaf.schonzeit_bis` bis `schlaf.schonzeit_ab` die Sonne, sonst den Mond. Das
+Licht kann der Spieler jederzeit ein- und ausschalten; schaltet er es nachts
+aus, schläft das Tier nach wenigen Minuten ein (`schlaf.einschlafen`).
+Ausschalten ist immer eine Handlung des Spielers. Der
 **Nachtschlaf** von `schlaf.schonzeit_ab` bis `schlaf.schonzeit_bis` ist die
 Schonzeit: Die Werte sinken stark gebremst, HP sinkt nie. Danach laufen die
 Werte normal, auch wenn das Tier noch schläft; spätestens ab `schlaf.taghell_ab`
@@ -277,9 +277,14 @@ und Baden sind kurze Minispiele. Details: [[konzept_spiel_minispiele]].
 Das Tier zeigt seinen Zustand durch Verhalten, z. B. liegt es bei niedriger
 HP nur herum.
 
-Das Tier lebt in einem Zimmer mit einem Fenster, in dem Sonne oder Mond zu
-sehen sind, und einer Lampe, deren Licht der Spieler schaltet
-([[konzept_spiel_tag]]).
+Das Tier lebt in `Home`, einem Zimmer mit einem Fenster, in dem Sonne oder
+Mond zu sehen sind, und einer Lampe, deren Licht der Spieler schaltet
+([[konzept_spiel_tag]]). Für eine Pflege geht es in das Zimmer der Aktion:
+`Playroom` (Spielen), `Kitchen` (Füttern), `Utility` (Sauber machen),
+`Bathroom` (Baden), `Sickroom` (Medizin). Dort zeigt es das Ergebnis und läuft
+danach nach `Home` zurück ([[konzept_spiel_bedienung#Ergebnis und Ausgang]]).
+Die Zimmer heißen überall so wie in der Grafik; das Zimmer, in dem das Tier
+gerade ist, heißt `current_room`.
 
 **Ruhiges Gerät:** Das Tier ruft nicht nach dem Spieler, weder mit Ton noch
 mit Blinken. Seine Bedürfnisse zeigt es nur auf dem Display, über die Balken

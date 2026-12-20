@@ -8,10 +8,14 @@
     Drives the running firmware through the serial commands (">M", ">R", ">L" of src/commands.cpp for the buttons, "time warp",
     "set", "get" of the game console of src/core/console) and checks the answers in the log, only through the debugMonitor
     (tools\ps\dbgmon.ps1). The script itself does not open a COM port. It SENDS to the board (send, mark): run it yourself,
-    with the debugMonitor running and the board of this project attached (board: own). The test takes about 2 minutes.
+    with the debugMonitor running and the board of this project attached (board: own). The test takes about 4 minutes.
 
     The game clock stands still (factor 0) from the start of the life, every game minute is by command ("time warp"): the
-    numbers do not depend on the real time. The result pictures run in real time (eating, bath, medicine 5 s, refusal 2 s).
+    numbers do not depend on the real time. The results run in real time: the pet walks to the room of the action (playing:
+    Playroom, feeding: Kitchen, cleaning: Utility, bathing: Bathroom, medicine: Sickroom; a refusal stays in Home), the result
+    (5 s, a refusal 2 s) starts when the pet has arrived there ("game: arrived current_room=<room>"), then the pet walks home.
+    The walk has no fixed length (a few seconds, visu decides): the script waits up to -WalkTimeoutS for it and measures the
+    result from the arrival line.
     The life starts at the constants of h/app_config.h (APP_GAME_START_CLOCK 10:00, APP_GAME_SEED 1; both must be fixed
     values, the simulator replay needs them).
 
@@ -35,18 +39,28 @@
       2  before the first game minute: feeding is refused with the cross ("game: act=feed refused=no_minute symbol=cross",
          "ui: result -> RESULT"); a button during the picture does nothing; the picture is 2 s long ("ui: result end -> ROOM");
          R (the lamp) is refused the same way
-      3  the egg after the first game minute: feeding refused (egg, cross), the lamp refused at noon (still day)
+      3  the egg after the first game minute: feeding refused (egg, cross), the lamp at noon goes off and on again with R
+         ("game: act=light_toggle done ...", "game: lamp=off|on"; the lamp is a state of the room, no result picture)
       4  hatching ("time warp 3"): CAT_EGG_HATCH, then CAT_BABY_NORMAL 2.1 s later; no "game: look" so far (the presses in the
          egg were no looks); checkpoint against the simulator
       5  refusals with symbols: feeding when full (full), playing with low fitness (tired), cleaning without a heap (no heap),
-         bathing a clean pet (clean), medicine for a healthy pet (no symbol); each shows PET_REFUSE for 2 s, a button during
-         the picture does nothing, then the room; playing without a refusal shows no picture
-      6  hungry (satiety 40), feeding: PET_EATING 5 s, a button during it does nothing, afterwards the room WITHOUT the hungry
-         picture (the picture follows the current values); the lamp at noon refused (still day)
-      7  "time warp 70": a heap lies; the values are set to 100; cleaning takes the heap away without a picture
-         ("game: act=clean_all done ...", "game: poo=0", the screen stays the room)
-      8  bathing a dirty pet: PET_BATH 5 s; medicine for a sick pet: PET_MEDICINE 5 s, given again at once it is refused
-         (the medicine still works: the clock)
+         bathing a clean pet (clean), medicine for a healthy pet (no symbol); each shows PET_REFUSE for 2 s (from the arrival in
+         Home), a button during the picture does nothing, then the room; playing without a refusal: the pet walks to the Playroom
+         ("game: current_room=playroom"), a button during the walk does nothing, 5 s from "game: arrived current_room=playroom",
+         PET_NORMAL stays (no picture of its own), then the pet walks home
+      6  hungry (satiety 40), feeding: the walk to the Kitchen, PET_EATING 5 s from the arrival, a button during it does nothing,
+         afterwards the room WITHOUT the hungry picture (the picture follows the current values); the lamp at noon off and on
+         again with R (no picture)
+      7  "time warp 70": a heap lies; the values are set to 100; cleaning takes the heap away: the pet walks to the Utility room
+         ("game: act=clean_all done ...", "game: poo=0", "game: current_room=utility"), the heap is still drawn while the pet
+         leaves (debug line "game: poo to visu=0 shown_room=utility": visu is told only when Home is no longer drawn), 5 s from
+         the arrival, PET_NORMAL stays
+      8  bathing a dirty pet: the walk to the Bathroom, PET_BATH 5 s; medicine for a sick pet: the walk to the Sickroom,
+         PET_MEDICINE 5 s, given again at once it is refused (the medicine still works: the clock)
+      8b a sleeping pet (nap: a meal, "time warp 80" for a heap, fitness 20, "time warp 2"): cleaning takes the heap away and WAKES
+         the pet ("woke=1", costs fitness 5 and fun 3): CAT_BABY_NORMAL, the walk to the Utility room, 5 s from the arrival; a new
+         nap without a heap: cleaning is refused ("symbol=none"), shows nothing and the pet sleeps on; feeding a full pet is
+         refused but wakes it ("woke=1"): PET_REFUSE with the symbol full, then CAT_BABY_NORMAL; checkpoints with the simulator
       9  "time speed 1" (the board runs at factor 1 again); the number of "game: look" lines equals the number of presses
          since the hatching; no warn/error lines of the board since the start mark
 
@@ -75,8 +89,13 @@
     Seconds to wait for the answer to a command. Default 3.
 
 .PARAMETER OverlayToleranceMs
-    Allowed deviation of the board time stamps from the length of a result picture (2000 ms refusal, 5000 ms eating, bath and
-    medicine) and of the hatching picture (2100 ms). Default 600.
+    Allowed deviation of the board time stamps from the length of a result (2000 ms refusal, 5000 ms eating, bath, medicine,
+    playing and cleaning, measured from the line "game: arrived current_room=<room>" to "ui: result end -> ROOM") and of the
+    hatching picture (2100 ms). Default 600.
+
+.PARAMETER WalkTimeoutS
+    Seconds to wait for the walk of the pet to a room (until "game: arrived current_room=<room>") and for the walk home after a
+    result. visu has no fixed length for it (a few seconds; a slow or small pet takes longer; visu gives up after 12 s). Default 15.
 
 .PARAMETER SimExe
     The simulator program. Default: bazel-bin\tools\sim\pflege_sim.exe after ".\bz.ps1 build //tools/sim:pflege_sim" (the
@@ -100,6 +119,7 @@ param(
     [double]$BootTimeoutS = 20,
     [double]$StepTimeoutS = 3,
     [int]$OverlayToleranceMs = 600,
+    [double]$WalkTimeoutS = 15,
     [string]$SimExe = '',
     [switch]$SimOnly,
     [string]$TraceFile = ''
@@ -110,11 +130,12 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:Dbgmon = Join-Path $PSScriptRoot 'dbgmon.ps1'
-$script:DbgmonKnownVersion = '0.6.2'   # the version of the debugMonitor this script was written against (handshake --known)
+$script:DbgmonKnownVersion = '0.6.3'   # the version of the debugMonitor this script was written against (handshake --known)
 $script:Dry = [bool]$SimOnly            # no board, no debugMonitor: the helpers below send and wait for nothing
 $script:Cursor = [int64]0       # id of the last consumed line: waits start after it
 $script:StartId = [int64]0      # id of the start mark
 $script:LastLine = $null        # last line returned by Wait-Line
+$script:ActLine = $null         # the "game: act=..." line of the last Test-ResultPicture
 $script:Failed = $false
 $script:StepCount = 0
 $script:BoardTouched = $false   # something was sent to the board (the cleanup must not run before)
@@ -436,6 +457,14 @@ function Assert-Distance {
     }
 }
 
+# Throws unless a line matching the regex came after the line (not in -SimOnly: no log there).
+function Assert-LineAfter {
+    param([string]$What, $AfterLine, [string]$Regex)
+    if ($script:Dry) { return }
+    $found = @(Get-LinesAfter ([int64](Get-Prop $AfterLine 'id')) $Regex)
+    if ($found.Count -eq 0) { throw ('{0}: no line /{1}/ after the action' -f $What, $Regex) }
+}
+
 # Throws if a line matching the regex came after the id (the board has none).
 function Assert-NoLineAfter {
     param([string]$What, $AfterLine, [string]$Regex)
@@ -494,21 +523,39 @@ function Select-MenuItem {
     return (Send-Key 'M' ('ui: M -> MENU_' + $script:MenuItems[$Index] + ' -> ROOM'))
 }
 
-# The result picture of an action: the lines of the action (in the order of the log), the start "ui: result -> RESULT", an optional
-# press during the picture (it does nothing), the end of the picture and its length.
+# The result of an action: the lines of the action (in the order of the log: act, picture, "game: current_room=<room>" when the
+# pet goes to a room, "ui: result -> RESULT"), an optional press during the result (it does nothing), the arrival of the pet
+# in its room ("game: arrived current_room=<room>"), the end of the result and its length from the arrival; for a room other
+# than Home the walk back home is waited for (the next step starts with the pet at rest). The line of the action stays in
+# $script:ActLine.
 #   ActLine    exact text of the "game: act=..." line
-#   PetStart   regex of the "game: pet=..." line that shows the picture ('' if the pet shows none: the egg)
+#   PetStart   regex of the "game: pet=..." line that shows the picture ('' if the pet shows none: the egg, playing, cleaning)
 #   PetEnd     regex of the "game: pet=..." line when the picture is over ('' if there is none)
+#   Room       current_room of the result: playroom, kitchen, utility, bathroom, sickroom; home for a refusal (it stays in Home,
+#              but waits for the arrival when the pet is still walking home)
 function Test-ResultPicture {
-    param([string]$ActLine, [string]$PetStart, [string]$PetEnd, [int]$PictureMs, [string]$IgnoredKey = '')
-    Wait-Line (Get-ExactRegex $ActLine) $StepTimeoutS | Out-Null
+    param([string]$ActLine, [string]$PetStart, [string]$PetEnd, [int]$PictureMs, [string]$IgnoredKey = '', [string]$Room = 'home')
+    $script:ActLine = Wait-Line (Get-ExactRegex $ActLine) $StepTimeoutS
     if ($PetStart -ne '') { Wait-Line $PetStart $StepTimeoutS | Out-Null }
-    $start = Wait-Line (Get-ExactRegex 'ui: result -> RESULT') $StepTimeoutS
-    if ($IgnoredKey -ne '') { Test-IgnoredKey $IgnoredKey }
+    if ($Room -ne 'home') { Wait-Line (Get-ExactRegex ('game: current_room=' + $Room)) $StepTimeoutS | Out-Null }
+    Wait-Line (Get-ExactRegex 'ui: result -> RESULT') $StepTimeoutS | Out-Null
+    $arrivedRegex = Get-ExactRegex ('game: arrived current_room=' + $Room)
+    if ($Room -eq 'home') {
+        # a refusal: the arrival is at once, or after the walk home when the pet is still on its way
+        $arrived = Wait-Line $arrivedRegex ($StepTimeoutS + $WalkTimeoutS)
+        if ($IgnoredKey -ne '') { Test-IgnoredKey $IgnoredKey }
+    } else {
+        if ($IgnoredKey -ne '') { Test-IgnoredKey $IgnoredKey }   # the pet is on its way: the buttons do nothing then either
+        $arrived = Wait-Line $arrivedRegex ($StepTimeoutS + $WalkTimeoutS)
+    }
     $wait = [math]::Ceiling($PictureMs / 1000.0) + $StepTimeoutS
     if ($PetEnd -ne '') { Wait-Line $PetEnd $wait | Out-Null }
     $end = Wait-Line (Get-ExactRegex 'ui: result end -> ROOM') $wait
-    Assert-Distance ('result picture of {0}' -f $ActLine) $start $end $PictureMs $OverlayToleranceMs
+    Assert-Distance ('result of {0}' -f $ActLine) $arrived $end $PictureMs $OverlayToleranceMs
+    if ($Room -ne 'home') {
+        # the walk home runs on the room screen; the alive line says when the pet stands in Home again
+        Wait-Line '^alive #\d+ screen=ROOM .* current_room=home shown_room=home in_transit=0 ' ($WalkTimeoutS + 2) | Out-Null
+    }
 }
 
 # An action with a refusal: menu entry (or R, Index -1), the refusal line, the picture of 2 s.
@@ -523,6 +570,20 @@ function Test-Refusal {
     }
     Add-Replay $SimAct
     Test-ResultPicture ('game: act={0} refused={1} symbol={2}' -f $action, $Reason, $Symbol) $PetStart $PetEnd 2000 $IgnoredKey
+}
+
+# R in the room: the lamp is a state of the room and switches at any time (no refusal, no result picture). LampState: the state
+# after the press ('on' or 'off'), SimAct: the replay line that gives the simulator the same state, PetImage: the picture the
+# "done" line names (PET_EGG, PET_NORMAL), Min: the game minute of "game: lamp=... min=<n>".
+function Test-LampToggle {
+    param([string]$LampState, [string]$SimAct, [string]$PetImage, [int]$Min)
+    Send-Key 'R' 'ui: R -> ROOM' | Out-Null
+    Add-Replay $SimAct
+    $act = Wait-Line (Get-ExactRegex ('game: act=light_toggle done woke=0 -> ' + $PetImage)) $StepTimeoutS
+    Wait-Line (Get-ExactRegex ('game: lamp={0} min={1}' -f $LampState, $Min)) $StepTimeoutS | Out-Null
+    Start-Sleep -Milliseconds 1500
+    Assert-NoLineAfter 'the lamp' $act '^ui: result -> RESULT$'
+    Assert-NoLineAfter 'the lamp' $act '^alive #\d+ screen=RESULT'
 }
 
 # The state of the board ("get", exact numbers); the format goes back to decimal afterwards.
@@ -640,17 +701,18 @@ try {
     }
 
     # 2. before the first game minute (minute -1): every action is refused with the cross
-    Invoke-Step 'before the first game minute: feeding refused (cross), a button during the picture does nothing, the picture is 2 s; the lamp refused' {
+    Invoke-Step 'before the first game minute: feeding refused (cross), a button during the picture does nothing, 2 s; the lamp refused (no minute)' {
         Test-Refusal 1 'no_minute' 'cross' 'act fuettern' '' '' 'L'
         Test-Refusal -1 'no_minute' 'cross' 'act licht' '' ''
     }
 
     # 3. the egg after the first game minute
-    Invoke-Step 'the egg (game minute 0): feeding refused (egg, cross); the lamp at noon refused (still day, sun)' {
+    Invoke-Step 'the egg (game minute 0): feeding refused (egg, cross); the lamp at noon goes off and on again (a state of the room, no picture)' {
         $r = Send-Command 'time warp 1'
         Assert-Match '"time warp 1"' $r '^> ok'
         Test-Refusal 1 'egg' 'cross' 'act fuettern' '' ''
-        Test-Refusal -1 'light_still_day' 'still_day' 'act licht' '' ''
+        Test-LampToggle 'off' 'act licht' 'PET_EGG' 0
+        Test-LampToggle 'on' 'act licht_an' 'PET_EGG' 0
     }
 
     # 4. hatching
@@ -670,13 +732,10 @@ try {
         Send-Command 'set satt 100' | Out-Null
         Test-Refusal 1 'full' 'full' 'act fuettern' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=3 clock=10:03$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$' 'R'
     }
-    Invoke-Step 'playing: no result picture (the screen stays the room); with low fitness refused (symbol tired)' {
+    Invoke-Step 'playing: walk to the Playroom, PET_NORMAL stays, 5 s from the arrival, a button does nothing; low fitness: refused (tired)' {
         Select-MenuItem 0 | Out-Null
         Add-Replay 'act spielen 1'
-        $act = Wait-Line (Get-ExactRegex 'game: act=play done woke=0 -> PET_NORMAL') $StepTimeoutS
-        Start-Sleep -Milliseconds 1500
-        Assert-NoLineAfter 'playing' $act '^ui: result -> RESULT$'
-        Assert-NoLineAfter 'playing' $act '^alive #\d+ screen=RESULT'
+        Test-ResultPicture 'game: act=play done woke=0 -> PET_NORMAL' '' '' 5000 'M' 'playroom'
         Send-Command 'set fit 10' | Out-Null
         Test-Refusal 0 'play_fitness' 'tired' 'act spielen 1' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=3 clock=10:03$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$'
         Send-Command 'set fit 100' | Out-Null
@@ -691,22 +750,24 @@ try {
     }
 
     # 6. hungry, fed: the eating picture, then the room without the hungry picture
-    Invoke-Step 'hungry (satiety 40), feeding: PET_EATING 5 s, a button during it does nothing, afterwards CAT_BABY_NORMAL, no hungry picture' {
+    Invoke-Step 'hungry (satiety 40), feeding: walk to the Kitchen, PET_EATING 5 s from the arrival, a button does nothing, then no hungry picture' {
         Send-Command 'set satt 40' | Out-Null
         Wait-Line '^game: pet=CAT_BABY_HUNGRY \(PET_HUNGRY\) min=3 clock=10:03$' $StepTimeoutS | Out-Null
         Select-MenuItem 1 | Out-Null
         Add-Replay 'act fuettern'
-        Test-ResultPicture 'game: act=feed done woke=0 -> PET_EATING' '^game: pet=CAT_BABY_EATING \(PET_EATING\) min=3 clock=10:03$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$' 5000 'M'
+        Test-ResultPicture 'game: act=feed done woke=0 -> PET_EATING' '^game: pet=CAT_BABY_EATING \(PET_EATING\) min=3 clock=10:03$' `
+            '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$' 5000 'M' 'kitchen'
         $end = $script:LastLine
         Start-Sleep -Milliseconds 1200
         Assert-NoLineAfter 'after eating' $end '^game: pet=CAT_BABY_HUNGRY'
         Test-Checkpoint 'fed' '^> ok min=3 stufe=1 .* haeufchen=0 '
     }
-    Invoke-Step 'the lamp at noon with R: refused (still day, sun)' {
-        Test-Refusal -1 'light_still_day' 'still_day' 'act licht' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=3 clock=10:03$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$'
+    Invoke-Step 'the lamp at noon with R: goes off and on again (a state of the room, no result picture)' {
+        Test-LampToggle 'off' 'act licht' 'PET_NORMAL' 3
+        Test-LampToggle 'on' 'act licht_an' 'PET_NORMAL' 3
     }
 
-    # 7. a heap lies; cleaning takes it away without a picture
+    # 7. a heap lies; cleaning takes it away: the pet is in the Utility room for it
     Invoke-Step '"time warp 70": a heap ("game: poo=1"); values 100' {
         Send-Command 'time warp 70' | Out-Null
         Wait-Line '^game: poo=1 min=\d+$' $StepTimeoutS | Out-Null
@@ -716,35 +777,87 @@ try {
         Send-Command 'set spass 100' | Out-Null
         Test-Checkpoint 'a heap lies' '^> ok min=73 stufe=1 .* haeufchen=1 '
     }
-    Invoke-Step 'cleaning: no result picture (the screen stays the room), "game: act=clean_all done ...", "game: poo=0"' {
+    Invoke-Step 'cleaning: "act=clean_all done", "poo=0", walk to the Utility room (heap drawn until the pet has left Home), 5 s from the arrival' {
         Select-MenuItem 2 | Out-Null
         Add-Replay 'act sauber'
-        $act = Wait-Line (Get-ExactRegex 'game: act=clean_all done woke=0 -> PET_NORMAL') $StepTimeoutS
-        Wait-Line '^game: poo=0 min=\d+$' $StepTimeoutS | Out-Null
-        Start-Sleep -Milliseconds 1500
-        Assert-NoLineAfter 'cleaning' $act '^ui: result -> RESULT$'
-        Assert-NoLineAfter 'cleaning' $act '^alive #\d+ screen=RESULT'
+        Test-ResultPicture 'game: act=clean_all done woke=0 -> PET_NORMAL' '' '' 5000 'L' 'utility'
+        Assert-LineAfter 'cleaning' $script:ActLine '^game: poo=0 min=\d+$'
+        # the heaps went to visu when Home was no longer drawn (the pet had left), not with the press (debug line of src/app.cpp)
+        Assert-LineAfter 'cleaning: heaps handed to visu with the pet out of Home' $script:ActLine '^game: poo to visu=0 shown_room=utility$'
         Test-Checkpoint 'cleaned' '^> ok min=73 stufe=1 .* haeufchen=0 '
     }
 
     # 8. bathing and medicine with their pictures
-    Invoke-Step 'a dirty pet (hygiene 20), bathing: PET_BATH 5 s, then CAT_BABY_NORMAL' {
+    Invoke-Step 'a dirty pet (hygiene 20), bathing: the walk to the Bathroom, PET_BATH 5 s from the arrival, then CAT_BABY_NORMAL' {
         Send-Command 'set hyg 20' | Out-Null
         Wait-Line '^game: pet=CAT_BABY_DIRTY \(PET_DIRTY\) min=73 clock=\d\d:\d\d$' $StepTimeoutS | Out-Null
         Select-MenuItem 3 | Out-Null
         Add-Replay 'act baden'
-        Test-ResultPicture 'game: act=bath done woke=0 -> PET_BATH' '^game: pet=CAT_BABY_BATH \(PET_BATH\) min=73 clock=\d\d:\d\d$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=73 clock=\d\d:\d\d$' 5000
+        Test-ResultPicture 'game: act=bath done woke=0 -> PET_BATH' '^game: pet=CAT_BABY_BATH \(PET_BATH\) min=73 clock=\d\d:\d\d$' `
+            '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=73 clock=\d\d:\d\d$' 5000 '' 'bathroom'
         Test-Checkpoint 'bathed' '^> ok min=73 stufe=1 '
     }
-    Invoke-Step 'a sick pet (HP 30, one minute), medicine: PET_MEDICINE 5 s; given again at once: refused (symbol clock, the medicine still works)' {
+    Invoke-Step 'a sick pet (HP 30, one minute), medicine: walk to the Sickroom, PET_MEDICINE 5 s from the arrival; again: refused (clock)' {
         Send-Command 'set hp 30' | Out-Null
         Send-Command 'time warp 1' | Out-Null
         Wait-Line '^game: pet=CAT_BABY_SICK \(PET_SICK\) min=74 clock=\d\d:\d\d$' $StepTimeoutS | Out-Null
         Select-MenuItem 4 | Out-Null
         Add-Replay 'act medizin'
-        Test-ResultPicture 'game: act=medicine done woke=0 -> PET_MEDICINE' '^game: pet=CAT_BABY_MEDICINE \(PET_MEDICINE\) min=74 clock=\d\d:\d\d$' '^game: pet=CAT_BABY_SICK \(PET_SICK\) min=74 clock=\d\d:\d\d$' 5000
+        Test-ResultPicture 'game: act=medicine done woke=0 -> PET_MEDICINE' '^game: pet=CAT_BABY_MEDICINE \(PET_MEDICINE\) min=74 clock=\d\d:\d\d$' `
+            '^game: pet=CAT_BABY_SICK \(PET_SICK\) min=74 clock=\d\d:\d\d$' 5000 '' 'sickroom'
         Test-Refusal 4 'medicine_active' 'clock' 'act medizin' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=74 clock=\d\d:\d\d$' '^game: pet=CAT_BABY_SICK \(PET_SICK\) min=74 clock=\d\d:\d\d$'
         Test-Checkpoint 'medicine' '^> ok min=74 stufe=1 '
+    }
+
+    # 8b. a sleeping pet (nap): an executed cleaning wakes it and shows its result; a refused one does not wake it and shows nothing;
+    # a refused feeding wakes it
+    Invoke-Step 'a heap lies (a meal, "time warp 80"), the pet tired: "time warp 2" -> CAT_BABY_SLEEPING (nap)' {
+        Send-Command 'set hp 100' | Out-Null
+        Send-Command 'set hyg 100' | Out-Null
+        Send-Command 'set spass 100' | Out-Null
+        Send-Command 'set satt 40' | Out-Null
+        Send-Command 'act fuettern' | Out-Null
+        Send-Command 'time warp 80' | Out-Null
+        Send-Command 'set hyg 100' | Out-Null
+        Send-Command 'set spass 100' | Out-Null
+        Send-Command 'set satt 100' | Out-Null
+        Send-Command 'set fit 20' | Out-Null
+        Send-Command 'time warp 2' | Out-Null
+        Wait-Line '^game: pet=CAT_BABY_SLEEPING \(PET_SLEEPING\) min=\d+ clock=\d\d:\d\d$' $StepTimeoutS | Out-Null
+        Test-Checkpoint 'asleep with a heap' '^> ok min=\d+ stufe=1 modus=2 .* haeufchen=1 '
+    }
+    Invoke-Step 'sleeping: cleaning takes the heap away and wakes the pet (woke=1): CAT_BABY_NORMAL, walk to the Utility room, 5 s from the arrival' {
+        Select-MenuItem 2 | Out-Null
+        Add-Replay 'act sauber'
+        Test-ResultPicture 'game: act=clean_all done woke=1 -> PET_NORMAL' `
+            '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=\d+ clock=\d\d:\d\d$' '' 5000 '' 'utility'
+        Assert-LineAfter 'cleaning a sleeping pet' $script:ActLine '^game: poo=0 min=\d+$'
+        Test-Checkpoint 'cleaned asleep' '^> ok min=\d+ stufe=1 modus=0 .* haeufchen=0 '
+    }
+    Invoke-Step 'sleeping again (a new nap, no heap): cleaning is refused, nothing is shown, the pet sleeps on (no waking, no cost)' {
+        Send-Command 'set hp 100' | Out-Null
+        Send-Command 'set hyg 100' | Out-Null
+        Send-Command 'set spass 100' | Out-Null
+        Send-Command 'set satt 100' | Out-Null
+        Send-Command 'set fit 20' | Out-Null
+        Send-Command 'time run 20 until schlaf' | Out-Null   # the nap needs a few minutes of rest after the waking
+        Wait-Line '^game: pet=CAT_BABY_SLEEPING \(PET_SLEEPING\) min=\d+ clock=\d\d:\d\d$' $StepTimeoutS | Out-Null
+        Test-Checkpoint 'asleep without a heap' '^> ok min=\d+ stufe=1 modus=2 .* haeufchen=0 '
+        Select-MenuItem 2 | Out-Null
+        Add-Replay 'act sauber'
+        $refused = Wait-Line (Get-ExactRegex 'game: act=clean_all refused=no_poop symbol=none') $StepTimeoutS
+        Start-Sleep -Milliseconds 1500
+        Assert-NoLineAfter 'refused cleaning of a sleeping pet' $refused '^ui: result -> RESULT$'
+        Assert-NoLineAfter 'refused cleaning of a sleeping pet' $refused '^alive #\d+ screen=RESULT'
+        Assert-NoLineAfter 'refused cleaning of a sleeping pet' $refused '^game: pet='
+        Test-Checkpoint 'cleaning refused asleep' '^> ok min=\d+ stufe=1 modus=2 .* haeufchen=0 '
+    }
+    Invoke-Step 'sleeping: feeding a full pet is refused, but it wakes the pet (woke=1): the awake pet shakes its head with the symbol full' {
+        Select-MenuItem 1 | Out-Null
+        Add-Replay 'act fuettern'
+        Test-ResultPicture 'game: act=feed refused=full symbol=full woke=1' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=\d+ clock=\d\d:\d\d$' `
+            '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=\d+ clock=\d\d:\d\d$' 2000
+        Test-Checkpoint 'woken by a refusal' '^> ok min=\d+ stufe=1 modus=0 '
     }
 
     # 9. leave the board at the game clock factor 1; no warnings or errors of the board since the start

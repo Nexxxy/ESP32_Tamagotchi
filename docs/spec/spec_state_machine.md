@@ -79,6 +79,8 @@ aber seine Stufe im Modell.
 gebaut ([[#Vom Spielkern zum Bild]]). Die Zustände `PET_EATING`, `PET_BATH`,
 `PET_MEDICINE` und `PET_REFUSE` (Aktions-Ergebnisse) setzt die Firmware als
 Ergebnis-Bild nach einer Aktion mit den Tasten ([[arch_spielablauf#Aktionen mit den Tasten]]).
+Spielen und Sauber machen haben keinen eigenen Zustand: Ihr Ergebnis ändert nur das Zimmer des
+Tieres, das Bild folgt dem normalen Vorrang.
 Die Betreuung ist kein Pet-Zustand (das Tier ist dann nicht im Zimmer).
 
 ### Das Tier im Modell (`pet::Pet`)
@@ -97,8 +99,10 @@ zeigt.
 
 Dazu die Konstanten `kHatchMs` und `kEvolutionMs` (je 2100 ms): die Länge der
 LUXEL-Animationen „Hatching“ und „Evolving“ (je drei Phasen zu 700 ms), die die
-Firmware nach einem Stufenwechsel in Echtzeit zeigt, und die Dauer der Ergebnis-Bilder
-einer Aktion: `kEatingMs`, `kBathMs`, `kMedicineMs` (je 5000 ms) und `kRefuseMs` (2000 ms).
+Firmware nach einem Stufenwechsel in Echtzeit zeigt, und die Dauer der Ergebnisse
+einer Aktion: `kResultMs` (5000 ms, für Füttern, Baden, Medizin, Spielen und Sauber
+machen) und `kRefuseMs` (2000 ms, die Ablehnung). Beide laufen erst ab der Ankunft des
+Tieres im Zimmer der Aktion ([[#Zimmer des Tieres]]).
 
 ## Vom Spielkern zum Bild
 
@@ -107,10 +111,11 @@ Die Abbildung `pet::lookOf(const tama::game::Pet& core, Overlay overlay)`
 des Spielkerns die Stufe und den Pet-Zustand des Bildes. Die Firmware ruft sie nach
 jeder Spielminute und nach jeder Aktion (Konsole oder Tasten) und setzt das Ergebnis mit
 `Pet::set`. Der **Overlay** (`None`, `Hatching`, `Evolution`, `Eating`, `Bath`,
-`Medicine`, `Refuse`) ist ein kurzes Bild, das die Firmware in Echtzeit hält: nach einem
+`Medicine`, `Play`, `Clean`, `Refuse`) ist ein kurzes Bild, das die Firmware in Echtzeit hält: nach einem
 Stufenwechsel die Animation (`kHatchMs` bzw. `kEvolutionMs`, der Kern ist dann schon in
 der nächsten Stufe), nach einer Aktion mit den Tasten das Ergebnis (Fressen, Baden,
-Medizin, Ablehnung; Dauern oben).
+Medizin, Spielen, Sauber machen, Ablehnung; Dauern oben). `Play` und `Clean` haben kein
+eigenes Bild, sie bestimmen nur das Zimmer.
 
 **Vorrang** (höchster zuerst):
 
@@ -122,6 +127,7 @@ Medizin, Ablehnung; Dauern oben).
 | 4 | Kern-Stufe 0 (Ei) | `Egg`, `PET_EGG` |
 | 5 | Overlay `Evolution` | aktuelle Stufe, `PET_EVOLUTION` |
 | 5b | Overlay `Eating`, `Bath`, `Medicine` oder `Refuse` (Ergebnis einer Aktion; das Ei zeigt weiter das Ei, Nr. 4) | aktuelle Stufe, `PET_EATING`, `PET_BATH`, `PET_MEDICINE`, `PET_REFUSE` |
+| 5c | Overlay `Play` oder `Clean` | kein eigener Zustand: weiter mit Nr. 6 bis 9 |
 | 6 | Nachtschlaf oder Nickerchen (`mode()`) | `PET_SLEEPING` |
 | 7 | krank | `PET_SICK` |
 | 8 | Mangel aus den aktuellen Werten (`deficitNow()`), in dieser Reihenfolge Hunger, Müdigkeit, Schmutz, Langeweile | `PET_HUNGRY`, `PET_TIRED`, `PET_DIRTY`, `PET_BORED` |
@@ -144,6 +150,38 @@ dem Light Sleep ([[#Nachberechnung nach dem Schlaf]]) rufen denselben Minutensch
 dieselben Befehle und Minuten ergeben dasselbe Tier, ob die Minuten einzeln oder auf
 einmal gerechnet werden. Die Spielzeit (Echtzeit mal Faktor) steht in
 [[arch_spielablauf#Spielzeit]].
+
+### Zimmer des Tieres
+
+Die Zimmer heißen wie `visu::Room` (nie übersetzt) und stehen im Kern als `pet::Room` in
+derselben Reihenfolge: `Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`
+([[spec_visu#Zimmer]]). `current_room` ist das Zimmer, in dem das Tier gerade ist; der Screen
+`Room` zeigt es. Wo „das Zimmer“ den Ort meint (Lampe, Häufchen, Fenster), ist `Home` gemeint.
+`pet::roomOf(Overlay)` legt es fest:
+
+| Overlay | `current_room` |
+|---|---|
+| `Play` | `Playroom` |
+| `Eating` | `Kitchen` |
+| `Clean` | `Utility` |
+| `Bath` | `Bathroom` |
+| `Medicine` | `Sickroom` |
+| alle anderen (kein Overlay, `Hatching`, `Evolution`, `Refuse`) | `Home` |
+
+Ein Ergebnis beginnt im Zustand „wartet auf Ankunft“: Das Tier geht aus dem Bild, das Zimmer
+wechselt, das Tier kommt herein ([[spec_visu#Zimmer]]). Erst ab der Ankunft läuft die Zeit
+des Ergebnisses (`kResultMs` bzw. `kRefuseMs`); wie lange der Weg dauert, ist gleichgültig.
+Ohne laufende Frames (kein Display, Display aus) gilt das Tier sofort als angekommen. Die
+Ablehnung bleibt in `Home`, wartet aber die Ankunft ab, falls das Tier gerade heimläuft.
+Schlüpfen und Entwicklung zeigen keinen Weg: Ihre Zeit läuft sofort, das Tier ist in `Home`.
+Das Ei, der Engel und der Geist laufen nie; das Zimmer wechselt dann sofort.
+
+Endet das Ergebnis, wird `current_room` wieder `Home`, und das Tier läuft heim. Der Screen
+ist dann schon `Room`: Die Tasten sind während des Ergebnisses gesperrt, auch auf dem Hinweg,
+auf dem Heimweg wirken sie. Eine neue Aktion auf dem Heimweg wirkt sofort im Spielkern; den Weg
+in ihr Zimmer beginnt das Tier erst nach der Ankunft in `Home` (`visu` übernimmt das neue Ziel
+dann), und ihre Zeit läuft ab der Ankunft dort. Eine Ablehnung auf dem Heimweg wartet ebenso, bis
+das Tier in `Home` ist. Menü und Status-Ansicht schieben den Weg unsichtbar weiter.
 
 ## Bild-ID und Übersetzer
 
@@ -225,10 +263,10 @@ Zeile gilt, ein Ereignis ohne Zeile tut nichts.
 | Screen | Name | Was zu sehen ist |
 |---|---|---|
 | `EggSelect` | `EGG_CAT`, `EGG_DOG`, `EGG_OWL` (je nach Cursor) | Ei-Auswahl als Ring ([[spec_visu#Tier]], `showEgg`) |
-| `Room` | `ROOM` | Zimmer mit dem Tier |
+| `Room` | `ROOM` | das Zimmer `current_room` mit dem Tier (meist `Home`, auch auf dem Weg dorthin) |
 | `Status` | `STATUS` | Status-Ansicht ([[spec_visu#Overlays und Screens]], `showStatus`) |
 | `ActionMenu` | `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_BACK` (je nach Cursor) | Aktionsmenü als Ring (`showActionMenu`) |
-| `Result` | `RESULT` | das Ergebnis-Bild einer Aktion: das Zimmer mit dem Tier im Ergebnis-Zustand (Fressen, Baden, Medizin, Ablehnung) und dem Symbol des Grundes |
+| `Result` | `RESULT` | das Ergebnis einer Aktion: das Zimmer der Aktion mit dem Tier im Ergebnis-Zustand (Fressen, Baden, Medizin, Ablehnung; bei Spielen und Sauber machen der normale Zustand) und dem Symbol des Grundes; auch während des Hinwegs |
 | `DisplayOff` | `DISPLAY_OFF` | nichts: Display aus, Gerät im Light Sleep |
 
 **Ereignisse** (`ui::Event`): `L`, `M`, `R` (Druck), `HoldLR` (L und R zusammen
@@ -260,7 +298,7 @@ Ein **Druck** (`L`, `M`, `R`) zählt beim Loslassen der Taste, nicht beim Drück
 | Zimmer | `R`, `L`, `M` am Ende; `HoldLR` bei lebendem Tier | – | nichts |
 | Zimmer | `ResultShown` | – | Ergebnis-Bild (Screen `Result`) |
 | Ergebnis-Bild | `ResultDone` | – | zurück ins Zimmer |
-| Ergebnis-Bild | `L`, `M`, `R`, `HoldLR` | – | nichts (das Bild läuft vollständig) |
+| Ergebnis-Bild | `L`, `M`, `R`, `HoldLR` | – | nichts (das Ergebnis läuft vollständig, auch auf dem Hinweg) |
 | Status-Ansicht | `L`, `M`, `R` | – | zurück ins Zimmer |
 | Aktionsmenü | `L` / `R` | – | Cursor zurück / weiter (mit Umlauf) |
 | Aktionsmenü | `M` | – | zurück ins Zimmer; ein anderer Eintrag als `Back` wird im `Result` gemeldet (die App führt die Aktion aus, [[arch_spielablauf#Aktionen mit den Tasten]]) |

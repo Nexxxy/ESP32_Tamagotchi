@@ -569,8 +569,7 @@ const char* refusalText(const ActResult& r, char* buf, size_t size) {
             return buf;
         case Refusal::MedicineNotSick:
         case Refusal::MedicineActive: return "nicht moeglich (nicht krank bzw. wirkt noch)";
-        case Refusal::LightStillDay:
-        case Refusal::LightAlreadyOff: return "nicht moeglich (aus bzw. Uhrzeit)";
+        case Refusal::LightAlreadyOff: return "nicht moeglich (schon aus)";
         case Refusal::LightAlreadyOn: return "nicht moeglich (schon an)";
         case Refusal::AlreadyInDaycare: return "schon in Betreuung";
         case Refusal::NotInDaycare: return "nicht in Betreuung";
@@ -1094,55 +1093,66 @@ ActResult Console::act(Action action, double skill, int index) {
     game::Pet& p = pet_;
     if (action == Action::LightToggle) action = p.lampOn() ? Action::LightOff : Action::LightOn;
     if (action == Action::Clean && index < 0) index = p.poopCount() - 1;
+    // A sleeping pet (nap or night sleep) is woken by feed, cake, bath, play and medicine even when the action is refused (the awake
+    // pet then shakes its head). An executed cleaning wakes it too (Pet::clean), but a refused cleaning (no heap) leaves it asleep.
+    const bool asleep = p.asleep();
+    const bool wakesWhenRefused = action == Action::Feed || action == Action::Cake || action == Action::Bath || action == Action::Play ||
+                                  action == Action::Medicine;
+    auto deny = [&](Refusal reason, int cause = -1) {
+        ActResult d = refuse(reason, cause);
+        d.asleep = asleep;
+        if (asleep && wakesWhenRefused) d.woke = p.wake();
+        return d;
+    };
     // Refusals of the rules of the action
     switch (action) {
         case Action::Feed:
-            if (!p.canFeed()) return refuse(Refusal::Full);
+            if (!p.canFeed()) return deny(Refusal::Full);
             break;
         case Action::Cake:
-            if (!p.canCake()) return refuse(Refusal::CakeNotPossible);
+            if (!p.canCake()) return deny(Refusal::CakeNotPossible);
             break;
         case Action::Play:
             if (!p.canPlay()) {
                 // the first cause in the order HP, fitness, satiety (the conditions of Pet::canPlay)
-                if (!(p.hp >= rules_.playHp || rules_.quietSpass > 0)) return refuse(Refusal::PlayHp);
-                if (p.fit < rules_.playFit) return refuse(Refusal::PlayFitness);
-                return refuse(Refusal::PlayHungry);
+                if (!(p.hp >= rules_.playHp || rules_.quietSpass > 0)) return deny(Refusal::PlayHp);
+                if (p.fit < rules_.playFit) return deny(Refusal::PlayFitness);
+                return deny(Refusal::PlayHungry);
             }
             break;
         case Action::Bath:
-            if (!p.canBath()) return refuse(Refusal::BathClean);
+            if (!p.canBath()) return deny(Refusal::BathClean);
             break;
         case Action::Clean:
-            if (p.poopCount() == 0) return refuse(Refusal::NoPoop);
-            if (index >= p.poopCount()) return refuse(Refusal::PoopIndex);
+            if (p.poopCount() == 0) return deny(Refusal::NoPoop);
+            if (index >= p.poopCount()) return deny(Refusal::PoopIndex);
             break;
         case Action::CleanAll:
-            if (p.poopCount() == 0) return refuse(Refusal::NoPoop);
+            if (p.poopCount() == 0) return deny(Refusal::NoPoop);
             break;
         case Action::Medicine:
-            if (p.medicineBlockedBy() >= 0) return refuse(Refusal::MedicineDeficit, p.medicineBlockedBy());
-            if (!p.canMedicine()) return refuse(p.sick() ? Refusal::MedicineActive : Refusal::MedicineNotSick);
+            if (p.medicineBlockedBy() >= 0) return deny(Refusal::MedicineDeficit, p.medicineBlockedBy());
+            if (!p.canMedicine()) return deny(p.sick() ? Refusal::MedicineActive : Refusal::MedicineNotSick);
             break;
         case Action::LightOff:
-            if (!p.lampOn()) return refuse(Refusal::LightAlreadyOff);
-            if (!p.canLightOff()) return refuse(Refusal::LightStillDay);
+            if (!p.canLightOff()) return deny(Refusal::LightAlreadyOff);
             break;
         case Action::LightOn:
-            if (!p.canLightOn()) return refuse(Refusal::LightAlreadyOn);
+            if (!p.canLightOn()) return deny(Refusal::LightAlreadyOn);
             break;
         case Action::DaycareIn:
-            if (p.mode() == game::kDaycare) return refuse(Refusal::AlreadyInDaycare);
+            if (p.mode() == game::kDaycare) return deny(Refusal::AlreadyInDaycare);
             break;
         case Action::DaycareOut:
-            if (p.mode() != game::kDaycare) return refuse(Refusal::NotInDaycare);
-            if (!p.canDaycareEnd()) return refuse(Refusal::DaycareTooShort);
+            if (p.mode() != game::kDaycare) return deny(Refusal::NotInDaycare);
+            if (!p.canDaycareEnd()) return deny(Refusal::DaycareTooShort);
             break;
         default:
             break;
     }
     ActResult r;
     r.done = true;
+    r.asleep = asleep;
     switch (action) {
         case Action::Look:
             p.noteLook();

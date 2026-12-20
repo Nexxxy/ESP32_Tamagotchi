@@ -167,7 +167,7 @@ schlaf:
   haeufchen_nacht_max: 1      # Häufchen nachts höchstens [Stk.], 0–3
   schonzeit_haeufchen: 1      # Häufchen in der Schonzeit (0 = wie am Tag, 1 = ruhen)
   fitness_nacht: 10           # Fitness im Nachtschlaf [Pkt./h], 0–50
-  licht_aus_ab: "18:00"       # Licht aus möglich ab (HH:MM, Schritt 15 min)
+  licht_aus_ab: "18:00"       # Spieler schaltet Licht aus ab (HH:MM, Schritt 15 min); das Tier hat keine Regel
   taghell_ab: "08:00"         # Taghell ab (HH:MM, Schritt 15 min)
   einschlafen: 4              # Einschlafen nach Licht aus [min], 1–30
   aufwachen_fitness: 90       # Aufwachen über Fitness [Fit.], 50–100 in 5er-Schritten
@@ -177,7 +177,7 @@ schlaf:
   fitness_nickerchen: 20      # Fitness im Nickerchen [Pkt./h], 0–60
   nickerchen_bis: 70          # Nickerchen endet ab Fitness [Fit.], 10–100 in 5er-Schritten
   wecken_kosten: 5            # Wecken kostet Fitness [Pkt.], 0–30
-  nacht_medizin_weckt: 1      # Medizin im Nachtschlaf (0 = weckt nicht, 1 = weckt)
+  wecken_spass: 3             # Wecken kostet Spaß [Pkt.], 0–30
   wieder_einschlafen_aus: 15  # Wieder einschlafen bei Licht aus [min], 0–60
   wieder_einschlafen_an: 60   # Wieder einschlafen bei Licht an [min], 0–240 in 5er-Schritten
   unruhig_nickerchen: 1       # Unruhige Nacht im Nickerchen (0 = nur wach, 1 = auch im Nickerchen)

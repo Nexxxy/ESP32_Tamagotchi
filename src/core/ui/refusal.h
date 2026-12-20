@@ -5,10 +5,14 @@
 //   BathClean (bath: clean enough)           -> Clean         NoPoop (clean: no heap) -> NoPoo
 //   MedicineDeficit (a strong deficit)       -> by the cause: hunger -> Hunger, boredom -> Boredom, dirt -> Dirt
 //   MedicineActive (the healing still works) -> Clock         MedicineNotSick -> no symbol, only the head shake
-//   LightStillDay (lamp off before dusk)     -> StillDay
 //   Egg, NoMinute                            -> Cross
 // Every other reason (no life, dead, cake not possible, heap index, lamp already on/off, day care) cannot be reached with the
 // three buttons: no result picture, no symbol (the app only logs it).
+//
+// A refusal that left the pet asleep (stillAsleep: ActResult::asleep && !woke, only a refused cleaning, i.e. without a heap) shows
+// nothing at all: no result picture, no symbol, the screen stays in the room (the app only logs it). A refusal that woke the pet
+// (feed, cake, bath, play and medicine wake a sleeping pet even when refused) is shown as usual: the awake pet shakes its head with
+// the reason symbol. An executed cleaning wakes a sleeping pet too (and shows its result); a refused one never wakes it.
 #pragma once
 
 #include <cstdint>
@@ -24,10 +28,12 @@ struct RefusalView {
     visu::Symbol symbol = visu::Symbol::None;    // the reason, None: head shake only (or no picture)
 };
 
-// cause: ActResult::cause (game::Cause), only read for MedicineDeficit.
-inline RefusalView refusalView(tama::console::Refusal reason, int cause) {
+// cause: ActResult::cause (game::Cause), only read for MedicineDeficit. stillAsleep: the pet slept when the action came and still
+// sleeps (ActResult::asleep && !ActResult::woke): nothing is shown.
+inline RefusalView refusalView(tama::console::Refusal reason, int cause, bool stillAsleep = false) {
     using tama::console::Refusal;
     using visu::Symbol;
+    if (stillAsleep) return {};
     switch (reason) {
         case Refusal::Full: return {true, Symbol::Full};
         case Refusal::PlayHp: return {true, Symbol::Weak};
@@ -44,7 +50,6 @@ inline RefusalView refusalView(tama::console::Refusal reason, int cause) {
             }
         case Refusal::MedicineActive: return {true, Symbol::Clock};
         case Refusal::MedicineNotSick: return {true, Symbol::None};
-        case Refusal::LightStillDay: return {true, Symbol::StillDay};
         case Refusal::Egg:
         case Refusal::NoMinute: return {true, Symbol::Cross};
         default: break;

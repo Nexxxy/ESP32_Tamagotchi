@@ -1053,7 +1053,8 @@ void testDeficitNow() {
                     if (p.satt < 45 && p.canFeed() && p.minute() % 3 == 0) p.feed();
                     if (p.hyg < 35 && p.canBath()) p.bath();
                     if (p.poopCount() > 0 && p.minute() % 400 == 0) p.clean(p.poopCount() - 1);
-                    if (p.canLightOff() && p.minute() % 5 == 0) p.lightOff();
+                    // like the kid: light off only from 18:00 to 08:00 (the pet itself has no window)
+                    if (p.canLightOff() && game::inWindow(in.mod, 1080, 480) && p.minute() % 5 == 0) p.lightOff();
                     p.clampAll();
                 }
             }

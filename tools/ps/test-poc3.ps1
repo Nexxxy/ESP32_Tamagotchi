@@ -120,7 +120,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:Dbgmon = Join-Path $PSScriptRoot 'dbgmon.ps1'
-$script:DbgmonKnownVersion = '0.6.2'   # the version of the debugMonitor this script was written against (handshake --known)
+$script:DbgmonKnownVersion = '0.6.3'   # the version of the debugMonitor this script was written against (handshake --known)
 $script:Cursor = [int64]0       # id of the last consumed line: waits start after it
 $script:StartId = [int64]0      # id of the start mark
 $script:LastLine = $null        # last line returned by Wait-Line

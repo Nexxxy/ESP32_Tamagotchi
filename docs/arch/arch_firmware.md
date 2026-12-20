@@ -82,8 +82,8 @@ Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 | `src/core/input/single_press.h` | `input::SinglePress`: macht aus dem entprellten Haltezustand der echten Tasten einen Einzeldruck beim Loslassen, ohne Druck bei einem Griff mit zweiter Taste; `swallow()` verwirft den laufenden Griff ([[#Tasten]]) |
 | `src/core/input/hold.h` | `input::HoldDetector`: meldet einmal je Griff, wenn eine Tastenkombination lange genug gehalten wird ([[spec_state_machine#Halte-Erkenner]]) |
 | `src/core/input/virtual_buttons.h` | `input::VirtualButtons` (Druck und Halten, die die Konsole einspeist) und `input::parseButtonCommand` (Tastenbefehl-Parser, [[spec_state_machine#Virtuelle Tasten]]) |
-| `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet` (Art, Stufe, Zustand, `set`), `Species`, `Stage`, `State`, Länge der Animationen `kHatchMs`/`kEvolutionMs` und der Ergebnis-Bilder `kEatingMs`/`kBathMs`/`kMedicineMs`/`kRefuseMs`, Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
-| `src/core/pet/from_game.h`, `from_game.cpp` | `pet::lookOf(Spielkern, Overlay)`: Stufe und Pet-Zustand des Bildes aus dem Zustand des Spielkerns, `Overlay`, `Look` ([[spec_state_machine#Vom Spielkern zum Bild]]) |
+| `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet` (Art, Stufe, Zustand, `set`), `Species`, `Stage`, `State`, Länge der Animationen `kHatchMs`/`kEvolutionMs` und der Ergebnisse `kResultMs`/`kRefuseMs`, Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
+| `src/core/pet/from_game.h`, `from_game.cpp` | `pet::lookOf(Spielkern, Overlay)`: Stufe und Pet-Zustand des Bildes aus dem Zustand des Spielkerns, `Overlay`, `Look`; `pet::Room` und `pet::roomOf(Overlay)` (das Zimmer des Tieres) ([[spec_state_machine#Vom Spielkern zum Bild]], [[spec_state_machine#Zimmer des Tieres]]) |
 | `src/core/gametime/gametime.h`, `gametime.cpp` | `gametime::GameClock`: Echtzeit mal Faktor zu ganzen Spielminuten (`reset`, `setFactor`, `factor`, `take`, `usToNextMinute`, `kNever`; Faktor 0 bis 1440) ([[arch_spielablauf#Spielzeit]]) |
 | `src/core/game/`, `src/core/console/` | Spielkern (`tama::game`) und Spiel-Konsole (`tama::console::Console`), dieselben Quellen wie im Simulator ([[arch_sim]], [[arch_sim_konsole]]); `Console::act(Action, …)` ist der gemeinsame Weg für den Konsolenbefehl `act` und die Tasten (`ActResult`, `Refusal`) |
 | `src/core/ui/ring_menu.h`, `machine.h`, `machine.cpp` | `ui::RingMenu`, `ui::Machine` mit `Screen`, `Event`, `MenuItem`, `Result` und der Tabelle der Übergänge ([[spec_state_machine#Screen-Maschine]]) |
@@ -207,12 +207,13 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `platform::nowUs`
 | `alive` | zyklisch | 1000 ms | eine Log-Zeile je Sekunde |
 | `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck und Halten als Ereignisse an die Screen-Maschine; jeder Druck und jedes Halten setzt „idle“ zurück ([[arch_spielablauf#Spielablauf]]) |
 | `gameminute` | einmalig, nach jedem Lauf neu gesetzt | bis zur nächsten vollen Spielminute der Spieluhr (`usToNextMinute`) | die fälligen Spielminuten im Kern rechnen und das Ergebnis zeigen ([[arch_spielablauf#Spielzeit]]); läuft auch in Menü und Status-Ansicht; entsteht mit dem Leben, entfällt bei Faktor 0, am Ende und beim Reset; weckt nicht |
-| `overlay` | einmalig | `pet::kHatchMs` bzw. `kEvolutionMs` (2100 ms) nach einem Stufenwechsel; `kEatingMs`/`kBathMs`/`kMedicineMs` (5000 ms) bzw. `kRefuseMs` (2000 ms) nach einer Aktion mit den Tasten | die Animation Schlüpfen bzw. Entwicklung oder das Ergebnis-Bild endet, das Bild folgt wieder dem Kern ([[arch_spielablauf#Aktionen mit den Tasten]]); weckt nicht |
+| `overlay` | einmalig | `pet::kHatchMs` bzw. `kEvolutionMs` (2100 ms) nach einem Stufenwechsel; `kResultMs` (5000 ms) bzw. `kRefuseMs` (2000 ms) nach einer Aktion mit den Tasten, gerechnet ab der Ankunft des Tieres im Zimmer der Aktion (`gameplay::petArrived()`), nicht ab der Aktion | die Animation Schlüpfen bzw. Entwicklung oder das Ergebnis endet, das Bild folgt wieder dem Kern und das Tier geht nach `Home` ([[arch_spielablauf#Aktionen mit den Tasten]]); weckt nicht |
 | `idle` | einmalig, bei jedem Druck und jeder seriellen Zeile neu gesetzt | `APP_IDLE_TIMEOUT_S` (`kIdleTimeoutMs`) | Ereignis `IdleTimeout` an die Screen-Maschine ([[arch_spielablauf#Ruhezustand und Light Sleep]]); angehalten, solange das Display aus ist |
-| `frame` | einmalig, nach jedem Schritt auf `visu::nextTickMs()` neu gesetzt; `kickFrame()` setzt ihn bei jeder Änderung der Anzeige auf 0 ms | wenn `visu` es verlangt (höchstens 250 ms Abstand) | `visu::tick` mit der echten vergangenen Zeit; nur, wenn das Display bereit ist und nicht, solange es aus ist ([[arch_visu#Takt]]) |
+| `frame` | einmalig, nach jedem Schritt auf `visu::nextTickMs()` neu gesetzt; `kickFrame()` setzt ihn bei jeder Änderung der Anzeige auf 0 ms | wenn `visu` es verlangt (höchstens 250 ms Abstand) | `visu::tick` mit der echten vergangenen Zeit; danach die Ankunftsprüfung (`gameplay::petArrived()`, sobald `visu` nicht mehr unterwegs ist und `current_room` zeigt) und die zurückgehaltene Häufchen-Änderung; nach dem Wecken schaltet das erste Bild das Licht ein; nur, wenn das Display bereit ist und nicht, solange es aus ist ([[arch_visu#Takt]], [[arch_spielablauf#Zimmer des Tieres]]) |
 | `serial` | zyklisch | 50 ms | Zeichen von der seriellen Schnittstelle lesen und fertige Befehle ausführen ([[#Konsole]]) |
 | `timesync` | einmalig, nach jedem Abgleich neu gesetzt | nächstes 02:00 `local_time` (`APP_TIME_SYNC_HOUR`/`_MINUTE`); ohne `world_time` `APP_TIME_SYNC_INTERVAL_S` (24 h) ab jetzt | Zeit abgleichen, ohne Abfrage der WLAN-Zugangsdaten ([[arch_worldtime#Termin des nächsten Abgleichs]]) |
 | `rtcpoll` | zyklisch | `APP_RTC_PROBE_INTERVAL_S` (60 s) | einen fehlenden RTC prüfen, bei Antwort sofort abgleichen |
+| `wakecheck` | einmalig, beim Wecken des Displays | 1000 ms | Diagnose: Pin-Pegel, Pad- und SPI-Register des Panels loggen ([[arch_display#Diagnose des dunklen Displays]]); weckt nicht |
 
 Nur `timesync` ist ein weckender Timer (`wakes`): Er weckt das Gerät aus dem Light
 Sleep, alle anderen nicht. Der Scheduler läuft auf `esp_time` (monoton), nicht auf der
@@ -296,6 +297,8 @@ Info-Zeile ins Log; die Ereignisse sind am Gerät von Anfang an an.
 | `time world` | zeigt `world_time`, `local_time`, `quality`, RTC und letzten Abgleich ([[spec_worldtime#Konsolenbefehle]]) |
 | `time ntp` | stellt den RTC per NTP, mit Abfrage der WLAN-Zugangsdaten, wenn nötig ([[spec_worldtime#Konsolenbefehle]]) |
 | `time speed [n]` | Spielgeschwindigkeit 0 bis 1440 (0 hält die Spielzeit an, 1 ist Echtzeit); ohne `n` wird sie angezeigt; Antwort `> ok speed=<n>`, Log `game: speed=<n>` ([[arch_spielablauf#Spielzeit]]) |
+| `room [playroom\|kitchen\|home\|utility\|bathroom\|sickroom\|auto]` | Debug: zeigt das Tier in einem Zimmer, unabhängig vom Spiel (Wege zwischen den Zimmern testen). Das gesetzte Zimmer überdeckt `current_room` bis `room auto`; ein Ergebnis des Spiels wartet dann auf keinen Weg. Antwort `> ok room=<name\|auto> current_room=<Spiel> shown=<gezeichnet> in_transit=<0\|1>`; ohne Argument nur die Antwort |
+| `disp [bl 0\|1 \| fill w\|k\|r\|g\|b \| reinit \| oe \| spi]` | Display-Diagnose ([[arch_display#Diagnose des dunklen Displays]]). Ohne Argument: Pins, Pad-Register und SPI3-Zustand als `disp: …`-Zeilen, Antwort `disp ready=<0\|1> asleep=<0\|1>`. `bl 0\|1`: Licht aus/an, mit den Pin-Pegeln. `fill w\|k\|r\|g\|b`: ganze Fläche weiß, schwarz, rot, grün, blau durch den rohen Streifen-Pfad (ohne LUXEL). `reinit`: Hardware-Reset, Neuaufbau, schwarz, Licht an, danach das ganze Bild neu. `oe`: Licht-Pad wieder als gewöhnlicher Ausgang. `spi`: SCK/MOSI-Pads zurück auf die Register nach `init()`, Antwort `disp spi changed=<n>`. `fill` und `reinit` brauchen ein waches Display; der Befehl weckt nichts über das hinaus, was jede serielle Zeile weckt |
 | `reboot` | Software-Reset (`esp_restart`) nach dem Leeren der seriellen Ausgabe |
 | `panic` | absichtlicher Absturz (`abort()`), mit Warnung im Log |
 | `>L`, `>M`, `>R` | virtueller Tastendruck (`command: press R`), derselbe Weg wie eine echte Taste ([[#Tasten]]) |
@@ -334,7 +337,9 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Spielablauf am Gerät prüfen]])
 | `heap: …`, `static ram: …` | einmal beim Start |
 | `boot: ready in <ms> ms` | einmal, als letzte Zeile des Starts (Vertrag „Boot fertig“) |
 | `sys: …` (warn) | nur bei Problemen des NVS: Speicher unbrauchbar und gelöscht, Initialisierung gescheitert, Boot-Zähler nicht verfügbar |
-| `display: …` | beim Start (Initialisierung, Heap); `display: sleep` und `display: wake` beim Ausschalten und Einschalten des Panels; Fehler und Warnungen der HAL bei Bedarf |
+| `display: …` | beim Start (Initialisierung, Heap); `display: sleep pins …` und `display: wake slept_ms=… panel=ok\|failed …` beim Ausschalten und Einschalten des Panels, dazu je `regs`- und `spi3`-Zeilen (`init`, `sleep`, `wake`, `check`); `display: picture on after_wake_ms=<ms>`, wenn das erste Bild nach dem Wecken das Licht eingeschaltet hat; Fehler und Warnungen der HAL bei Bedarf ([[arch_display#Diagnose des dunklen Displays]]) |
+| `power: pins after sleep …`, `power: regs after sleep …`, `power: spi after sleep …` | nach jedem Wecken aus dem Light Sleep außer durch den Timer, vor jedem Zugriff auf das Display |
+| `disp: <was> pins\|regs\|spi3 …` | der Befehl `disp` und seine Unterbefehle ([[#Konsole]]) |
 | `time: …` | beim Start (mit `reset=` und `boot_id=`), bei den Abgleichen samt Termin des nächsten, bei Ereignissen der Zeit-Lib und für den Befehl `time world` ([[arch_worldtime#Verdrahtung im Projekt]]) |
 | `WLAN: …` | nur während einer Verbindung oder Abfrage ([[arch_wlan]]) |
 | `command: …` | Befehle der Firmware (Tasten, `reboot`, `panic`, `wake`; [[#Konsole]]) |
@@ -346,6 +351,9 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Spielablauf am Gerät prüfen]])
 | `game: pet=<ID> (<PET_…>) min=<m> clock=<hh:mm>` | das Bild des Tieres hat sich geändert (Stufe oder Zustand), mit Spielminute und Uhrzeit des Spiels |
 | `game: lamp=on\|off min=<m>` | das Licht des Kerns hat gewechselt |
 | `game: poo=<n> min=<m>` | die Zahl der liegenden Häufchen hat sich geändert |
+| `game: current_room=<name>` | `current_room` hat gewechselt (`playroom`, `kitchen`, `home`, `utility`, `bathroom`, `sickroom`) |
+| `game: arrived current_room=<name>` | das Tier ist im Zimmer der Aktion angekommen, die Zeit des Ergebnisses beginnt (ohne laufende Frames sofort) |
+| `game: poo to visu=<n> shown_room=<name>` (debug) | die Häufchen-Änderung ging an `visu`; beim Sauber machen erst, wenn `Home` nicht mehr gezeichnet wird |
 | `game: speed=<f>` | der Faktor der Spieluhr wurde gestellt (`time speed`) |
 | `game: window -> day\|night` | beim Wechsel des Fensters (Tag, Nacht) nach der Uhr des Spiels |
 | `game: picture <ID> does not fit the pet` (warn) | Bild-ID und gesetzte Art passen nicht zusammen |
@@ -354,9 +362,9 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Spielablauf am Gerät prüfen]])
 | `ui: life -> <screen> pet=<ID>` | ein Konsolenbefehl hat ein Leben begonnen |
 | `ui: M -> <MENU_…> -> <screen>` | M auf einem Menü-Eintrag außer `MENU_BACK`: zurück ins Zimmer; die Aktion folgt als `game: act=…` |
 | `game: act=<aktion> done woke=<0\|1> -> <PET_…>` | eine Aktion mit den Tasten hat gewirkt; der Zustand ist das Bild, das folgt (Ergebnis-Bild oder was der Kern zeigt) |
-| `game: act=<aktion> refused=<grund> symbol=<symbol>` | eine Aktion wurde abgelehnt, mit Grund und Symbol (`none`: nur Kopfschütteln oder kein Bild). Aktionen: `look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake`; Gründe und Symbole: Kopfkommentar in `src/gameplay.h` |
+| `game: act=<aktion> refused=<grund> symbol=<symbol>[ woke=1]` | eine Aktion wurde abgelehnt, mit Grund und Symbol (`none`: nur Kopfschütteln oder kein Bild); `woke=1`: sie hat ein schlafendes Tier geweckt (auch eine abgelehnte Fütterung; die abgelehnte Reinigung weckt nicht und zeigt bei schlafendem Tier nichts, `symbol=none`). Aktionen: `look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake`; Gründe und Symbole: Kopfkommentar in `src/gameplay.h` |
 | `game: look` (debug) | ein Tastendruck hat als Blick gezählt (eine Zeile je Druck, nur auf Debug-Ebene) |
-| `ui: result -> RESULT`, `ui: result end -> ROOM` | das Ergebnis-Bild einer Aktion beginnt bzw. ist vorbei |
+| `ui: result -> RESULT`, `ui: result end -> ROOM` | das Ergebnis einer Aktion beginnt (Hinweg) bzw. ist vorbei (Heimweg) |
 | `ui: L+R 5s -> <screen> (reset)` | Reset aus dem Geist (oder Engel) zurück zur Ei-Auswahl |
 | `ui: idle -> DISPLAY_OFF`, `ui: wake -> <screen>` | Ruhezeit abgelaufen; Wecken |
 | `ui: <Ereignis> ignored in <screen>` (debug) | ein Ereignis ohne Wirkung |
@@ -364,10 +372,11 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash#Spielablauf am Gerät prüfen]])
 | `power: wake after <s> s (button\|uart\|timer\|other)` | Wecken, mit der geschlafenen Zeit seit dem Einschlafen und der Ursache |
 | `power: … failed: <Fehler>`, `power: light sleep did not start: …` (warn) | ein IDF-Aufruf der Weckquellen bzw. der Schlaf selbst ist gescheitert |
 | `alive #<n> visu=off screen=<screen> pet=<ID\|-> [<Spielwerte>] heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
-| `alive #<n> screen=<screen> pet=<ID\|-> [<Spielwerte>] frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige läuft |
+| `alive #<n> screen=<screen> pet=<ID\|-> [<Spielwerte>] shown_room=<name> in_transit=<0\|1> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige läuft |
 
 `<Spielwerte>` stehen nur, solange ein Leben läuft: `min=<Spielminute> clock=<hh:mm>
-speed=<Faktor> hp=<n> satt=<n> fit=<n> spass=<n> hyg=<n> poo=<n>`.
+speed=<Faktor> hp=<n> satt=<n> fit=<n> spass=<n> hyg=<n> poo=<n> current_room=<name>`.
+`shown_room` ist das Zimmer, das `visu` gerade zeichnet, `in_transit` sagt, ob das Tier unterwegs ist.
 
 `<screen>` ist `EGG_CAT`, `EGG_DOG`, `EGG_OWL`, `ROOM`, `STATUS`, `RESULT`, `MENU_PLAY` bis
 `MENU_BACK` oder `DISPLAY_OFF`, `<ID>` der Name der

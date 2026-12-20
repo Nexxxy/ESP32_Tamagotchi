@@ -316,7 +316,7 @@ void testActions() {
         check(field(w, "medizin_grund") == "hunger" && ((word >> console::kBitMedRefused) & 1u) && !((word >> console::kBitMedicine) & 1u),
               "Zustandswort: Bit 26 bei Ablehnung (" + w + ")");
     }
-    // Medizin weckt im Nachtschlaf (schlaf.nacht_medizin_weckt, Standard an)
+    // Medizin weckt im Nachtschlaf (und im Nickerchen)
     {
         Session W;
         W.ok("start seed=1 uhr=19:00");
@@ -352,7 +352,7 @@ void testLampInEgg() {
         check(S.err("act licht_an", "schon an"), "Ei: licht_an bei brennender Lampe: Regel des Lichts, nicht Ei");
         const std::string off = S.reply("act licht_aus");
         check(startsWith(off, "> ok act=licht_aus geweckt=0") && field(off, "licht") == "0" && !S.pet().lampOn(), "Ei: licht_aus nachts: " + off);
-        check(S.err("act licht", "aus bzw. Uhrzeit"), "Ei: licht bei ausgeschalteter Lampe: Regel des Lichts");
+        check(S.err("act licht", "schon aus"), "Ei: licht bei ausgeschalteter Lampe: schon aus");
         const std::string on = S.reply("act licht_an");
         check(startsWith(on, "> ok act=licht_an geweckt=0") && field(on, "licht") == "1" && S.pet().lampOn(), "Ei: licht_an: " + on);
         check(S.ok("act licht") && !S.pet().lampOn(), "Ei: licht (aus) wie licht_aus");
@@ -361,12 +361,14 @@ void testLampInEgg() {
         S.reply("time run until rng");
         check(S.pet().mode() != game::kEgg && S.pet().stage() == 1 && !S.pet().lampOn(), "geschluepft, die Lampe bleibt aus");
     }
-    // Daytime: licht in the egg is refused by the rule of the lamp (still day)
+    // Daytime: the lamp is a state of the room, licht in the egg goes off at noon too
     {
         Session S;
         S.ok("start seed=1 uhr=12:00");
         S.ok("time run 1");
-        check(S.err("act licht", "aus bzw. Uhrzeit") && S.err("act licht_aus", "aus bzw. Uhrzeit"), "Ei am Tag: Licht aus nicht moeglich");
+        check(S.ok("act licht") && !S.pet().lampOn(), "Ei am Tag: Licht aus geht");
+        check(S.err("act licht_aus", "schon aus"), "Ei am Tag: Lampe schon aus");
+        check(S.ok("act licht_an") && S.pet().lampOn(), "Ei am Tag: Licht an");
     }
     // Taghell (08:00) switches the lamp on in the egg
     {
@@ -479,8 +481,11 @@ void testActFunction() {
         S.ok("set satt 100");
         check(C.act(Action::Play).done, "ruhiges Spiel: kein PlayHp");
         // Light by day and by night
-        check(refused(C.act(Action::LightOff), Refusal::LightStillDay) && refused(C.act(Action::LightToggle), Refusal::LightStillDay),
-              "mittags: LightStillDay (auch ueber LightToggle)");
+        check(S.pet().lampOn() && S.pet().info().mod >= 480 && S.pet().info().mod < 1080, "tagsueber, Lampe an");
+        check(C.act(Action::LightOff).done && !S.pet().lampOn(), "mittags: Licht aus geht (Zimmer-Zustand, kein Zeitfenster)");
+        check(refused(C.act(Action::LightOff), Refusal::LightAlreadyOff), "Lampe aus: LightAlreadyOff");
+        check(C.act(Action::LightToggle).done && S.pet().lampOn(), "LightToggle: wieder an");
+        check(C.act(Action::LightToggle).done && !S.pet().lampOn() && C.act(Action::LightOn).done && S.pet().lampOn(), "LightToggle aus, LightOn an");
         check(refused(C.act(Action::LightOn), Refusal::LightAlreadyOn), "Lampe an: LightAlreadyOn");
         // Daycare
         check(C.act(Action::DaycareIn).done && refused(C.act(Action::DaycareIn), Refusal::AlreadyInDaycare), "Betreuung: abgeben, AlreadyInDaycare");
@@ -526,6 +531,196 @@ void testActFunction() {
         const ActResult r = C.act(Action::Bath);
         check(r.done && r.woke && S.pet().mode() == game::kAwake, "baden im Schlaf: geweckt");
         check(!C.act(Action::Look).woke, "Look weckt nicht");
+    }
+}
+
+// A sleeping pet: nap (noon, low fitness) or night sleep (lamp off in the evening). withHeap: a heap lies (cleaning needs one).
+// Returns false when the pet does not sleep in the end.
+bool makeSleeper(Session& S, bool night, bool withHeap) {
+    console::Console& C = S.con();
+    if (!night && !withHeap) {
+        S.ok("start seed=1 uhr=12:00");
+        S.reply("time run until rng");
+    } else if (night && !withHeap) {
+        S.ok("start seed=1 uhr=19:00");
+        S.reply("time run until 60");  // 20:00, hatched
+    } else {
+        S.ok("start seed=1 uhr=12:00");
+        S.reply("time run until rng");
+        for (int i = 0; i < 300 && S.pet().poopCount() < 1; i++) {
+            if (S.pet().satt < 50) {
+                S.ok("set satt 10");
+                C.act(console::Action::Feed);
+            }
+            S.ok("set hyg 100");
+            S.ok("set hp 100");
+            S.ok("set spass 100");
+            S.ok("set fit 100");
+            S.ok("time run 1");
+        }
+        if (S.pet().poopCount() < 1) return false;
+        if (night) {
+            const int32_t toEvening = 420 - S.pet().minute();  // 19:00
+            if (toEvening < 1) return false;
+            S.ok("time run " + std::to_string(toEvening));
+            S.ok("time run 60");  // 20:00
+        }
+    }
+    S.ok("set hp 100");
+    S.ok("set satt 100");
+    S.ok("set hyg 100");
+    S.ok("set spass 80");
+    if (night) {
+        S.ok("set fit 60");
+        S.ok("act licht_aus");
+        S.ok("time run 10");
+        return S.pet().mode() == game::kNightSleep;
+    }
+    S.ok("set fit 20");
+    S.ok("time run 20 until schlaf");
+    return S.pet().mode() == game::kNap;
+}
+
+// Sleeping pet and care actions: an executed cleaning wakes (cost fitness and fun once, also for CleanAll), a refused cleaning (no heap)
+// does not wake and costs nothing; feed, cake, bath, play and medicine always wake, also when they are refused (the awake pet shakes
+// its head); waking costs fitness and fun.
+void testSleepCare() {
+    using console::Action;
+    using console::ActResult;
+    using console::Refusal;
+    for (const bool night : {false, true}) {
+        const std::string w = night ? "Nachtschlaf: " : "Nickerchen: ";
+        const uint8_t sleepMode = night ? game::kNightSleep : game::kNap;
+        {
+            Session S;
+            check(makeSleeper(S, night, true), w + "Tier schlaeft, Haeufchen liegt");
+            const game::Pet& p = S.pet();
+            const double fit = p.fit, spass = p.spass;
+            const int heaps = p.poopCount();
+            check(heaps >= 1, w + "Haeufchen");
+            const ActResult r = S.con().act(Action::Clean);
+            check(r.done && r.woke && r.asleep && p.mode() == game::kAwake && p.poopCount() == heaps - 1, w + "sauber machen weckt");
+            check(p.fit == fit - 5 && p.spass == spass - 3, w + "sauber machen: Wecken-Kosten Fitness -5, Spass -3");
+        }
+        {
+            Session S;
+            check(makeSleeper(S, night, true), w + "Tier schlaeft, Haeufchen liegt (CleanAll)");
+            const game::Pet& p = S.pet();
+            const double fit = p.fit, spass = p.spass;
+            const ActResult r = S.con().act(Action::CleanAll);
+            check(r.done && r.woke && r.asleep && p.mode() == game::kAwake && p.poopCount() == 0, w + "CleanAll weckt");
+            // several heaps: only the first cleaning wakes and costs, the pet is awake afterwards
+            check(p.fit == fit - 5 && p.spass == spass - 3, w + "CleanAll: Wecken-Kosten genau einmal (Fitness -5, Spass -3)");
+            // an awake pet: a refused cleaning (no heap) wakes nothing, costs nothing, shows asleep = false
+            for (const Action a : {Action::Clean, Action::CleanAll}) {
+                const ActResult n = S.con().act(a);
+                check(!n.done && n.reason == Refusal::NoPoop && !n.woke && !n.asleep, w + "sauber ohne Haeufchen (wach): abgelehnt");
+            }
+            check(p.fit == fit - 5 && p.spass == spass - 3, w + "abgelehntes Saubermachen (wach): keine Kosten");
+        }
+        {
+            // a sleeping pet without a heap: a refused cleaning leaves it asleep, no cost, asleep without woke (the UI shows nothing)
+            Session S;
+            check(makeSleeper(S, night, false), w + "Tier schlaeft, kein Haeufchen");
+            const game::Pet& p = S.pet();
+            check(p.mode() == sleepMode && p.poopCount() == 0, w + "schlaeft ohne Haeufchen");
+            const double fit = p.fit, spass = p.spass;
+            for (const Action a : {Action::Clean, Action::CleanAll}) {
+                const ActResult n = S.con().act(a);
+                check(!n.done && n.reason == Refusal::NoPoop && !n.woke && n.asleep && p.mode() == sleepMode,
+                      w + "sauber ohne Haeufchen: abgelehnt, schlaeft weiter");
+            }
+            check(p.fit == fit && p.spass == spass, w + "abgelehntes Saubermachen: keine Wecken-Kosten");
+            const ActResult idx = S.con().act(Action::Clean, 1.0, 7);
+            check(!idx.done && idx.reason == Refusal::NoPoop && !idx.woke && p.mode() == sleepMode,
+                  w + "sauber (Index) ohne Haeufchen: schlaeft weiter");
+        }
+        // refused feed, cake, bath, play, medicine: wake, cost fitness 5 and fun 3, woke = true, the reason stays
+        struct Case {
+            const char* name;
+            Action action;
+            Refusal why;
+            const char* setup[3];
+        };
+        const Case cases[] = {{"fuettern", Action::Feed, Refusal::Full, {"set satt 100", "set hp 100", "set hp 100"}},
+                              {"kuchen", Action::Cake, Refusal::CakeNotPossible, {"set satt 100", "set hp 100", "set hp 100"}},
+                              {"baden", Action::Bath, Refusal::BathClean, {"set hyg 100", "set hp 100", "set hp 100"}},
+                              {"spielen", Action::Play, Refusal::PlayFitness, {"set fit 30", "set hp 100", "set satt 100"}},
+                              {"medizin", Action::Medicine, Refusal::MedicineNotSick, {"set hp 100", "set hp 100", "set hp 100"}}};
+        for (const Case& c : cases) {
+            Session S;
+            check(makeSleeper(S, night, false), w + std::string("Tier schlaeft (") + c.name + ")");
+            for (const char* cmd : c.setup) S.ok(cmd);
+            const game::Pet& p = S.pet();
+            check(p.mode() == sleepMode, w + c.name + ": schlaeft vor der Aktion");
+            const double fit = p.fit, spass = p.spass;
+            const ActResult r = S.con().act(c.action);
+            check(!r.done && r.reason == c.why && r.woke && r.asleep, w + c.name + ": abgelehnt (Grund) und geweckt");
+            check(p.mode() == game::kAwake, w + c.name + ": wach");
+            check(p.fit == fit - 5 && p.spass == spass - 3,
+                  w + c.name + ": Fitness " + num(p.fit) + " statt " + num(fit - 5) + ", Spass " + num(p.spass) + " statt " + num(spass - 3));
+            // an awake pet: the same refusal wakes nothing and costs nothing
+            const double fit2 = p.fit, spass2 = p.spass;
+            const ActResult again = S.con().act(c.action);
+            check(!again.done && again.reason == c.why && !again.woke && !again.asleep && p.fit == fit2 && p.spass == spass2,
+                  w + c.name + ": wach abgelehnt: kein Wecken, keine Kosten");
+        }
+        {
+            // medicine refused by a strong deficit wakes too (reason MedicineDeficit)
+            Session S;
+            check(makeSleeper(S, night, false), w + "Tier schlaeft (Medizin, Mangel)");
+            S.ok("set hp 40");
+            S.ok("time run 1");
+            check(S.pet().mode() == sleepMode && S.pet().sick(), w + "schlaeft und krank");
+            S.ok("set satt 5");
+            const ActResult r = S.con().act(Action::Medicine);
+            check(!r.done && r.reason == Refusal::MedicineDeficit && r.woke && S.pet().mode() == game::kAwake,
+                  w + "Medizin bei Mangel: abgelehnt und geweckt");
+        }
+        {
+            // done: feed wakes (fitness 5, fun 3); medicine (sick) wakes in the nap and in the night sleep
+            Session S;
+            check(makeSleeper(S, night, false), w + "Tier schlaeft (fuettern ok)");
+            S.ok("set satt 10");
+            const double fit = S.pet().fit, spass = S.pet().spass;
+            const ActResult r = S.con().act(Action::Feed);
+            check(r.done && r.woke && r.asleep && S.pet().mode() == game::kAwake && S.pet().fit == fit - 5 && S.pet().spass == spass - 3,
+                  w + "fuettern weckt: Fitness -5, Spass -3");
+        }
+        {
+            Session S;
+            check(makeSleeper(S, night, false), w + "Tier schlaeft (Medizin ok)");
+            S.ok("set hp 40");
+            S.ok("time run 1");
+            check(S.pet().mode() == sleepMode && S.pet().canMedicine(), w + "schlaeft, krank, Medizin moeglich");
+            const double fit = S.pet().fit, spass = S.pet().spass;
+            const ActResult r = S.con().act(Action::Medicine);
+            check(r.done && r.woke && S.pet().mode() == game::kAwake && S.pet().fit == fit - 5 && S.pet().spass == spass - 3,
+                  w + "Medizin weckt (Nickerchen wie Nachtschlaf): Fitness -5, Spass -3");
+        }
+        {
+            // the fun does not go below 0
+            Session S;
+            check(makeSleeper(S, night, false), w + "Tier schlaeft (Spass 0)");
+            S.ok("set spass 1");
+            S.ok("set satt 100");
+            const ActResult r = S.con().act(Action::Feed);
+            check(!r.done && r.woke && S.pet().spass == 0, w + "Spass nicht unter 0");
+        }
+    }
+    {
+        // the command "act": the refusal text stays, the sleeping pet is awake afterwards
+        Session S;
+        check(makeSleeper(S, false, false), "Kommando: Nickerchen");
+        S.ok("set satt 100");
+        check(S.err("act fuettern", "nicht moeglich (satt)") && S.pet().mode() == game::kAwake, "act fuettern abgelehnt: das Tier ist wach");
+    }
+    {
+        // the lamp is a state of the room: light off at noon is done, also for a pet that sleeps (nap), and does not wake it
+        Session S;
+        check(makeSleeper(S, false, false), "Licht: Nickerchen");
+        const ActResult r = S.con().act(Action::LightOff);
+        check(r.done && !r.woke && !S.pet().lampOn() && S.pet().mode() == game::kNap, "Licht aus mittags im Nickerchen: geht, weckt nicht");
     }
 }
 
@@ -945,6 +1140,8 @@ void consoleCases() {
     runCase("Konsole: Aktionen, Bedingungen, spaete Begrenzung", testActions);
     runCase("Konsole: Licht im Ei, Taghell im Ei, jede andere Aktion im Ei abgelehnt (Text unveraendert)", testLampInEgg);
     runCase("Konsole: Console::act, Gruende der Ablehnungen und Wirkung ohne Antwortzeile", testActFunction);
+    runCase("Konsole: schlafendes Tier und Pflege (Saubermachen weckt nur ausgefuehrt, alles andere auch abgelehnt, Wecken kostet Fitness und Spass)",
+            testSleepCare);
     runCase("Konsole: time run (Dauer, until, Bedingungen, draw), Ereignisse, time warp", testTimeRun);
     runCase("Konsole: Gastgeber-Aufrufe begin, advance, lifeCount, setEvents (ohne Antwortzeile)", testHostCalls);
     runCase("Konsole: Gastgeber-Haken command und help (Firmware)", testHostHooks);

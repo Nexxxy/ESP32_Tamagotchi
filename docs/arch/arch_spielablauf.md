@@ -61,20 +61,25 @@ schreibt keine Antwortzeile, das macht `cmdAct` mit den Texten des Protokolls). 
 Aktion mit den Tasten bitgleich zur Aktion über die Konsole. Danach folgt das Bild
 (`refresh`) und die Timer werden neu geplant (`replan`).
 
-| Menü-Eintrag bzw. Taste | Aktion | Ergebnis-Bild bei Erfolg |
-|---|---|---|
-| Spielen | `Play` | keines |
-| Füttern | `Feed` | `PET_EATING` |
-| Sauber machen | `CleanAll` (jedes liegende Häufchen, je das jüngste) | keines |
-| Baden | `Bath` | `PET_BATH` |
-| Medizin | `Medicine` | `PET_MEDICINE` |
-| R im Zimmer (nur solange das Tier lebt) | `LightToggle`: Licht an oder, im Licht-Fenster, aus | keines |
+| Menü-Eintrag bzw. Taste | Aktion | Overlay | Zimmer | Bild bei Erfolg |
+|---|---|---|---|---|
+| Spielen | `Play` | `Play` | `Playroom` | normaler Vorrang |
+| Füttern | `Feed` | `Eating` | `Kitchen` | `PET_EATING` |
+| Sauber machen | `CleanAll` (jedes liegende Häufchen, je das jüngste) | `Clean` | `Utility` | normaler Vorrang |
+| Baden | `Bath` | `Bath` | `Bathroom` | `PET_BATH` |
+| Medizin | `Medicine` | `Medicine` | `Sickroom` | `PET_MEDICINE` |
+| R im Zimmer (nur solange das Tier lebt) | `LightToggle`: Licht an bzw. aus, jederzeit | keines | – | keines |
+
+Das einzelne `act sauber` der Konsole (ein Häufchen) zeigt kein Ergebnis; nur `CleanAll` hat ein
+Overlay.
 
 `Console::act` prüft wie `act` die Ablehnung (`Refusal`): kein Leben, noch keine Spielminute, tot,
 Ei (jede Aktion außer dem Licht), danach die Regeln der Aktion. Eine Ablehnung, die die Tasten
 erreichen können, zeigt `PET_REFUSE` (Kopfschütteln) mit dem Symbol des Grundes
 (`ui::refusalView`, `src/core/ui/refusal.h`); jede andere (kein Leben, tot, Kuchen, Häufchen-Index,
-Licht schon an/aus, Betreuung) ist mit den drei Tasten nicht erreichbar und wird nur geloggt:
+Licht schon an/aus, Betreuung) ist mit den drei Tasten nicht erreichbar und wird nur geloggt.
+Das Licht ist ein Zustand des Zimmers: `Pet::canLightOff()` gilt, solange die Lampe an ist, zu jeder
+Uhrzeit, im Ei und bei schlafendem Tier; es gibt keinen Ablehnungsgrund „noch Tag“.
 
 | Grund | Symbol |
 |---|---|
@@ -85,22 +90,36 @@ Licht schon an/aus, Betreuung) ist mit den drei Tasten nicht erreichbar und wird
 | Medizin: starker Mangel | je nach Bedürfnis `Hunger`, `Boredom`, `Dirt` |
 | Medizin: wirkt noch | `Clock` |
 | Medizin: nicht krank | keines, nur Kopfschütteln |
-| Licht aus: noch Tag | `StillDay` |
 | Ei (jede Aktion außer dem Licht), noch keine Spielminute | `Cross` |
 
-**Ergebnis-Bild.** Es ist ein weiteres Overlay wie Schlüpfen und Entwicklung (`pet::Overlay`
-`Eating`, `Bath`, `Medicine`, `Refuse`) und nutzt denselben Timer „overlay“: Fressen, Baden und
-Medizin `kEatingMs`/`kBathMs`/`kMedicineMs` (5 s), eine Ablehnung `kRefuseMs` (2 s). Beim Start
-speist die App `ResultShown` ein (Screen `Result`, Tasten ohne Wirkung); läuft der Timer ab,
-meldet `gameplay` es über `Hooks::resultEnded()`, die App speist `ResultDone` ein, das Zimmer
-folgt dem Kern. Schlüpft das Tier oder entwickelt es sich während des Bildes, ersetzt die
-Animation das Ergebnis-Bild (`refresh` meldet dessen Ende); eine Aktion während Schlupf oder
-Entwicklung wirkt im Kern, zeigt aber kein Bild und kein Symbol. Auch der Tod beendet das Bild.
-Das Symbol (`gameplay::resultSymbol()`) geht mit dem Bild: `visu::showSymbol` setzt es beim Start
-und entfernt es beim Ende.
+**Schlafendes Tier.** `Console::act` merkt sich, ob das Tier schlief (`ActResult::asleep`).
+Füttern, Kuchen, Baden, Spielen und Medizin wecken ein schlafendes Tier (Nickerchen und
+Nachtschlaf) auch dann, wenn die Aktion abgelehnt wird: `act` weckt vor dem Rückgabewert
+(`ActResult::woke`), das wache Tier zeigt `PET_REFUSE` samt Symbol wie oben. Das Wecken kostet
+Fitness und Spaß (`schlaf.wecken_kosten`, `schlaf.wecken_spass`). Eine ausgeführte Reinigung
+weckt es ebenfalls (`Pet::clean` ruft `wake()` wie Baden, `src/core/game/game.cpp`) und zeigt ihr
+Ergebnis, denn das Tier ist danach wach; bei `CleanAll` weckt und kostet nur die erste Reinigung.
+Eine abgelehnte Reinigung (kein Häufchen) weckt nicht (`wakesWhenRefused` in `Console::act`
+umfasst Sauber machen nicht): Eine Ablehnung, die das Tier schlafen lässt (`asleep && !woke`),
+zeigt weder Ergebnis noch Symbol, es bleibt bei der Log-Zeile ([[arch_firmware#Log-Zeilen]]).
+`ui::refusalView` bekommt das als dritten Parameter (`stillAsleep`); er gilt nur noch für die
+abgelehnte Reinigung.
 
-**Licht.** R schaltet die Lampe auch im Ei (an immer, aus nur im Licht-Fenster, sonst
-`StillDay`); die Konsole erlaubt dafür `act licht`/`licht_aus`/`licht_an` im Ei. Vor der ersten
+**Ergebnis.** Es ist ein weiteres Overlay wie Schlüpfen und Entwicklung (`pet::Overlay`
+`Eating`, `Bath`, `Medicine`, `Play`, `Clean`, `Refuse`) und nutzt denselben Timer „overlay“:
+`kResultMs` (5 s) für die fünf Aktionen, `kRefuseMs` (2 s) für eine Ablehnung (beide in
+`src/core/pet/pet.h`). Die Zeit beginnt erst mit der Ankunft des Tieres im Zimmer der Aktion
+([[#Zimmer des Tieres]]). Beim Start speist die App `ResultShown` ein (Screen `Result`, Tasten
+ohne Wirkung, auch auf dem Hinweg); läuft der Timer ab, meldet `gameplay` es über
+`Hooks::resultEnded()`, die App speist `ResultDone` ein (Screen `Room`, `current_room` ist
+wieder `Home`, die Tasten wirken, das Tier läuft heim), das Bild folgt dem Kern. Schlüpft das Tier oder
+entwickelt es sich während des Ergebnisses, ersetzt die Animation es (`refresh` meldet dessen Ende);
+eine Aktion während Schlupf oder Entwicklung wirkt im Kern, zeigt aber kein Ergebnis und kein
+Symbol. Auch der Tod beendet das Ergebnis. Das Symbol (`gameplay::resultSymbol()`) geht mit dem
+Ergebnis: `visu::showSymbol` setzt es beim Start und entfernt es beim Ende.
+
+**Licht.** R schaltet die Lampe jederzeit um, auch im Ei und bei schlafendem Tier (ohne Wecken, ohne
+Ergebnis-Bild); die Konsole erlaubt dafür `act licht`/`licht_aus`/`licht_an` im Ei. Vor der ersten
 Spielminute lehnt auch R ab (`Cross`). Um 8:00 (`schlaf.taghell_ab`) geht die Lampe im Ei von selbst
 an; nach dem Schlupf wirkt der Lampenzustand auf das Tier.
 
@@ -111,6 +130,35 @@ Reihenfolge bei einem Wecken durch eine Taste ist Nachrechnen ([[#Ruhezustand un
 dann Blick, dann Maschine; ein Wecken durch die serielle Eingabe zählt nicht als Blick. Wo die
 Konsole `blick` ablehnt (vor der ersten Spielminute, im Ei, nach dem Tod), zählt der Druck nicht.
 
+### Zimmer des Tieres
+
+`current_room` (`gameplay::currentRoom()`, Typ `pet::Room`) ist das Zimmer, in dem das Tier gerade
+ist: `pet::roomOf(Overlay)` bildet das Overlay auf das Zimmer ab (Tabelle oben, sonst `Home`).
+`pet::Room` hat dieselben Namen und dieselbe Reihenfolge wie `visu::Room`; `src/app.cpp` prüft das
+mit einem `static_assert` und übersetzt in `toVisu()`. Ändert sich `current_room`, meldet
+`gameplay` die Änderung `kRoom`.
+
+- **Start:** Ein Ergebnis beginnt im Zustand „wartet auf Ankunft“ (`gameplay::waitingForArrival()`), der
+  Timer läuft noch nicht. Schlüpfen und Entwicklung starten ihren Timer sofort. Die Ablehnung bleibt
+  in `Home`, wartet aber ebenfalls auf die Ankunft, falls das Tier gerade heimläuft.
+- **Weg:** `applyState()` ruft `visu::setRoom(current_room)` nach `setPet()` für die Screens `Room`
+  und `Result`; `visu` lässt das Tier hinaus- und hereingehen ([[spec_visu#Zimmer]]). Im Menü und in
+  der Status-Ansicht fasst die App das Zimmer nicht an, `visu` schiebt den Weg dort unsichtbar weiter.
+- **Ankunft:** Im Timer „frame“ meldet die App nach `visu::tick()` die Ankunft (`gameplay::petArrived()`),
+  sobald `!visu::inTransit()` gilt und `visu::room()` das Zimmer `current_room` ist. `petArrived()`
+  startet den Timer (`kResultMs` bzw. `kRefuseMs`) und loggt `game: arrived current_room=<name>`;
+  wiederholte Aufrufe tun nichts. Ohne laufende Frames (kein Display, Display aus, `enterSleep()`,
+  Overlay-Start bei Display aus) gilt das Tier sofort als angekommen, so hängt kein Ergebnis fest;
+  ein gesetztes Debug-Zimmer (`room …`, [[arch_firmware#Konsole]]) ebenso. Ein Weg bleibt bei
+  Display aus stehen und läuft nach dem Wecken weiter.
+- **Häufchen:** Sie liegen nur in `Home`. Beim Sauber machen hält die App die Häufchen-Änderung
+  zurück, solange `current_room` nicht `Home` und `visu` noch `Home` zeichnet; sie geht an `visu`,
+  sobald `Home` nicht mehr gezeichnet wird (Debug-Zeile `game: poo to visu=<n> shown_room=<name>`).
+  So sieht man die Häufchen beim Hinausgehen noch, und bei der Rückkehr sind sie weg.
+- **Heimweg:** Er beginnt mit dem Ende des Ergebnisses. Wählt das Kind währenddessen eine neue
+  Aktion, übernimmt `visu` das neue Ziel nach der Ankunft in `Home`; die Ankunftsmeldung sorgt
+  dafür, dass die neue Aktion trotzdem ihre volle Zeit zu sehen ist.
+
 ### Spielzeit
 
 Die **Spielzeit** ist Echtzeit mal Faktor (`gametime::GameClock`, plattformneutral): Die
@@ -119,8 +167,8 @@ Minute weiter; Aufrufe oft oder einmal ergeben dieselben Minuten. Der **Faktor**
 1440 (0 hält die Zeit an, 1 ist Echtzeit, Werte darüber werden auf 1440 begrenzt); nach dem
 Start gilt 1, `time speed <n>` stellt ihn um. Eine Änderung des Faktors lässt die bis dahin
 angesammelte Zeit mit dem alten Faktor gelten. Die **Uhrzeit des Spiels** ist die Startuhrzeit
-plus die Spielminuten (so rechnet der Kern); im Zeitraffer laufen Schonzeit, Licht-Fenster,
-Schlaf und das Fenster mit, bei Faktor 1 entspricht sie der Wanduhr. Startuhrzeit und Seed
+plus die Spielminuten (so rechnet der Kern); im Zeitraffer laufen Schonzeit
+und Schlaf mit, bei Faktor 1 entspricht sie der Wanduhr. Startuhrzeit und Seed
 legen `APP_GAME_START_CLOCK` und `APP_GAME_SEED` fest (`h/app_config.h`); bei -1 gilt die
 `local_time` des Augenblicks (ohne gültige Weltzeit 15:00, der Standard von
 `simulation.start_uhrzeit`) bzw. `esp_random()`. Der Konsolenbefehl `start seed=… uhr=…`
@@ -157,8 +205,8 @@ ausgeschaltetem Display):
   Zonengrenzen kommen aus den Standardwerten des Balancings (`tama::defaultBalance()`,
   `static_assert`s prüfen sie); das Thermometer erscheint, solange der Kern das Tier krank
   meldet. Die Ansicht wird bei jeder Änderung eines Wertes neu gesetzt.
-- Zimmer und Ergebnis-Bild (Screen `Room` und `Result`): `visu::setPet` (Art und Seed),
-  `setFacing(Right)`, `showPetImage(imageId(pet))`; das Schlüpfen ist die Bild-ID
+- Zimmer und Ergebnis (Screen `Room` und `Result`): `visu::setPet` (Art und Seed),
+  `setRoom(current_room)` ([[#Zimmer des Tieres]]), `setFacing(Right)`, `showPetImage(imageId(pet))`; das Schlüpfen ist die Bild-ID
   `<ART>_EGG_HATCH`. Passt die Bild-ID nicht zur gesetzten Art, loggt die App eine Warnung
   (`game: picture … does not fit the pet`). Dazu `visu::showSymbol(gameplay::resultSymbol())`:
   das Symbol der Ablehnung, `None` entfernt es.
@@ -225,8 +273,10 @@ rechnet die Schlafzeit dazu); an ihr misst die App die geschlafene Zeit.
   ([[#Spielzeit]], [[spec_state_machine#Nachberechnung nach dem Schlaf]]); die App loggt
   `game: catch-up <s> s, <n> min -> <ID> (<PET_…>)`. Ohne Leben tut sie nichts. Danach
   geht die Screen-Maschine ins Zimmer (ohne Tier in die Ei-Auswahl), die App schaltet das
-  Panel an (`wake()`), zeichnet das ganze Bild neu (`visu::invalidate`), startet „frame“
-  und „idle“ und zeigt den Zustand.
+  Panel an (`wake()`, das Licht bleibt aus), zeichnet das ganze Bild neu (`visu::invalidate`),
+  startet „frame“ und „idle“ und zeigt den Zustand; das erste fertige Bild schaltet das Licht ein
+  ([[arch_display#Schlaf]]). Ohne `visu` gibt es kein Bild, dann geht das Licht sofort an.
+  Ein Weg des Tieres bleibt im Schlaf stehen und läuft danach weiter ([[#Zimmer des Tieres]]).
 
 Der Druck, der geweckt hat, tut sonst nichts (`swallowPress` schluckt auch sein Loslassen),
 zählt aber als Blick ([[#Aktionen mit den Tasten]]); ein offenes Menü ist nach dem Wecken

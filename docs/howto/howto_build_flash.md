@@ -142,9 +142,16 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      Aktionsmenü (großes Icon mit Name, R blättert weiter, L zurück; M auf einem Eintrag
      führt die Aktion aus und ins Zimmer, auf „Zurück“ nur ins Zimmer). Zählt ein Druck erst
      beim Loslassen der Taste ([[spec_state_machine#Halte-Erkenner]]). R schaltet das Licht
-     (auch im Ei). Fressen, Baden und Medizin zeigen etwa 5 s ihr Ergebnis-Bild, eine
-     Ablehnung etwa 2 s das Kopfschütteln mit dem Symbol des Grundes; währenddessen tun die
-     Tasten nichts ([[arch_spielablauf#Aktionen mit den Tasten]]).
+     (jederzeit, auch im Ei, ohne Ergebnis-Bild). Jede der fünf Aktionen (Spielen, Füttern,
+     Sauber machen, Baden, Medizin) schickt das Tier in ihr Zimmer: Es geht aus dem Bild, das Zimmer
+     wechselt (`Playroom`, `Kitchen`, `Utility`, `Bathroom`, `Sickroom`), das Tier kommt herein. Ab
+     der Ankunft zeigt das Zimmer etwa 5 s das Ergebnis (Fressen, Baden und Medizin mit ihrem
+     Bild, Spielen und Sauber machen mit dem normalen Zustand); danach läuft das Tier nach `Home`
+     zurück. Eine Ablehnung bleibt in `Home` und zeigt etwa 2 s das Kopfschütteln mit dem Symbol des
+     Grundes. Während des Ergebnisses, auch auf dem Hinweg, tun die Tasten nichts; auf dem Heimweg
+     wirken sie. Beim Sauber machen liegen die Häufchen noch, wenn das Tier hinausgeht, und sind
+     weg, wenn es zurückkommt ([[arch_spielablauf#Aktionen mit den Tasten]]). Ohne Aktion schickt
+     der Debug-Befehl `room <name>` das Tier in ein Zimmer ([[#Zimmer und Display per Befehl prüfen]]).
    - Ruhezeit: Nach `APP_IDLE_TIMEOUT_S` Sekunden ohne Taste und ohne serielle Zeile
      (Testwert 20 s) geht das Display aus, das Gerät schläft. Eine Taste weckt es (der Druck
      tut sonst nichts), ebenso eine Zeile über die serielle Schnittstelle (`wake`); danach
@@ -158,9 +165,11 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
    `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|alive" --last 50`. Erwartet:
    beim Start `game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>`,
    nach jedem Druck bzw. Ereignis des Kerns eine `ui: …`- bzw. `game: …`-Zeile und jede Sekunde
-   `alive #<n> screen=… pet=… min=… clock=… speed=… hp=… satt=… fit=… spass=… hyg=… poo=… frames=…
-   max_frame_us=… heap=…` (die Spielwerte, solange ein Leben läuft); `heap` bleibt über den
-   Betrieb stabil, `max_frame_us` ist der längste Bildtakt der letzten Sekunde.
+   `alive #<n> screen=… pet=… min=… clock=… speed=… hp=… satt=… fit=… spass=… hyg=… poo=…
+   current_room=… shown_room=… in_transit=… frames=… max_frame_us=… heap=…` (die Spielwerte, solange
+   ein Leben läuft); `heap` bleibt über den Betrieb stabil, `max_frame_us` ist der längste Bildtakt
+   der letzten Sekunde. Den Weg des Tieres zeigen `game: current_room=<name>` und
+   `game: arrived current_room=<name>`; zwischen beiden Zeilen läuft das Tier.
    - Weitere Zeilen zum Start: `.\tools\ps\dbgmon.ps1 lines --grep "heap|display:|buttons:" --last 20`.
      Warnungen und Fehler: `.\tools\ps\dbgmon.ps1 lines --session current --level warn`.
 6. Bleibt das Display schwarz: Im Log steht `display: init failed …` (Fehler) und
@@ -181,6 +190,20 @@ Der Nutzer sendet sie über ein Terminal oder `dbgmon send` ([[arch_firmware#Kon
 - Schläft das Gerät, weckt eine Zeile über die serielle Schnittstelle: `.\tools\ps\dbgmon.ps1
   send "wake"`. Die ersten Zeichen gehen beim Wecken verloren; `wake` tut selbst nichts, danach
   kommen die echten Befehle ([[arch_spielablauf#Ruhezustand und Light Sleep]]).
+
+#### Zimmer und Display per Befehl prüfen
+
+Zwei Debug-Befehle der Firmware ([[arch_firmware#Konsole]]); der Nutzer sendet sie wie die Tasten
+(`.\tools\ps\dbgmon.ps1 send "room kitchen"`):
+
+- `room <playroom|kitchen|home|utility|bathroom|sickroom>` schickt das Tier in ein Zimmer, ohne
+  dass das Spiel etwas tut; `room auto` gibt die Entscheidung dem Spiel zurück, `room` allein zeigt
+  den Stand (`> ok room=<name|auto> current_room=<Spiel> shown=<gezeichnet> in_transit=<0|1>`).
+  So lassen sich alle Wege in beide Richtungen ansehen.
+- `disp` ist die Diagnose, wenn das Display nach dem Light Sleep dunkel bleibt: `disp` loggt Pins,
+  Pad-Register und SPI-Zustand, `disp bl 0|1` schaltet das Licht, `disp fill w|k|r|g|b` füllt den
+  Bildschirm in einer Farbe, `disp reinit` baut das Panel neu auf, `disp oe` und `disp spi` setzen
+  Pads zurück ([[arch_display#Diagnose des dunklen Displays]]).
 
 #### Automatischer Test des Spielablaufs
 
@@ -250,7 +273,11 @@ debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts 
 #### Automatischer Test der Pflege mit den Tasten (Test PoC 4)
 
 `.\tools\ps\test-poc4.ps1` pflegt das Tier mit den (virtuellen) Tasten `>M`, `>R`, `>L` und prüft
-Ergebnis-Bilder, Ablehnungen mit Symbol, Licht und den Spielkern am Log des Boards (nur über den
+Ergebnisse samt Zimmer (jede Aktion geht ins richtige Zimmer, das Ergebnis läuft ab der Ankunft,
+Ablehnungen bleiben in `Home`, die Häufchen verschwinden erst, wenn `Home` nicht mehr gezeichnet
+wird), Ablehnungen mit Symbol, Licht (jederzeit schaltbar), ein schlafendes Tier (eine ausgeführte
+Reinigung weckt und geht nach `Utility`, ohne Häufchen bleibt sie stumm und weckt nicht, eine
+abgelehnte Fütterung weckt, `woke=1`) und den Spielkern am Log des Boards (nur über den
 Wrapper `tools/ps/dbgmon.ps1`, kein COM-Port). Es **sendet ans Board**, deshalb startet es der
 Nutzer. Voraussetzungen: debugMonitor läuft, die Firmware ist geflasht (mit den Debug-Zeilen im
 Log: Debug-Ebene ist eingebaut), das Board gehört dem Projekt (`board: own`) und ist verbunden;
@@ -258,7 +285,9 @@ Startuhrzeit und Seed in `h/app_config.h` müssen feste Werte sein. Der Test dau
 Minuten.
 
 Die Spielzeit steht still (`time speed 0`), jede Spielminute kommt mit `time warp`; die
-Ergebnis-Bilder laufen in Echtzeit. An Prüfpunkten wird der Zustand des Boards (`get`, `fmt exakt`)
+Ergebnisse laufen in Echtzeit: Der Weg ins Zimmer hat keine feste Dauer (er dauert einige Sekunden),
+das Skript wartet bis `-WalkTimeoutS` darauf und misst das Ergebnis ab der Zeile
+`game: arrived current_room=<zimmer>`. An Prüfpunkten wird der Zustand des Boards (`get`, `fmt exakt`)
 Bit für Bit mit `pflege_sim --console` verglichen, das dasselbe Leben als Folge von `act …` bekommt
 (auch `act blick` je Druck, `act sauber` je Häufchen). Die Blicke zählt der Test über die
 Debug-Zeile `game: look` (mit der Standard-Balance verändert ein Blick keinen Wert). Eine Taste
@@ -272,7 +301,8 @@ Fachtests in `//tools/fw:test`.
 | `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
 | `-BootTimeoutS` | Wartezeit auf die Startzeile nach dem Neustart (Standard 20 s) |
 | `-StepTimeoutS` | Wartezeit auf die Antwort eines Befehls (Standard 3 s) |
-| `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge eines Ergebnis-Bildes bzw. des Schlüpf-Bildes (Standard 600) |
+| `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge eines Ergebnisses bzw. des Schlüpf-Bildes (Standard 600) |
+| `-WalkTimeoutS` | Sekunden, die das Skript auf den Weg des Tieres in ein Zimmer oder heim wartet (Standard 15) |
 | `-SimExe` | der Simulator; Standard: `bazel-bin\tools\sim\pflege_sim.exe`, das Skript baut ihn |
 | `-SimOnly` | nur die Simulator-Hälfte: der ganze Ablauf ohne Board und ohne debugMonitor, nichts wird gesendet |
 | `-TraceFile` | hängt je gesendetem Befehl (`S <text>`) und je erwarteter Log-Zeile (`W <regex>`) eine Zeile an, in der Reihenfolge des Ablaufs |
@@ -338,15 +368,22 @@ Grenzen der Eingabe: SSID bis 32 Zeichen; Passwort bis 63 Zeichen (Passphrase) o
    entfällt dieser Abschnitt.
 2. Das Projekt steht in `.dbgmon.json` im Repo. Fehlt der Eintrag im Monitor
    (404 `not_found`), im Repo `dbgmon init` ausführen (berührt den Port, startet
-   der Nutzer).
-3. Logs lesen: `.\tools\ps\dbgmon.ps1 tail -n 50`, `lines --session current --level
+   der Nutzer). Einen Port braucht `init` nicht: Der Monitor findet das Board an jedem
+   COM-Port; `--port COMn` legt optional einen festen Port fest.
+3. Der **wirksame Port** des Projekts ist der feste, sonst der, an dem der Monitor das
+   Board gerade gefunden hat. Der Trockenlauf des Flash-Ziels und `guided_build.ps1` zeigen
+   ihn mit der Herkunft (`COM3 (fest)`, `COM5 (gefunden)`). Ist keiner da (`board: null`:
+   kein fester Port und kein Board des Projekts verbunden), erscheint eine Hinweiszeile:
+   Board anstecken oder (der Nutzer) einen festen Port setzen
+   (`dbgmon project set <name> --port COMn`).
+4. Logs lesen: `.\tools\ps\dbgmon.ps1 tail -n 50`, `lines --session current --level
    warn` oder `wait "<Regex>" --timeout 20`. Den Aufruf immer über den Wrapper
    `dbgmon.ps1`; `'--'` quoten.
-4. Aufrufort prüfen: `.\tools\ps\dbgmon.ps1 --which`.
-5. Lib-Kopie prüfen: `.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`.
-6. Ohne den Monitor `DBGMON_URL=off` setzen, um die Anbindung der Ziele
+5. Aufrufort prüfen: `.\tools\ps\dbgmon.ps1 --which`.
+6. Lib-Kopie prüfen: `.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`.
+7. Ohne den Monitor `DBGMON_URL=off` setzen, um die Anbindung der Ziele
    auszuschalten (Flash und Monitor laufen dann direkt über den Port).
-7. Ob der Monitor selbst flashen kann, zeigt der Trockenlauf des Flash-Ziels
+8. Ob der Monitor selbst flashen kann, zeigt der Trockenlauf des Flash-Ziels
    ([[#Flashen]]); `--local` erzwingt den Weg mit eigenem esptool.
 
 ### Port festlegen
@@ -359,6 +396,9 @@ Grenzen der Eingabe: SSID bis 32 Zeichen; Passwort bis 63 Zeichen (Passphrase) o
   angeben ([[howto_setup]]).
 - Ein von Hand gesetztes `ESP_PORT` überschreibt `bz` in einer nicht aktivierten
   Shell mit dem Wert aus `.env.local.ps1`; `'--' --port COMn` gilt immer.
+- Läuft der debugMonitor, kennt er den wirksamen Port des Projekts ([[#debugMonitor]]).
+  `guided_build.ps1` nimmt ihn als letzte Quelle und übergibt ihn dem Flash-Ziel als
+  `--port`, weil das Ziel selbst keinen Port rät.
 
 ## Wenn etwas schiefgeht
 

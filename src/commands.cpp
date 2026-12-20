@@ -11,6 +11,7 @@
 #include "src/core/input/virtual_buttons.h"
 #include "src/gameplay.h"
 #include "src/hal/buttons.h"
+#include "src/hal/display.h"
 #include "src/hal/system.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
@@ -121,6 +122,122 @@ void timeCommand(int argc, char** argv, Console& c) {
     }
 }
 
+// Diagnostics of the display for the dark-screen hunt: the pins, the pad registers and the SPI3 state as log lines "disp: ...".
+// Returns the pin levels as text for the reply (static buffer, valid until the next call).
+const char* logDisplayState(const char* what) {
+    static char pins[64];
+    char regs[288];
+    char spi[96];
+    display::formatPins(pins, sizeof(pins));
+    display::formatRegs(regs, sizeof(regs));
+    display::formatSpi(spi, sizeof(spi));
+    Log::info << "disp: " << what << " pins " << pins << Log::endd;
+    Log::info << "disp: " << what << " regs " << regs << Log::endd;
+    Log::info << "disp: " << what << " " << spi << Log::endd;
+    return pins;
+}
+
+// Solid colors of "disp fill" as pixel words of the panel (byte-swapped RGB565, see display::Display::diagFill()); false for an unknown name.
+bool fillColor(const char* name, uint16_t& word) {
+    const struct { const char* name; uint16_t word; } kColors[] = {
+        {"w", 0xFFFF}, {"k", 0x0000}, {"r", 0x00F8}, {"g", 0xE007}, {"b", 0x1F00},
+    };
+    for (const auto& color : kColors) {
+        if (!cmdline::equals(name, color.name)) continue;
+        word = color.word;
+        return true;
+    }
+    return false;
+}
+
+// "disp ...": diagnostics of the dark display after a light sleep. Does not wake the device (a line that arrives in the sleep wakes it
+// by the UART, the display wakes like for any serial line); works with the display awake, "fill" and "reinit" need it awake.
+//   disp                  pins, pad registers and SPI3 state as log lines; reply: ready and asleep
+//   disp bl 0|1           backlight off/on, reply with the pin levels
+//   disp fill w|k|r|g|b   whole screen in one color through the raw strip path (without LUXEL)
+//   disp reinit           hardware reset and full panel setup, black screen, backlight on, then the whole picture again
+//   disp oe               backlight pad as a plainly driven output again (pad registers logged)
+//   disp spi              SCK/MOSI pads back to the registers of init() (pad registers logged), reply: number of pads that had changed
+void displayCommand(int argc, char** argv, Console& c) {
+    constexpr const char* kUsage = "Aufruf disp | bl 0|1 | fill w|k|r|g|b | reinit | oe | spi";
+    display::Display& disp = app::displayDevice();
+    if (!disp.ready()) {
+        c.replyErr("disp", "Display nicht bereit");
+        return;
+    }
+    char reply[96];
+    const char* sub = argc >= 2 ? argv[1] : "";
+    if (argc == 1) {
+        logDisplayState("state");
+        snprintf(reply, sizeof(reply), "disp ready=%d asleep=%d", disp.ready() ? 1 : 0, disp.asleep() ? 1 : 0);
+        c.replyOk(reply);
+    } else if (cmdline::equals(sub, "bl") && argc == 3 && (cmdline::equals(argv[2], "0") || cmdline::equals(argv[2], "1"))) {
+        const bool on = cmdline::equals(argv[2], "1");
+        disp.setBacklight(on);
+        snprintf(reply, sizeof(reply), "disp bl=%d pins %s", on ? 1 : 0, logDisplayState("bl"));
+        c.replyOk(reply);
+    } else if (cmdline::equals(sub, "fill") && argc == 3) {
+        uint16_t word = 0;
+        if (!fillColor(argv[2], word)) {
+            c.replyErr("disp", kUsage);
+        } else if (!disp.diagFill(word)) {
+            c.replyErr("disp", "fill nicht moeglich (Display schlaeft oder Fehler)");
+        } else {
+            snprintf(reply, sizeof(reply), "disp fill=%s word=0x%04x", argv[2], static_cast<unsigned>(word));
+            Log::info << "disp: " << reply << Log::endd;
+            c.replyOk(reply);
+        }
+    } else if (cmdline::equals(sub, "reinit") && argc == 2) {
+        if (!disp.diagReinit()) {
+            c.replyErr("disp", "reinit nicht moeglich (Display schlaeft oder Fehler)");
+            return;
+        }
+        app::redrawAll();
+        logDisplayState("reinit");
+        c.replyOk("disp reinit");
+    } else if (cmdline::equals(sub, "oe") && argc == 2) {
+        disp.diagBacklightDrive();
+        snprintf(reply, sizeof(reply), "disp oe pins %s", logDisplayState("oe"));
+        c.replyOk(reply);
+    } else if (cmdline::equals(sub, "spi") && argc == 2) {
+        const int changed = disp.diagRestoreSpiPads();
+        logDisplayState("spi");
+        snprintf(reply, sizeof(reply), "disp spi changed=%d", changed);
+        c.replyOk(reply);
+    } else {
+        c.replyErr("disp", kUsage);
+    }
+}
+
+// "room [<name>|auto]": shows the pet in a room regardless of the game (debug: test the walks between the rooms without playing). The room
+// overrides current_room of the game until "room auto"; a result of the game then needs no walk (its time starts at once).
+//   room                  the state: reply "room=<name|auto> current_room=<game> shown=<room visu draws> in_transit=<0|1>"
+//   room <name>           playroom | kitchen | home | utility | bathroom | sickroom; visu walks the pet there
+//   room auto             the game decides again (the pet goes home when no result runs)
+void roomCommand(int argc, char** argv, Console& c) {
+    constexpr const char* kUsage = "Aufruf room [playroom|kitchen|home|utility|bathroom|sickroom|auto]";
+    if (argc > 2) {
+        c.replyErr("room", kUsage);
+        return;
+    }
+    if (argc == 2) {
+        pet::Room room = pet::Room::Home;
+        if (cmdline::equals(argv[1], "auto")) {
+            app::clearDebugRoom();
+        } else if (gameplay::roomFromName(argv[1], room)) {
+            app::setDebugRoom(room);
+        } else {
+            c.replyErr("room", kUsage);
+            return;
+        }
+    }
+    pet::Room set = pet::Room::Home;
+    char reply[112];
+    snprintf(reply, sizeof(reply), "room=%s current_room=%s shown=%s in_transit=%d", app::debugRoom(set) ? gameplay::roomName(set) : "auto",
+             gameplay::roomName(gameplay::currentRoom()), gameplay::roomName(app::shownRoom()), app::shownInTransit() ? 1 : 0);
+    c.replyOk(reply);
+}
+
 // The firmware's part of the serial interface: what the game console does not know.
 class FirmwareHost : public tama::console::Host {
 public:
@@ -130,6 +247,10 @@ public:
             buttonCommand(argc, argv, c);  // before anything else: the line starts with '>'
         } else if (cmdline::equals(word, "time")) {
             timeCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "disp")) {
+            displayCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "room")) {
+            roomCommand(argc, argv, c);
         } else if (cmdline::equals(word, "reboot")) {
             Log::info << "command: reboot (esp_restart)" << Log::endd;
             c.replyOk("reboot");
@@ -175,6 +296,8 @@ public:
         c.line("time world                   world_time (UTC), Ortszeit, Qualitaet, RTC (Firmware)");
         c.line("time ntp                     RTC aus NTP stellen, kann blockieren: WLAN-Abfrage (Firmware)");
         c.line("time speed [n]               Spielgeschwindigkeit 0-1440 (0 = Pause, 1 = Echtzeit), ohne n anzeigen (Firmware)");
+        c.line("disp [bl 0|1|fill w|k|r|g|b|reinit|oe|spi]  Display-Diagnose: Pins/Register, Licht, Farbflaeche, Neuaufbau, Pads (Firmware)");
+        c.line("room [playroom|kitchen|home|utility|bathroom|sickroom|auto]  Tier ins Zimmer schicken, auto = Spiel entscheidet (Firmware)");
         c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
         c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");
     }

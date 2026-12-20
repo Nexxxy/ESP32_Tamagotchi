@@ -246,7 +246,8 @@ void lookofCases() {
         Life life;
         check(life.toStage(2), "child");
         // evening: light off, the pet falls asleep after a few minutes
-        check(life.runUntil([&] { return life.core.canLightOff() && life.core.mode() == game::kAwake; }), "evening, light can go off");
+        check(life.runUntil([&] { return life.core.canLightOff() && life.core.info().schon && life.core.mode() == game::kAwake; }),
+              "evening (quiet time), light can go off");
         life.core.lightOff();
         check(life.runUntil([&] { return life.core.mode() == game::kNightSleep; }, 60), "falls asleep");
         expectLook(look(life), Stage::Child, State::Sleeping, "night sleep");
@@ -340,7 +341,8 @@ void lookofCases() {
         // asleep
         Life sleeper;
         check(sleeper.toStage(2), "child");
-        check(sleeper.runUntil([&] { return sleeper.core.canLightOff() && sleeper.core.mode() == game::kAwake; }), "evening");
+        check(sleeper.runUntil([&] { return sleeper.core.canLightOff() && sleeper.core.info().schon && sleeper.core.mode() == game::kAwake; }),
+              "evening (quiet time)");
         sleeper.core.lightOff();
         check(sleeper.runUntil([&] { return sleeper.core.mode() == game::kNightSleep; }, 60), "falls asleep");
         expectLook(look(sleeper), Stage::Child, State::Sleeping, "asleep");
@@ -365,6 +367,64 @@ void lookofCases() {
         dead.core.tick();
         check(dead.core.dead(), "dead");
         for (const Row& row : rows) expectLook(look(dead, row.overlay), Stage::Child, State::DeadGhost, std::string(row.name) + ": the ghost");
+    });
+
+    runCase("lookOf: the overlays Play and Clean have no picture of their own (normal priority)", [] {
+        const Overlay quiet[] = {Overlay::Play, Overlay::Clean};
+        // an awake, well pet: normal
+        Life life;
+        check(life.toDay(2), "daytime");
+        life.tickWith(100, 100, 100, 100, 100);
+        for (Overlay o : quiet)
+            expectLook(look(life, o), Stage::Child, State::Normal, "well pet with the overlay " + std::to_string(static_cast<int>(o)));
+        // sick and hungry: the picture is the one without the overlay (AD3: the pet is honest in every room)
+        life.tickWith(30, 10, 5, 10, 10);
+        check(life.core.sick() && life.core.deficitNow(game::kCauseHunger), "sick and hungry");
+        for (Overlay o : quiet)
+            expectLook(look(life, o), Stage::Child, State::Sick, "sick pet with the overlay " + std::to_string(static_cast<int>(o)));
+        // asleep: sleeping (cleaning wakes the core first, so in practice the core is awake; the mapping itself does not care)
+        Life sleeper;
+        check(sleeper.toStage(2), "child");
+        check(sleeper.runUntil([&] { return sleeper.core.canLightOff() && sleeper.core.info().schon && sleeper.core.mode() == game::kAwake; }),
+              "evening (quiet time)");
+        sleeper.core.lightOff();
+        check(sleeper.runUntil([&] { return sleeper.core.mode() == game::kNightSleep; }, 60), "falls asleep");
+        for (Overlay o : quiet)
+            expectLook(look(sleeper, o), Stage::Child, State::Sleeping, "sleeper with the overlay " + std::to_string(static_cast<int>(o)));
+        // the egg and the endings stay what they are
+        Life egg;
+        egg.tickWell();
+        check(egg.core.stage() == 0, "still an egg");
+        for (Overlay o : quiet) expectLook(look(egg, o), Stage::Egg, State::Egg, "egg with the overlay " + std::to_string(static_cast<int>(o)));
+        Life dead;
+        check(dead.toDay(2), "daytime");
+        dead.core.hp = 0;
+        dead.core.satt = 0;
+        dead.core.tick();
+        check(dead.core.dead(), "dead");
+        for (Overlay o : quiet)
+            expectLook(look(dead, o), Stage::Child, State::DeadGhost, "ghost with the overlay " + std::to_string(static_cast<int>(o)));
+    });
+
+    runCase("roomOf: the room of every overlay (current_room)", [] {
+        struct Row {
+            Overlay overlay;
+            pet::Room room;
+            const char* name;
+        };
+        const Row rows[] = {{Overlay::None, pet::Room::Home, "none"},          {Overlay::Hatching, pet::Room::Home, "hatching"},
+                            {Overlay::Evolution, pet::Room::Home, "evolution"}, {Overlay::Refuse, pet::Room::Home, "refusal"},
+                            {Overlay::Eating, pet::Room::Kitchen, "eating"},    {Overlay::Bath, pet::Room::Bathroom, "bath"},
+                            {Overlay::Medicine, pet::Room::Sickroom, "medicine"}, {Overlay::Play, pet::Room::Playroom, "play"},
+                            {Overlay::Clean, pet::Room::Utility, "clean"}};
+        for (const Row& row : rows) {
+            check(pet::roomOf(row.overlay) == row.room, std::string("roomOf(") + row.name + ")");
+        }
+        // the order of visu::Room (the app maps by value and checks it with static_asserts in src/app.cpp)
+        check(static_cast<int>(pet::Room::Playroom) == 0 && static_cast<int>(pet::Room::Kitchen) == 1 && static_cast<int>(pet::Room::Home) == 2 &&
+                  static_cast<int>(pet::Room::Utility) == 3 && static_cast<int>(pet::Room::Bathroom) == 4 &&
+                  static_cast<int>(pet::Room::Sickroom) == 5,
+              "pet::Room has the order of visu::Room");
     });
 
     runCase("lookOf: the pictures of the result states exist for every species and stage", [] {

@@ -137,7 +137,8 @@ void compileKid(const SimConfig& cfg, const game::Rules& R, int pk, KidRules& K)
     K.betrKeep = R.betrMode == 1;
     for (int m = 0; m < game::kMinPerDay; m++) K.sec[m] = static_cast<uint8_t>(sectionOf(m, tb));
     // Abend-Ritual: bei "Nacht ab", fruehestens wenn Licht aus moeglich ist
-    K.bedtime = R.lightOk.has(static_cast<int32_t>(tb[5])) ? tb[5] : R.lichtAusAb;
+    for (int m = 0; m < game::kMinPerDay; m++) K.lightWin.set(m, game::inWindow(m, R.lichtAusAb, R.taghell));
+    K.bedtime = K.lightWin.has(static_cast<int32_t>(tb[5])) ? tb[5] : R.lichtAusAb;
     for (int m = 0; m < game::kMinPerDay; m++) K.pastBed.set(m, game::inWindow(m, K.bedtime, tb[0]));
     const double iv[6] = {pp.blick.nacht, pp.blick.morgen, pp.blick.schule, pp.blick.mittag, pp.blick.nachmittag, pp.blick.abend};
     for (int i = 0; i < 6; i++) {

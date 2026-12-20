@@ -1,7 +1,12 @@
 // Application wiring: serial/logging, scheduler, timers. main.cpp only calls boot() and run().
 #pragma once
 
+#include "src/core/pet/from_game.h"
 #include "src/core/sched/sched.h"
+
+namespace display {
+class Display;
+}
 
 namespace app {
 
@@ -31,7 +36,23 @@ sched::Scheduler& scheduler();
 // True once the display was brought up successfully in boot().
 bool displayReady();
 
+// The display of the firmware, for the diagnostics command "disp" (src/commands).
+display::Display& displayDevice();
+
+// The whole picture anew: visu redraws everything, the next frame step is due at once (no effect without visu or while the display is off).
+void redrawAll();
+
 // A serial line arrived: a person is active, the idle time starts anew (no effect while the display is off).
 void noteActivity();
+
+// Debug (command "room"): shows the pet in this room instead of current_room of the game until clearDebugRoom() (a result of the game
+// waits for no walk then: its time starts at once). Shows the state again at once.
+void setDebugRoom(pet::Room room);
+void clearDebugRoom();
+// The room set with setDebugRoom(), false without one (then room is not touched).
+bool debugRoom(pet::Room& room);
+// What visu shows of the rooms, for the reply of the command "room": the room drawn now and whether the pet is on its way.
+pet::Room shownRoom();
+bool shownInTransit();
 
 }  // namespace app

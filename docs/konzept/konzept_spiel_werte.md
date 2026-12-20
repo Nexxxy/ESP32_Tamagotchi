@@ -309,10 +309,10 @@ erwachsen oder alt, `<grad>` ist normal, schwer oder ultra.
 | Dauer der Altersstufen | `alter.<stufe>.dauer`; s. [[konzept_spiel_leben#Stufen]] |
 | Minispiel: Höchstdauer | 40 s, Firmware, kein Parameter |
 | Tag (Sonne) / Nacht (Mond) | `schlaf.schonzeit_bis` / `schlaf.schonzeit_ab` |
-| Licht ein- und ausschalten | einschalten jederzeit; ausschalten ab `schlaf.licht_aus_ab` bis Taghell `schlaf.taghell_ab` |
+| Licht ein- und ausschalten | jederzeit, ohne Parameter (Zustand des Zimmers); nur der simulierte Spieler schaltet abends ab `schlaf.licht_aus_ab` bis Taghell `schlaf.taghell_ab` aus |
 | Einschlafen nach Licht aus | `schlaf.einschlafen`, nur in der Schonzeit |
 | Aufwachen | `schlaf.aufwachen_fitness`, `schlaf.aufwachen_licht` (Licht oder Tageslicht) |
-| Nachts geweckt (jede Aktion außer Licht an) | `schlaf.nacht_medizin_weckt`, `schlaf.wecken_kosten`, `schlaf.wieder_einschlafen_aus`, `schlaf.wieder_einschlafen_an`; s. [[konzept_spiel_tag#Aktionen in der Nacht]] |
+| Geweckt (Füttern, Kuchen, Baden, Spielen, Medizin, auch abgelehnt; Sauber machen und Licht nie) | `schlaf.wecken_kosten`, `schlaf.wecken_spass`, `schlaf.wieder_einschlafen_aus`, `schlaf.wieder_einschlafen_an`; s. [[konzept_spiel_tag#Aktionen in der Nacht]] |
 | Schonzeit im Nachtschlaf | `schlaf.schonzeit_ab`, `schlaf.schonzeit_bis`; Abbau `schlaf.schonzeit_abbau`, Spaß `schlaf.schonzeit_spass_modus` und `schlaf.schonzeit_spass`; Häufchen `schlaf.schonzeit_haeufchen`, `schlaf.haeufchen_nacht_max`; Fitness `schlaf.fitness_nacht`; HP sinkt nie |
 | Nickerchen | `schlaf.nickerchen_unter`, `schlaf.nickerchen_ruhe`, `schlaf.nickerchen_bis`, `schlaf.fitness_nickerchen` |
 | Betreuung | `betreuung.min_dauer`, `betreuung.max_dauer`, `betreuung.abbau`, Untergrenzen `betreuung.satt_min`, `betreuung.fitness_min`, `betreuung.spass_min`; Modus `betreuung.modus` (das Konzept beschreibt „sinkt langsam“) |

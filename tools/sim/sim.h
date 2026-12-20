@@ -24,6 +24,7 @@ struct KidRules {
     double startMin = 0, startDow = 0;
     uint8_t sec[game::kMinPerDay] = {};  // Tagesabschnitt je Minute (0 Nacht .. 5 Abend)
     game::MinuteSet pastBed;             // nach dem Abend-Ritual bis "Morgen ab"
+    game::MinuteSet lightWin;            // the kid switches the light off only here: "Licht aus ab" .. "Taghell ab"
     double bedtime = 0;
     double pLook[12] = {};               // Blick-Wahrscheinlichkeit je Minute: [Wochenende * 6 + Abschnitt]
     double pFeed = 0, pPlay = 0, pBaden = 0, pZiel = 0, rounds = 0, skillMean = 0, skillSd = 0;

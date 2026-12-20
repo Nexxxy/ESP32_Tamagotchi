@@ -12,6 +12,9 @@
 //   time ntp      set the RTC from NTP (may block: WLAN connect, prompt for SSID and password if needed)
 //   time speed [n]  game speed factor 0-1440 (0 = pause, 1 = real time, the value after the boot); without n it shows it.
 //                 The console command "time" alone is the game time (minute, day, clock), "time run/warp" run the game.
+//   room [<name>|auto]  debug: shows the pet in a room (playroom, kitchen, home, utility, bathroom, sickroom) instead of current_room of the
+//                 game, visu walks it there; "auto" gives the decision back to the game; without an argument it shows the state
+//                 ("> ok room=<name|auto> current_room=<room> shown=<room> in_transit=<0|1>")
 //   reboot        esp_restart() (software reset), for the proof of concept: does the system time survive?
 //   panic         deliberate abort() (panic reset), same purpose
 //   >L >M >R      press a button virtually (same path as the real buttons: buttons::poll() -> events -> ui::Machine)

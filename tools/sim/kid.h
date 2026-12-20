@@ -295,7 +295,7 @@ void KidLife<P>::look(int kind) {
     bool care = true;
     if (mode == game::kNightSleep && schonWin_) care = false;     // nachts: nur Medizin
     else if (asleep && rnd_.next() < K_.respekt) care = false;   // Schlaf am Tag respektieren
-    // Medizin (weckt im Nachtschlaf, schlaf.nacht_medizin_weckt). Lehnt das Tier sie ab
+    // Medizin (weckt ein schlafendes Tier). Lehnt das Tier sie ab
     // (hp.medizin_ablehnen: starker Mangel), kuemmert sich das Kind um das gezeigte Beduerfnis
     // (medWant: auch nachts bzw. bei respektiertem Schlaf, ohne Vergessen, unabhaengig von seinen
     // Schwellen) und gibt die Medizin danach einmal, wenn sie jetzt geht (kein weiterer Versuch
@@ -355,7 +355,8 @@ void KidLife<P>::look(int kind) {
             spend(4, K_.cMed);
         }
     }
-    if (!nightCheck && p.canLightOff() && (kind == 2 || (K_.pastBed.has(mod_) && rnd_.next() >= K_.lichtVerg))) {
+    // The pet takes the light off at any time; the kid only does it inside its window "Licht aus ab" .. "Taghell ab".
+    if (!nightCheck && p.canLightOff() && K_.lightWin.has(mod_) && (kind == 2 || (K_.pastBed.has(mod_) && rnd_.next() >= K_.lichtVerg))) {
         p.lightOff();
         spend(5, K_.cLicht);
     }
@@ -384,7 +385,7 @@ void KidLife<P>::look(int kind) {
 template <class P>
 void KidLife<P>::nightLightOff() {
     nightOff_ = -1;
-    if (!p_.canLightOff()) return;
+    if (!p_.canLightOff() || !K_.lightWin.has(mod_)) return;
     cost_ = 0;
     p_.lightOff();
     spend(5, K_.cLicht);

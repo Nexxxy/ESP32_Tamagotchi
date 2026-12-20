@@ -70,7 +70,9 @@ ist das Ergebnis.
 Auch Sauber machen und Baden laufen als kurze Minispiele, nicht nur als
 Animation ([[konzept_spiel_bedienung#Aktionsmenü]]). Sie gehören nicht zur
 Zufallsauswahl des Spielens und bringen keinen Spaß, sondern machen das
-Häufchen weg bzw. das Tier sauber.
+Häufchen weg bzw. das Tier sauber. Schläft das Tier, weckt Spielen und Baden es
+(auch wenn das Tier ablehnt), Sauber machen nur, wenn es ausgeführt wird; ohne
+Häufchen schläft das Tier weiter ([[konzept_spiel_bedienung#Ablehnungen]]).
 
 **[offen]** Wie die beiden ablaufen, wie lange sie dauern und ob das Ergebnis
 zählt (z. B. mehr Hygiene bei gutem Ergebnis).
@@ -79,8 +81,8 @@ zählt (z. B. mehr Hygiene bei gutem Ergebnis).
 
 Solange die Minispiele nicht gebaut sind, gibt es für Spielen, Sauber machen,
 Baden und Medizin keinen Ablauf: Die Aktion wirkt sofort und gelingt (Spielen
-zählt als voll gelungen), kurz erscheint „coming soon“, dann geht es zurück ins
-Zimmer ([[konzept_spiel_bedienung#Platzhalter „coming soon“]], technisch
+zählt als voll gelungen), das Tier zeigt das Ergebnis im Zimmer der Aktion und
+geht dann nach `Home` zurück ([[konzept_spiel_bedienung#Platzhalter „coming soon“]], technisch
 Vorhaben „Spielkern“ in [[todo]]). Die echten Minispiele ersetzen diesen Platzhalter.
 
 ## Offene Fragen

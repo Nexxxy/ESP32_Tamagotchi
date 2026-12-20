@@ -12,11 +12,13 @@
 // Licht an (lightOn) und Mindestdauer der Betreuung (betreuung.min_dauer; Standard 60 min),
 // ruhiges Spiel unter der HP-Grenze (aktionen.spielen_krank_*), Erholung trotz mittlerer
 // Zone (hp.mittel_erholung) und Betreuung "sinkt langsam" (betreuung.modus, betreuung.abbau).
-// Licht aus geht von schlaf.licht_aus_ab bis schlaf.taghell_ab (Rules::lightOk). Regeln aus
-// Runde J: Langeweile ruht bei Muedigkeit (hp.langeweile_muede_pause), Medizin-Ablehnung bei
-// starkem Mangel (hp.medizin_ablehnen, medicineBlockedBy), unruhige Nacht auch im Nickerchen
-// (schlaf.unruhig_nickerchen), Medizin weckt im Nachtschlaf (schlaf.nacht_medizin_weckt) und
+// Licht aus geht jederzeit (das Fenster schlaf.licht_aus_ab bis schlaf.taghell_ab beschreibt nur
+// den simulierten Spieler, tools/sim/kid.h). Regeln aus Runde J: Langeweile ruht bei Muedigkeit
+// (hp.langeweile_muede_pause), Medizin-Ablehnung bei starkem Mangel (hp.medizin_ablehnen,
+// medicineBlockedBy), unruhige Nacht auch im Nickerchen (schlaf.unruhig_nickerchen) und
 // Wiedereinschlafen nach naechtlichem Wecken (schlaf.wieder_einschlafen_aus/_an).
+// Wecken: Fuettern, Kuchen, Baden, Spielen und Medizin wecken ein schlafendes Tier (Fitness und
+// Spass, schlaf.wecken_kosten/_spass), Sauber machen nie.
 // Plattformneutral (Firmware und PC): kein Heap, keine Exceptions, keine Ein-/Ausgabe.
 //
 // Ablauf einer Spielminute (wie im JS):
@@ -89,7 +91,7 @@ struct Rules {
     int32_t stageDur[kStageCount + 1] = {};  // Minuten (gerundet)
     double hungerF[kStageCount + 1] = {}, spielF[kStageCount + 1] = {}, krankP[kStageCount + 1] = {};
     double portion[kStageCount + 1] = {}, poopEvery[kStageCount + 1] = {}, hygF[kStageCount + 1] = {};
-    MinuteSet schon, lightOk, unruhig;
+    MinuteSet schon, unruhig;
     double rSatt = 0, rFit = 0, rSpass = 0, rHyg = 0;
     double brake = 0, gNight = 0, gNap = 0, fSchwach = 0, fSterben = 0;
     double brakeSpass = 0;  // Spass-Abbau im Schonzeit-Schlaf (Standard = brake)
@@ -119,9 +121,8 @@ struct Rules {
     double quietFit = 0;    // ruhiges Spiel: Anteil der Fitness-Kosten
     double schonAb = 0, schonBis = 0, lichtAusAb = 0;
     double taghell = 0, einschlafen = 0, wakeFit = 0, wakeLight = 0;
-    double napU = 0, napRuhe = 0, napBis = 0, weckFit = 0;
+    double napU = 0, napRuhe = 0, napBis = 0, weckFit = 0, weckSpass = 0;
     int lnNap = 0;          // unruhige Nacht auch im Nickerchen (1) bzw. nur wach (0)
-    int nightMedWake = 0;   // Medizin weckt ein Tier im Nachtschlaf (1)
     double reSleepOff = 0;  // nachts geweckt: wieder einschlafen bei Licht aus nach ... min (0 = alte Regel)
     double reSleepOn = 0;   // nachts geweckt: wieder einschlafen bei Licht an nach ... min (0 = aus)
     int32_t betrMax = 0;
@@ -174,14 +175,19 @@ public:
     const MinuteInfo& info() const { return info_; }
 
     // --- Aktionen in der aktuellen Minute (nach tick) ------------------------------------
-    // Jede Pflege-Aktion weckt ein schlafendes Tier (Fitness-Kosten); Rueckgabe true, wenn
-    // es dabei geweckt wurde. Medizin weckt nur im Nachtschlaf (schlaf.nacht_medizin_weckt),
-    // Licht weckt nicht sofort.
+    // Fuettern, Kuchen, Baden, Spielen, Medizin und eine ausgefuehrte Reinigung wecken ein
+    // schlafendes Tier (Nickerchen und Nachtschlaf; Kosten: Fitness und Spass, wake()); Rueckgabe
+    // true, wenn es dabei geweckt wurde. Licht weckt nicht sofort. Ein abgelehntes Fuettern usw.
+    // weckt die Konsole ebenfalls (Console::act ruft wake()); eine abgelehnte Reinigung (kein
+    // Haeufchen) weckt nicht.
 
     // Blick des Spielers (setzt die Allein-Uhr zurueck).
     void noteLook() { lastLook_ = minute_; }
-    // Wecken bzw. Ruhe stoeren (setzt die Nickerchen-Ruhe zurueck). Aus dem Nachtschlaf
-    // geweckt: das Tier schlaeft in der Schonzeit von selbst wieder ein (Schritt 6).
+    // Das Tier schlaeft (Nickerchen oder Nachtschlaf).
+    bool asleep() const { return mode_ == kNightSleep || mode_ == kNap; }
+    // Wecken bzw. Ruhe stoeren (setzt die Nickerchen-Ruhe zurueck). Ein schlafendes Tier verliert
+    // Fitness (schlaf.wecken_kosten) und Spass (schlaf.wecken_spass, je nicht unter 0). Aus dem
+    // Nachtschlaf geweckt: das Tier schlaeft in der Schonzeit von selbst wieder ein (Schritt 6).
     bool wake();
 
     // Medizin moeglich: krank, kein Heil-Buff mehr und nicht abgelehnt (medicineBlockedBy).
@@ -195,7 +201,7 @@ public:
     // (boredomPaused, ebenfalls aus dem aktuellen Zustand).
     int medicineBlockedBy() const;
     // Heil-Buff fuer hp.medizin_dauer Minuten ab der naechsten (nicht stapelbar; vorher
-    // canMedicine). Weckt ein Tier im Nachtschlaf (schlaf.nacht_medizin_weckt).
+    // canMedicine). Weckt ein schlafendes Tier (Nickerchen und Nachtschlaf).
     bool giveMedicine();
     // Langeweile ruht (hp.langeweile_muede_pause): Nickerchen oder Fitness unter der
     // Nickerchen-Grenze. Kostet dann keine HP, blockiert nichts, bleibt als Mangel sichtbar.
@@ -204,7 +210,8 @@ public:
     int poopCount() const { return poopCount_; }
     int32_t poopTime(int q) const { return poops_[q]; }
     // Haeufchen q wegmachen (Hygiene steigt um "Sauber machen: Hygiene", auf 100 begrenzt;
-    // Standard 0). Damit endet auch der Schmutz dieses Haeufchens.
+    // Standard 0). Damit endet auch der Schmutz dieses Haeufchens. Weckt ein schlafendes Tier wie
+    // baden (wake(), Rueckgabe true, wenn es geweckt wurde); zaehlt als Aktivitaet (lastAct_).
     bool clean(int q);
 
     bool canBath() const { return hyg < r_->badenUnter; }
@@ -230,8 +237,9 @@ public:
     // Werte auf 0-100 begrenzen (HP nur nach oben).
     void clampAll();
 
-    // Licht aus: Lampe an und Uhrzeit in [licht_aus_ab, taghell_ab).
-    bool canLightOff() const { return lampOn_ && r_->lightOk.has(info_.mod); }
+    // Licht aus: jederzeit, wenn es an ist (die Lampe ist ein Zustand des Zimmers, das Tier entscheidet nichts).
+    // Das Zeitfenster [licht_aus_ab, taghell_ab) gehoert zum simulierten Spieler (tools/sim/kid.h).
+    bool canLightOff() const { return lampOn_; }
     void lightOff();
     // Licht an: jederzeit, wenn es aus ist. Weckt nicht sofort; ein schlafendes Tier wacht wie
     // beim Tageslicht auf (Fitness ueber "Aufwachen ueber Fitness", Licht laenger als

@@ -17,7 +17,10 @@
       3. Build: .\bz.ps1 build //... (Firmware, Images und PC-Programme; Dauer wird angezeigt).
       4. Flash: Port bestimmen (-Port, sonst ESP_PORT aus .env.local.ps1, sonst ESP_PORT
          der Sitzung, sonst Erkennung per tools\ps\esp-port.ps1, die nur die
-         Windows-Geraeteliste liest). Laeuft der debugMonitor, wird sein Handshake
+         Windows-Geraeteliste liest, zuletzt der wirksame Port des Projekts im debugMonitor:
+         fester Port oder der Port, an dem der Monitor das Board des Projekts gefunden hat;
+         der Handshake meldet ihn als "port", die Herkunft als "port_pinned"). Laeuft der
+         debugMonitor, wird sein Handshake
          (GET /api/handshake mit der Projekt-id aus .dbgmon.json) ausgewertet: Gehoert das
          Board einem anderen Projekt ("other"), wird nicht zum Flashen angeboten (das
          Flash-Ziel verweigert mit Exit 5). Immer zuerst der Trockenlauf
@@ -127,7 +130,7 @@ $DbgmonFile = Join-Path $RepoRoot '.dbgmon.json'
 $BootReadyPattern = 'boot: ready'
 $BootReadyWaitSeconds = 90
 # debugMonitor version this script knows (REST contract, CLAUDE.md "Serielle Logs mitlesen"); sent as ?version= to the handshake.
-$DbgmonKnownVersion = '0.6.2'
+$DbgmonKnownVersion = '0.6.3'
 # Wrapper command as TEXT for hints to the user only: this script never runs dbgmon, the wrapper or uv.
 $DbgmonWrapperCmd = '.\tools\ps\dbgmon.ps1'
 $ExitDeviceOwned = 5  # exit code of the flash target (and dbgmon) for 409 device_owned
@@ -456,23 +459,26 @@ function Get-HttpErrorStatus {
 # State of the debugMonitor from GET /api/handshake?version=<known>&project=<id from .dbgmon.json> (read-only).
 # Reachable, project (Project* fields, Board own/other/unknown/null, BoardOwner), version flags (SpecChanged, Breaking)
 # and Hints (yellow lines about version, project file, unknown project). Never throws.
+# ProjectPort is the EFFECTIVE port of the project (since debugMonitor 0.6.3: the pinned port, else the port where the assigned board
+# is plugged in right now, else empty); ProjectPortPinned says where it comes from ($true pinned, $false found, $null unknown).
 function Get-DbgmonInfo {
     $info = [pscustomobject]@{
-        Reachable    = $false
-        BaseUrl      = $null
-        Version      = $null
-        SpecChanged  = $false
-        Breaking     = $false
-        DocsEntry    = $null
-        ProjectKnown = $false
-        ProjectId    = $null
-        ProjectName  = $null
-        ProjectPort  = $null
-        ProjectState = $null
-        DaemonFlash  = $false
-        Board        = $null
-        BoardOwner   = $null
-        Hints        = @()
+        Reachable         = $false
+        BaseUrl           = $null
+        Version           = $null
+        SpecChanged       = $false
+        Breaking          = $false
+        DocsEntry         = $null
+        ProjectKnown      = $false
+        ProjectId         = $null
+        ProjectName       = $null
+        ProjectPort       = $null
+        ProjectPortPinned = $null
+        ProjectState      = $null
+        DaemonFlash       = $false
+        Board             = $null
+        BoardOwner        = $null
+        Hints             = @()
     }
     $hints = New-Object System.Collections.Generic.List[string]
     $base = Get-DbgmonBaseUrl
@@ -510,7 +516,8 @@ function Get-DbgmonInfo {
     }
     if ($retryWithoutProject) {
         $msg = ("Projekt '{0}' (id {1} aus .dbgmon.json) ist dem debugMonitor unbekannt. " +
-            "Einrichten (vom Nutzer auszufuehren): {2} init --port COMx") -f $file.Name, $file.Id, $DbgmonWrapperCmd
+            "Einrichten (vom Nutzer auszufuehren): {2} init (optional --port COMx legt einen festen Port fest)") `
+            -f $file.Name, $file.Id, $DbgmonWrapperCmd
         $hints.Add($msg)
         try {
             $hs = Invoke-DbgmonGet -BaseUrl $base -PathAndQuery ('/api/handshake?version=' + [uri]::EscapeDataString($DbgmonKnownVersion)) `
@@ -545,6 +552,8 @@ function Get-DbgmonInfo {
         $info.ProjectId = [string](Get-JsonValue $proj 'id')
         $info.ProjectName = [string](Get-JsonValue $proj 'name')
         $info.ProjectPort = [string](Get-JsonValue $proj 'port')
+        $pinned = Get-JsonValue $proj 'port_pinned'
+        if ($null -ne $pinned) { $info.ProjectPortPinned = ($pinned -eq $true) }
         $info.ProjectState = [string](Get-JsonValue $proj 'state')
         # The project object carries the key "flash" (null or a FlashJob) iff the daemon can flash itself; the version is not used.
         $info.DaemonFlash = ($null -ne $proj.PSObject.Properties['flash'])
@@ -553,15 +562,26 @@ function Get-DbgmonInfo {
         if ($null -ne $owner) { $info.BoardOwner = [string](Get-JsonValue $owner 'name') }
     }
     elseif ($null -eq $file) {
-        $hints.Add(("Keine gueltige .dbgmon.json im Repo. Anlegen (vom Nutzer auszufuehren): {0} init --port COMx" -f $DbgmonWrapperCmd))
+        $hints.Add(("Keine gueltige .dbgmon.json im Repo. Anlegen (vom Nutzer auszufuehren): {0} init " +
+                "(optional --port COMx legt einen festen Port fest)") -f $DbgmonWrapperCmd)
     }
     $info.Hints = @($hints)
     return $info
 }
 
+# Port of the project as text with its origin: "COM3 (fest)" (pinned), "COM5 (gefunden)" (board found at an automatic port),
+# "COM5" (origin unknown, older monitor) or "(keiner)".
+function Format-ProjectPort {
+    param($Info)
+    if ([string]::IsNullOrEmpty($Info.ProjectPort)) { return '(keiner)' }
+    if ($Info.ProjectPortPinned -eq $true) { return ('{0} (fest)' -f $Info.ProjectPort) }
+    if ($Info.ProjectPortPinned -eq $false) { return ('{0} (gefunden)' -f $Info.ProjectPort) }
+    return $Info.ProjectPort
+}
+
 # Prints what the handshake said: monitor/project line, hints, and the board state (own/other/unknown/null)
 # from the project's point of view. $FlashPort (optional) is the port of the flash; if it differs from the
-# project's port in the monitor, the board statement is marked as referring to the other port.
+# effective port of the project in the monitor, the board statement is marked as referring to the other port.
 function Show-DbgmonInfo {
     param($Info, [string]$FlashPort = '')
     if (-not $Info.Reachable) {
@@ -570,9 +590,7 @@ function Show-DbgmonInfo {
     }
     $proj = 'Projekt unbekannt'
     if ($Info.ProjectKnown) {
-        $port = $Info.ProjectPort
-        if ([string]::IsNullOrEmpty($port)) { $port = '(keiner)' }
-        $proj = ("Projekt {0}, Zustand {1}, Port {2}" -f $Info.ProjectName, $Info.ProjectState, $port)
+        $proj = ("Projekt {0}, Zustand {1}, Port {2}" -f $Info.ProjectName, $Info.ProjectState, (Format-ProjectPort $Info))
     }
     Write-GInfo ("debugMonitor {0} erreichbar unter {1}; {2}." -f $Info.Version, $Info.BaseUrl, $proj)
     foreach ($h in $Info.Hints) { Write-GHint $h }
@@ -580,7 +598,7 @@ function Show-DbgmonInfo {
 
     $scope = ''
     if (($FlashPort -ne '') -and (-not [string]::IsNullOrEmpty($Info.ProjectPort)) -and ($Info.ProjectPort -ine $FlashPort)) {
-        $scope = " (gilt fuer den Port {0} des Projekts im debugMonitor, nicht fuer {1})" -f $Info.ProjectPort, $FlashPort
+        $scope = " (gilt fuer den wirksamen Port {0} des Projekts im debugMonitor, nicht fuer {1})" -f $Info.ProjectPort, $FlashPort
     }
     switch ([string]$Info.Board) {
         'own' { Write-GOk ("Board am Port gehoert diesem Projekt (own){0}." -f $scope) }
@@ -595,11 +613,17 @@ function Show-DbgmonInfo {
             Write-GHint ("Board ist noch keinem Projekt zugeordnet{0}. Ein Flash ueber 'bz run //src:flash' traegt es bei diesem Projekt ein." -f $scope)
             Write-GHint ("Alternativ (vom Nutzer auszufuehren): {0} identify, danach {0} assign." -f $DbgmonWrapperCmd)
         }
-        default { Write-GHint 'Das Projekt hat im debugMonitor keinen Port (board: null); Port setzen oder "dbgmon init --port COMx".' }
+        default {
+            Write-GHint 'Das Projekt hat im debugMonitor keinen wirksamen Port (board: null): kein fester Port, kein Board des Projekts verbunden.'
+            Write-GHint (("Abhilfe: das Board anstecken (der debugMonitor findet es an jedem Port) oder (vom Nutzer auszufuehren) " +
+                    "einen festen Port setzen: {0} project set <name> --port COMx") -f $DbgmonWrapperCmd)
+        }
     }
 }
 
 # Board of the project belongs to another project AND that statement is valid for the flash port.
+# ProjectPort is the effective port (pinned or found), so the comparison holds for both kinds; without an effective port there is no
+# board statement ('other' cannot occur), a flash port without a monitor port is treated as "valid" (conservative).
 function Test-BoardBlocksFlash {
     param($Info, [string]$FlashPort)
     if ((-not $Info.Reachable) -or ($Info.Board -ne 'other')) { return $false }
@@ -729,8 +753,9 @@ function Find-EspPortSafe {
     }
 }
 
-# Bestimmt den Flash-Port. Liefert ein Objekt mit Port ('COMn' oder $null = ohne --port,
-# dann gilt der Port des debugMonitor-Projekts) und Source; Source 'skip' = ueberspringen.
+# Bestimmt den Flash-Port. Liefert ein Objekt mit Port ('COMn' oder $null) und Source; Source 'skip' = ueberspringen.
+# Last resort is the EFFECTIVE port of the project in the debugMonitor (pinned or found, text in Source). The flash target needs
+# an explicit --port (it never guesses), so that port is passed on as --port.
 function Select-FlashPort {
     param($MonitorInfo)
     $chosen = $null
@@ -770,9 +795,15 @@ function Select-FlashPort {
     }
 
     $monPort = $null
+    $monText = ''    # "COM5 (gefunden)" / "COM3 (fest)"
+    $monSource = ''  # source text for the chosen port
     if (($null -ne $MonitorInfo) -and $MonitorInfo.Reachable -and ($null -ne $MonitorInfo.ProjectId) -and
         (-not [string]::IsNullOrEmpty($MonitorInfo.ProjectPort))) {
-        $monPort = $MonitorInfo.ProjectPort
+        $monPort = $MonitorInfo.ProjectPort.Trim().ToUpperInvariant()
+        $monText = Format-ProjectPort $MonitorInfo
+        $monSource = 'wirksamer Port des debugMonitor-Projekts'
+        if ($MonitorInfo.ProjectPortPinned -eq $true) { $monSource += ', fest' }
+        elseif ($MonitorInfo.ProjectPortPinned -eq $false) { $monSource += ', vom Monitor gefunden' }
     }
 
     if (($null -ne $found) -and ($found.Status -eq 'Mehrere')) {
@@ -807,14 +838,14 @@ function Select-FlashPort {
         Write-GHint ("Vor dem Setup stand ESP_PORT = {0} in .env.local.ps1." -f $script:PortBeforeSetup)
     }
     if ($null -ne $monPort) {
-        Write-GInfo ("Der debugMonitor kennt fuer das Projekt '{0}' den Port {1}; das Flash-Ziel nimmt ihn ohne --port." -f $MonitorInfo.ProjectName, $monPort)
+        Write-GInfo ("Der debugMonitor hat fuer das Projekt '{0}' den wirksamen Port {1}." -f $MonitorInfo.ProjectName, $monText)
     }
     if ($Auto) {
         if ($null -ne $script:PortBeforeSetup) {
             return [pscustomobject]@{ Port = $script:PortBeforeSetup; Source = 'bisheriges ESP_PORT (vor dem Setup, -Auto)' }
         }
         if ($null -ne $monPort) {
-            return [pscustomobject]@{ Port = $null; Source = "Port des debugMonitor-Projekts ($monPort)" }
+            return [pscustomobject]@{ Port = $monPort; Source = $monSource }
         }
         return [pscustomobject]@{ Port = $null; Source = 'skip' }
     }
@@ -823,7 +854,7 @@ function Select-FlashPort {
         $prompt = ('[guided] Port eingeben (Enter = {0}, bisheriges ESP_PORT) oder [s]ueberspringen' -f $script:PortBeforeSetup)
     }
     elseif ($null -ne $monPort) {
-        $prompt = '[guided] Port eingeben (z. B. COM3), Enter = Port des debugMonitor-Projekts, [s]ueberspringen'
+        $prompt = ('[guided] Port eingeben (z. B. COM3), Enter = {0}, wirksamer Port des debugMonitor-Projekts, [s]ueberspringen' -f $monText)
     }
     while ($true) {
         $answer = Read-Host $prompt
@@ -833,7 +864,7 @@ function Select-FlashPort {
             return [pscustomobject]@{ Port = $script:PortBeforeSetup; Source = 'bisheriges ESP_PORT (vor dem Setup)' }
         }
         if (($answer -eq '') -and ($null -ne $monPort)) {
-            return [pscustomobject]@{ Port = $null; Source = "Port des debugMonitor-Projekts ($monPort)" }
+            return [pscustomobject]@{ Port = $monPort; Source = $monSource }
         }
         if ($answer -ieq 's') { return [pscustomobject]@{ Port = $null; Source = 'skip' } }
         if (Test-ComPortName $answer) {
