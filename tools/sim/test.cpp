@@ -24,10 +24,10 @@
 // Exit-Code 0 = alles gruen, 1 = mindestens ein Fehler.
 //
 // Eingefrorene Hashes (Kennzahlen aller drei Profile, Seed 1, 100 Laeufe):
-//   neutrale Werte Normal 100/100/100  be32dc85   (= alte simulation.schwierigkeit 100)
+//   neutrale Werte Normal 100/100/100  8f7b3482   (= alte simulation.schwierigkeit 100)
 //   neutrale Werte Schwer 110/110/110  0112da9b
 //   neutrale Werte Ultra 125/125/125   fcf4bf72
-//   Standardwerte (Stufe Normal)       92eb579e   (egg time 2-4 min; before 4aad6d0b with 15-30 min)
+//   Standardwerte (Stufe Normal)       a2b4369d   (egg time 2-4 min; before 4aad6d0b with 15-30 min)
 //   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: c4e18029 / bdb86942 / e850fecb (before 75c912bf / 0d6b1d47 / c8205975)
 // The neutral values pin the egg time to 15-30 min (neutralCfg).
 // Refrozen after the sleep rules (light is a room state, cleaning never wakes, medicine always wakes, waking costs fun): all seven
@@ -36,6 +36,12 @@
 // Refrozen again after "an executed cleaning wakes a sleeping pet" (Pet::clean wakes like bath; a refused cleaning still does not): all
 // seven hashes and the fingerprints of the profiles active and normal changed (lazy unchanged); before d4cf6041 / e5fa2874 / 911bf772 /
 // 28bf6d4c / cd93934c c587e412 af9f31bc.
+// Refrozen after "the end of the life span waits in the daycare" (Pet::alive, PoC 5): only lives whose end fell into a daycare are
+// longer now (the angel comes with the return, endMinute > total). Measured with a temporary counter of such lives: 1 of the 100
+// lives of the neutral Normal run (profile normal: lifeDays 8.2458 -> 8.2459, minPerDay 35.3972 -> 35.397, looksPerDay 15.5943 ->
+// 15.5942; deaths and eventsPerDay unchanged), 14 of the 100 lives of the default values; none in the three Alle levels, the
+// neutral Schwer and Ultra runs and the profiles active and lazy of the neutral Normal run (their hashes did not move). Hashes:
+// neutral Normal be32dc85 -> 8f7b3482, default values 92eb579e -> a2b4369d.
 
 #include <chrono>
 #include <cmath>
@@ -363,10 +369,11 @@ void testNeutralNormal() {
     // 9.3975, 15.5565}, {100, 1.6229, 9.5157, 4.677, 4.422}
     // refrozen after "an executed cleaning wakes" (see the head of the file); before {0, 17.0158, 60.2441, 10.6906, 46.8124},
     // {75, 8.6742, 35.7057, 9.5508, 15.615}, {100, 1.6178, 9.4779, 4.6422, 4.4114}
-    const Fp fp[] = {{0, 17.0158, 59.9012, 10.6512, 46.7741}, {79, 8.2458, 35.3972, 9.5643, 15.5943}, {100, 1.6178, 9.4779, 4.6422, 4.4114}};
+    // refrozen after "the end waits in the daycare" (see the head of the file); before profile normal {79, 8.2458, 35.3972, 9.5643, 15.5943}
+    const Fp fp[] = {{0, 17.0158, 59.9012, 10.6512, 46.7741}, {79, 8.2459, 35.397, 9.5643, 15.5942}, {100, 1.6178, 9.4779, 4.6422, 4.4114}};
     checkFingerprint(r.levels[0], fp, "Neutral Normal");
     const std::string h = sim::summaryHash(r.levels[0]);
-    check(h == "be32dc85", "Neutral Normal: Hash " + h + ", soll be32dc85");
+    check(h == "8f7b3482", "Neutral Normal: Hash " + h + ", soll 8f7b3482");
 }
 
 void testNeutralLevels() {
@@ -405,8 +412,9 @@ void testDefaultHashes() {
         // defaults; before 4aad6d0b and 75c912bf/0d6b1d47/c8205975 with 15-30 min).
         const sim::JobResult r = run(SimConfig{});
         const std::string h = sim::summaryHash(r.levels[0]);
-        // refrozen after "an executed cleaning wakes" (see the head of the file); before 28bf6d4c
-        check(h == "92eb579e", "Standardwerte: Hash " + h + ", soll 92eb579e");
+        // refrozen after "an executed cleaning wakes" (see the head of the file); before 28bf6d4c; then after "the end waits in the
+        // daycare" (14 lives of the 100 end later); before 92eb579e
+        check(h == "a2b4369d", "Standardwerte: Hash " + h + ", soll a2b4369d");
     }
     {
         SimConfig c;
@@ -436,9 +444,9 @@ int main() {
     runCase("Zahlformat: String(x) und toFixed wie im JS", testFormat);
     runCase("Schema: eindeutige Pfade, Standardwerte im Bereich und auf Schrittweite", testSchema);
     configCases();
-    runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash be32dc85", testNeutralNormal);
+    runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash 8f7b3482", testNeutralNormal);
     runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (0112da9b) und Ultra 125/125/125 (fcf4bf72)", testNeutralLevels);
-    runCase("Standardwerte: Hash 92eb579e; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
+    runCase("Standardwerte: Hash a2b4369d; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
     ruleCases();
     reglerCases();
     consoleCases();

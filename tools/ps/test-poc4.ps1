@@ -23,6 +23,10 @@
     second button" (F10) belongs to the real buttons; it is covered by the PC simulator (tools\pcsim\scripts\poc4.txt) and the
     tests of //tools/fw:test.
 
+    Feeding goes through the food menu (PoC 5): M on Feed opens it on the meal ("ui: M -> MENU_FOOD_MEAL"), a second M feeds
+    ("ui: M -> MENU_FOOD_MEAL -> ROOM"). The action menu has seven entries since PoC 5 (Play, Feed, Clean, Bath, Medicine, Daycare,
+    Back); this test uses the first five. The day care, the cake and the night are in test-poc5.ps1.
+
     Every press of a button (also one that does nothing on the screen) is a look at the pet: the firmware calls
     Console::act(blick) first, then the screen machine. The action of a menu entry or of R is Console::act, the same code as
     the console command "act ...". The simulator therefore gets the same life as a replay: "act blick" for every press, then
@@ -147,8 +151,9 @@ $script:LooksExpected = 0       # presses since then
 # The replay of the life for the simulator: the state-changing console commands sent to the board since the "start" (filled by
 # Send-Command) and the "act ..." lines of the presses (filled by Send-Key and the callers), in the order the board got them.
 $script:Replay = New-Object System.Collections.Generic.List[string]
-# The menu entries in ring order (the cursor starts on the first one when the menu opens).
-$script:MenuItems = @('PLAY', 'FEED', 'CLEAN', 'BATH', 'MEDICINE')
+# The menu entries in ring order (the cursor starts on the first one when the menu opens). Seven entries since PoC 5; the test uses the
+# first five, Feed goes through the food menu (see Select-MenuItem).
+$script:MenuItems = @('PLAY', 'FEED', 'CLEAN', 'BATH', 'MEDICINE', 'DAYCARE', 'BACK')
 
 # ---- calling dbgmon ------------------------------------------------------------------------------
 
@@ -515,11 +520,16 @@ function Assert-Looks {
 }
 
 # The entry of the action menu (0 = Play .. 4 = Medicine) chosen with the buttons: M opens the menu, R moves on, M chooses.
-# Returns the line "ui: M -> MENU_<item> -> ROOM". The action follows in the log ("game: act=...").
+# Feed (1) opens the food menu on the meal: a second M feeds ("ui: M -> MENU_FOOD_MEAL -> ROOM"). Returns the line of the choice
+# ("ui: M -> MENU_<item> -> ROOM"). The action follows in the log ("game: act=...").
 function Select-MenuItem {
     param([int]$Index)
     Send-Key 'M' 'ui: M -> MENU_PLAY' | Out-Null
     for ($i = 1; $i -le $Index; $i++) { Send-Key 'R' ('ui: R -> MENU_' + $script:MenuItems[$i]) | Out-Null }
+    if ($Index -eq 1) {
+        Send-Key 'M' 'ui: M -> MENU_FOOD_MEAL' | Out-Null
+        return (Send-Key 'M' 'ui: M -> MENU_FOOD_MEAL -> ROOM')
+    }
     return (Send-Key 'M' ('ui: M -> MENU_' + $script:MenuItems[$Index] + ' -> ROOM'))
 }
 

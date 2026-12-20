@@ -171,7 +171,10 @@ public:
     // Naechste Minute (Schritte 1-6). Nur aufrufen, solange alive().
     const MinuteInfo& tick();
 
-    bool alive() const { return !dead_ && minute_ + 1 < total_; }
+    // The life is over (death or angel). The end of the life span (total_) waits while the pet is in the daycare: the
+    // minute steps go on and the life ends in the first minute step in which the pet is not in the daycare any more
+    // (picked up or maximum duration over), see tick().
+    bool alive() const { return !dead_ && !over_; }
     const MinuteInfo& info() const { return info_; }
 
     // --- Aktionen in der aktuellen Minute (nach tick) ------------------------------------
@@ -255,6 +258,13 @@ public:
     // Abholung erst nach der Mindestdauer (betreuung.min_dauer).
     bool canDaycareEnd() const { return mode_ == kDaycare && minute_ - betrStart_ >= r_->betrMin; }
     void daycareEnd();    // Abholung (ohne Pruefung; vorher canDaycareEnd)
+    // Minutes until the maximum duration ends the daycare by itself (betreuung.max_dauer minus the minutes since the hand-over,
+    // at least 0); 0 outside the daycare. Read only.
+    int32_t daycareMinutesToReturn() const {
+        if (mode_ != kDaycare) return 0;
+        const int32_t left = r_->betrMax - (minute_ - betrStart_);
+        return left > 0 ? left : 0;
+    }
 
     // --- Zustand -----------------------------------------------------------------------
     double hp = 0, satt = 0, fit = 0, spass = 0, hyg = 0;
@@ -320,6 +330,7 @@ private:
     bool defStrong_[kCauseCount] = {};  // starke Zone (Verhungern, Langeweile, Schmutz)
     bool defMid_[kCauseCount] = {};     // mittlere Zone (Verhungern, Langeweile, Schmutz)
     bool dead_ = false;
+    bool over_ = true;  // the life span is over without a death (angel); true until start()
     int32_t endMin_ = 0;
     int8_t cause_ = kCauseNone;
     int32_t day_ = -1;

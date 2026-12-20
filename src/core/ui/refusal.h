@@ -1,13 +1,14 @@
 // What the player sees of a refusal (namespace ui): whether it gets a result picture (the head shake) and which symbol gives the
 // reason. A pure mapping of tama::console::Refusal (src/core/console/console.h), platform neutral; tested on the PC in //tools/fw:test.
 //
-//   Full (feed: satiety too high)            -> Full          PlayHp -> Weak     PlayFitness -> Tired     PlayHungry -> Hunger
+//   Full (feed, cake: satiety too high)      -> Full          PlayHp -> Weak     PlayFitness -> Tired     PlayHungry -> Hunger
+//   CakeWeak (cake: HP too low, wins over Full when both apply) -> Weak
 //   BathClean (bath: clean enough)           -> Clean         NoPoop (clean: no heap) -> NoPoo
 //   MedicineDeficit (a strong deficit)       -> by the cause: hunger -> Hunger, boredom -> Boredom, dirt -> Dirt
 //   MedicineActive (the healing still works) -> Clock         MedicineNotSick -> no symbol, only the head shake
 //   Egg, NoMinute                            -> Cross
-// Every other reason (no life, dead, cake not possible, heap index, lamp already on/off, day care) cannot be reached with the
-// three buttons: no result picture, no symbol (the app only logs it).
+// Every other reason (no life, dead, heap index, lamp already on/off, day care) cannot be reached with the three buttons: no result
+// picture, no symbol (the app only logs it). Cake is reached with the buttons through the food menu.
 //
 // A refusal that left the pet asleep (stillAsleep: ActResult::asleep && !woke, only a refused cleaning, i.e. without a heap) shows
 // nothing at all: no result picture, no symbol, the screen stays in the room (the app only logs it). A refusal that woke the pet
@@ -36,6 +37,7 @@ inline RefusalView refusalView(tama::console::Refusal reason, int cause, bool st
     if (stillAsleep) return {};
     switch (reason) {
         case Refusal::Full: return {true, Symbol::Full};
+        case Refusal::CakeWeak:
         case Refusal::PlayHp: return {true, Symbol::Weak};
         case Refusal::PlayFitness: return {true, Symbol::Tired};
         case Refusal::PlayHungry: return {true, Symbol::Hunger};

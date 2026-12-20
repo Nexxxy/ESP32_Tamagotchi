@@ -1,9 +1,9 @@
-// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 4 screen machine (egg selection
-// ring, room with the lamp on R, status view, action menu ring, result picture, display off and wake,
-// reset with L+R only at the end of the pet, a life started from outside), checked against the state
-// machine diagram tools/html-helper/poc4_state_machine.md: one
-// hand-written expectation matrix over screen x event x pet situation, plus the details per screen,
-// and the mapping of a refusal to its symbol (ui/refusal.h).
+// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 5 screen machine (egg selection
+// ring, room with the lamp on R, status view, action menu ring, food menu, day care question, day care scene with
+// the lock code, result picture, display off and wake, reset with L+R only at the end of the pet, a life started
+// from outside, the day care mode reported from outside), checked against the state machine diagram
+// tools/html-helper/poc5_state_machine.md: one hand-written expectation matrix over screen x event x pet situation,
+// plus the details per screen, and the mapping of a refusal to its symbol (ui/refusal.h).
 
 #include <cstring>
 #include <string>
@@ -46,30 +46,50 @@ struct LookRow {
     pet::State state;
 };
 
-// The pet situations of the matrix.
-enum class Sit { None, Alive, Ended };
+// The pet situations of the matrix. Care: a living pet that is in day care (the machine has seen DaycareStarted).
+enum class Sit { None, Alive, Ended, Care };
+
+// Presses the action menu from the room down to the entry and M on it: opens the food menu (Feed) or the question (Daycare).
+void openFromMenu(ui::Machine& m, ui::MenuItem item) {
+    m.handle(Event::M);  // room -> action menu on Play
+    while (m.menuItem() != item) m.handle(Event::R);
+    m.handle(Event::M);
+}
+
+// A fresh rig with a cat that has been handed over: the day care scene.
+void toDaycare(Rig& r) {
+    pickEgg(r.m, pet::Species::Cat);
+    r.m.handle(Event::DaycareStarted);
+}
+
+// The lock code of the scene.
+const Event kLockCode[] = {Event::L, Event::R, Event::M};
 
 // Brings a fresh rig to the screen with the pet situation (the screens are reached the normal way).
 void enter(Rig& r, Screen screen, Sit sit) {
     if (screen == Screen::EggSelect) return;  // only with Sit::None
     if (sit != Sit::None || screen != Screen::DisplayOff) pickEgg(r.m, pet::Species::Cat);
+    if (sit == Sit::Care || screen == Screen::Daycare) r.m.handle(Event::DaycareStarted);  // -> Daycare
     if (screen == Screen::Status) r.m.handle(Event::L);
     if (screen == Screen::ActionMenu) r.m.handle(Event::M);
+    if (screen == Screen::FoodMenu) openFromMenu(r.m, ui::MenuItem::Feed);
+    if (screen == Screen::Confirm) openFromMenu(r.m, ui::MenuItem::Daycare);
     if (screen == Screen::Result) r.m.handle(Event::ResultShown);
     if (screen == Screen::DisplayOff) r.m.handle(Event::IdleTimeout);
     if (sit == Sit::Ended) r.p.set(pet::Stage::Grand, pet::State::DeadGhost);  // the pet reaches its end while the screen stays
 }
 
-constexpr int kEvents = 9;  // L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone
-const char* const kScreenNames[] = {"EggSelect", "Room", "Status", "ActionMenu", "Result", "DisplayOff"};
-const char* const kEventNames[] = {"L", "M", "R", "HoldLR", "IdleTimeout", "Wake", "LifeStarted", "ResultShown", "ResultDone"};
-const char* const kSitNames[] = {"no pet", "pet alive", "pet ended"};
+constexpr int kEvents = 11;  // L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone, DaycareStarted, DaycareEnded
+const char* const kScreenNames[] = {"EggSelect", "Room", "Status", "ActionMenu", "FoodMenu", "Confirm", "Daycare", "Result", "DisplayOff"};
+const char* const kEventNames[] = {"L",           "M",           "R",          "HoldLR",         "IdleTimeout",   "Wake",
+                                   "LifeStarted", "ResultShown", "ResultDone", "DaycareStarted", "DaycareEnded"};
+const char* const kSitNames[] = {"no pet", "pet alive", "pet ended", "pet in day care"};
 
 // Expectation matrix from the diagram: the target screen of (screen, event, situation) as an index
 // into Screen, or -1 for "no effect". Written by hand, independent of the table in machine.cpp.
-// Columns: L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone.
+// Columns: L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone, DaycareStarted, DaycareEnded.
 constexpr int kNo = -1;
-constexpr int kEgg = 0, kRoom = 1, kStatus = 2, kMenu = 3, kResult = 4, kOff = 5;
+constexpr int kEgg = 0, kRoom = 1, kStatus = 2, kMenu = 3, kFood = 4, kConfirm = 5, kCare = 6, kResult = 7, kOff = 8;
 struct MatrixRow {
     Screen screen;
     Sit sit;
@@ -77,22 +97,34 @@ struct MatrixRow {
 };
 const MatrixRow kMatrix[] = {
     // ring L/R stays, M starts the pet; a life: room
-    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo, kRoom, kNo, kNo}},
-    // L status, M menu, R toggles the lamp (stays in the room); a life: pet anew; a result picture: Result
-    {Screen::Room, Sit::Alive, {kStatus, kMenu, kRoom, kNo, kOff, kNo, kRoom, kResult, kNo}},
+    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo, kRoom, kNo, kNo, kNo, kNo}},
+    // L status, M menu, R toggles the lamp (stays in the room); a life: pet anew; a result picture: Result; the pet goes into day care
+    {Screen::Room, Sit::Alive, {kStatus, kMenu, kRoom, kNo, kOff, kNo, kRoom, kResult, kNo, kCare, kNo}},
     // at the end only the reset (or a new life)
-    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kEgg, kOff, kNo, kRoom, kResult, kNo}},
-    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo}},      // every press goes back
-    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo}},      // (the pet may have ended meanwhile)
-    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo}},  // ring L/R stays, M leaves
-    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo}},
-    // the buttons and L+R do nothing; the end of the picture goes back; a life: room
-    {Screen::Result, Sit::Alive, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom}},
-    {Screen::Result, Sit::Ended, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom}},
-    // a press or Wake: egg selection; a life: stays off
-    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg, kOff, kNo, kNo}},
-    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo}},  // a press or Wake: room
-    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo}},
+    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kEgg, kOff, kNo, kRoom, kResult, kNo, kCare, kNo}},
+    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},      // every press goes back
+    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},      // (the pet may have ended meanwhile)
+    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},  // ring L/R stays, M (Play) leaves
+    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    // food menu on Meal: ring L/R stays, M (Meal) feeds and leaves
+    {Screen::FoodMenu, Sit::Alive, {kFood, kRoom, kFood, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    {Screen::FoodMenu, Sit::Ended, {kFood, kRoom, kFood, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    // day care question on No: ring L/R stays, M (No) goes back to the action menu
+    {Screen::Confirm, Sit::Alive, {kConfirm, kMenu, kConfirm, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    {Screen::Confirm, Sit::Ended, {kConfirm, kMenu, kConfirm, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    // the buttons and L+R do nothing; the end of the picture goes back; a life: room; the day care mode switches
+    {Screen::Result, Sit::Alive, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom, kCare, kRoom}},
+    {Screen::Result, Sit::Ended, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom, kCare, kRoom}},
+    // a press or Wake: egg selection; a life: stays off; the day care mode only sets the flag
+    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg, kOff, kNo, kNo, kNo, kNo}},
+    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo, kNo, kNo}},  // a press or Wake: room
+    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo, kNo, kNo}},
+    // in day care: the buttons count for the code (the scene stays), no reset, no ResultDone; the mode ends: room
+    {Screen::Daycare, Sit::Care, {kCare, kCare, kCare, kNo, kOff, kNo, kRoom, kResult, kNo, kNo, kRoom}},
+    // the buttons and L+R do nothing; the end of the picture goes back to the scene; the mode ends: room
+    {Screen::Result, Sit::Care, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kCare, kCare, kRoom}},
+    // a press or Wake shows the scene; a life: stays off (not in day care any more)
+    {Screen::DisplayOff, Sit::Care, {kCare, kCare, kCare, kNo, kNo, kCare, kOff, kNo, kNo, kNo, kNo}},
 };
 
 }  // namespace
@@ -161,7 +193,7 @@ void uiCases() {
                 ++cells;
             }
         }
-        check(cells == 108, "12 rows x 9 events");
+        check(cells == 19 * 11, "19 rows x 11 events");
     });
 
     runCase("ui: start is the egg selection on the cat, no pet", [] {
@@ -317,33 +349,37 @@ void uiCases() {
         pickEgg(r.m, pet::Species::Cat);
         r.m.handle(Event::M);
         check(r.m.screen() == Screen::ActionMenu && r.m.menuItem() == ui::MenuItem::Play && is(r.m.screenName(), "MENU_PLAY"), "opens on Play");
-        const char* const names[] = {"MENU_PLAY", "MENU_FEED", "MENU_CLEAN", "MENU_BATH", "MENU_MEDICINE", "MENU_BACK"};
-        const ui::MenuItem items[] = {ui::MenuItem::Play,     ui::MenuItem::Feed,     ui::MenuItem::Clean,
-                                      ui::MenuItem::Bath,     ui::MenuItem::Medicine, ui::MenuItem::Back};
-        for (int i = 1; i <= 6; ++i) {  // R: through all six, the sixth step wraps to Play
+        const char* const names[] = {"MENU_PLAY", "MENU_FEED", "MENU_CLEAN", "MENU_BATH", "MENU_MEDICINE", "MENU_DAYCARE", "MENU_BACK"};
+        const ui::MenuItem items[] = {ui::MenuItem::Play,     ui::MenuItem::Feed,    ui::MenuItem::Clean, ui::MenuItem::Bath,
+                                      ui::MenuItem::Medicine, ui::MenuItem::Daycare, ui::MenuItem::Back};
+        check(ui::kMenuItemCount == 7, "seven entries");
+        for (int i = 1; i <= 7; ++i) {  // R: through all seven, the seventh step wraps to Play
             const ui::Result res = r.m.handle(Event::R);
             check(res.selectionChanged && !res.screenChanged && !res.petChanged && res.any(), "R: only the selection changed");
-            check(is(r.m.screenName(), names[i % 6]) && r.m.menuItem() == items[i % 6],
-                  std::string("R step ") + std::to_string(i) + ": " + names[i % 6]);
+            check(is(r.m.screenName(), names[i % 7]) && r.m.menuItem() == items[i % 7],
+                  std::string("R step ") + std::to_string(i) + ": " + names[i % 7]);
         }
-        for (int i = 1; i <= 6; ++i) {  // L: backwards, the first step wraps from Play to Back
+        for (int i = 1; i <= 7; ++i) {  // L: backwards, the first step wraps from Play to Back
             r.m.handle(Event::L);
-            const int idx = (6 - i) % 6;
+            const int idx = (7 - i) % 7;
             check(is(r.m.screenName(), names[idx]) && r.m.menuItem() == items[idx], std::string("L step ") + std::to_string(i) + ": " + names[idx]);
         }
         check(r.m.screen() == Screen::ActionMenu, "still in the menu");
     });
 
-    runCase("ui: M on a menu entry reports it and returns to the room; Back reports nothing", [] {
-        const ui::MenuItem items[] = {ui::MenuItem::Play, ui::MenuItem::Feed, ui::MenuItem::Clean, ui::MenuItem::Bath, ui::MenuItem::Medicine};
-        for (int i = 0; i < 5; ++i) {
+    runCase("ui: M on a menu entry reports it and returns to the room; Feed, Daycare and Back report nothing", [] {
+        // Feed opens the food menu and Daycare the question (own tests below), Back closes the menu
+        const ui::MenuItem items[] = {ui::MenuItem::Play, ui::MenuItem::Clean, ui::MenuItem::Bath, ui::MenuItem::Medicine};
+        const int positions[] = {0, 2, 3, 4};
+        for (int i = 0; i < 4; ++i) {
             Rig r;
             pickEgg(r.m, pet::Species::Cat);
             r.m.handle(Event::M);
-            for (int k = 0; k < i; ++k) r.m.handle(Event::R);
+            for (int k = 0; k < positions[i]; ++k) r.m.handle(Event::R);
             const ui::Result res = r.m.handle(Event::M);
             check(res.menuItemChosen && res.chosenItem == items[i], "entry " + std::to_string(i) + " reported");
-            check(res.screenChanged && !res.selectionChanged && !res.petChanged && !res.woke, "only the screen and the choice");
+            check(res.screenChanged && !res.selectionChanged && !res.petChanged && !res.woke && !res.foodChosen && !res.daycareChosen,
+                  "only the screen and the choice");
             check(r.m.screen() == Screen::Room && is(r.m.screenName(), "ROOM"), "back in the room");
             check(r.p.hasPet() && r.p.state() == pet::State::Egg, "no effect on the pet");
         }
@@ -370,12 +406,15 @@ void uiCases() {
         check(ui::menuImage(ui::MenuItem::Bath) == visu::ImageId::MENU_BATH, "Bath");
         check(ui::menuImage(ui::MenuItem::Medicine) == visu::ImageId::MENU_MEDICINE, "Medicine");
         check(ui::menuImage(ui::MenuItem::Back) == visu::ImageId::MENU_BACK, "Back");
+        check(ui::menuImage(ui::MenuItem::Daycare) == visu::ImageId::MENU_BACK, "Daycare shows MENU_BACK until visu has MENU_DAYCARE");
         for (uint8_t i = 0; i < ui::kMenuItemCount; ++i) {
             const visu::ImageId id = ui::menuImage(static_cast<ui::MenuItem>(i));
             check(visu::imageKind(id) == visu::ImageKind::Menu, "kind Menu for entry " + std::to_string(i));
+            if (static_cast<ui::MenuItem>(i) == ui::MenuItem::Daycare || static_cast<ui::MenuItem>(i) == ui::MenuItem::Back) continue;
             check(static_cast<unsigned>(id) == static_cast<unsigned>(visu::ImageId::MENU_PLAY) + i, "contiguous for entry " + std::to_string(i));
         }
-        check(ui::kMenuItemCount == visu::kMenuImageCount, "as many entries as menu pictures");
+        // MENU_DAYCARE is still missing (order to the graphics team): the entries Play .. Medicine have their pictures, Daycare shows MENU_BACK
+        check(ui::kMenuItemCount == visu::kMenuImageCount + 1, "one entry more than menu pictures (MENU_DAYCARE missing)");
     });
 
     runCase("ui: IdleTimeout leads to DISPLAY_OFF from every screen and menu position", [] {
@@ -403,13 +442,29 @@ void uiCases() {
             r.m.handle(Event::L);
             check(r.m.handle(Event::IdleTimeout).screenChanged && is(r.m.screenName(), "DISPLAY_OFF"), "status");
         }
-        for (int pos = 0; pos < 6; ++pos) {  // action menu on every entry
+        for (int pos = 0; pos < 7; ++pos) {  // action menu on every entry
             Rig r;
             pickEgg(r.m, pet::Species::Cat);
             r.m.handle(Event::M);
             for (int k = 0; k < pos; ++k) r.m.handle(Event::R);
             const ui::Result res = r.m.handle(Event::IdleTimeout);
             check(res.screenChanged && !res.menuItemChosen && is(r.m.screenName(), "DISPLAY_OFF"), "menu position " + std::to_string(pos));
+        }
+        for (int pos = 0; pos < 3; ++pos) {  // food menu on every entry
+            Rig r;
+            pickEgg(r.m, pet::Species::Cat);
+            openFromMenu(r.m, ui::MenuItem::Feed);
+            for (int k = 0; k < pos; ++k) r.m.handle(Event::R);
+            const ui::Result res = r.m.handle(Event::IdleTimeout);
+            check(res.screenChanged && !res.foodChosen && is(r.m.screenName(), "DISPLAY_OFF"), "food menu position " + std::to_string(pos));
+        }
+        for (int pos = 0; pos < 2; ++pos) {  // day care question on both entries
+            Rig r;
+            pickEgg(r.m, pet::Species::Cat);
+            openFromMenu(r.m, ui::MenuItem::Daycare);
+            for (int k = 0; k < pos; ++k) r.m.handle(Event::R);
+            const ui::Result res = r.m.handle(Event::IdleTimeout);
+            check(res.screenChanged && !res.daycareChosen && is(r.m.screenName(), "DISPLAY_OFF"), "question position " + std::to_string(pos));
         }
         Rig r;
         r.m.handle(Event::IdleTimeout);
@@ -480,7 +535,7 @@ void uiCases() {
     });
 
     runCase("ui: Wake and HoldLR do nothing outside their screens", [] {
-        const Screen screens[] = {Screen::EggSelect, Screen::Room, Screen::Status, Screen::ActionMenu};
+        const Screen screens[] = {Screen::EggSelect, Screen::Room, Screen::Status, Screen::ActionMenu, Screen::FoodMenu, Screen::Confirm};
         for (Screen screen : screens) {
             Rig r;
             enter(r, screen, screen == Screen::EggSelect ? Sit::None : Sit::Alive);
@@ -557,7 +612,7 @@ void uiCases() {
         check(!ended.any() && !ended.lightToggle, "at the end of the pet R does nothing");
         // no other event reports the lamp
         for (Event e : {Event::L, Event::M, Event::HoldLR, Event::IdleTimeout, Event::Wake, Event::LifeStarted, Event::ResultShown,
-                        Event::ResultDone}) {
+                        Event::ResultDone, Event::DaycareStarted, Event::DaycareEnded}) {
             Rig q;
             pickEgg(q.m, pet::Species::Cat);
             check(!q.m.handle(e).lightToggle, "only R reports the lamp");
@@ -569,8 +624,9 @@ void uiCases() {
         pickEgg(r.m, pet::Species::Dog);
         r.m.handle(Event::M);                 // menu
         r.m.handle(Event::R);                 // Feed
+        r.m.handle(Event::R);                 // Clean
         const ui::Result chosen = r.m.handle(Event::M);
-        check(chosen.menuItemChosen && chosen.chosenItem == ui::MenuItem::Feed && r.m.screen() == Screen::Room, "Feed chosen, room");
+        check(chosen.menuItemChosen && chosen.chosenItem == ui::MenuItem::Clean && r.m.screen() == Screen::Room, "Clean chosen, room");
         const ui::Result shown = r.m.handle(Event::ResultShown);
         check(shown.screenChanged && !shown.selectionChanged && !shown.petChanged && !shown.woke && !shown.menuItemChosen && !shown.lightToggle,
               "ResultShown: only the screen changed");
@@ -605,7 +661,8 @@ void uiCases() {
             Symbol symbol;
         };
         const Row rows[] = {
-            {Refusal::Full, true, Symbol::Full},           {Refusal::PlayHp, true, Symbol::Weak},
+            {Refusal::Full, true, Symbol::Full},           {Refusal::CakeWeak, true, Symbol::Weak},
+            {Refusal::PlayHp, true, Symbol::Weak},
             {Refusal::PlayFitness, true, Symbol::Tired},   {Refusal::PlayHungry, true, Symbol::Hunger},
             {Refusal::BathClean, true, Symbol::Clean},     {Refusal::NoPoop, true, Symbol::NoPoo},
             {Refusal::MedicineActive, true, Symbol::Clock}, {Refusal::MedicineNotSick, true, Symbol::None},
@@ -613,7 +670,7 @@ void uiCases() {
             {Refusal::NoMinute, true, Symbol::Cross},
             // not reachable with the three buttons: no picture, no symbol
             {Refusal::None, false, Symbol::None},          {Refusal::NoLife, false, Symbol::None},
-            {Refusal::Dead, false, Symbol::None},          {Refusal::CakeNotPossible, false, Symbol::None},
+            {Refusal::Dead, false, Symbol::None},
             {Refusal::PoopIndex, false, Symbol::None},     {Refusal::LightAlreadyOff, false, Symbol::None},
             {Refusal::LightAlreadyOn, false, Symbol::None}, {Refusal::AlreadyInDaycare, false, Symbol::None},
             {Refusal::NotInDaycare, false, Symbol::None},  {Refusal::DaycareTooShort, false, Symbol::None},
@@ -662,6 +719,313 @@ void uiCases() {
             check(r.m.screen() == Screen::DisplayOff, "display off");
             check(r.p.species() == pet::Species::Owl && r.p.stage() == pet::Stage::Egg && r.p.state() == pet::State::Egg, "owl, new egg");
         }
+    });
+
+    runCase("ui: Feed opens the food menu on Meal; the ring goes round; Back returns to the menu on Feed", [] {
+        Rig r;
+        pickEgg(r.m, pet::Species::Dog);
+        r.m.handle(Event::M);
+        r.m.handle(Event::R);  // Feed
+        const ui::Result open = r.m.handle(Event::M);
+        check(open.screenChanged && !open.menuItemChosen && !open.foodChosen && !open.selectionChanged && open.any(), "Feed: only opens the view");
+        check(r.m.screen() == Screen::FoodMenu && r.m.foodItem() == ui::FoodItem::Meal && is(r.m.screenName(), "MENU_FOOD_MEAL"), "on Meal");
+        const char* const names[] = {"MENU_FOOD_MEAL", "MENU_FOOD_CAKE", "MENU_FOOD_BACK"};
+        const ui::FoodItem items[] = {ui::FoodItem::Meal, ui::FoodItem::Cake, ui::FoodItem::Back};
+        for (int i = 1; i <= 3; ++i) {  // R through the three, the third step wraps to Meal
+            const ui::Result res = r.m.handle(Event::R);
+            check(res.selectionChanged && !res.screenChanged && !res.foodChosen && res.any(), "R: only the selection changed");
+            check(is(r.m.screenName(), names[i % 3]) && r.m.foodItem() == items[i % 3], std::string("R step ") + std::to_string(i));
+        }
+        for (int i = 1; i <= 3; ++i) {  // L backwards, the first step wraps from Meal to Back
+            r.m.handle(Event::L);
+            const int idx = (3 - i) % 3;
+            check(is(r.m.screenName(), names[idx]) && r.m.foodItem() == items[idx], std::string("L step ") + std::to_string(i));
+        }
+        r.m.handle(Event::L);  // Meal -> Back
+        r.m.handle(Event::L);  // Back -> Cake
+        r.m.handle(Event::R);  // Back
+        check(r.m.foodItem() == ui::FoodItem::Back, "cursor on Back");
+        const ui::Result back = r.m.handle(Event::M);
+        check(back.screenChanged && !back.foodChosen && !back.menuItemChosen && !back.daycareChosen, "Back: only the screen");
+        check(r.m.screen() == Screen::ActionMenu && r.m.menuItem() == ui::MenuItem::Feed && is(r.m.screenName(), "MENU_FEED"),
+              "action menu on Feed");
+        r.m.handle(Event::M);
+        check(r.m.screen() == Screen::FoodMenu && r.m.foodItem() == ui::FoodItem::Meal, "opened again: on Meal");
+    });
+
+    runCase("ui: M on Meal and on Cake reports the food and returns to the room", [] {
+        const ui::FoodItem foods[] = {ui::FoodItem::Meal, ui::FoodItem::Cake};
+        for (int i = 0; i < 2; ++i) {
+            Rig r;
+            pickEgg(r.m, pet::Species::Cat);
+            openFromMenu(r.m, ui::MenuItem::Feed);
+            for (int k = 0; k < i; ++k) r.m.handle(Event::R);
+            const std::string where = i == 0 ? "Meal" : "Cake";
+            const ui::Result res = r.m.handle(Event::M);
+            check(res.foodChosen && res.food == foods[i] && res.screenChanged && res.any(), where + ": reported");
+            check(!res.menuItemChosen && !res.daycareChosen && !res.selectionChanged && !res.petChanged && !res.woke, where + ": nothing else");
+            check(r.m.screen() == Screen::Room && is(r.m.screenName(), "ROOM") && !r.m.inDaycare(), where + ": room");
+            check(r.p.hasPet() && r.p.state() == pet::State::Egg, where + ": no effect on the pet");
+            openFromMenu(r.m, ui::MenuItem::Feed);
+            check(r.m.foodItem() == ui::FoodItem::Meal, where + ": the food menu opens on Meal again");
+        }
+    });
+
+    runCase("ui: Daycare opens the question on No; No returns to the menu on Daycare, Yes reports the hand-over", [] {
+        Rig r;
+        pickEgg(r.m, pet::Species::Owl);
+        r.m.handle(Event::M);
+        r.m.handle(Event::L);  // Back
+        r.m.handle(Event::L);  // Daycare
+        check(r.m.menuItem() == ui::MenuItem::Daycare && is(r.m.screenName(), "MENU_DAYCARE"), "cursor on Daycare");
+        const ui::Result open = r.m.handle(Event::M);
+        check(open.screenChanged && !open.menuItemChosen && !open.daycareChosen && open.any(), "Daycare: only opens the question");
+        check(r.m.screen() == Screen::Confirm && r.m.confirmItem() == ui::ConfirmItem::No && is(r.m.screenName(), "MENU_CONFIRM_NO"), "on No");
+        check(r.m.handle(Event::R).selectionChanged && r.m.confirmItem() == ui::ConfirmItem::Yes && is(r.m.screenName(), "MENU_CONFIRM_YES"), "R: Yes");
+        check(r.m.handle(Event::R).selectionChanged && is(r.m.screenName(), "MENU_CONFIRM_NO"), "R: wraps to No");
+        check(r.m.handle(Event::L).selectionChanged && is(r.m.screenName(), "MENU_CONFIRM_YES"), "L: wraps to Yes");
+        r.m.handle(Event::L);  // No
+        const ui::Result no = r.m.handle(Event::M);
+        check(no.screenChanged && !no.daycareChosen && !no.menuItemChosen, "No: only the screen");
+        check(r.m.screen() == Screen::ActionMenu && r.m.menuItem() == ui::MenuItem::Daycare, "action menu on Daycare");
+        check(!r.m.inDaycare(), "not in day care");
+        r.m.handle(Event::M);
+        check(r.m.confirmItem() == ui::ConfirmItem::No, "opened again: on No");
+        r.m.handle(Event::R);  // Yes
+        const ui::Result yes = r.m.handle(Event::M);
+        check(yes.daycareChosen && yes.screenChanged && yes.any() && !yes.menuItemChosen && !yes.foodChosen, "Yes: the hand-over is reported");
+        check(r.m.screen() == Screen::Room && !r.m.inDaycare(), "room; the machine waits for DaycareStarted");
+        openFromMenu(r.m, ui::MenuItem::Daycare);
+        check(r.m.confirmItem() == ui::ConfirmItem::No, "after Yes the question opens on No again");
+    });
+
+    runCase("ui: day care scene: the right code L, R, M reports the pick-up and starts again at 0", [] {
+        Rig r;
+        toDaycare(r);
+        check(r.m.screen() == Screen::Daycare && is(r.m.screenName(), "DAYCARE") && r.m.inDaycare() && r.m.codeProgress() == 0, "scene, code 0");
+        for (int round = 0; round < 2; ++round) {  // a second round proves the restart at 0
+            for (uint8_t i = 0; i < 3; ++i) {
+                const ui::Result res = r.m.handle(kLockCode[i]);
+                check(res.codeChanged && res.any() && !res.codeWrong && !res.screenChanged && !res.selectionChanged && !res.menuItemChosen &&
+                          !res.woke,
+                      "step " + std::to_string(i + 1) + ": a code change only");
+                check(res.pickupRequested == (i == 2), "pick-up only with the third step");
+                check(r.m.codeProgress() == (i == 2 ? 0 : i + 1), "progress " + std::to_string(i + 1));
+                check(r.m.screen() == Screen::Daycare && is(r.m.screenName(), "DAYCARE"), "the scene stays");
+            }
+        }
+        check(r.m.inDaycare(), "the machine stays in day care until DaycareEnded");
+    });
+
+    runCase("ui: day care scene: the first wrong press reports codeWrong at once and sets the code to 0, at every position", [] {
+        const Event presses[] = {Event::L, Event::M, Event::R};
+        for (uint8_t prefix = 0; prefix < 3; ++prefix) {
+            for (Event wrong : presses) {
+                if (wrong == kLockCode[prefix]) continue;
+                Rig r;
+                toDaycare(r);
+                for (uint8_t i = 0; i < prefix; ++i) r.m.handle(kLockCode[i]);
+                check(r.m.codeProgress() == prefix, "prefix entered");
+                const ui::Result res = r.m.handle(wrong);
+                const std::string where = "after " + std::to_string(prefix) + " right steps, wrong press " + std::to_string(static_cast<int>(wrong));
+                check(res.codeWrong && res.codeChanged && res.any() && !res.pickupRequested && !res.screenChanged, where + ": wrong at once");
+                check(r.m.codeProgress() == 0 && r.m.screen() == Screen::Daycare, where + ": code 0, the scene stays");
+                // a wrong L does not count as a new first step: the code is at 0, not at 1 (R then is wrong again)
+                if (wrong == Event::L) check(r.m.handle(Event::R).codeWrong, where + ": a wrong L is no first step");
+                // the full code works from 0 afterwards
+                Rig q;
+                toDaycare(q);
+                for (uint8_t i = 0; i < prefix; ++i) q.m.handle(kLockCode[i]);
+                q.m.handle(wrong);
+                bool picked = false;
+                for (uint8_t i = 0; i < 3; ++i) picked = q.m.handle(kLockCode[i]).pickupRequested;
+                check(picked, where + ": the code works again");
+            }
+        }
+        // a few longer wrong sequences
+        struct Sequence {
+            Event presses[4];
+            int wrongs;       // how many presses are reported wrong
+            bool pickup;      // whether the complete code comes out
+        };
+        const Sequence sequences[] = {
+            {{Event::L, Event::L, Event::R, Event::M}, 3, false},  // wrong at the 2nd press, then R and M are wrong again (code at 0)
+            {{Event::L, Event::R, Event::L, Event::R}, 2, false},  // wrong L at the 3rd step, then R is wrong again
+            {{Event::M, Event::L, Event::R, Event::M}, 1, true},   // wrong M at once, then L, R, M is the full code
+        };
+        for (const Sequence& s : sequences) {
+            Rig r;
+            toDaycare(r);
+            int wrongs = 0;
+            bool picked = false;
+            for (const Event press : s.presses) {
+                const ui::Result res = r.m.handle(press);
+                if (res.codeWrong) ++wrongs;
+                if (res.pickupRequested) picked = true;
+            }
+            check(wrongs == s.wrongs && picked == s.pickup, "longer sequence: " + std::to_string(wrongs) + " wrong, pick-up " + std::to_string(picked));
+        }
+    });
+
+    runCase("ui: day care scene: display off resets the code, the waking press does not count, Wake works too", [] {
+        const Event wakes[] = {Event::L, Event::R, Event::M, Event::Wake};
+        for (Event wake : wakes) {
+            Rig r;
+            toDaycare(r);
+            r.m.handle(Event::L);
+            r.m.handle(Event::R);
+            check(r.m.codeProgress() == 2, "two steps in");
+            const ui::Result off = r.m.handle(Event::IdleTimeout);
+            check(off.screenChanged && !off.woke && r.m.screen() == Screen::DisplayOff && r.m.codeProgress() == 0, "display off: code 0");
+            check(r.m.inDaycare(), "still in day care");
+            const ui::Result on = r.m.handle(wake);
+            check(on.woke && on.screenChanged && !on.codeChanged && !on.codeWrong && !on.pickupRequested && on.any(), "the wake only wakes");
+            check(r.m.screen() == Screen::Daycare && is(r.m.screenName(), "DAYCARE") && r.m.codeProgress() == 0, "the scene, code 0");
+            check(r.p.hasPet(), "pet kept");
+            // the waking press is not step 1: M would be wrong at step 1, L is right at step 1
+            bool picked = false;
+            for (uint8_t i = 0; i < 3; ++i) picked = r.m.handle(kLockCode[i]).pickupRequested;
+            check(picked, "the full code is needed after the wake");
+        }
+    });
+
+    runCase("ui: DaycareStarted from every screen but the egg selection and the display off shows the scene", [] {
+        const Screen screens[] = {Screen::Room, Screen::Status, Screen::ActionMenu, Screen::FoodMenu, Screen::Confirm, Screen::Result};
+        for (Screen screen : screens) {
+            Rig r;
+            enter(r, screen, Sit::Alive);
+            const std::string where = std::string("from ") + kScreenNames[static_cast<int>(screen)];
+            check(!r.m.inDaycare(), where + ": not in day care before");
+            const ui::Result res = r.m.handle(Event::DaycareStarted);
+            check(res.screenChanged && res.any() && !res.petChanged && !res.menuItemChosen && !res.codeChanged && !res.woke, where + ": the screen changed");
+            check(r.m.screen() == Screen::Daycare && is(r.m.screenName(), "DAYCARE") && r.m.inDaycare() && r.m.codeProgress() == 0,
+                  where + ": scene, in day care, code 0");
+            check(r.p.hasPet() && !r.p.ended(), where + ": pet untouched");
+        }
+        {  // the egg selection has no pet: nothing
+            Rig r;
+            check(!r.m.handle(Event::DaycareStarted).any() && r.m.screen() == Screen::EggSelect && !r.m.inDaycare(), "egg selection: ignored");
+        }
+        {  // display off: only the flag, the screen stays; a press shows the scene
+            Rig r;
+            pickEgg(r.m, pet::Species::Dog);
+            r.m.handle(Event::IdleTimeout);
+            check(!r.m.handle(Event::DaycareStarted).any(), "display off: no change reported");
+            check(r.m.screen() == Screen::DisplayOff && r.m.inDaycare(), "display off stays, in day care");
+            check(r.m.handle(Event::M).woke && r.m.screen() == Screen::Daycare && r.m.codeProgress() == 0, "a press wakes to the scene");
+        }
+        {  // in the scene: nothing more
+            Rig r;
+            toDaycare(r);
+            r.m.handle(Event::L);
+            check(!r.m.handle(Event::DaycareStarted).any() && r.m.codeProgress() == 1, "scene: DaycareStarted does nothing");
+        }
+    });
+
+    runCase("ui: DaycareEnded leaves the scene and a result picture for the room; display off keeps the display off", [] {
+        {
+            Rig r;
+            toDaycare(r);
+            r.m.handle(Event::L);
+            const ui::Result res = r.m.handle(Event::DaycareEnded);
+            check(res.screenChanged && res.any() && !res.woke && !res.petChanged, "scene: only the screen changed");
+            check(r.m.screen() == Screen::Room && !r.m.inDaycare() && r.m.codeProgress() == 0, "room, not in day care, code 0");
+            check(r.m.handle(Event::L).screenChanged && r.m.screen() == Screen::Status, "the buttons work again");
+        }
+        {  // during a result picture of the scene
+            Rig r;
+            toDaycare(r);
+            check(r.m.handle(Event::ResultShown).screenChanged && r.m.screen() == Screen::Result && is(r.m.screenName(), "RESULT"), "result");
+            check(r.m.handle(Event::DaycareEnded).screenChanged && r.m.screen() == Screen::Room && !r.m.inDaycare(), "result: room");
+            check(!r.m.handle(Event::ResultDone).any(), "the end of the picture later does nothing");
+        }
+        {  // with the display off: the flag goes, the display stays off, the next press shows the room
+            Rig r;
+            toDaycare(r);
+            r.m.handle(Event::IdleTimeout);
+            check(!r.m.handle(Event::DaycareEnded).any() && r.m.screen() == Screen::DisplayOff && !r.m.inDaycare(), "display off stays");
+            check(r.m.handle(Event::M).woke && r.m.screen() == Screen::Room, "a press wakes to the room");
+        }
+        {  // not in day care: nothing
+            Rig r;
+            pickEgg(r.m, pet::Species::Cat);
+            check(!r.m.handle(Event::DaycareEnded).any() && r.m.screen() == Screen::Room, "room: ignored");
+        }
+    });
+
+    runCase("ui: a result picture in the day care scene goes back to the scene; its buttons do nothing", [] {
+        Rig r;
+        toDaycare(r);
+        r.m.handle(Event::L);
+        const ui::Result shown = r.m.handle(Event::ResultShown);
+        check(shown.screenChanged && r.m.screen() == Screen::Result && r.m.inDaycare() && r.m.codeProgress() == 0, "result; the code is gone");
+        for (Event e : {Event::L, Event::M, Event::R, Event::HoldLR, Event::Wake, Event::ResultShown}) {
+            check(!r.m.handle(e).any() && r.m.screen() == Screen::Result, "no effect in RESULT");
+        }
+        const ui::Result done = r.m.handle(Event::ResultDone);
+        check(done.screenChanged && r.m.screen() == Screen::Daycare && is(r.m.screenName(), "DAYCARE") && r.m.inDaycare(), "ResultDone: back to the scene");
+        check(!r.m.handle(Event::ResultDone).any(), "ResultDone in the scene does nothing");
+        check(r.m.handle(Event::L).codeChanged && r.m.codeProgress() == 1, "the code counts again");
+        // display off during the picture: a press shows the scene
+        r.m.handle(Event::ResultShown);
+        check(r.m.handle(Event::IdleTimeout).screenChanged && r.m.screen() == Screen::DisplayOff, "idle: display off");
+        check(r.m.handle(Event::R).woke && r.m.screen() == Screen::Daycare, "a press wakes to the scene");
+    });
+
+    runCase("ui: LifeStarted clears day care in every screen and shows the room (display off: stays off)", [] {
+        const Screen screens[] = {Screen::Daycare, Screen::Result, Screen::DisplayOff};
+        for (Screen screen : screens) {
+            Rig r;
+            enter(r, screen, Sit::Care);
+            check(r.m.inDaycare(), std::string("setup: in day care in ") + kScreenNames[static_cast<int>(screen)]);
+            const ui::Result res = r.m.handle(Event::LifeStarted);
+            const std::string where = std::string("from ") + kScreenNames[static_cast<int>(screen)];
+            check(res.petChanged && res.any(), where + ": the pet starts anew");
+            check(!r.m.inDaycare() && r.m.codeProgress() == 0, where + ": not in day care, code 0");
+            check(r.p.hasPet() && r.p.stage() == pet::Stage::Egg && r.p.state() == pet::State::Egg, where + ": a new egg");
+            if (screen == Screen::DisplayOff) {
+                check(r.m.screen() == Screen::DisplayOff && !res.screenChanged, where + ": display off stays");
+                check(r.m.handle(Event::M).woke && r.m.screen() == Screen::Room, where + ": a press wakes to the room, not the scene");
+            } else {
+                check(r.m.screen() == Screen::Room && res.screenChanged, where + ": room");
+                check(r.m.handle(Event::L).screenChanged && r.m.screen() == Screen::Status, where + ": the room works");
+            }
+        }
+        for (Screen screen : {Screen::FoodMenu, Screen::Confirm}) {  // the two views of the menu: room, pet anew
+            Rig r;
+            enter(r, screen, Sit::Alive);
+            const ui::Result res = r.m.handle(Event::LifeStarted);
+            check(res.petChanged && res.screenChanged && r.m.screen() == Screen::Room && !r.m.inDaycare(),
+                  std::string("room from ") + kScreenNames[static_cast<int>(screen)]);
+        }
+    });
+
+    runCase("ui: Hold L+R in the day care scene does nothing (no reset), also at the end of the pet", [] {
+        Rig r;
+        toDaycare(r);
+        r.m.handle(Event::L);
+        check(!r.m.handle(Event::HoldLR).any(), "HoldLR: nothing");
+        check(r.m.screen() == Screen::Daycare && r.p.hasPet() && r.m.inDaycare() && r.m.codeProgress() == 1, "scene, pet, code kept");
+        r.p.set(pet::Stage::Grand, pet::State::DeadAngel);  // the pet reaches its end (the app lets the end wait in day care, but the machine must not reset)
+        check(!r.m.handle(Event::HoldLR).any() && r.m.screen() == Screen::Daycare && r.p.hasPet(), "HoldLR at the end: still nothing");
+    });
+
+    runCase("ui: the day care flag is only set by DaycareStarted and cleared by DaycareEnded, a new life or a reset", [] {
+        Rig r;
+        pickEgg(r.m, pet::Species::Cat);
+        // the hand-over chosen in the question does not set the flag, only the event from outside does
+        openFromMenu(r.m, ui::MenuItem::Daycare);
+        r.m.handle(Event::R);
+        check(r.m.handle(Event::M).daycareChosen && !r.m.inDaycare(), "Yes: flag not set by the choice");
+        check(r.m.handle(Event::DaycareStarted).screenChanged && r.m.inDaycare(), "set by DaycareStarted");
+        check(r.m.handle(Event::DaycareEnded).screenChanged && !r.m.inDaycare(), "cleared by DaycareEnded");
+        // reset after the end of the pet: the egg selection is not in day care
+        r.p.set(pet::Stage::Grand, pet::State::DeadGhost);
+        check(r.m.handle(Event::HoldLR).screenChanged && r.m.screen() == Screen::EggSelect && !r.m.inDaycare(), "reset: egg selection, no day care");
+        // the egg selection ignores DaycareStarted: a new life starts outside of day care
+        r.m.handle(Event::DaycareStarted);
+        pickEgg(r.m, pet::Species::Dog);
+        check(r.m.screen() == Screen::Room && !r.m.inDaycare(), "a new life is not in day care");
     });
 }
 

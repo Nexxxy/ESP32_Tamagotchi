@@ -3,6 +3,7 @@
 // Die Konsole laeuft im selben Prozess (Session bzw. LoopbackTransport); dieselben Befehle
 // spricht pflege_sim --console auf stdin/stdout.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -430,7 +431,18 @@ void testActFunction() {
         check(S.pet().mode() != game::kEgg, "geschluepft");
         // Satt, HP, Fitness
         S.ok("set satt 95");
-        check(refused(C.act(Action::Feed), Refusal::Full) && refused(C.act(Action::Cake), Refusal::CakeNotPossible), "satt: Full, CakeNotPossible");
+        // cake: HP is checked first (CakeWeak), then satiety (Full, the reason of feeding); both at once: CakeWeak
+        check(S.pet().hp >= 60, "HP ueber der Kuchen-Grenze");
+        check(refused(C.act(Action::Feed), Refusal::Full) && refused(C.act(Action::Cake), Refusal::Full), "satt, HP ok: Full fuer Fuettern und Kuchen");
+        check(S.err("act kuchen", "nicht moeglich (satt)"), "Kuchen satt: Text wie beim Fuettern");
+        S.ok("set hp 30");
+        check(refused(C.act(Action::Cake), Refusal::CakeWeak) && refused(C.act(Action::Feed), Refusal::Full),
+              "satt und HP zu niedrig: Kuchen CakeWeak (HP zuerst), Fuettern Full");
+        S.ok("set satt 10");
+        check(refused(C.act(Action::Cake), Refusal::CakeWeak) && S.err("act kuchen", "nicht moeglich (zu schwach)"),
+              "nicht satt, HP zu niedrig: CakeWeak mit eigenem Text");
+        S.ok("set hp 100");
+        check(C.act(Action::Cake).done, "nicht satt, HP ok: Kuchen ok");
         S.ok("set satt 10");
         check(C.act(Action::Feed).done && S.pet().satt > 10, "fuettern ok");
         S.ok("set hyg 100");
@@ -643,7 +655,9 @@ void testSleepCare() {
             const char* setup[3];
         };
         const Case cases[] = {{"fuettern", Action::Feed, Refusal::Full, {"set satt 100", "set hp 100", "set hp 100"}},
-                              {"kuchen", Action::Cake, Refusal::CakeNotPossible, {"set satt 100", "set hp 100", "set hp 100"}},
+                              {"kuchen (satt)", Action::Cake, Refusal::Full, {"set satt 100", "set hp 100", "set hp 100"}},
+                              {"kuchen (zu schwach)", Action::Cake, Refusal::CakeWeak, {"set satt 10", "set hp 30", "set hp 30"}},
+                              {"kuchen (zu schwach und satt)", Action::Cake, Refusal::CakeWeak, {"set satt 100", "set hp 30", "set hp 30"}},
                               {"baden", Action::Bath, Refusal::BathClean, {"set hyg 100", "set hp 100", "set hp 100"}},
                               {"spielen", Action::Play, Refusal::PlayFitness, {"set fit 30", "set hp 100", "set satt 100"}},
                               {"medizin", Action::Medicine, Refusal::MedicineNotSick, {"set hp 100", "set hp 100", "set hp 100"}}};
@@ -796,6 +810,51 @@ void testTimeRun() {
     const std::string end = S.reply("time run 60d");
     check(field(end, "stop") == "tod" && field(end, "tot") == "1" && fieldInt(end, "ursache") >= 0, "ohne Pflege: Tod (" + end + ")");
     check(S.err("time run 1", "tot") && S.err("act blick", "tot"), "nach dem Tod: keine Zeit, keine Aktionen");
+}
+
+// The end of the life span waits in the daycare: time run goes on beyond "gesamt"; the end (event engel, stop=ende) comes in the
+// first minute step in which the pet is back (picked up, or the maximum duration is over).
+void testLifeEndInDaycare() {
+    for (int variant = 0; variant < 2; variant++) {
+        Session S;
+        const std::string started = S.reply("start seed=1 uhr=09:00");
+        const int32_t total = fieldInt(started, "gesamt");
+        check(total > 100 && S.ok("evt on"), "Lebensende in der Betreuung: Leben gestartet");
+        // keep the pet well until 5 minutes before the end of the life span
+        while (S.pet().minute() < total - 5) {
+            for (const char* v : {"set hp 100", "set satt 100", "set fit 100", "set spass 100", "set hyg 100"}) S.ok(v);
+            const int32_t to = std::min(S.pet().minute() + 20, total - 5);
+            S.ok("time run until " + std::to_string(to));
+        }
+        check(S.pet().alive() && S.pet().minute() == total - 5, "Lebensende in der Betreuung: 5 Minuten vor dem Ende");
+        check(S.ok("act abgabe"), "Lebensende in der Betreuung: abgegeben");
+        const std::string beyond = S.reply("time run 20");
+        check(field(beyond, "stop") == "ziel" && fieldInt(beyond, "min") == total + 15 && field(beyond, "tot") == "0" &&
+                  fieldInt(beyond, "modus") == game::kDaycare,
+              "Lebensende in der Betreuung: die Zeit laeuft ueber gesamt hinaus: " + beyond);
+        if (variant == 0) {
+            // picked up after the end of the life span: the next minute step ends the life as an angel
+            S.ok("time run 50");  // minimum duration (60 min) over
+            check(S.pet().alive() && contains(field(S.reply("get"), "kann"), "H"), "Lebensende in der Betreuung: abholbar, Tier lebt");
+            check(S.ok("act abholen") && S.pet().alive(), "Lebensende in der Betreuung: abgeholt, das Ende kommt im naechsten Minuten-Schritt");
+            const int32_t now = S.pet().minute();
+            const std::vector<std::string> end = S.send("time run 5");
+            bool angel = false;
+            for (const std::string& l : end) angel = angel || (startsWith(l, "#evt " + std::to_string(now + 1) + " engel"));
+            check(angel && field(end.back(), "stop") == "ende" && fieldInt(end.back(), "lief") == 1 && field(end.back(), "tot") == "0" &&
+                      fieldInt(end.back(), "ende") == now + 2,
+                  "Lebensende in der Betreuung: Engel im ersten Minuten-Schritt nach dem Abholen: " + end.back());
+        } else {
+            // the maximum duration (10 h after the hand-over) brings the pet back: the angel in that minute step
+            const std::vector<std::string> end = S.send("time run 700");
+            check(field(end.back(), "stop") == "ende" && fieldInt(end.back(), "lief") == 580 && field(end.back(), "tot") == "0" &&
+                      fieldInt(end.back(), "min") == total - 5 + 600 && fieldInt(end.back(), "ende") == total - 5 + 601 &&
+                      fieldInt(end.back(), "modus") == game::kAwake,
+                  "Lebensende in der Betreuung: Engel mit der Rueckkehr nach der Hoechstdauer: " + end.back());
+        }
+        check(!S.pet().alive() && !S.pet().dead() && S.err("time run 1", "Engel"),
+              "Lebensende in der Betreuung: danach keine Zeit mehr (Leben zu Ende)");
+    }
 }
 
 // Host calls (firmware): begin, advance, lifeCount, setEvents behave like the commands start and time run, without a reply line.
@@ -1143,6 +1202,7 @@ void consoleCases() {
     runCase("Konsole: schlafendes Tier und Pflege (Saubermachen weckt nur ausgefuehrt, alles andere auch abgelehnt, Wecken kostet Fitness und Spass)",
             testSleepCare);
     runCase("Konsole: time run (Dauer, until, Bedingungen, draw), Ereignisse, time warp", testTimeRun);
+    runCase("Konsole: das Lebensende wartet in der Betreuung (Engel erst nach der Rueckkehr)", testLifeEndInDaycare);
     runCase("Konsole: Gastgeber-Aufrufe begin, advance, lifeCount, setEvents (ohne Antwortzeile)", testHostCalls);
     runCase("Konsole: Gastgeber-Haken command und help (Firmware)", testHostHooks);
     runCase("Test-Kind ueber das Protokoll: gleiche Kennzahlen und Aggregate wie direkt", testKidViaProtocol);

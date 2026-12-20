@@ -23,7 +23,8 @@ enum class Overlay : uint8_t {
     Medicine,   // result of Medicine: state Medicine
     Play,       // result of Play: no picture of its own, the normal priority applies (the pet plays in the Playroom)
     Clean,      // result of CleanAll: no picture of its own, the normal priority applies (the pet is in the Utility room)
-    Refuse      // an action was refused: state Refuse (head shake)
+    Refuse,     // an action was refused: state Refuse (head shake)
+    DaycareInfo // the remaining day care time box (wrong code, code too early): no picture of its own, the normal priority applies (Home)
 };
 
 // The rooms of the home (the same names and the same order as visu::Room, without depending on visu). The room the pet is in while a
@@ -31,7 +32,7 @@ enum class Overlay : uint8_t {
 enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
 
 // current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play -> Playroom, Clean -> Utility; every
-// other overlay (none, hatching, evolution, refusal) -> Home.
+// other overlay (none, hatching, evolution, refusal, day care info) -> Home.
 Room roomOf(Overlay overlay);
 
 // Stage and state of the picture.
@@ -49,7 +50,7 @@ struct Look {
 //   5b. overlay Eating, Bath, Medicine or Refuse (result of an action; the egg shows the egg, see 4) -> current stage / Eating, Bath,
 //      Medicine, Refuse (above sleeping, sick and the deficits; a hatching or an evolution has priority: it replaces the result picture).
 //      The overlays Play and Clean have no picture of their own: they only change the room (roomOf()), the picture follows the normal
-//      priority below (6 to 9)
+//      priority below (6 to 9); the overlay DaycareInfo has none either (the pet is in day care, shown like an awake pet, room Home)
 //   6. sleeping (night sleep or nap)                         -> Sleeping
 //   7. sick                                                  -> Sick
 //   8. deficit hunger, tired, dirt, bored (in this order; the core's deficitNow() rates the CURRENT values, so
@@ -57,7 +58,7 @@ struct Look {
 //      fun and hygiene)                                       -> Hungry, Tired, Dirty, Bored
 //   9. otherwise                                             -> Normal
 // Core stage 1..5 is Baby, Child, Teen, Adult, Grand. The poop deficit is not mapped (the heaps are
-// visible in the room). The mode daycare (reachable only by the console command "act abgabe") has no
+// visible in the room). The mode daycare (hand-over by the buttons or the console command "act abgabe") has no
 // picture of its own: it is mapped like an awake pet (assumption), so a sick or neglected pet in daycare
 // still shows its sickness or deficit.
 Look lookOf(const tama::game::Pet& core, Overlay overlay);

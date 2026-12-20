@@ -216,6 +216,7 @@ void ProtoPet::start(uint32_t seed, rng::Mulberry32& rng, int32_t startMin) {
     atStop_ = false;
     poops_ = s.poops;
     dead_ = s.dead;
+    ended_ = false;
     endMin_ = s.end;
     cause_ = s.cause;
     // Das Tier zieht beim Start die Brutdauer: der Strom muss genau eine Zahl weiter sein.
@@ -281,8 +282,10 @@ void ProtoPet::onEvent(const std::string& line) {
         in.nightStart = true;
     } else if (name == "tod") {
         in.died = true;
+    } else if (name == "engel") {
+        r.ended = true;
     }
-    // schlupf, stufe, engel: aus den Stufen-Enden bzw. der Statuszeile ableitbar
+    // schlupf, stufe: aus den Stufen-Enden bzw. der Statuszeile ableitbar
 }
 
 void ProtoPet::fetch() {
@@ -320,6 +323,7 @@ const game::MinuteInfo& ProtoPet::tick() {
     valid_ = false;
     atStop_ = pos_ == recs_.size();
     if (info_.died) dead_ = true;
+    if (r.ended) ended_ = true;
     if (atStop_) {
         const Status& s = stop_;
         if (s.min != cur_ || s.word != word_ || s.poops != poops_) {

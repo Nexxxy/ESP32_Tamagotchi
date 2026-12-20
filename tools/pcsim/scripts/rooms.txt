@@ -144,7 +144,8 @@ expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=20 .*current_room=home 
 
 # --- a refusal while the pet walks home: it stays in Home but waits for the arrival (its 2 s start then, not with the press) ---
 # playing: the walk to the Playroom takes about 3.1 s, the result 5 s from the arrival, then the pet walks home (about 3.5 s): 8.5 s after
-# the press it is on its way home; Feed is refused (full: satiety 100)
+# the press it is on its way home; Feed (menu: Feed is the second entry, M opens the food menu on the meal, a second M feeds) is refused
+# (full: satiety 100)
 cmd time warp 1
 cmd set satt 100
 press M
@@ -156,6 +157,8 @@ expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=21 .*current_room=home 
 press M
 wait 300ms
 press R
+wait 300ms
+press M
 wait 300ms
 press M
 expect log game: act=feed refused=full symbol=full within 1s

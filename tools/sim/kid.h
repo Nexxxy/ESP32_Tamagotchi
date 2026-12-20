@@ -179,6 +179,15 @@ template <class P>
 void KidLife<P>::rec() {
     Trace& t = *tr_;
     const size_t i = static_cast<size_t>(i_);
+    if (i >= t.state.size()) {  // the life goes on beyond total() while the pet is in the daycare
+        const size_t n = i + 1;
+        t.satt.resize(n, 0);
+        t.fit.resize(n, 0);
+        t.spass.resize(n, 0);
+        t.hyg.resize(n, 0);
+        t.hp.resize(n, 0);
+        t.state.resize(n, 0);
+    }
     t.satt[i] = static_cast<float>(p_.satt());
     t.fit[i] = static_cast<float>(p_.fit());
     t.spass[i] = static_cast<float>(p_.spass());
@@ -407,7 +416,9 @@ void KidLife<P>::nightLightOff() {
 template <class P>
 StopPlan KidLife<P>::plan(int32_t from, rng::Mulberry32 r) const {
     StopPlan sp;
-    const int32_t last = p_.total() - 1;
+    // Beyond total() the pet is alive only in the daycare (the end of the life waits there): then the plan covers one day at a time.
+    const int32_t life = p_.total() - 1;
+    const int32_t last = from > life ? from + game::kMinPerDay - 1 : life;
     sp.until = last;
     const int32_t hatch = p_.stageEnd(0);
     const int32_t startMin = static_cast<int32_t>(K_.startMin);
@@ -574,7 +585,7 @@ RunResult KidLife<P>::run() {
     }
     if (tr_) {
         Trace& t = *tr_;
-        t.len = angel ? total : endMin + 1;
+        t.len = angel ? endMin : endMin + 1;  // the angel ends at total, later if the end waited in the daycare
         t.angel = angel;
         t.cause = p.cause();
         t.stage = stage;

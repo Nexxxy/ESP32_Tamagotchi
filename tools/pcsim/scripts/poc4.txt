@@ -2,9 +2,11 @@
 #   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/poc4.txt [--out <folder for the screenshots>]
 # Scenes: egg selection with single presses on release (F10), L+R held (no L, no R), refusals before the first game minute and in the
 # egg (cross), the lamp in the egg, hatching, refusals with symbols, actions with and without a result picture, buttons ignored during
-# the result picture, every press a look (not in the egg), the picture of the pet after eating, bathing and medicine, a heap cleaned away,
-# the lamp at night in the egg, the lamp at noon (a state of the room: always switchable), a sleeping pet (an executed cleaning wakes it
-# and shows its result, a refused one does not wake it and shows nothing; a refused feeding wakes it). Playing, feeding, cleaning, bathing
+# the result picture (Feeding goes through the food menu since PoC 5: M on Feed opens it on the meal, a second M feeds; the action menu
+# has seven entries, the sixth is Daycare, the last Back: the scenes here use the first five), every press a look (not in the egg), the
+# picture of the pet after eating, bathing and medicine, a heap cleaned away, the lamp at night in the egg, the lamp at noon (a state of the
+# room: always switchable), a sleeping pet (an executed cleaning wakes it and shows its result, a refused one does not wake it and shows
+# nothing; a refused feeding wakes it). Playing, feeding, cleaning, bathing
 # and medicine send the pet to the Playroom, Kitchen, Utility, Bathroom and Sickroom: the result (5 s) starts when the pet has arrived
 # ("game: arrived current_room=..."), the walk takes a few seconds, afterwards the pet walks home; a refusal stays in Home. The walks
 # have no fixed length, so the waits are generous ("within 15s"); the alive line tells the room (current_room= the game wants,
@@ -45,7 +47,9 @@ wait 300ms
 press R
 wait 300ms
 press M
-expect log ui: M -> MENU_FEED -> ROOM within 1s
+wait 300ms
+press M
+expect log ui: M -> MENU_FOOD_MEAL -> ROOM within 1s
 expect log game: act=feed refused=no_minute symbol=cross within 1s
 expect log ui: result -> RESULT within 1s
 wait 300ms
@@ -66,6 +70,8 @@ expect log alive \S+ screen=ROOM pet=CAT_EGG min=0 clock=10:00 speed=15 within 8
 press M
 wait 300ms
 press R
+wait 300ms
+press M
 wait 300ms
 press M
 expect log game: act=feed refused=egg symbol=cross within 1s
@@ -97,6 +103,8 @@ press M
 expect log game: look within 1s
 wait 300ms
 press R
+wait 300ms
+press M
 wait 300ms
 press M
 expect log game: act=feed refused=full symbol=full within 1s
@@ -200,6 +208,8 @@ expect log game: pet=CAT_BABY_HUNGRY \(PET_HUNGRY\) min=10 within 1s
 press M
 wait 300ms
 press R
+wait 300ms
+press M
 wait 300ms
 press M
 expect log game: act=feed done woke=0 -> PET_EATING within 1s
@@ -392,6 +402,8 @@ expect log alive \S+ screen=ROOM pet=CAT_BABY_SLEEPING min=\d+ .*fit=20 within 1
 press M
 wait 300ms
 press R
+wait 300ms
+press M
 wait 300ms
 press M
 expect log game: act=feed refused=full symbol=full woke=1 within 1s

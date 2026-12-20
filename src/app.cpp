@@ -81,6 +81,12 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   ui: M -> MENU_FEED -> ROOM               M on a menu entry: the action follows, "game: act=feed done woke=0 -> PET_EATING" or
 //                                            "game: act=feed refused=full symbol=full" (formats: src/gameplay.h), then
 //   ui: result -> RESULT                     the result picture runs; later "ui: result end -> ROOM"
+//   ui: M -> MENU_FOOD_CAKE -> ROOM          M on Meal or Cake of the food menu (MENU_FOOD_MEAL): "game: act=cake done ..." follows
+//   ui: M -> MENU_CONFIRM_YES -> ROOM        M on Yes of the day care question: "game: act=daycare_in done ...", then the scene
+//   ui: daycare in -> DAYCARE                the game reported the hand-over (also "daycare out -> ROOM"); "game: daycare=in by=buttons"
+//   ui: L -> DAYCARE code=1/3                a step of the lock code (the complete code "code=3/3 pickup", a wrong press "code=0/3 wrong");
+//                                            a wrong code or the code before the minimum duration shows the remaining time box: a result
+//                                            "game: daycare info=wrong_code return_in=09:12" (debug line "Restzeit: 09:12"), 5 s
 //   ui: R -> ROOM                            R in the room: the lamp, "game: act=light_toggle done ..."
 //   game: life start species=cat seed=1 clock=10:00 speed=1    (by=console when a console command started the life)
 //   game: pet=CAT_BABY_HUNGRY (PET_HUNGRY) min=412 clock=16:52  the picture of the pet changed (src/gameplay)
@@ -94,8 +100,9 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   display: init|sleep|wake|check regs <pad registers>, display: init|sleep|wake|check spi3 <SPI3 state>,
 //   power: regs after sleep <pad registers>, power: spi after sleep <SPI3 state>; the serial command "disp" (src/commands)
 //   alive #n screen=ROOM pet=CAT_BABY_NORMAL min=.. clock=.. speed=.. hp=.. satt=.. fit=.. spass=.. hyg=.. poo=.. current_room=home
-//     shown_room=home in_transit=0 frames=..
-//   (the values from min= to current_room= only while a life runs; shown_room= is the room visu draws; further "game: poo=",
+//     shown_room=home in_transit=0 frames=.. max_frame_us=.. heap=.. utc=.. local=.. tq=.. daycare=0
+//   (the values from min= to current_room= only while a life runs; shown_room= is the room visu draws; daycare=1 while the pet is in
+//   day care, always the last field; further "game: poo=",
 //   "game: lamp=", "game: speed=", "game: current_room=<room>", "game: arrived current_room=<room>" from src/gameplay)
 //
 // Rooms: while the result of an action runs, the pet is in the room of that action (current_room of src/gameplay: Playroom, Kitchen,
@@ -276,12 +283,40 @@ visu::StatusView statusView() {
     return v;
 }
 
-// Hands the state of the machine to visu: the egg screen of the selected egg, the action menu entry, the status
-// view or the room with the picture of the pet in current_room (nothing while the display is off). In the menu and the status view
-// the room is not touched: a walk goes on there (visu advances it in every view). Debug text: the screen name or
-// the picture name. Called after every change of the machine and of the pet (the status view is live).
+// The note on the door of the day care scene (visu::setDoorNote) follows the machine; handed over only when it changes.
+bool g_doorNote = false;
+
+void syncDoorNote() {
+    const bool want = g_ui.inDaycare();
+    if (want == g_doorNote) return;
+    g_doorNote = want;
+    visu::setDoorNote(want);  // not delivered by visu yet (false): the pet stays visible in the room until then
+}
+
+// The room with the pet in its picture and the symbol of a refusal: the screens room, result and day care. Debug text: the picture name.
+void showRoomPicture() {
+    const pet::Species species = g_pet.species();
+    const visu::ImageId id = pet::imageId(g_pet);
+    const uint64_t c0 = platform::cpuUs();
+    visu::setPet(toVisu(species), seedOf(species));
+    logComputeTime("visu::setPet", c0);
+    visu::setRoom(toVisu(wantedRoom()));  // the room of the action while its result runs, else Home; visu walks the pet there
+    visu::setFacing(visu::Facing::Right);
+    if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
+    visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal, None removes it
+    visu::showText(visu::imageName(id));
+}
+
+// Hands the state of the machine to visu: the egg screen of the selected egg, the action menu entry, the food menu, the day care
+// question, the status view or the room with the picture of the pet in current_room (nothing while the display is off). In the menu
+// and the status view the room is not touched: a walk goes on there (visu advances it in every view). The food menu, the day care
+// question and the lock code ask visu::showMenu() first; as long as it has none (false), a placeholder of the existing pictures stands
+// there with the node name as debug text. Debug text: the screen name or the picture name. Called after every change of the machine
+// and of the pet (the status view is live).
 void applyState() {
     if (!g_visu.on) return;
+    if (g_ui.screen() == ui::Screen::DisplayOff) return;
+    syncDoorNote();
     switch (g_ui.screen()) {
         case ui::Screen::DisplayOff: return;
         case ui::Screen::EggSelect: {
@@ -301,19 +336,38 @@ void applyState() {
             visu::showStatus(statusView());
             visu::showText(g_ui.screenName());
             return;
+        case ui::Screen::FoodMenu:  // cursor: Meal 0, Cake 1, Back 2
+            if (!visu::showMenu(visu::Menu::Food, static_cast<uint8_t>(g_ui.foodItem()))) visu::showActionMenu(visu::ImageId::MENU_FEED);
+            visu::showText(g_ui.screenName());
+            return;
+        case ui::Screen::Confirm:  // cursor: No 0, Yes 1
+            if (!visu::showMenu(visu::Menu::Confirm, static_cast<uint8_t>(g_ui.confirmItem()))) visu::showActionMenu(visu::ImageId::MENU_BACK);
+            visu::showText(g_ui.screenName());
+            return;
+        case ui::Screen::Daycare: {  // the room without the pet (door note) with the lock: the filled dots are the steps of the code
+            showRoomPicture();
+            if (visu::showMenu(visu::Menu::Lock, g_ui.codeProgress())) {
+                visu::showText(g_ui.screenName());
+            } else {  // placeholder: the pet stays visible, the progress is a debug line
+                char text[16];
+                std::snprintf(text, sizeof(text), "DAYCARE %u/%u", static_cast<unsigned>(g_ui.codeProgress()),
+                              static_cast<unsigned>(ui::kCodeLength));
+                visu::showText(text);
+            }
+            return;
+        }
         case ui::Screen::Room:
-        case ui::Screen::Result: break;  // the result picture is the room with the pet in its result state and the symbol
+        case ui::Screen::Result:  // the result picture is the room with the pet in its result state and the symbol
+            showRoomPicture();
+            if (gameplay::daycareInfoShown()) {  // placeholder of the box "remaining time" (not delivered by visu yet)
+                char text[8];
+                gameplay::daycareReturnText(text, sizeof(text));
+                char line[24];
+                std::snprintf(line, sizeof(line), "Restzeit: %s", text);
+                visu::showText(line);
+            }
+            return;
     }
-    const pet::Species species = g_pet.species();
-    const visu::ImageId id = pet::imageId(g_pet);
-    const uint64_t c0 = platform::cpuUs();
-    visu::setPet(toVisu(species), seedOf(species));
-    logComputeTime("visu::setPet", c0);
-    visu::setRoom(toVisu(wantedRoom()));  // the room of the action while its result runs, else Home; visu walks the pet there
-    visu::setFacing(visu::Facing::Right);
-    if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
-    visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal, None removes it
-    visu::showText(visu::imageName(id));
 }
 
 // applyState(), then the next frame step at once.
@@ -333,11 +387,14 @@ const char* eventName(ui::Event event) {
         case ui::Event::LifeStarted: return "life";  // fed by gameplay::Hooks when a console command started the life
         case ui::Event::ResultShown: return "result";      // an action started a result picture
         case ui::Event::ResultDone: return "result end";   // fed by gameplay::Hooks when the result picture is over
+        case ui::Event::DaycareStarted: return "daycare in";
+        case ui::Event::DaycareEnded: return "daycare out";
     }
     return "?";
 }
 
-// The action of a menu entry (Back has none: it never gets here).
+// The action of a menu entry (Back and Daycare have none: they never get here; the hand-over goes through the question, see
+// Result::daycareChosen, and feeding through the food menu).
 tama::console::Action actionOf(ui::MenuItem item) {
     using tama::console::Action;
     switch (item) {
@@ -346,9 +403,23 @@ tama::console::Action actionOf(ui::MenuItem item) {
         case ui::MenuItem::Clean: return Action::CleanAll;
         case ui::MenuItem::Bath: return Action::Bath;
         case ui::MenuItem::Medicine: return Action::Medicine;
+        case ui::MenuItem::Daycare:
         case ui::MenuItem::Back: break;
     }
     return Action::Look;
+}
+
+// The action of an entry of the food menu: the meal of the species feeds, the cake is the cake (Back never gets here).
+tama::console::Action actionOf(ui::FoodItem item) { return item == ui::FoodItem::Cake ? tama::console::Action::Cake : tama::console::Action::Feed; }
+
+// Node name of the chosen food ("MENU_FOOD_CAKE", like the machine's screen name in the food menu).
+const char* foodNodeName(ui::FoodItem item) {
+    switch (item) {
+        case ui::FoodItem::Meal: return "MENU_FOOD_MEAL";
+        case ui::FoodItem::Cake: return "MENU_FOOD_CAKE";
+        case ui::FoodItem::Back: return "MENU_FOOD_BACK";
+    }
+    return "?";
 }
 
 // "35.2" for 35234 ms (one decimal, rounded down).
@@ -357,7 +428,9 @@ void formatSeconds(char* out, size_t size, uint64_t ms) {
 }
 
 // One line for an event with effect: "ui: <event> -> <screen>", with " pet=<picture>" when the pet was started, or
-// "ui: <event> -> <menu entry> -> <screen>" for M on a menu entry (the action follows as "game: act=...").
+// "ui: <event> -> <menu entry> -> <screen>" for M on a menu entry, on Meal or Cake of the food menu ("ui: M -> MENU_FOOD_CAKE -> ROOM")
+// and on Yes of the day care question (the action follows as "game: act=..."); a step of the lock code is
+// "ui: L -> DAYCARE code=1/3" (the complete code "code=3/3 pickup", the first wrong press "code=0/3 wrong").
 void logChange(ui::Event event, const ui::Result& result) {
     switch (event) {
         case ui::Event::HoldLR:
@@ -371,9 +444,20 @@ void logChange(ui::Event event, const ui::Result& result) {
         case ui::Event::LifeStarted:
         case ui::Event::ResultShown:
         case ui::Event::ResultDone:
+        case ui::Event::DaycareStarted:
+        case ui::Event::DaycareEnded:
             if (result.menuItemChosen) {
                 Log::info << "ui: " << eventName(event) << " -> " << visu::imageName(ui::menuImage(result.chosenItem)) << " -> "
                           << g_ui.screenName() << Log::endd;
+            } else if (result.foodChosen) {
+                Log::info << "ui: " << eventName(event) << " -> " << foodNodeName(result.food) << " -> " << g_ui.screenName() << Log::endd;
+            } else if (result.daycareChosen) {
+                Log::info << "ui: " << eventName(event) << " -> MENU_CONFIRM_YES -> " << g_ui.screenName() << Log::endd;
+            } else if (result.codeChanged) {
+                const unsigned steps = result.pickupRequested ? ui::kCodeLength : g_ui.codeProgress();
+                Log::info << "ui: " << eventName(event) << " -> " << g_ui.screenName() << " code=" << steps << "/"
+                          << static_cast<unsigned>(ui::kCodeLength) << (result.pickupRequested ? " pickup" : "")
+                          << (result.codeWrong ? " wrong" : "") << Log::endd;
             } else if (result.petChanged && g_pet.hasPet()) {
                 Log::info << "ui: " << eventName(event) << " -> " << g_ui.screenName() << " pet=" << petImageName() << Log::endd;
             } else {
@@ -498,8 +582,26 @@ void leaveSleep() {
     armIdle();
 }
 
+// A result picture is running (an action or the remaining time box): the machine goes to the result screen until it is over.
+void feedResultShown() {
+    const ui::Result shown = g_ui.handle(ui::Event::ResultShown);
+    if (shown.any()) logChange(ui::Event::ResultShown, shown);
+}
+
+// One care action of the game (gameplay::act); a result picture puts the machine on the result screen.
+gameplay::ActOutcome performAction(tama::console::Action action) {
+    const gameplay::ActOutcome outcome = gameplay::act(action);
+    if (outcome.picture) feedResultShown();
+    return outcome;
+}
+
+// The box "remaining time" of the day care scene (wrong code, code before the minimum duration): a result of its own.
+void showInfoBox(gameplay::DaycareInfoReason reason) {
+    if (gameplay::showDaycareInfo(reason)) feedResultShown();
+}
+
 // Feeds one event into the machine; on an effect: log, start or stop the life, leave or enter the sleep, perform the action of a
-// menu entry or of R (gameplay::act), show.
+// menu entry, of the food menu, of the day care question or of R (gameplay::act), show.
 // A press (or Wake) while the display is off first catches the game up for the time of the sleep, then wakes the machine.
 // isPress: the event comes from a button press (single press L/M/R, the hold L+R, or the press that woke the display from the
 // light sleep): the player looked at the pet (gameplay::look()), also when the machine ignores the press. Order: catch-up,
@@ -525,15 +627,20 @@ void handleEvent(ui::Event event, bool isPress) {
     }
     if (result.woke) leaveSleep();
     if (result.screenChanged && g_ui.screen() == ui::Screen::DisplayOff) enterSleep();
-    // The action of the menu entry or of R; a result picture (eating, bath, medicine, refusal) puts the machine on the result screen.
-    if (result.menuItemChosen || result.lightToggle) {
-        const gameplay::ActOutcome outcome =
-            gameplay::act(result.menuItemChosen ? actionOf(result.chosenItem) : tama::console::Action::LightToggle);
-        if (outcome.picture) {
-            const ui::Result shown = g_ui.handle(ui::Event::ResultShown);
-            if (shown.any()) logChange(ui::Event::ResultShown, shown);
+    // The action of the menu entry, of the food menu, of the day care question or of R; a result picture (eating, bath, medicine,
+    // refusal) puts the machine on the result screen. The hand-over and the pick-up change the screen through the hook
+    // (kDaycareChange -> DaycareStarted / DaycareEnded).
+    if (result.menuItemChosen) performAction(actionOf(result.chosenItem));
+    if (result.lightToggle) performAction(tama::console::Action::LightToggle);
+    if (result.foodChosen) performAction(actionOf(result.food));
+    if (result.daycareChosen) performAction(tama::console::Action::DaycareIn);
+    if (result.pickupRequested) {
+        const gameplay::ActOutcome outcome = performAction(tama::console::Action::DaycareOut);
+        if (!outcome.done && outcome.reason == tama::console::Refusal::DaycareTooShort) {
+            showInfoBox(gameplay::DaycareInfoReason::TooShort);
         }
     }
+    if (result.codeWrong) showInfoBox(gameplay::DaycareInfoReason::WrongCode);
     showState();
     settleArrival();
 }
@@ -544,6 +651,10 @@ public:
     void lifeStartedByConsole() override { handleEvent(ui::Event::LifeStarted); }
 
     void changed(uint8_t changes) override {
+        // The mode of the day care changed (hand-over, pick-up, maximum duration): the machine first, the rest shows the new screen.
+        if ((changes & gameplay::kDaycareChange) != 0) {
+            handleEvent(gameplay::inDaycare() ? ui::Event::DaycareStarted : ui::Event::DaycareEnded);
+        }
         if (g_visu.on) {
             if ((changes & gameplay::kLamp) != 0) visu::setLamp(gameplay::lampOn());
             if ((changes & gameplay::kPoo) != 0) {
@@ -554,9 +665,9 @@ public:
             }
             if ((changes & gameplay::kLamp) != 0) kickFrame();
         }
-        // The picture and the room show in the room, the values in the status view (the other screens show neither).
+        // The picture and the room show in the room and the day care scene, the values in the status view (the other screens show neither).
         const ui::Screen screen = g_ui.screen();
-        const bool roomShown = screen == ui::Screen::Room || screen == ui::Screen::Result;
+        const bool roomShown = screen == ui::Screen::Room || screen == ui::Screen::Result || screen == ui::Screen::Daycare;
         if (((changes & (gameplay::kPicture | gameplay::kSymbol | gameplay::kRoom)) != 0 && roomShown) ||
             ((changes & gameplay::kStatus) != 0 && screen == ui::Screen::Status)) {
             showState();
@@ -661,14 +772,16 @@ void aliveTick(void*) {
     gameValues(game, sizeof(game));
     if (!g_visu.on) {
         Log::info << "alive #" << g_aliveCount++ << " visu=off screen=" << g_ui.screenName() << " pet=" << petImageName() << game
-                  << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
+                  << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality
+                  << " daycare=" << (gameplay::inDaycare() ? 1 : 0) << Log::endd;
         return;
     }
     updateSky();
     Log::info << "alive #" << g_aliveCount++ << " screen=" << g_ui.screenName() << " pet=" << petImageName() << game
               << " shown_room=" << gameplay::roomName(shownRoom()) << " in_transit=" << (shownInTransit() ? 1 : 0)
               << " frames=" << ul(g_visu.frames) << " max_frame_us=" << ul(g_visu.frameMaxUs)
-              << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality << Log::endd;
+              << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality
+              << " daycare=" << (gameplay::inDaycare() ? 1 : 0) << Log::endd;
     g_visu.frames = 0;
     g_visu.frameMaxUs = 0;
 }

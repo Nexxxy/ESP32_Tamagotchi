@@ -57,6 +57,15 @@ Schnittstelle: [[spec_visu]].
 - offen — eigenes Bild für Spielen im `Playroom` (z. B. ein `HAPPY`); bis dahin folgt das Bild bei Spielen und Sauber machen dem normalen Vorrang (Zimmer je Aktion, AD3).
 - offen — `visu::kRoomWalkMaxMs` (4500 ms) wird nicht eingehalten: langsame Arten und Babys laufen länger, `visu` bricht einen Weg erst nach 12 s ab (`kTripTimeoutMs`); entweder durchsetzen oder die Doku in [[spec_visu]] anpassen. Das Spiel hängt nicht davon ab (wartet auf die Ankunft).
 - offen — alte Branches auf origin aufräumen: `feature/luxel_todos`, `feature/pet_detail` und `feature/status_icons_owl` sind vollständig in `main` enthalten und können gelöscht werden; das entscheidet das Grafik-Team.
+- offen — Futter-Menü `showMenu(Menu::Food, cursor)`: Ring Mahlzeit, Kuchen, Zurück (Cursor 0, 1, 2); Mahlzeit nach Art `MENU_FOOD_FISH` (Katze), `MENU_FOOD_FISH_OWL`, `MENU_FOOD_BONE` (Hund), dazu `MENU_FOOD_CAKE`, `MENU_BACK`; bis dahin zeigt die Firmware `MENU_FEED` mit dem Knotennamen als Debug-Zeile (PoC 5).
+- offen — Rückfrage `showMenu(Menu::Confirm, cursor)`: „Wirklich abgeben?“ mit `MENU_CONFIRM_NO` (0) und `MENU_CONFIRM_YES` (1) (PoC 5).
+- offen — Sperrcode `showMenu(Menu::Lock, n)`: drei Punkte (`MENU_LOCK_DOT`), n gefüllt (0..3); bis dahin Debug-Zeile `DAYCARE n/3` (PoC 5).
+- offen — `MENU_DAYCARE` als siebtes Menü-Bild im Aktionsmenü (Name „Betreuung“, zwischen `MENU_MEDICINE` und `MENU_BACK`); die static_asserts in `src/visu/image_id.h` und die Tests in `tools/fw` binden heute sechs Menü-Bilder, bis dahin zeigt die Firmware `MENU_BACK` (PoC 5).
+- offen — Betreuungs-Szene `setDoorNote(true)`: Zimmer ohne Tier, Häufchen bleiben liegen, Zettel an der Tür (`ROOM_DOOR_NOTE`); die Nacht dimmt wie sonst (PoC 5).
+- offen — Restzeit-Box (neue Funktion): zentrierte Box mit Text („Restzeit: 09:12“), ein- und ausblendbar, 5 s nach falschem oder zu frühem Sperrcode; bis dahin Debug-Zeile (PoC 5).
+- offen — Weg durch die Tür (neue Funktion): hinaus bei der Abgabe, herein beim Abholen, mit Ankunftsmeldung wie `inTransit()`; PoC 5 ist erst mit dieser Lieferung fertig (Task T8).
+- offen — Futter-Sprite vor dem fressenden Tier (Fisch, Eulen-Fisch, Knochen, Kuchen); die Schnittstelle muss sagen können, welches Futter (PoC 5).
+- offen, nur bei Bedarf — Nacht auch in den Menü-Screens (heute nur im Zimmer).
 - offen, nur bei Bedarf — Sprung nach `Home` bei Display aus: heute bleibt ein Weg bei Display aus stehen und läuft danach weiter; ein sofortiger Sprung bräuchte eine neue Funktion in `visu`.
 
 ## Bugs

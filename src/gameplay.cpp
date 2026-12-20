@@ -75,6 +75,8 @@ bool g_appliedLamp = true;                   // what the screen got last
 int g_appliedPoo = 0;
 Status g_appliedStatus;
 visu::Symbol g_appliedSymbol = visu::Symbol::None;
+bool g_daycare = false;                      // the pet is in day care as last reported (see syncDaycare())
+bool g_daycareChanged = false;               // a change of g_daycare has not been handed to the app yet (Change::kDaycareChange)
 
 uint8_t round100(double v) {
     if (!(v > 0)) return 0;
@@ -128,7 +130,7 @@ const char* refusalName(tama::console::Refusal reason) {
         case Refusal::Dead: return "dead";
         case Refusal::Egg: return "egg";
         case Refusal::Full: return "full";
-        case Refusal::CakeNotPossible: return "cake_not_possible";
+        case Refusal::CakeWeak: return "cake_weak";
         case Refusal::PlayHp: return "play_hp";
         case Refusal::PlayFitness: return "play_fitness";
         case Refusal::PlayHungry: return "play_hungry";
@@ -227,7 +229,8 @@ void replan() {
 // when the pet has arrived there (petArrived()).
 bool isResultOverlay(pet::Overlay overlay) {
     return overlay == pet::Overlay::Eating || overlay == pet::Overlay::Bath || overlay == pet::Overlay::Medicine ||
-           overlay == pet::Overlay::Play || overlay == pet::Overlay::Clean || overlay == pet::Overlay::Refuse;
+           overlay == pet::Overlay::Play || overlay == pet::Overlay::Clean || overlay == pet::Overlay::Refuse ||
+           overlay == pet::Overlay::DaycareInfo;
 }
 
 uint32_t overlayMs(pet::Overlay overlay) {
@@ -238,7 +241,8 @@ uint32_t overlayMs(pet::Overlay overlay) {
         case pet::Overlay::Bath:
         case pet::Overlay::Medicine:
         case pet::Overlay::Play:
-        case pet::Overlay::Clean: return pet::kResultMs;
+        case pet::Overlay::Clean:
+        case pet::Overlay::DaycareInfo: return pet::kResultMs;
         case pet::Overlay::Refuse: return pet::kRefuseMs;
         case pet::Overlay::None: break;
     }
@@ -276,13 +280,47 @@ void stopOverlay() {
     g_waitingForArrival = false;
 }
 
+// ---- day care ----
+
+// The day care scene is due: the core is in the day care mode and its life goes on (after the end of the life there is no scene; the
+// core may be in the day care mode then because of a hand-over by the console, or may have just left it in the same step as the end).
+bool coreInDaycare() {
+    if (!g_running) return false;
+    const tama::game::Pet& core = g_console.pet();
+    return core.alive() && core.mode() == tama::game::kDaycare;
+}
+
+// Compares the core with the remembered state; a change is logged ("game: daycare=in|out by=<by>"), ends a running result (the
+// pet is not where the result shows it) and is handed to the app with the next refresh() (kDaycareChange). Call it after every
+// step of the core, before refresh().
+void syncDaycare(const char* by) {
+    if (!g_running) return;
+    const bool now = coreInDaycare();
+    if (now == g_daycare) return;
+    g_daycare = now;
+    g_daycareChanged = true;
+    if (isResultOverlay(g_overlay)) stopOverlay();
+    Log::info << "game: daycare=" << (now ? "in" : "out") << " by=" << by << Log::endd;
+}
+
+// The line of the console starts with the command "act" (a hand-over or pick-up by the console), not another one ("time warp ...").
+bool isActCommand(const char* line) {
+    while (*line == ' ' || *line == '\t') ++line;
+    if (std::strncmp(line, "act", 3) != 0) return false;
+    const char c = line[3];
+    return c == '\0' || c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
 // ---- the picture follows the core ----
 
-// A stage change of the core starts an overlay: 0 -> 1 hatching, higher stage evolution.
+// A stage change of the core starts an overlay: 0 -> 1 hatching, higher stage evolution (not while the pet is in day care: it stands
+// in the new stage there after the pick-up).
 void trackStage(const tama::game::Pet& core) {
     const int stage = core.stage();
     if (stage == g_lastStage) return;
-    if (stage > g_lastStage) startOverlay(g_lastStage == 0 ? pet::Overlay::Hatching : pet::Overlay::Evolution);
+    if (stage > g_lastStage && (g_lastStage == 0 || !g_daycare)) {
+        startOverlay(g_lastStage == 0 ? pet::Overlay::Hatching : pet::Overlay::Evolution);
+    }
     g_lastStage = stage;
 }
 
@@ -344,6 +382,11 @@ void refresh() {
         Log::info << "game: current_room=" << roomName(room) << Log::endd;
     }
 
+    if (g_daycareChanged) {
+        g_daycareChanged = false;
+        changes |= kDaycareChange;
+    }
+
     if (changes != 0) g_hooks->changed(changes);
     if (resultEnded) g_hooks->resultEnded();
 }
@@ -356,8 +399,11 @@ void beginTracking(bool byConsole) {
     g_symbol = visu::Symbol::None;
     g_appliedSymbol = visu::Symbol::None;
     g_room = pet::Room::Home;  // the pet starts at home (the app shows a new pet at home)
+    g_daycareChanged = false;
+    g_daycare = false;
     if (!g_running) return;
     const tama::game::Pet& core = g_console.pet();
+    g_daycare = coreInDaycare();  // a new life is not in day care: no false "daycare=out" at its start
     g_lastStage = core.stage();
     g_look = pet::lookOf(core, pet::Overlay::None);  // no game minute yet: egg
     g_pet->set(g_look.stage, g_look.state);
@@ -376,6 +422,7 @@ void onMinute(void*) {
     const uint32_t n = g_clock.take(nowUs());
     if (n > 0 && g_running) {
         g_console.advance(n > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(n));
+        syncDaycare("max");
         refresh();
     }
     replan();
@@ -404,6 +451,9 @@ void execute(const char* line) {
         g_clock.reset(nowUs());
         g_hooks->lifeStartedByConsole();  // the screen machine starts the pet
         beginTracking(true);
+    } else {
+        // "act abgabe" / "act abholen" are by=console; everything else that moves the core (time warp, time run, ...) is by=max
+        syncDaycare(isActCommand(line) ? "console" : "max");
     }
     refresh();
     replan();
@@ -422,11 +472,12 @@ ActOutcome act(tama::console::Action action) {
     if (!g_running) return out;
     const tama::console::ActResult r = g_console.act(action, 1.0);  // playing counts as fully succeeded
     out.done = r.done;
+    out.reason = r.reason;
 
     pet::Overlay overlay = pet::Overlay::None;
     visu::Symbol symbol = visu::Symbol::None;
     if (r.done) {
-        if (action == Action::Feed) overlay = pet::Overlay::Eating;
+        if (action == Action::Feed || action == Action::Cake) overlay = pet::Overlay::Eating;
         if (action == Action::Bath) overlay = pet::Overlay::Bath;
         if (action == Action::Medicine) overlay = pet::Overlay::Medicine;
         if (action == Action::Play) overlay = pet::Overlay::Play;
@@ -454,6 +505,7 @@ ActOutcome act(tama::console::Action action) {
         Log::info << "game: act=" << actionName(action) << " refused=" << refusalName(r.reason)
                   << " symbol=" << symbolName(out.picture ? symbol : visu::Symbol::None) << (r.woke ? " woke=1" : "") << Log::endd;
     }
+    syncDaycare("buttons");  // a hand-over or a pick-up
     refresh();
     replan();
     return out;
@@ -464,6 +516,33 @@ void look() {
     const tama::console::ActResult r = g_console.act(tama::console::Action::Look);
     if (r.done) Log::debug << "game: look" << Log::endd;  // debug level only: one line per press
 }
+
+bool inDaycare() { return g_running && g_daycare; }
+
+void daycareReturnText(char* out, size_t size) {
+    const long minutes = g_running ? static_cast<long>(g_console.pet().daycareMinutesToReturn()) : 0;
+    std::snprintf(out, size, "%02ld:%02ld", minutes / 60, minutes % 60);
+}
+
+bool showDaycareInfo(DaycareInfoReason reason) {
+    if (!g_running || !g_daycare) return false;
+    char text[12];
+    daycareReturnText(text, sizeof(text));
+    Log::info << "game: daycare info=" << (reason == DaycareInfoReason::WrongCode ? "wrong_code" : "too_short") << " return_in=" << text
+              << Log::endd;
+    bool picture = false;
+    // like an action: a running hatching or evolution is not replaced (not reachable in day care), a running result is
+    if (g_overlay == pet::Overlay::None || isResultOverlay(g_overlay)) {
+        startOverlay(pet::Overlay::DaycareInfo);
+        g_resultShown = true;
+        g_symbol = visu::Symbol::None;
+        picture = true;
+    }
+    refresh();
+    return picture;
+}
+
+bool daycareInfoShown() { return g_running && g_overlay == pet::Overlay::DaycareInfo; }
 
 visu::Symbol resultSymbol() { return g_symbol; }
 
@@ -511,6 +590,8 @@ void stopLife() {
     g_resultShown = false;
     g_symbol = visu::Symbol::None;
     g_appliedSymbol = visu::Symbol::None;
+    g_daycare = false;
+    g_daycareChanged = false;
     g_sched->cancel(g_minuteTimer);
     g_minuteTimer = sched::kInvalidHandle;
     g_appliedLamp = true;
@@ -522,6 +603,7 @@ void catchUp(uint64_t elapsedMs) {
     if (!g_running) return;
     const uint32_t n = g_clock.take(nowUs());
     const int32_t ran = n > 0 ? g_console.advance(n > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(n)) : 0;
+    syncDaycare("max");
     refresh();
     char secs[16];
     formatSeconds(secs, sizeof(secs), elapsedMs);

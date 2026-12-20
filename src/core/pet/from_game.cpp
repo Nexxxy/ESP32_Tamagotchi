@@ -28,7 +28,8 @@ Room roomOf(Overlay overlay) {
         case Overlay::None:
         case Overlay::Hatching:
         case Overlay::Evolution:
-        case Overlay::Refuse: break;
+        case Overlay::Refuse:
+        case Overlay::DaycareInfo: break;
     }
     return Room::Home;
 }

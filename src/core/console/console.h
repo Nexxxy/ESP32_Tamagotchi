@@ -140,8 +140,8 @@ enum class Refusal : uint8_t {
     NoMinute,         // the life has no game minute yet
     Dead,             // the pet is dead
     Egg,              // still an egg: every action is refused except the lamp
-    Full,             // Feed: satiety too high
-    CakeNotPossible,  // Cake: HP too low or satiety too high
+    Full,             // Feed, Cake: satiety too high
+    CakeWeak,         // Cake: HP too low (checked first; if satiety is too high as well this is the reason, not Full)
     PlayHp,           // Play: HP too low (first cause in the order HP, fitness, satiety)
     PlayFitness,      // Play: fitness too low
     PlayHungry,       // Play: satiety too low

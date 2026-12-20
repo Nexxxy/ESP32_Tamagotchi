@@ -10,6 +10,7 @@
 #   bz run //tools/pcsim:tamasim
 #   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/smoke.txt
 #   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/poc4.txt    (PoC 4: care with the buttons)
+#   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/poc5.txt    (PoC 5: food menu, day care, night)
 #   bz run //tools/pcsim:tamasim '--' --help
 #   bz run //tools/pcsim:pixelcheck '--' <screenshot.ppm> <egg|room> <frames>
 #

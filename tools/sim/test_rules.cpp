@@ -1121,9 +1121,178 @@ void testDeficitNow() {
     }
 }
 
+/* ------------------------------------------------------------------ Lebensende in der Betreuung */
+
+// The end of the life span waits while the pet is in the daycare: minute steps go on beyond total(), the minimum and the maximum duration
+// run as usual, and the life ends as an angel (not a death) in the first minute step in which the pet is back (picked up, or the maximum
+// duration is over). The values are kept at 100 so that no death comes first.
+void keepWell(game::Pet& p) {
+    p.hp = 100;
+    p.satt = 100;
+    p.fit = 100;
+    p.spass = 100;
+    p.hyg = 100;
+}
+
+void testDaycareEndOfLife() {
+    game::Rules R;
+    game::compile(SimConfig{}.bal, R);
+    check(R.betrMin > 1 && R.betrMax > R.betrMin + 20, "daycare: default minimum and maximum duration usable for the test");
+    const int32_t handOver = 3;  // minutes before the end of the life span
+
+    // starts a life, runs to total - handOver and hands the pet over (returns the minute of the hand-over)
+    auto begin = [&](game::Pet& p, rng::Mulberry32& rnd, int32_t clock) {
+        p.start(R, rnd, clock);
+        while (p.alive() && p.minute() < p.total() - handOver) {
+            keepWell(p);
+            p.tick();
+        }
+        check(p.alive() && !p.dead() && p.minute() == p.total() - handOver, "daycare: alive shortly before the end of the life span");
+        keepWell(p);
+        p.daycareStart();
+        check(p.mode() == game::kDaycare, "daycare: handed over");
+        return p.minute();
+    };
+
+    for (int32_t clock : {600, 1260}) {
+        // without a daycare nothing changes: the last minute step is total - 1, the angel ends at total
+        {
+            rng::Mulberry32 rnd(seed(0));
+            game::Pet p;
+            p.start(R, rnd, clock);
+            check(p.alive() && p.daycareMinutesToReturn() == 0, "no daycare: alive at the start, 0 minutes to return");
+            while (p.alive()) {
+                keepWell(p);
+                p.tick();
+            }
+            check(!p.dead() && p.minute() == p.total() - 1 && p.endMinute() == p.total(), "no daycare: the angel at total");
+        }
+        // (a) the hand-over shortly before the end: the life goes on beyond total, the stage stays the last one
+        {
+            rng::Mulberry32 rnd(seed(1));
+            game::Pet p;
+            const int32_t start = begin(p, rnd, clock);
+            int32_t beyond = 0;
+            while (p.alive() && p.mode() == game::kDaycare && p.minute() < start + R.betrMax + 5) {
+                keepWell(p);
+                p.tick();
+                if (p.minute() >= p.total()) beyond++;
+                if (p.mode() == game::kDaycare) {
+                    check(p.alive() && !p.dead(), "daycare (a): alive in the daycare, minute " + std::to_string(p.minute()));
+                    check(p.stage() == game::kStageCount, "daycare (a): the last stage stays");
+                }
+            }
+            check(beyond > 5, "daycare (a): the daycare runs beyond total (" + std::to_string(beyond) + " minutes)");
+        }
+        // (b) picked up after total: alive until the next minute step, which ends the life as an angel
+        {
+            rng::Mulberry32 rnd(seed(2));
+            game::Pet p;
+            const int32_t start = begin(p, rnd, clock);
+            while (p.alive() && !(p.minute() > p.total() + 2 && p.canDaycareEnd())) {
+                keepWell(p);
+                p.tick();
+            }
+            check(p.alive() && p.mode() == game::kDaycare && p.minute() > p.total() && p.minute() - start < R.betrMax,
+                  "daycare (b): in the daycare beyond total, minimum duration over");
+            p.daycareEnd();
+            check(p.mode() == game::kAwake && p.alive() && !p.dead(), "daycare (b): picked up, the life ends only in the next minute step");
+            keepWell(p);
+            const int32_t before = p.minute();
+            const game::MinuteInfo& in = p.tick();
+            check(!in.died && !p.dead() && !p.alive(), "daycare (b): the next minute step ends the life as an angel");
+            check(p.minute() == before + 1 && p.endMinute() == p.minute() + 1 && p.endMinute() > p.total(),
+                  "daycare (b): end minute is the minute after the first step after the return");
+        }
+        // (c) the maximum duration ends the daycare after total: the angel in that minute step
+        {
+            rng::Mulberry32 rnd(seed(3));
+            game::Pet p;
+            const int32_t start = begin(p, rnd, clock);
+            while (p.alive() && p.mode() == game::kDaycare) {
+                keepWell(p);
+                p.tick();
+            }
+            check(p.mode() == game::kAwake && p.minute() == start + R.betrMax, "daycare (c): back after the maximum duration");
+            check(!p.alive() && !p.dead(), "daycare (c): the angel, no death");
+            check(p.endMinute() == p.minute() + 1 && p.endMinute() > p.total(), "daycare (c): end minute after total");
+        }
+        // a daycare that ends before total leaves the end of the life span alone
+        {
+            rng::Mulberry32 rnd(seed(4));
+            game::Pet p;
+            p.start(R, rnd, clock);
+            while (p.alive() && p.minute() < p.total() - R.betrMax - 60) {
+                keepWell(p);
+                p.tick();
+            }
+            keepWell(p);
+            p.daycareStart();
+            while (p.alive() && p.mode() == game::kDaycare) {
+                keepWell(p);
+                p.tick();
+            }
+            check(p.alive() && p.minute() < p.total() - 1, "daycare (c): a daycare over before total does not end the life");
+            while (p.alive()) {
+                keepWell(p);
+                p.tick();
+            }
+            check(!p.dead() && p.minute() == p.total() - 1 && p.endMinute() == p.total(), "daycare (c): then the angel at total as usual");
+        }
+        // (d) daycareMinutesToReturn: maximum duration after the hand-over, counting down, 0 at the return and outside
+        {
+            rng::Mulberry32 rnd(seed(5));
+            game::Pet p;
+            p.start(R, rnd, clock);
+            while (p.alive() && p.minute() < 200) {
+                keepWell(p);
+                p.tick();
+            }
+            check(p.daycareMinutesToReturn() == 0, "daycare (d): 0 outside the daycare");
+            keepWell(p);
+            p.daycareStart();
+            const int32_t start = p.minute();
+            check(p.daycareMinutesToReturn() == R.betrMax, "daycare (d): the maximum duration right after the hand-over");
+            int32_t steps = 0;
+            while (p.alive() && p.mode() == game::kDaycare) {
+                keepWell(p);
+                p.tick();
+                steps++;
+                if (p.mode() != game::kDaycare) break;
+                check(p.daycareMinutesToReturn() == R.betrMax - (p.minute() - start),
+                      "daycare (d): counts down with the minutes, minute " + std::to_string(p.minute()));
+                if (steps == R.betrMax / 2) check(p.daycareMinutesToReturn() == R.betrMax - R.betrMax / 2, "daycare (d): in the middle");
+                if (p.minute() == start + R.betrMax - 1) check(p.daycareMinutesToReturn() == 1, "daycare (d): 1 minute before the return");
+            }
+            check(p.minute() == start + R.betrMax && p.mode() == game::kAwake, "daycare (d): the return after the maximum duration");
+            check(p.daycareMinutesToReturn() == 0, "daycare (d): 0 after the return");
+        }
+        // (d) a pick-up ends the count as well
+        {
+            rng::Mulberry32 rnd(seed(6));
+            game::Pet p;
+            p.start(R, rnd, clock);
+            while (p.alive() && p.minute() < 200) {
+                keepWell(p);
+                p.tick();
+            }
+            p.daycareStart();
+            for (int32_t k = 0; k < R.betrMin; k++) {
+                keepWell(p);
+                p.tick();
+            }
+            check(p.canDaycareEnd() && p.daycareMinutesToReturn() == R.betrMax - R.betrMin, "daycare (d): the rest at the minimum duration");
+            p.daycareEnd();
+            check(p.daycareMinutesToReturn() == 0, "daycare (d): 0 after the pick-up");
+        }
+    }
+}
+
 }  // namespace
 
 void ruleCases() {
+    runCase("Betreuung: das Lebensende wartet bis zur Rueckkehr (Engel im ersten Minuten-Schritt danach), Restzeit bis zur Rueckkehr",
+            testDaycareEndOfLife);
     runCase("Schwierigkeit: Faktoren der gewaehlten Stufe wirken getrennt, andere Stufen nicht", testLevelFactors);
     runCase("Stufe „Alle“: Einzelrechnung ohne Job nimmt die Normal-Faktoren", testLevelAllCompile);
     runCase("Job mit Stufe „Alle“: je Stufe exakt == Einzellauf der Stufe (inkl. Beispiel-Laeufe), Fortschritt", testJobAll);

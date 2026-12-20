@@ -406,6 +406,32 @@ void lookofCases() {
             expectLook(look(dead, o), Stage::Child, State::DeadGhost, "ghost with the overlay " + std::to_string(static_cast<int>(o)));
     });
 
+    runCase("lookOf: the overlay DaycareInfo has no picture of its own (normal priority, room Home)", [] {
+        // the day care time box: the pet is shown like an awake pet, the box itself is the display's business
+        Life life;
+        check(life.toDay(2), "daytime");
+        life.tickWith(100, 100, 100, 100, 100);
+        expectLook(look(life, Overlay::DaycareInfo), Stage::Child, State::Normal, "well pet with DaycareInfo");
+        check(look(life, Overlay::DaycareInfo).state == look(life).state, "same look as without the overlay");
+        // sick and hungry: the picture is the one without the overlay
+        life.tickWith(30, 10, 5, 10, 10);
+        check(life.core.sick() && life.core.deficitNow(game::kCauseHunger), "sick and hungry");
+        expectLook(look(life, Overlay::DaycareInfo), Stage::Child, State::Sick, "sick pet with DaycareInfo");
+        // the egg and the ghost stay what they are
+        Life egg;
+        egg.tickWell();
+        check(egg.core.stage() == 0, "still an egg");
+        expectLook(look(egg, Overlay::DaycareInfo), Stage::Egg, State::Egg, "egg with DaycareInfo");
+        Life dead;
+        check(dead.toDay(2), "daytime");
+        dead.core.hp = 0;
+        dead.core.satt = 0;
+        dead.core.tick();
+        check(dead.core.dead(), "dead");
+        expectLook(look(dead, Overlay::DaycareInfo), Stage::Child, State::DeadGhost, "ghost with DaycareInfo");
+        check(pet::roomOf(Overlay::DaycareInfo) == pet::Room::Home, "the room of DaycareInfo is Home");
+    });
+
     runCase("roomOf: the room of every overlay (current_room)", [] {
         struct Row {
             Overlay overlay;
@@ -416,7 +442,7 @@ void lookofCases() {
                             {Overlay::Evolution, pet::Room::Home, "evolution"}, {Overlay::Refuse, pet::Room::Home, "refusal"},
                             {Overlay::Eating, pet::Room::Kitchen, "eating"},    {Overlay::Bath, pet::Room::Bathroom, "bath"},
                             {Overlay::Medicine, pet::Room::Sickroom, "medicine"}, {Overlay::Play, pet::Room::Playroom, "play"},
-                            {Overlay::Clean, pet::Room::Utility, "clean"}};
+                            {Overlay::Clean, pet::Room::Utility, "clean"},        {Overlay::DaycareInfo, pet::Room::Home, "daycare info"}};
         for (const Row& row : rows) {
             check(pet::roomOf(row.overlay) == row.room, std::string("roomOf(") + row.name + ")");
         }

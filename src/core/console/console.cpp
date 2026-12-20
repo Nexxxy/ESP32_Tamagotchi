@@ -554,7 +554,7 @@ const char* gateText(Refusal r) {
 const char* refusalText(const ActResult& r, char* buf, size_t size) {
     switch (r.reason) {
         case Refusal::Full: return "nicht moeglich (satt)";
-        case Refusal::CakeNotPossible: return "nicht moeglich (HP bzw. satt)";
+        case Refusal::CakeWeak: return "nicht moeglich (zu schwach)";
         case Refusal::PlayHp:
         case Refusal::PlayFitness:
         case Refusal::PlayHungry: return "nicht moeglich (HP, Fitness bzw. Satt zu niedrig)";
@@ -1110,7 +1110,9 @@ ActResult Console::act(Action action, double skill, int index) {
             if (!p.canFeed()) return deny(Refusal::Full);
             break;
         case Action::Cake:
-            if (!p.canCake()) return deny(Refusal::CakeNotPossible);
+            // the conditions of Pet::canCake(), HP first: too weak wins over too full
+            if (p.hp < rules_.kuchenAbHp) return deny(Refusal::CakeWeak);
+            if (!p.canCake()) return deny(Refusal::Full);
             break;
         case Action::Play:
             if (!p.canPlay()) {

@@ -184,6 +184,7 @@ void Pet::start(const Rules& rules, rng::Mulberry32& rng, int32_t startMinute) {
     }
     total_ = total;
     endMin_ = total;
+    over_ = false;
     hp = K.stHp;
     satt = K.stSatt;
     fit = K.stFit;
@@ -648,6 +649,13 @@ const MinuteInfo& Pet::tick() {
     }
     in.napStart = mode_ == kNap && before != kNap;
     in.nightStart = mode_ == kNightSleep && before != kNightSleep;
+    // End of the life span: the angel. In the daycare the end waits (the stage stays the last one, the minutes go on) until
+    // a minute step ends with the pet back in the room (picked up or maximum duration over); without a daycare this is
+    // minute total_ - 1 as always, endMin_ is then total_.
+    if (i + 1 >= total_ && mode_ != kDaycare) {
+        over_ = true;
+        endMin_ = i + 1;
+    }
     return in;
 }
 

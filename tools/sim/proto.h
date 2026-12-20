@@ -130,7 +130,9 @@ public:
     void watch(int v, double thr) { wanted_.push_back({v, thr}); }
     void start(uint32_t seed, rng::Mulberry32& rng, int32_t startMin);
     const game::MinuteInfo& tick();
-    bool alive() const { return !dead_ && cur_ + 1 < total_; }
+    // Like game::Pet::alive(): the end of the life span waits in the daycare, so the end is not derived from total_ but from the
+    // event "engel" of the target (kept per minute in Rec, taken over in tick()).
+    bool alive() const { return !dead_ && !ended_; }
 
     double hp() const { return value(console::kValHp); }
     double satt() const { return value(console::kValSatt); }
@@ -186,6 +188,7 @@ private:
         game::MinuteInfo info;
         uint32_t word = 0;
         int poops = 0;
+        bool ended = false;  // event "engel" in this minute
     };
 
     void fetch();
@@ -224,7 +227,7 @@ private:
     std::string can_;
     int medBlock_ = -1;
     int poops_ = 0;
-    bool dead_ = false;
+    bool dead_ = false, ended_ = false;
     int32_t endMin_ = 0;
     int cause_ = -1;
 };

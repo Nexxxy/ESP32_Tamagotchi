@@ -1,4 +1,4 @@
-// The game on the device (namespace gameplay), PoC 4: owns the game core behind the serial console
+// The game on the device (namespace gameplay), PoC 5: owns the game core behind the serial console
 // (tama::console::Console), the game clock (gametime::GameClock), the one-shot overlays (hatching, evolution and the result
 // pictures of the buttons' actions) and what the screen needs from the core (picture of the pet, lamp, heaps, status values,
 // the symbol of a refusal, time of day for the window).
@@ -15,33 +15,48 @@
 // Timers of this module (both one-shot, wakes = false, so only a waking timer or a wake source ends the light sleep):
 //   "gameminute"  at the next whole game minute of the game clock (not with speed 0, no life or after its end): advances the
 //                 core by the minutes that are due and shows the result; plans itself anew.
-//   "overlay"     real time kHatchMs / kEvolutionMs right after a stage change; after an action of the buttons (the result: feeding,
-//                 bathing, medicine, playing, cleaning, or a refusal) kResultMs / kRefuseMs, but only from the moment the pet has
+//   "overlay"     real time kHatchMs / kEvolutionMs right after a stage change (not while the pet is in day care); after an action of
+//                 the buttons (the result: feeding, cake, bathing, medicine, playing, cleaning, or a refusal, or the remaining day
+//                 care time box) kResultMs / kRefuseMs, but only from the moment the pet has
 //                 arrived in the room of the action (see below), not from the action. At its end the picture goes back to the state
 //                 of the core and the pet goes home. A hatching or an evolution replaces a running result (the app is told:
 //                 Hooks::resultEnded()); an action does not replace a running hatching or evolution (it takes effect, but shows no
-//                 result).
+//                 result). A change of the day care mode (hand-over, return) ends a running result as well.
 //
 // Rooms: while a result runs the pet is in the room of the action, current_room (currentRoom(): Playroom for playing, Kitchen
-// for feeding, Utility for cleaning, Bathroom for bathing, Sickroom for medicine; Home for everything else, also for a refusal, a
-// hatching and an evolution). A result starts "waiting for arrival" (waitingForArrival(), no timer); the app tells the game when
-// the pet has arrived (petArrived(): visu has finished the walk, or at once when no frames run); then the timer starts.
+// for feeding and cake, Utility for cleaning, Bathroom for bathing, Sickroom for medicine; Home for everything else, also for a
+// refusal, a hatching, an evolution and the day care info). A result starts "waiting for arrival" (waitingForArrival(), no timer);
+// the app tells the game when the pet has arrived (petArrived(): visu has finished the walk, or at once when no frames run); then
+// the timer starts.
+//
+// Day care: the game remembers whether the pet is in day care (inDaycare(): the core is in the mode day care and its life goes on)
+// and compares it with the core after every game minute step (advance: also the catch-up, "time warp", "time run": by=max), after an
+// action of the buttons (by=buttons) and after a console command "act ..." (by=console). A change is logged, ends a running result
+// and reaches the app as Change::kDaycareChange (the app asks inDaycare()). After the end of the life no day care scene is reported
+// (a hand-over by the console after the end is ignored); when the maximum duration and the end of the life come in the same minute
+// step, "daycare=out" comes first. The remaining time box (showDaycareInfo()) is a result of its own (overlay DaycareInfo, kResultMs,
+// room Home); the day care ends it, too.
 //
 // Log lines (formats in src/gameplay.cpp): "game: life start ...", "game: pet=<picture> (<state>) min=.. clock=..",
 // "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", "game: current_room=<room>" when current_room changes,
-// "game: arrived current_room=<room>" when the pet has arrived (rooms: playroom kitchen home utility bathroom sickroom), and one
-// line per action of the buttons:
+// "game: arrived current_room=<room>" when the pet has arrived (rooms: playroom kitchen home utility bathroom sickroom),
+//   game: daycare=in by=buttons                       the pet went into day care / came back (by=buttons|console|max)
+//   game: daycare info=wrong_code return_in=09:12     the remaining time box starts (info=wrong_code|too_short; time to the return, hh:mm)
+// and one line per action of the buttons:
 //   game: act=feed done woke=0 -> PET_EATING          the action took effect; the state is the picture that follows (the
-//                                                      result picture, or what the core shows now)
+//                                                      result picture, or what the core shows now; cake: the same, PET_EATING in the
+//                                                      kitchen; daycare_in, daycare_out: no result picture)
 //   game: act=play refused=play_fitness symbol=tired  the action was refused: reason and symbol (none: head shake only or no picture)
 //   game: act=feed refused=full symbol=full woke=1    ... and it woke the sleeping pet (feed, cake, bath, play and medicine do, also
 //                                                      when refused; the awake pet shakes its head); no "woke=1": it did not wake
 //                                                      it (a refused cleaning does not wake it and shows no picture, symbol=none;
 //                                                      an executed cleaning wakes: "act=clean_all done woke=1")
 // Actions: look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake.
-// Reasons: no_life no_minute dead egg full cake_not_possible play_hp play_fitness play_hungry bath_clean no_poop poop_index
+// Reasons: no_life no_minute dead egg full cake_weak play_hp play_fitness play_hungry bath_clean no_poop poop_index
 // medicine_deficit medicine_not_sick medicine_active light_already_off light_already_on already_in_daycare
 // not_in_daycare daycare_too_short. Symbols: none hunger boredom dirt full tired weak clean no_poo still_day clock disease sick zzz cross.
+// Cake refused: cake_weak (HP too low, checked first, symbol weak) or full (symbol full). daycare_in refused in the egg: egg (symbol
+// cross); daycare_out refused before the minimum duration: daycare_too_short, symbol none (the app shows the remaining time box).
 #pragma once
 
 #include <cstddef>
@@ -62,7 +77,8 @@ enum Change : uint8_t {
     kPoo = 4,      // number of heaps (poopCount())
     kStatus = 8,   // a value of the status view (status())
     kSymbol = 16,  // the symbol of a refusal (resultSymbol())
-    kRoom = 32     // current_room (currentRoom())
+    kRoom = 32,    // current_room (currentRoom())
+    kDaycareChange = 64  // the pet went into day care or came back (inDaycare()); not tama::game::kDaycare, which is a mode of the core
 };
 
 // Implemented by the app.
@@ -71,7 +87,8 @@ public:
     // The console started a life (command start/reset): feed ui::Event::LifeStarted into the screen machine (it starts the
     // pet). Called inside execute().
     virtual void lifeStartedByConsole() = 0;
-    // Something changed on the screen: update visu (picture, lamp, heaps, status view) as far as it is shown.
+    // Something changed on the screen: update visu (picture, lamp, heaps, status view) as far as it is shown. With kDaycareChange the
+    // app first feeds ui::Event::DaycareStarted / DaycareEnded (by inDaycare()) into the screen machine.
     virtual void changed(uint8_t changes) = 0;
     // The result picture of an action is over (its time ran out, or a hatching or an evolution replaced it, or the pet died):
     // feed ui::Event::ResultDone into the screen machine. Called after changed().
@@ -105,6 +122,7 @@ void catchUp(uint64_t elapsedMs);
 struct ActOutcome {
     bool done = false;     // the action took effect
     bool picture = false;  // a result picture runs now (the app feeds ui::Event::ResultShown into the screen machine)
+    tama::console::Refusal reason = tama::console::Refusal::None;  // why it was refused (None when done)
 };
 
 // One care action of the player with the buttons (menu entry or R in the room): Console::act() with the skill 1 (playing counts as
@@ -115,6 +133,25 @@ struct ActOutcome {
 // a heap) shows nothing; one that woke it (feed, cake, bath, play, medicine) shows the head shake as usual. The lamp (R) is always done
 // or refused only when it is on/off already (not reachable with the toggle). One log line (see above). Without a life it does nothing.
 ActOutcome act(tama::console::Action action);
+
+// The pet is in day care (the game's remembered state, see "Day care" above): the core is in the day care mode and the life goes on.
+// False without a life. The app asks it after Hooks::changed(kDaycareChange).
+bool inDaycare();
+
+// Why the remaining time box is shown.
+enum class DaycareInfoReason : uint8_t {
+    WrongCode,  // a press that does not fit the lock code
+    TooShort    // the right code before the minimum duration (act daycare_out refused: daycare_too_short)
+};
+
+// The box "remaining time" of the day care scene: starts the result DaycareInfo (kResultMs from the arrival, the pet is in Home and has
+// arrived at once; no symbol) and logs "game: daycare info=wrong_code|too_short return_in=<hh:mm>". Returns true when the result runs
+// (the app feeds ui::Event::ResultShown); false without a life, outside the day care, or while a hatching or an evolution runs.
+bool showDaycareInfo(DaycareInfoReason reason);
+// The remaining time box runs (the overlay DaycareInfo).
+bool daycareInfoShown();
+// "hh:mm": game time until the pet comes back by itself (the maximum duration; 0 outside the day care). size: at least 8.
+void daycareReturnText(char* out, size_t size);
 
 // The room the pet is in (current_room): the room of the running result (pet::roomOf(overlay)), else Home. Changes with the start and
 // the end of a result (Hooks::changed(kRoom) and the log line "game: current_room=<room>").
