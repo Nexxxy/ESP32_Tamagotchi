@@ -56,6 +56,7 @@ Schnittstelle: [[spec_visu]].
 - offen — Meldung „Bild fertig“ für Schlupf und Entwicklung (`PET_HATCHING`, `PET_EVOLVING`): `visu::petImageDone()` oder eine Dauer je Bild-ID; danach entfallen die aus LUXEL abgeschriebenen Dauern `kHatchMs`/`kEvolutionMs` in `src/core/pet/pet.h` (Zimmer je Aktion, AD8).
 - offen — eigenes Bild für Spielen im `Playroom` (z. B. ein `HAPPY`); bis dahin folgt das Bild bei Spielen und Sauber machen dem normalen Vorrang (Zimmer je Aktion, AD3).
 - offen — `visu::kRoomWalkMaxMs` (4500 ms) wird nicht eingehalten: langsame Arten und Babys laufen länger, `visu` bricht einen Weg erst nach 12 s ab (`kTripTimeoutMs`); entweder durchsetzen oder die Doku in [[spec_visu]] anpassen. Das Spiel hängt nicht davon ab (wartet auf die Ankunft).
+- offen — alte Branches auf origin aufräumen: `feature/luxel_todos`, `feature/pet_detail` und `feature/status_icons_owl` sind vollständig in `main` enthalten und können gelöscht werden; das entscheidet das Grafik-Team.
 - offen, nur bei Bedarf — Sprung nach `Home` bei Display aus: heute bleibt ein Weg bei Display aus stehen und läuft danach weiter; ein sofortiger Sprung bräuchte eine neue Funktion in `visu`.
 
 ## Bugs
