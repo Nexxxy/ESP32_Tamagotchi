@@ -139,7 +139,7 @@ Firmware speichert. Build und Flash laufen auch ohne ihn.
    oder die Umgebungsvariable `DBGMON_ROOT` setzen.
 4. Prüfen: `.\tools\ps\dbgmon.ps1 --which` zeigt den gefundenen Ordner und die
    Quelle, ohne etwas zu starten. Den Aufruf von `dbgmon` immer über diesen
-   Wrapper machen ([[howto_build_flash#debugMonitor]]).
+   Wrapper machen ([[howto_build_flash_geraet#debugMonitor]]).
 5. Nach dem Einrichten die Lib-Kopie prüfen:
    `.\tools\ps\dbgmon.ps1 lib check libs/NexLogMonitor`.
 
@@ -158,7 +158,7 @@ einbaut, ist eine Einstellung dieses Rechners (`APP_WLAN_STATUS`, Vorgabe `enabl
    und flashen (der Nutzer, [[howto_build_flash#Flashen]]).
 4. Mit `disabled` enthält das Image keinen WLAN-Code dieses Projekts, WLAN wird nie
    benutzt; `time ntp` meldet `no_network`. Die RTC muss dann gestellt sein (z. B. in einer
-   Firmware mit `enabled` einmal `time ntp`, [[howto_build_flash#Zeit prüfen und die RTC stellen]]).
+   Firmware mit `enabled` einmal `time ntp`, [[howto_build_flash_geraet#Zeit prüfen und die RTC stellen]]).
 5. Ein ungültiger Wert bricht den Build mit einer Meldung ab (`APP_WLAN_STATUS has the
    invalid value …`); erlaubt sind `enabled`, `disabled`, `1`, `0`.
 

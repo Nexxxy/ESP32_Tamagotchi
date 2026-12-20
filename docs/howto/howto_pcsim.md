@@ -106,7 +106,7 @@ Beim Schreiben von Skripten:
   statt einer festen Wartezeit; die Ergebnis-Zeit (5 s bzw. 2 s) beginnt erst bei
   `game: arrived current_room=<zimmer>`. Der Befehl `room <name>` schickt das Tier unabhängig vom
   Spiel in ein Zimmer, `room auto` gibt die Entscheidung dem Spiel zurück
-  ([[arch_firmware#Konsole]]).
+  ([[arch_firmware_konsole]]).
 - `shot` schreibt relative Namen in den `--out`-Ordner, Standard `_build/pcsim/shots`.
 - `set` setzt in der Firmware (und damit im PC-Simulator) nur Zustandswerte des Tieres (`hp`,
   `satt`, `fit`, `spass`, `hyg`, `rng`, `seed`), keine Balancing-Parameter.

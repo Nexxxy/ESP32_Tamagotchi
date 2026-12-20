@@ -326,7 +326,7 @@ App zeigt und loggt nur bei `any()`.
 ignoriert (z. B. in `Result`), zählt trotzdem als Blick und setzt die Ruhezeit zurück; er
 hat nur keine Wirkung auf den Screen.
 
-Die App loggt (Details [[arch_firmware#Log-Zeilen]]): `ui: R -> ROOM` (R im Zimmer),
+Die App loggt (Details [[arch_firmware_log]]): `ui: R -> ROOM` (R im Zimmer),
 `ui: result -> RESULT` (Ergebnis-Bild beginnt), `ui: result end -> ROOM` (es ist vorbei) und
 auf Debug-Ebene `ui: L ignored in RESULT` für einen Druck ohne Wirkung.
 
@@ -391,4 +391,4 @@ Auslöser im [[spec_tasten_diagramm|Tasten-Diagramm]] mit einem führenden `>`
   laufendes.
 - **Fehler:** ungültige Eingabe antwortet `> err button: Aufruf >L | >M | >R | >L+R 5s`.
 - **Konsolenbefehle `B_L`, `B_M`, `B_R`, `B_LR [ms]` und `btn <L|M|R|LR> [ms]`:** gleicher
-  Weg; bis 500 ms ein Druck, länger ein Halten ([[arch_firmware#Konsole]]).
+  Weg; bis 500 ms ein Druck, länger ein Halten ([[arch_firmware_konsole]]).

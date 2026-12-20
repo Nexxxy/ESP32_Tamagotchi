@@ -80,17 +80,17 @@ Image und nie im Repo. `acquire(interactive)` geht so vor:
 
 Interaktiv ist nur der Boot und `time ntp`. Eine SSID wird geloggt
 (`WLAN: connecting to '<ssid>' …`), **das Passwort nie**, auch nicht beim Fehler und
-nicht bei unbekannten Befehlen ([[arch_firmware#Konsole]]).
+nicht bei unbekannten Befehlen ([[arch_firmware_konsole]]).
 
 ## Serielle Abfrage
 
 Die Abfrage blockiert die Hauptschleife und wartet je Eingabe höchstens
 `APP_WLAN_PROMPT_S` (30 s) auf die serielle Schnittstelle: erst die SSID, dann das
 Passwort. Ein Log-Hinweis kündigt jede Eingabe an. Eingegeben wird über ein Terminal oder
-mit `dbgmon send` (das Passwort mit `--obfuscate`, [[howto_build_flash#WLAN-Zugangsdaten eingeben]]).
+mit `dbgmon send` (das Passwort mit `--obfuscate`, [[howto_build_flash_geraet#WLAN-Zugangsdaten eingeben]]).
 
 - Die Zeichen werden **nicht** wiederholt und nie geloggt. Die Abfrage nutzt den
-  Zeilenleser `cmdline::LineReader` im Modus `kPrompt` ([[arch_firmware#Konsole]]):
+  Zeilenleser `cmdline::LineReader` im Modus `kPrompt` ([[arch_firmware_konsole]]):
   eine leere Zeile ist eine Antwort, Leerzeichen bleiben erhalten (Passwörter). Ein
   Leser trägt den ganzen Dialog, damit das LF eines CR+LF nach der SSID nicht als leeres
   Passwort zählt; vor der Abfrage wird der Rest des Befehls geleert, der hierher

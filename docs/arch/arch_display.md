@@ -12,7 +12,7 @@ datumsfrei. Schaltung, Pins und
 bewährte Werte: [[arch_hardware#Display]]; die Ausgabe-Schnittstelle, die die HAL
 bedient: [[spec_visu#Ausgabe über luxel::SceneOutput]]; was darauf gezeichnet wird:
 [[arch_visu]]; Verdrahtung in der Firmware: [[arch_firmware]]; Prüfung am Gerät:
-[[howto_build_flash#Spielablauf am Gerät prüfen]]; das Warum in [[decisions]], was noch
+[[howto_build_flash_spielablauf]]; das Warum in [[decisions]], was noch
 kommt, in [[todo]].
 
 ## Überblick
@@ -74,7 +74,7 @@ nativen linken Rand des Panels). Die Tabelle bildet die Drehung auf die
   Zimmer ist darauf ausgelegt.
 - Steht das Bild am Gerät auf dem Kopf, genügt `APP_DISPLAY_ROTATION` 270
   (dann Breite und Höhe unverändert lassen); Abnahme am Gerät:
-  [[howto_build_flash#Spielablauf am Gerät prüfen]].
+  [[howto_build_flash_spielablauf]].
 
 ## Initialisierung
 
@@ -149,8 +149,8 @@ Werte bzw. `n/a`):
 
 Die Firmware loggt sie bei `init()`, `sleep()`, `wake()`, beim Wecken aus dem Light Sleep
 (`power: pins/regs/spi after sleep`) und eine Sekunde nach dem Wecken (`display: check …`, Timer
-`wakecheck`, [[arch_firmware#Log-Zeilen]]). Die serielle Debug-Konsole bietet dazu den Befehl `disp`
-([[arch_firmware#Konsole]]); er braucht ein bereites Display und weckt nichts über das hinaus,
+`wakecheck`, [[arch_firmware_log]]). Die serielle Debug-Konsole bietet dazu den Befehl `disp`
+([[arch_firmware_konsole]]); er braucht ein bereites Display und weckt nichts über das hinaus,
 was jede serielle Zeile weckt.
 Hinter dem Befehl stehen `Display::diagFill` (ganzer Bildschirm in einer Farbe über den rohen
 Streifen-Pfad, ohne LUXEL), `diagReinit` (Hardware-Reset, Neuaufbau, schwarz, Licht an),

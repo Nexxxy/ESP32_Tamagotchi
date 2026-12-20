@@ -12,7 +12,7 @@ Light Sleep samt der Nachberechnung beim Wecken. Ist-Stand, datumsfrei. Das
 Modulgerüst der Firmware (Schichten, Start, Hauptschleife, Timer, Tasten, Konsole, Log-Zeilen)
 steht in [[arch_firmware]]; die Zustandsmaschine in [[spec_state_machine]], das
 Display in [[arch_display]], die Visualisierung in [[arch_visu]]. Die Prüfung am Gerät
-steht in [[howto_build_flash#Spielablauf am Gerät prüfen]], das Warum in [[decisions]].
+steht in [[howto_build_flash_spielablauf]], das Warum in [[decisions]].
 
 ## Spielablauf
 
@@ -20,7 +20,7 @@ Die Firmware fährt den „PoC 4“: Ei wählen, das Ei schlüpft im Zimmer, das
 nach den echten Regeln des Spielkerns (Werte sinken, Schlaf, Häufchen, Krankheit, Geist
 oder Engel), dazu Aktionsmenü, Status-Ansicht, Display aus mit Light Sleep und Reset.
 Gepflegt wird das Tier mit den drei Tasten ([[#Aktionen mit den Tasten]]) oder über die
-Konsole (`act …`, [[arch_firmware#Konsole]]); beide gehen über denselben Weg. Es gibt
+Konsole (`act …`, [[arch_firmware_konsole]]); beide gehen über denselben Weg. Es gibt
 keinen Spielstand: Nach einem Neustart
 beginnt das Spiel bei der Ei-Auswahl. Zustände, Ereignisse und Verhalten stehen in
 [[spec_state_machine]]. Zwei Dateien verdrahten:
@@ -101,7 +101,7 @@ weckt es ebenfalls (`Pet::clean` ruft `wake()` wie Baden, `src/core/game/game.cp
 Ergebnis, denn das Tier ist danach wach; bei `CleanAll` weckt und kostet nur die erste Reinigung.
 Eine abgelehnte Reinigung (kein Häufchen) weckt nicht (`wakesWhenRefused` in `Console::act`
 umfasst Sauber machen nicht): Eine Ablehnung, die das Tier schlafen lässt (`asleep && !woke`),
-zeigt weder Ergebnis noch Symbol, es bleibt bei der Log-Zeile ([[arch_firmware#Log-Zeilen]]).
+zeigt weder Ergebnis noch Symbol, es bleibt bei der Log-Zeile ([[arch_firmware_log]]).
 `ui::refusalView` bekommt das als dritten Parameter (`stillAsleep`); er gilt nur noch für die
 abgelehnte Reinigung.
 
@@ -149,7 +149,7 @@ mit einem `static_assert` und übersetzt in `toVisu()`. Ändert sich `current_ro
   startet den Timer (`kResultMs` bzw. `kRefuseMs`) und loggt `game: arrived current_room=<name>`;
   wiederholte Aufrufe tun nichts. Ohne laufende Frames (kein Display, Display aus, `enterSleep()`,
   Overlay-Start bei Display aus) gilt das Tier sofort als angekommen, so hängt kein Ergebnis fest;
-  ein gesetztes Debug-Zimmer (`room …`, [[arch_firmware#Konsole]]) ebenso. Ein Weg bleibt bei
+  ein gesetztes Debug-Zimmer (`room …`, [[arch_firmware_konsole]]) ebenso. Ein Weg bleibt bei
   Display aus stehen und läuft nach dem Wecken weiter.
 - **Häufchen:** Sie liegen nur in `Home`. Beim Sauber machen hält die App die Häufchen-Änderung
   zurück, solange `current_room` nicht `Home` und `visu` noch `Home` zeichnet; sie geht an `visu`,
@@ -191,7 +191,7 @@ Ein Stufenwechsel des Kerns startet
 den Timer „overlay“: Schlüpfen (Stufe 0 → 1) bzw. Entwicklung zeigt das Bild 2,1 s
 (`pet::kHatchMs`, `kEvolutionMs`), danach folgt es wieder dem Kern. Das gilt auch nach der
 Nachberechnung. Die Animation verdeckt einen Mangel bis zu ihrem Ende. Es gibt keine
-Zeile je Spielminute: geloggt wird, was sich ändert ([[arch_firmware#Log-Zeilen]]).
+Zeile je Spielminute: geloggt wird, was sich ändert ([[arch_firmware_log]]).
 
 ### Anzeige
 
@@ -265,7 +265,7 @@ rechnet die Schlafzeit dazu); an ihr misst die App die geschlafene Zeit.
 
 - `timer`: Es kehrt zurück; `app::run()` führt die fälligen Timer aus und der nächste
   Durchlauf schläft wieder (das Display bleibt aus).
-- `uart`: `commands::noteUartWake()` ([[arch_firmware#Konsole]]).
+- `uart`: `commands::noteUartWake()` ([[arch_firmware_konsole]]).
 - `button`: `buttons::swallowPress()` ([[arch_firmware#Tasten]]).
 - `uart` und `button`: dann **zuerst die Nachberechnung**, dann das Ereignis `Wake`. Die
   Nachberechnung ist `gameplay::catchUp`: Der Kern rechnet alle seit der letzten Rechnung

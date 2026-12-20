@@ -9,7 +9,7 @@ status: aktuell
 Die Konsole ist die Befehlsschnittstelle der Spiellogik: ein zeilenbasiertes
 Protokoll, das `pflege_sim.exe --console` auf stdin/stdout spricht und das die
 Firmware als Konsole der seriellen Schnittstelle spricht
-([[arch_firmware#Konsole]]). Das Test-Kind `testkind` spielt darüber
+([[arch_firmware_konsole]]). Das Test-Kind `testkind` spielt darüber
 ein Leben, genau wie der Simulator es direkt rechnet. Ist-Stand, datumsfrei.
 Das Protokoll selbst (Befehle, Ereignisse, Zahlen): [[spec_sim#Konsolen-Protokoll]];
 Spiellogik und Simulator: [[arch_sim]]; das Warum: [[decisions]].
@@ -151,7 +151,7 @@ Weitere Regeln des Kind-Modells:
 Die `Transport`-Schnittstelle ist so geschnitten, dass daneben eine serielle
 Schnittstelle (Gerät) dieselben Zeilen tragen kann; das Test-Kind spricht heute
 nur mit dem Simulator. Das Gerät vergleicht `tools/ps/test-poc3.ps1` mit
-`pflege_sim --console` ([[howto_build_flash#Spielablauf am Gerät prüfen]]).
+`pflege_sim --console` ([[howto_build_flash_spielablauf]]).
 
 ### Spekulativer Lockstep
 

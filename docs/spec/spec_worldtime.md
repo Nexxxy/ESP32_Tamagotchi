@@ -170,7 +170,7 @@ Die Firmware setzt damit den Termin des nächtlichen Abgleichs
 
 ## Konsolenbefehle
 
-Die Firmware liest Befehle von der seriellen Schnittstelle ([[arch_firmware#Konsole]]).
+Die Firmware liest Befehle von der seriellen Schnittstelle ([[arch_firmware_konsole]]).
 Zur Zeit gehören diese dazu; die Ausgabe läuft als Log-Zeilen:
 
 | Befehl | Wirkung |
@@ -180,7 +180,7 @@ Zur Zeit gehören diese dazu; die Ausgabe läuft als Log-Zeilen:
 
 Ein `time` mit anderen Argumenten meldet `command: usage: time | time ntp`.
 Die Befehle `reboot`, `panic` und `help` sowie unbekannte Eingaben stehen in
-[[arch_firmware#Konsole]].
+[[arch_firmware_konsole]].
 
 Die Zeilen von `time`:
 

@@ -36,15 +36,15 @@ als eine handgepflegte Liste es je könnte.
 - Schaltplan, Pinbelegung, Stromversorgung? → [[arch_hardware]]
 - Firmware am Gerät (Start, Hauptschleife, Timer, Tasten, Display, Spielablauf)? →
   [[arch_firmware]], [[arch_spielablauf]], [[arch_display]], Scheduler [[spec_sched]]; Visualisierung
-  (LUXEL und `visu`) [[arch_visu]], [[spec_visu]]; Spielablauf am Gerät prüfen und
-  Fachtests [[howto_build_flash]]
+  (LUXEL und `visu`) [[arch_visu]], [[spec_visu]]; Spielablauf am Gerät prüfen
+  [[howto_build_flash_spielablauf]], Fachtests [[howto_build_flash]]
 - Firmware ohne Board am PC ausprobieren (Simulator mit Fenster und Skripten)? →
   [[howto_pcsim]], Aufbau und Grenzen [[arch_pcsim]]
 - State Machine des Spiels (Screen- und Pet-Zustände, Bild-ID, Ring-Menü, Halten)? →
   [[spec_state_machine]]
 - Uhrzeit (RTC, NTP, Zeiträume über Resets) und WLAN? → [[arch_worldtime]],
   Vertrag und Konsolenbefehle [[spec_worldtime]], WLAN-Modul [[arch_wlan]], RTC stellen
-  und WLAN ein-/ausschalten [[howto_build_flash]], [[howto_setup]]
+  [[howto_build_flash_geraet]], WLAN ein-/ausschalten [[howto_setup]]
 - „Warum ist das so?" → [[decisions]], bei empirischen Fragen [[research]]
 - „Woran wird gearbeitet?" → [[plan]]
 - Spielidee, Mechaniken, Spielerlebnis? → [[konzept_spiel]]

@@ -266,7 +266,7 @@ ersten Meldungen aus `result.errors` an.
 
 `pflege_sim --console` spricht auf stdin/stdout das Konsolen-Protokoll der
 Spiellogik; dasselbe Protokoll spricht die Konsole der Firmware an der seriellen
-Schnittstelle ([[arch_firmware#Konsole]]), ergänzt um Befehle der Firmware. Die vollständige Beschreibung (alle
+Schnittstelle ([[arch_firmware_konsole]]), ergänzt um Befehle der Firmware. Die vollständige Beschreibung (alle
 Befehle, Felder, Ereignisse, Zustandswort) steht in
 [PROTOCOL.md](../../src/core/console/PROTOCOL.md) neben dem Code; hier nur das
 Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].

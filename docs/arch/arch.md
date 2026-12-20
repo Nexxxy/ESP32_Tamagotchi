@@ -19,7 +19,7 @@ Einstieg über den jeweiligen Subsystem-Hub; jeder verlinkt seine Teil-Notes.
 | Hub | Zuständig für |
 |---|---|
 | [[arch_build]] | Bazel-Build der ESP32-Firmware: Einrichtung und Umgebung, Toolchain, Libs, Images, Flash und Monitor |
-| [[arch_firmware]] | Firmware am Gerät: Start, Hauptschleife, Scheduler, Timer, Tasten, Konsole und Log; dazu [[arch_spielablauf]] (Spielablauf am Gerät: Screens, Spielzeit, Anzeige, Ruhezustand mit Light Sleep), [[arch_display]] (Display-HAL), [[arch_visu]] (Visualisierung: LUXEL und `visu`), [[arch_worldtime]] (Uhrzeit: RTC, NTP, Zeiträume) und [[arch_wlan]] (WLAN für NTP) |
+| [[arch_firmware]] | Firmware am Gerät: Start, Hauptschleife, Scheduler, Timer, Tasten, Konsole ([[arch_firmware_konsole]]) und Log ([[arch_firmware_log]]); dazu [[arch_spielablauf]] (Spielablauf am Gerät: Screens, Spielzeit, Anzeige, Ruhezustand mit Light Sleep), [[arch_display]] (Display-HAL), [[arch_visu]] (Visualisierung: LUXEL und `visu`), [[arch_worldtime]] (Uhrzeit: RTC, NTP, Zeiträume) und [[arch_wlan]] (WLAN für NTP) |
 | [[arch_pcsim]] | PC-Simulator der Firmware (`tamasim`): Plattform-Naht `src/platform`, PC-HAL, Fenster, Skripte; was er nicht nachbildet |
 
 ## Bestand

@@ -197,7 +197,7 @@ seit dem letzten Lauf, behält den Rest unter einer Millisekunde und ruft
 Schritt; die Grenze von 250 ms in `nextTickMs()` hält sie ein.
 Hat sich seit dem letzten Bild nichts geändert, sendet `tick` nichts und liefert
 `false`. Der Timer zählt die gesendeten Bilder und die längste Dauer eines Takts
-für die Sekundenzeile ([[arch_firmware#Log-Zeilen]]). Solange das Display aus ist, hält
+für die Sekundenzeile ([[arch_firmware_log]]). Solange das Display aus ist, hält
 der Timer an; beim Wecken erzwingt `invalidate()` das ganze Bild
 ([[arch_spielablauf#Ruhezustand und Light Sleep]]).
 
