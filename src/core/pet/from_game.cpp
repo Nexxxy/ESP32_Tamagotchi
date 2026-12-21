@@ -34,17 +34,19 @@ Room roomOf(Overlay overlay) {
     return Room::Home;
 }
 
-Look lookOf(const tama::game::Pet& core, Overlay overlay) {
+Look lookOf(const tama::game::Pet& core, Overlay overlay, int shownStage) {
     using namespace tama::game;
-    const Stage stage = stageOf(core.stage());
+    const Stage coreStage = stageOf(core.stage());
+    const int shown = shownStage >= 0 ? shownStage : core.stage();
+    const Stage stage = stageOf(shown);
     // 1. not started: no game minute yet (the console started a life but nothing ran)
     if (core.minute() < 0) return {Stage::Egg, State::Egg};
     // 2. the endings
-    if (core.dead()) return {stage, State::DeadGhost};
-    if (!core.alive()) return {stage, State::DeadAngel};
+    if (core.dead()) return {coreStage, State::DeadGhost};
+    if (!core.alive()) return {coreStage, State::DeadAngel};
     // 3.-4. egg and hatching
     if (overlay == Overlay::Hatching) return {Stage::Egg, State::EggHatch};
-    if (core.stage() == 0) return {Stage::Egg, State::Egg};
+    if (shown == 0) return {Stage::Egg, State::Egg};
     // 5. evolution
     if (overlay == Overlay::Evolution) return {stage, State::Evolution};
     // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened); Clean has

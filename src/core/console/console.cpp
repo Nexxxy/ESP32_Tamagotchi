@@ -94,15 +94,28 @@ const StopName kStopNames[] = {{"rng", kStopRng},     {"haeufchen", kStopPoop}, 
 
 const char* const kValueNames[kValCount] = {"hp", "satt", "fit", "spass", "hyg"};
 const char* const kCauseNames[game::kCauseCount] = {"hunger", "muedigkeit", "langeweile", "haeufchen", "schmutz"};
-const char* const kLevelNames[game::kLevelCount] = {"normal", "schwer", "ultra"};
+struct LevelName {
+    const char* name;
+    int level;
+};
+// The levels by number (game::validLevel): Normal 0, Schwer 1, Ultra 2, Leicht 4 (3 is "Alle" of the simulator).
+const LevelName kLevelNames[] = {{"normal", 0}, {"schwer", 1}, {"ultra", 2}, {"leicht", game::kLevelEasy}};
+
+const char* levelName(int level) {
+    for (const LevelName& n : kLevelNames) {
+        if (n.level == level) return n.name;
+    }
+    return kLevelNames[0].name;
+}
 
 bool parseLevel(const char* s, int& level) {
-    for (int l = 0; l < game::kLevelCount; l++) {
-        if (eq(s, kLevelNames[l])) {
-            level = l;
+    for (const LevelName& n : kLevelNames) {
+        if (eq(s, n.name)) {
+            level = n.level;
             return true;
         }
     }
+    // by number only the levels with factors of their own (Leicht only by name: 3 is "Alle" of the simulator, 4 would be a typo)
     if (isDigit(s[0]) && s[1] == 0 && s[0] - '0' < game::kLevelCount) {
         level = s[0] - '0';
         return true;
@@ -110,11 +123,23 @@ bool parseLevel(const char* s, int& level) {
     return false;
 }
 
+// CRC-32 (IEEE, bitwise: the save data are small and checked rarely) over <count> 32-bit words, each as four bytes little endian.
+uint32_t crc32Words(const uint32_t* words, size_t count) {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < count; i++) {
+        for (int b = 0; b < 4; b++) {
+            crc ^= (words[i] >> (8 * b)) & 0xFFu;
+            for (int k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return ~crc;
+}
+
 const char* const kHelp[] = {
     "help                         diese Liste",
     "info                         Protokoll, Leben, Startwert, Schwierigkeit, Startuhrzeit, evt, fmt",
     "fmt dez|exakt                Zahlen: zwei Nachkommastellen bzw. Hex-Gleitkomma (verlustfrei)",
-    "start [seed=<n>] [stufe=<normal|schwer|ultra>] [uhr=<hh:mm>]   neues Leben (Ei)",
+    "start [seed=<n>] [stufe=<leicht|normal|schwer|ultra>] [uhr=<hh:mm>]   neues Leben (Ei)",
     "reset                        neues Leben mit den Werten des letzten start",
     "state                        alle Werte als Block (name=wert)",
     "get [name]                   Statuszeile bzw. ein Wert (auch Balancing-Parameter)",
@@ -126,12 +151,22 @@ const char* const kHelp[] = {
     "time run <dauer> [until ...] [draw <ab>]   Lockstep: rechnen bis Dauer bzw. Bedingung",
     "time run until <minute|rng|haeufchen|krank|schlaf|stufe|zustand>... [draw <ab>]",
     "time warp <dauer>            rechnen ohne Ereignisse und Bedingungen",
+    "time off <dauer>             das Geraet war aus: Uhr laeuft, Spielminute steht, Beduerfnisse sinken gebremst, Schonfrist",
     "evt on|off                   Ereignisstrom #evt <minute> <name> <werte>",
     "evt unter <wert> <schwelle>  Schwelle im Zustandswort melden (max. 4); evt unter aus",
     "B_L|B_M|B_R|B_LR [ms], btn <L|M|R|LR> [ms]   Taste (im SIL nicht verfuegbar)",
 };
 
 }  // namespace
+
+// --- Save data ------------------------------------------------------------------------------
+
+uint32_t saveChecksum(const SaveData& d) {
+    constexpr size_t kFirst = 3;  // magic, version, checksum
+    uint32_t words[sizeof(SaveData) / 4];
+    std::memcpy(words, &d, sizeof d);
+    return crc32Words(words + kFirst, sizeof(SaveData) / 4 - kFirst);
+}
 
 // --- Ursachen -------------------------------------------------------------------------------
 
@@ -423,7 +458,13 @@ void Console::Writer::end() {
 
 Console::Console(Balance& bal, Output& out, Host* host) : bal_(bal), out_(out), host_(host), w_(out) {
     const double st = bal_.schwierigkeit.stufe;
-    level_ = (st >= 0 && st < game::kLevelCount) ? static_cast<int>(st) : 0;
+    level_ = (st >= 0 && st < game::kLevelEasy + 1 && game::validLevel(static_cast<int>(st))) ? static_cast<int>(st) : 0;
+}
+
+bool Console::setLevel(int level) {
+    if (!game::validLevel(level)) return false;
+    level_ = level;
+    return true;
 }
 
 void Console::replyOk(const char* text) {
@@ -508,7 +549,7 @@ void Console::cmdHelp() {
 void Console::cmdInfo() {
     w_.str("> ok").key("proto").i32(kProtocolVersion).key("leben").i32(started_ ? 1 : 0);
     w_.key("seed").u32(seed_);
-    w_.key("schwierigkeit").str(kLevelNames[level_]).key("start").clock(clock_);
+    w_.key("schwierigkeit").str(levelName(level_)).key("start").clock(clock_);
     w_.key("evt").i32(evt_ ? 1 : 0).key("fmt").str(exact_ ? "exakt" : "dez").end();
 }
 
@@ -574,6 +615,7 @@ const char* refusalText(const ActResult& r, char* buf, size_t size) {
         case Refusal::AlreadyInDaycare: return "schon in Betreuung";
         case Refusal::NotInDaycare: return "nicht in Betreuung";
         case Refusal::DaycareTooShort: return "noch nicht moeglich (Mindestdauer)";
+        case Refusal::NoDaycare: return "keine Betreuung auf Leicht";
         default: return "";
     }
 }
@@ -607,7 +649,7 @@ void Console::begin(uint32_t seed, int32_t clockMinute) {
 void Console::startLife() {
     beginLife();
     w_.str("> ok").key("seed").u32(seed_);
-    w_.key("schwierigkeit").str(kLevelNames[level_]).key("uhr").clock(clock_);
+    w_.key("schwierigkeit").str(levelName(level_)).key("uhr").clock(clock_);
     w_.key("enden");
     for (int s = 0; s <= game::kStageCount; s++) {
         if (s) w_.ch(',');
@@ -646,7 +688,7 @@ void Console::cmdStart(int argc, char** argv, bool reset) {
             }
         } else if (eq(a, "stufe")) {
             if (!parseLevel(v, level)) {
-                replyErr(cmd, "stufe: normal, schwer, ultra bzw. 0-2");
+                replyErr(cmd, "stufe: leicht, normal, schwer, ultra bzw. 0-2");
                 return;
             }
         } else if (eq(a, "uhr")) {
@@ -733,14 +775,82 @@ Console::MinuteStep Console::stepMinute(bool silent) {
     return s;
 }
 
-int32_t Console::advance(int32_t minutes) {
-    int32_t ran = 0;
-    if (!started_) return 0;
-    while (ran < minutes && pet_.alive()) {
-        stepMinute(false);
-        ran++;
+int32_t Console::catchUp(int32_t minutes, bool powered) {
+    if (!started_ || minutes <= 0) return 0;
+    if (powered) {
+        int32_t ran = 0;
+        while (ran < minutes && pet_.alive()) {
+            stepMinute(false);
+            ran++;
+        }
+        return ran;
     }
-    return ran;
+    if (!pet_.alive()) return 0;
+    pet_.clampAll();  // actions do not limit the values at once (see stepMinute)
+    const game::OffReport rep = pet_.restOff(minutes);
+    word_ = stateWord();
+    emitOff(rep);
+    return rep.minutes;
+}
+
+// "#evt <minute> aus dauer=<min> haeufchen=<new heaps> wach=<0|1> betreuung_ende=<0|1>" and, if it changed, the state word.
+void Console::emitOff(const game::OffReport& rep) {
+    if (!evt_) return;
+    w_.str("#evt ").i32(pet_.minute()).str(" aus").key("dauer").i32(rep.minutes).key("haeufchen").i32(rep.poops);
+    w_.key("wach").i32(rep.woke ? 1 : 0).key("betreuung_ende").i32(rep.daycareEnded ? 1 : 0).end();
+    if (!wordValid_ || word_ != wordSent_) {
+        w_.str("#evt ").i32(pet_.minute()).str(" zustand ").hex(word_).end();
+        wordSent_ = word_;
+        wordValid_ = true;
+    }
+}
+
+void Console::save(SaveData& out, uint32_t flags, uint32_t stamp) const {
+    out.magic = kSaveMagic;
+    out.version = kSaveVersion;
+    out.flags = flags;
+    out.stamp = stamp;
+    out.seed = seed_;
+    out.clock = static_cast<uint32_t>(clock_);
+    out.level = static_cast<uint32_t>(level_);
+    out.rngState = rng_.state();
+    out.lifeCount = lifeCount_;
+    out.started = started_ ? 1u : 0u;
+    out.word = word_;
+    out.wordSent = wordSent_;
+    out.wordValid = wordValid_ ? 1u : 0u;
+    pet_.snapshot(out.pet);
+    out.checksum = saveChecksum(out);
+}
+
+SaveStatus Console::restore(const SaveData& in) {
+    if (in.magic != kSaveMagic) return SaveStatus::BadMagic;
+    if (in.version != kSaveVersion) return SaveStatus::BadVersion;
+    if (in.checksum != saveChecksum(in)) return SaveStatus::BadChecksum;
+    if (in.started > 1 || in.wordValid > 1 || in.level > static_cast<uint32_t>(game::kLevelEasy) ||
+        !game::validLevel(static_cast<int>(in.level)) ||
+        in.clock >= static_cast<uint32_t>(game::kMinPerDay)) {
+        return SaveStatus::Invalid;
+    }
+    // the rules come from the balancing and the saved level; the pet attaches to them (and takes the old ones back on failure)
+    const int oldLevel = level_;
+    bal_.schwierigkeit.stufe = static_cast<double>(in.level);
+    game::compile(bal_, rules_);
+    if (!pet_.restore(in.pet, rules_, rng_)) {
+        bal_.schwierigkeit.stufe = oldLevel;
+        game::compile(bal_, rules_);
+        return SaveStatus::Invalid;
+    }
+    seed_ = in.seed;
+    clock_ = static_cast<int32_t>(in.clock);
+    level_ = static_cast<int>(in.level);
+    rng_.seed(in.rngState);
+    lifeCount_ = in.lifeCount;
+    started_ = in.started == 1;
+    word_ = in.word;
+    wordSent_ = in.wordSent;
+    wordValid_ = in.wordValid == 1;
+    return SaveStatus::Ok;
 }
 
 void Console::runMinutes(const RunOpts& o) {
@@ -854,7 +964,7 @@ bool Console::value(const char* name, Writer& w) {
         return true;
     }
     if (eq(name, "schwierigkeit")) {
-        w.str(name).ch('=').str(kLevelNames[level_]);
+        w.str(name).ch('=').str(levelName(level_));
         return true;
     }
     if (eq(name, "start")) {
@@ -877,7 +987,7 @@ bool Console::value(const char* name, Writer& w) {
     } else if (eq(name, "tag")) {
         w.i32(p.minute() >= 0 ? p.info().day : 0);
     } else if (eq(name, "uhr")) {
-        w.clock(p.minute() >= 0 ? p.info().mod : clock_);
+        w.clock(p.minute() >= 0 ? p.info().mod : clock_ + p.clockOffset());
     } else if (eq(name, "stufe")) {
         w.i32(p.stage());
     } else if (eq(name, "modus")) {
@@ -1012,7 +1122,7 @@ void Console::cmdSet(int argc, char** argv) {
     const Host::SetResult r = host_ ? host_->setParam(name, text, msg, sizeof msg) : Host::kSetUnknown;
     if (r == Host::kSetOk) {
         const double st = bal_.schwierigkeit.stufe;
-        if (st >= 0 && st < game::kLevelCount) level_ = static_cast<int>(st);
+        if (st >= 0 && st < game::kLevelEasy + 1 && game::validLevel(static_cast<int>(st))) level_ = static_cast<int>(st);
         bal_.schwierigkeit.stufe = level_;
         game::compile(bal_, rules_);
         w_.str("> ok ").str(name).ch('=').str(text).end();
@@ -1143,6 +1253,7 @@ ActResult Console::act(Action action, double skill, int index) {
             if (!p.canLightOn()) return deny(Refusal::LightAlreadyOn);
             break;
         case Action::DaycareIn:
+            if (rules_.easy) return deny(Refusal::NoDaycare);
             if (p.mode() == game::kDaycare) return deny(Refusal::AlreadyInDaycare);
             break;
         case Action::DaycareOut:
@@ -1206,13 +1317,17 @@ void Console::cmdTime(int argc, char** argv) {
         if (!needLife("time")) return;
         const game::Pet& p = pet_;
         w_.str("> ok").key("min").i32(p.minute()).key("tag").i32(p.minute() >= 0 ? p.info().day : 0);
-        w_.key("uhr").clock(p.minute() >= 0 ? p.info().mod : clock_).end();
+        w_.key("uhr").clock(p.minute() >= 0 ? p.info().mod : clock_ + p.clockOffset()).end();
         return;
     }
     const char* sub = argv[1];
     const bool run = eq(sub, "run"), warp = eq(sub, "warp");
+    if (eq(sub, "off")) {
+        cmdTimeOff(argc, argv);
+        return;
+    }
     if (!run && !warp) {
-        if (!(host_ && host_->command(argc, argv, *this))) replyErr("time", "Unterbefehl unbekannt bzw. nicht verfuegbar (run, warp)");
+        if (!(host_ && host_->command(argc, argv, *this))) replyErr("time", "Unterbefehl unbekannt bzw. nicht verfuegbar (run, warp, off)");
         return;
     }
     if (!needLife("time")) return;
@@ -1292,6 +1407,24 @@ void Console::cmdTime(int argc, char** argv) {
         return;
     }
     runMinutes(o);
+}
+
+// time off <dauer>: the device was off for that long (Console::catchUp(minutes, false)); reply like time run with stop=aus.
+void Console::cmdTimeOff(int argc, char** argv) {
+    int32_t d = 0;
+    if (argc != 3 || !parseDuration(argv[2], d) || d < 1) {
+        replyErr("time", "time off <dauer> (90, 90m, 2h, 3d; mindestens 1 Minute)");
+        return;
+    }
+    if (!needLife("time")) return;
+    if (!pet_.alive()) {
+        replyErr("time", pet_.dead() ? "Tier ist tot" : "Leben zu Ende (Engel)");
+        return;
+    }
+    const int32_t ran = catchUp(d, false);
+    w_.str("> ok").key("stop").str("aus").key("lief").i32(ran);
+    status(w_);
+    w_.end();
 }
 
 void Console::cmdEvt(int argc, char** argv) {

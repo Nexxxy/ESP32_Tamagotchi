@@ -43,6 +43,12 @@ schwierigkeit:
     hp_verlust: 85  # HP-Verlust [%], 50–300 in 5er-Schritten
     krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
 
+  # --- Stufe Leicht: HP-Sicherung (Faktoren wie Normal; gilt nur im Spiel, nicht in der Simulation) ---
+  leicht:
+    hp_boden: 10          # HP-Boden [HP], 1–50 in 1er-Schritten
+    tage_ohne_pflege: 2   # Tage ohne Pflege [Tage], 1–14 in 1er-Schritten
+    werte_unter: 10       # Werte höchstens [Pkt.], 0–50 in 1er-Schritten
+
 # === Tagesabschnitte ===
 # Tagesablauf des Kindes; gilt für alle Profile und die Auswertung. Die
 # Grenzen sind aufsteigend. Nacht = vor „Morgen ab“ und ab „Nacht ab“.

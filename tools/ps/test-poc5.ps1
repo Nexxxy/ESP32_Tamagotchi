@@ -6,7 +6,7 @@
     the PC simulator.
 
 .DESCRIPTION
-    Drives the running firmware through the serial commands (">M", ">R", ">L", ">L+R 5s" of src/commands.cpp for the buttons, "time
+    Drives the running firmware through the serial commands (">M", ">R", ">L", ">L+R 6s", ">M 6s" of src/commands.cpp for the buttons, "time
     warp", "time run", "set", "get", "act" of the game console of src/core/console) and checks the answers in the log, only through
     the debugMonitor (tools\ps\dbgmon.ps1). The script itself does not open a COM port. It SENDS to the board (send, mark): run it
     yourself, with the debugMonitor running and the board of this project attached (board: own). The test takes about 8 minutes
@@ -31,7 +31,7 @@
       1  "wake" first, then reboot (skipped with -NoReboot); the owl from the egg selection (>R, >R, >M), "time speed 0"
       2  the owl hatches (CAT_... is OWL_...), the meal through the food menu (M on Feed opens it on the meal, M feeds): the walk to
          the Kitchen, PET_EATING 5 s from the arrival; the owl dies (no care: "time warp 600" stops at the death), L+R held
-         ("ui: L+R 5s -> EGG_CAT (reset)" starts the egg selection again)
+         (L+R 6 s: "ui: reset confirm", then M 6 s: "ui: M 6s -> EGG_CAT (reset)" starts the egg selection again)
       3  the dog (>L, >L, >M): hatching, the bone through the food menu, death, L+R held
       4  the cat (>M): the hand-over in the egg is refused (cross); hatching; the food menu (opens on the meal, Back leads to the
          action menu on Feed) and the action menu with seven entries; the meal of the cat
@@ -77,7 +77,7 @@
     Exit code: 0 = PASS, 1 = FAIL (a step failed), 2 = monitor not reachable or board not own/connected.
 
 .PARAMETER NoReboot
-    Skip the reboot (step 1). The firmware must show the egg selection EGG_CAT (no pet) then, else abort.
+    Skip the clean start (step 1: "save erase" and a reset of the board). The firmware must show the egg selection EGG_CAT (no pet) then, else abort.
 
 .PARAMETER BootTimeoutS
     Seconds to wait for the start line after the reboot (the first time sync may block). Default 20.
@@ -237,6 +237,16 @@ function Send-Board {
     $id = Get-Prop $line 'id'
     if ($null -eq $id) { throw 'send: answer without line id' }
     $script:Cursor = [int64]$id
+}
+
+# Resets the board (dbgmon reset: an RTS pulse; the firmware saves nothing then). The mark is the cursor, the waits that follow start after it.
+function Reset-Board {
+    if ($TraceFile -ne '') { Add-Content -LiteralPath $TraceFile -Value 'S <dbgmon reset>' }
+    if ($script:Dry) { return }
+    $script:BoardTouched = $true
+    $script:Cursor = Add-Mark 'test poc5: dbgmon reset'
+    $r = Invoke-Dbg @('reset')
+    if ($r.Code -ne 0) { throw ('reset: {0}' -f (Format-Failure $r)) }
 }
 
 # Waits for the first line after the cursor whose text matches Pattern (regex); moves the cursor to it.
@@ -515,7 +525,7 @@ function Test-IgnoredKey {
         if ($replies.Count -lt 2) { throw ('the two presses: {0} replies "> ok" after the first one, expected 2' -f $replies.Count) }
     }
     Start-Sleep -Milliseconds 400
-    Assert-NoLineAfter ('button {0} during a result picture or the walk through the door' -f $Key) $ignored '^ui: .* -> '   # a change of the screen
+    Assert-NoLineAfter ('button {0} during a result picture or the walk through the door' -f $Key) $ignored '^ui: (?!result end ).* -> '   # a change of the screen caused by the press (the end of the result picture by its own time is none)
 }
 
 # The walk of the pet through the door is over (the alive line says in_transit=0): the buttons work again. Screen: the screen name of
@@ -525,12 +535,15 @@ function Wait-DoorWalkEnd {
     Wait-Line ('^alive #\d+ screen={0} .* in_transit=0 .* daycare={1}( |$)' -f $Screen, $Daycare) ($WalkTimeoutS + 3) | Out-Null
 }
 
-# The L+R grip of 5 s ("ui: L+R 5s -> EGG_CAT (reset)": the end of a life, the egg selection again). The reply "> ok" comes at
-# once, the line of the screen after the 5 s of the grip.
+# The reset: L+R held 6 s asks ("ui: reset confirm"), then M held 6 s within 10 s resets ("ui: M 6s -> EGG_CAT (reset)": the egg
+# selection again). The reply "> ok" of each grip comes at once, the log line after its 6 s.
 function Send-Reset {
-    Send-Board '>L+R 5s'
+    Send-Board '>L+R 6s'
     Wait-Line '^> ok$' $StepTimeoutS | Out-Null
-    Wait-Line (Get-ExactRegex 'ui: L+R 5s -> EGG_CAT (reset)') 12 | Out-Null
+    Wait-Line (Get-ExactRegex 'ui: reset confirm') 12 | Out-Null
+    Send-Board '>M 6s'
+    Wait-Line '^> ok$' $StepTimeoutS | Out-Null
+    Wait-Line (Get-ExactRegex 'ui: M 6s -> EGG_CAT (reset)') 12 | Out-Null
     if (-not $script:Dry) { Start-Sleep -Milliseconds 500 }
 }
 
@@ -832,8 +845,14 @@ try {
             Wait-Line '^alive #\d+ .*screen=EGG_CAT pet=-( |$)' 4 | Out-Null
         }
     } else {
-        Invoke-Step 'start: reboot, "game: PoC <n> started, screen=EGG_CAT ..."' {
-            Send-Board 'reboot'
+        # PoC 6: the life of an earlier run would be loaded by a "reboot" (it saves the running life first): erase the save data, reset
+        # the board by dbgmon instead; the grade must be Normal (the ring of test-poc6 leaves it so; a life on Easy would not match the replay)
+        Invoke-Step 'start: "save erase", reset of the board, "game: load none", "game: PoC <n> started, screen=EGG_CAT ..."' {
+            Send-Board 'save erase'
+            Wait-Line '^> ok save erase$' $StepTimeoutS | Out-Null
+            Reset-Board
+            Wait-Line '^game: level=0 \((default|stored)\)$' $BootTimeoutS | Out-Null
+            Wait-Line '^game: load none$' $BootTimeoutS | Out-Null
             Wait-Line '^game: PoC \d+ started, screen=EGG_CAT idle=\d+ s speed=1 start=\S+ seed=\S+$' $BootTimeoutS | Out-Null
         }
     }

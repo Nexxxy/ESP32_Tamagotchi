@@ -12,7 +12,9 @@
 //
 // Other pictures (after the three species blocks; not tied to a species): the stat icons of the
 // status view (ICON_STAT_*), the sick symbol (ICON_SICK), the entries of the action menu
-// (MENU_PLAY .. MENU_BACK) and the pictures of the other menus (MENU_FOOD_*, MENU_CONFIRM_*, MENU_LOCK_DOT).
+// (MENU_PLAY .. MENU_BACK) and the pictures of the other menus (MENU_FOOD_*, MENU_CONFIRM_*, MENU_LOCK_DOT), at the very end the four
+// difficulty symbols (DIFF_EASY .. DIFF_ULTRA: big in the difficulty ring, small in the corner of the egg selection and the status view;
+// placeholders in visu.cpp until the graphics developer delivers them).
 // They have the kinds Icon and Menu; isPetImage() tells them from the pet pictures.
 //
 // The enum and the name table are generated from one X-macro list (VISU_IMAGE_LIST), so the
@@ -40,11 +42,13 @@ namespace visu {
     X(ART##_GHOST) X(ART##_ANGEL)
 
 // The pictures that are no pet pictures: icons first, then the action menu entries (in menu order), then the pictures of the food menu (meal
-// by species, cake), the day care question and the lock code (their "back" is MENU_BACK).
+// by species, cake), the day care question and the lock code (their "back" is MENU_BACK), the difficulty symbols (the ring's "back" is
+// MENU_BACK as well).
 #define VISU_IMAGE_OTHER(X)                                                                                                \
     X(ICON_STAT_HP) X(ICON_STAT_SATIETY) X(ICON_STAT_FITNESS) X(ICON_STAT_FUN) X(ICON_SICK)                                \
     X(MENU_PLAY) X(MENU_FEED) X(MENU_CLEAN) X(MENU_BATH) X(MENU_MEDICINE) X(MENU_DAYCARE) X(MENU_BACK)          \
-    X(MENU_FOOD_FISH) X(MENU_FOOD_FISH_OWL) X(MENU_FOOD_BONE) X(MENU_FOOD_CAKE) X(MENU_CONFIRM_NO) X(MENU_CONFIRM_YES) X(MENU_LOCK_DOT)
+    X(MENU_FOOD_FISH) X(MENU_FOOD_FISH_OWL) X(MENU_FOOD_BONE) X(MENU_FOOD_CAKE) X(MENU_CONFIRM_NO) X(MENU_CONFIRM_YES) X(MENU_LOCK_DOT) \
+    X(DIFF_EASY) X(DIFF_NORMAL) X(DIFF_HARD) X(DIFF_ULTRA)
 
 #define VISU_IMAGE_LIST(X) VISU_IMAGE_SPECIES(X, CAT) VISU_IMAGE_SPECIES(X, DOG) VISU_IMAGE_SPECIES(X, OWL) VISU_IMAGE_OTHER(X)
 
@@ -69,6 +73,7 @@ constexpr uint16_t kPetImageCount = kImageSpeciesCount * kImagesPerSpecies;     
 constexpr uint16_t kImageCount = static_cast<uint16_t>(ImageId::Count);             // all pictures, pet and others
 constexpr uint8_t kMenuImageCount = 7;                                              // MENU_PLAY .. MENU_BACK
 constexpr uint8_t kSubMenuImageCount = 7;                                           // MENU_FOOD_FISH .. MENU_LOCK_DOT
+constexpr uint8_t kDiffImageCount = 4;                                              // DIFF_EASY .. DIFF_ULTRA (the last four pictures)
 
 // ---- Composing ------------------------------------------------------------------------------
 

@@ -6,7 +6,7 @@
 
 .DESCRIPTION
     Drives the running firmware through the serial commands (the game console of src/core/console, the firmware commands of
-    src/commands.h, ">R", ">M", ">L+R 5s", "time speed", "wake") and checks the answers in the log, only through the
+    src/commands.h, ">R", ">M", ">L+R 6s", ">M 6s", "time speed", "wake") and checks the answers in the log, only through the
     debugMonitor (tools\ps\dbgmon.ps1). The script itself does not open a COM port. It SENDS to the board (send, mark): run it
     yourself, with the debugMonitor running and the board of this project attached (board: own). The test takes about 3 minutes.
 
@@ -17,7 +17,8 @@
     Steps (each prints OK or FEHLER with its duration):
       0  handshake (monitor reachable, board own and connected), mark "test poc3 start"
       1  "wake" first (the board may be in light sleep and loses the first characters of a line: "> ok wake" or "power: wake
-         after .. s (uart)"), then reboot (skipped with -NoReboot) -> "game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>"
+         after .. s (uart)"), then "save erase" and a reset of the board by dbgmon (skipped with -NoReboot; the grade must be
+         Normal) -> "game: level=0 (default|stored)", "game: load none", "game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>"
       2  eggs once round (>R x3), >M -> "ui: M -> ROOM pet=CAT_EGG" and "game: life start species=cat seed=1 clock=10:00 speed=1"
       3  "time speed 0" (the game stands still), "time speed" shows it, a bad value is an error, an unknown command gets
          "> err command: unbekannt (<n> Zeichen)" without an echo, "help" ends with the firmware lines
@@ -39,8 +40,8 @@
          bit for bit, the last reply of the simulator fed with "fmt exakt", the recorded commands, "time warp <M - minute>"
          and "get". The real-time minutes (factor 60/12) and the catch-up use the same core step as "time warp", so the core
          state must be identical. M must be greater than the recorded minute, else the real-time path did not run.
-      8  ending: "time warp 7d" without care -> "game: pet=CAT_GHOST (PET_DEAD_GHOST)"; >L+R 5s -> "ui: L+R 5s -> EGG_CAT (reset)"
-         5 s after the command; eggs once round
+      8  ending: "time warp 7d" without care -> "game: pet=CAT_GHOST (PET_DEAD_GHOST)"; >L+R 6s -> "ui: reset confirm"; >M 6s -> "ui: M 6s -> EGG_CAT (reset)"
+         6 s after the command; eggs once round
       8b "time speed 1" -> "game: speed=1", "> ok speed=1": the board is left at factor 1 (not at 12). If a run aborts after
          a "time speed <n>", the script sends "time speed 1" best effort at the end (after "wake"; never hides the error)
       9  no warn/error lines of the board since the start mark (the "> err" replies are info lines)
@@ -56,7 +57,7 @@
     Exit code: 0 = PASS, 1 = FAIL (a step failed), 2 = monitor not reachable or board not own/connected.
 
 .PARAMETER NoReboot
-    Skip the reboot (step 1). The firmware must show the egg selection EGG_CAT (no pet) then, else abort. The idle time, the
+    Skip "save erase" and the reset of the board (step 1). The firmware must show the egg selection EGG_CAT (no pet) then, else abort. The idle time, the
     start time and the seed are not in the log then: they are taken from -IdleS, -ExpectClock and -ExpectSeed.
 
 .PARAMETER IdleS
@@ -72,7 +73,7 @@
     Seconds the device stays asleep before the wake (step 7). Default 30.
 
 .PARAMETER BootTimeoutS
-    Seconds to wait for the start line after the reboot (the first time sync may block). Default 20.
+    Seconds to wait for the start lines after the reset of the board (the first time sync may block). Default 20.
 
 .PARAMETER StepTimeoutS
     Seconds to wait for the answer to a command. Default 3.
@@ -240,6 +241,14 @@ function Add-Mark {
     $id = Get-Prop $line 'id'
     if ($null -eq $id) { throw 'mark: answer without line id' }
     return [int64]$id
+}
+
+# Resets the board (dbgmon reset: an RTS pulse; the firmware saves nothing then). The mark is the cursor, the waits that follow start after it.
+function Reset-Board {
+    $script:BoardTouched = $true
+    $script:Cursor = Add-Mark 'test poc3: dbgmon reset'
+    $r = Invoke-Dbg @('reset')
+    if ($r.Code -ne 0) { throw ('reset: {0}' -f (Format-Failure $r)) }
 }
 
 # Sends text to the board; the next waits start after the line of the sent text.
@@ -581,8 +590,14 @@ try {
             Wait-Line '^alive #\d+ .*screen=EGG_CAT pet=-( |$)' 4 | Out-Null
         }
     } else {
-        Invoke-Step 'start: reboot, "game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>"' {
-            Send-Board 'reboot'
+        # PoC 6: a "reboot" saves the running life and the next boot loads it (no egg selection): erase the save data and reset the
+        # board by dbgmon instead; the grade must be Normal (as in test-poc4; a life on another grade would not match the simulator)
+        Invoke-Step 'start: "save erase", reset of the board, "game: load none", "game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>"' {
+            Send-Board 'save erase'
+            Wait-Line '^> ok save erase$' $StepTimeoutS | Out-Null
+            Reset-Board
+            Wait-Line '^game: level=0 \((default|stored)\)$' $BootTimeoutS | Out-Null
+            Wait-Line '^game: load none$' $BootTimeoutS | Out-Null
             $line = Wait-Line '^game: PoC 3 started, screen=EGG_CAT idle=\d+ s speed=1 start=\S+ seed=\S+$' $BootTimeoutS
             $m = [regex]::Match((Get-LineText $line), 'idle=(\d+) s speed=1 start=(\S+) seed=(\S+)$')
             $script:IdleS = [int]$m.Groups[1].Value
@@ -662,14 +677,14 @@ try {
         $baby = Wait-Line '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=39 clock=10:39$' 4
         Assert-Distance 'hatching picture' $hatch $baby 2100 $OverlayToleranceMs
     }
-    Invoke-Step 'hungry: satiety 10 + one minute -> CAT_BABY_HUNGRY; satiety 100 + one minute -> CAT_BABY_NORMAL' {
+    # The picture follows the current values (since PoC 4): a "set" shows the deficit at once, in the same minute; one minute later it stays.
+    Invoke-Step 'hungry: satiety 10 -> CAT_BABY_HUNGRY at once; satiety 100 -> CAT_BABY_NORMAL at once' {
         $r = Send-Command 'set satt 10'
         if ($r -cne '> ok satt=10') { throw ('set satt 10: {0}' -f $r) }
+        Wait-Line '^game: pet=CAT_BABY_HUNGRY \(PET_HUNGRY\) min=39 clock=10:39$' $StepTimeoutS | Out-Null
         Send-Command 'time warp 1' | Out-Null
-        Wait-Line '^game: pet=CAT_BABY_HUNGRY \(PET_HUNGRY\) min=40 clock=10:40$' $StepTimeoutS | Out-Null
         Send-Command 'set satt 100' | Out-Null
-        Send-Command 'time warp 1' | Out-Null
-        Wait-Line '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=41 clock=10:41$' $StepTimeoutS | Out-Null
+        Wait-Line '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=40 clock=10:40$' $StepTimeoutS | Out-Null
     }
     Invoke-Step 'night: start at 21:00, lamp off, 30 minutes -> "game: lamp=off", CAT_BABY_SLEEPING, "game: window -> night"' {
         Send-Command 'start seed=1 stufe=normal uhr=21:00' | Out-Null
@@ -788,11 +803,13 @@ try {
         Assert-Match 'time warp 7d' $r '^> ok stop=tod '
         Wait-Line '^game: pet=CAT_GHOST \(PET_DEAD_GHOST\) min=\d+ clock=\d\d:\d\d$' $StepTimeoutS | Out-Null
     }
-    Invoke-Step 'reset: >L+R 5s -> EGG_CAT (reset), 5 s after the command' {
-        Send-Board '>L+R 5s'
-        $cmdLine = Wait-Line (Get-ExactRegex 'command: hold L+R 5000 ms') $StepTimeoutS
-        $resetLine = Wait-Line (Get-ExactRegex 'ui: L+R 5s -> EGG_CAT (reset)') (5 + $StepTimeoutS)
-        Assert-Distance 'hold' $cmdLine $resetLine 5000 $IdleToleranceMs
+    Invoke-Step 'reset: >L+R 6s asks, >M 6s -> EGG_CAT (reset), 6 s after the command' {
+        Send-Board '>L+R 6s'
+        Wait-Line (Get-ExactRegex 'ui: reset confirm') (6 + $StepTimeoutS) | Out-Null
+        Send-Board '>M 6s'
+        $cmdLine = Wait-Line (Get-ExactRegex 'command: hold M 6000 ms') $StepTimeoutS
+        $resetLine = Wait-Line (Get-ExactRegex 'ui: M 6s -> EGG_CAT (reset)') (6 + $StepTimeoutS)
+        Assert-Distance 'hold' $cmdLine $resetLine 6000 $IdleToleranceMs
     }
     Invoke-Step 'eggs once round again (>R x3: DOG, OWL, CAT)' { Test-EggsRound }
 

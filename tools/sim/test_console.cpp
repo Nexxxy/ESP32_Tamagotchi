@@ -19,6 +19,7 @@
 #include "tools/sim/proto.h"
 #include "tools/sim/sim.h"
 #include "tools/sim/sim_console.h"
+#include "tools/sim/test_session.h"
 #include "tools/sim/test_util.h"
 
 namespace tama {
@@ -26,71 +27,7 @@ namespace test {
 
 namespace {
 
-// Konsole mit Konfiguration; send() liefert alle Ausgabezeilen eines Befehls.
-class Session {
-public:
-    Session() : host_(cfg_), con_(cfg_.bal, out_, &host_) {}
-
-    std::vector<std::string> send(const std::string& cmd) {
-        out_.text.clear();
-        con_.execute(cmd.c_str());
-        std::vector<std::string> lines;
-        size_t p = 0;
-        while (p < out_.text.size()) {
-            const size_t nl = out_.text.find('\n', p);
-            lines.push_back(out_.text.substr(p, nl - p));
-            p = nl + 1;
-        }
-        return lines;
-    }
-    // Letzte Zeile (Antwort) eines Befehls; prueft, dass es genau eine Antwortzeile gibt.
-    std::string reply(const std::string& cmd) {
-        const std::vector<std::string> lines = send(cmd);
-        int answers = 0;
-        for (const std::string& l : lines) answers += startsWith(l, "> ") ? 1 : 0;
-        check(answers == 1 && !lines.empty() && startsWith(lines.back(), "> "), "genau eine Antwort am Ende: " + cmd);
-        return lines.empty() ? std::string() : lines.back();
-    }
-    bool ok(const std::string& cmd) { return startsWith(reply(cmd), "> ok"); }
-    bool err(const std::string& cmd, const std::string& sub = "") {
-        const std::string r = reply(cmd);
-        return startsWith(r, "> err") && contains(r, sub);
-    }
-    console::Console& con() { return con_; }
-    const game::Pet& pet() const { return con_.pet(); }
-    // Everything written since the last send()/take(), and clears it (for calls that bypass execute()).
-    std::string take() {
-        std::string t;
-        t.swap(out_.text);
-        return t;
-    }
-
-private:
-    struct Sink : console::Output {
-        std::string text;
-        virtual ~Sink() = default;
-        void write(const char* d, size_t n) override { text.append(d, n); }
-    };
-    SimConfig cfg_;
-    sim::ConfigHost host_;
-    Sink out_;
-    console::Console con_;
-};
-
-std::string field(const std::string& line, const std::string& key) {
-    const std::string k = " " + key + "=";
-    const size_t p = line.find(k);
-    if (p == std::string::npos) return "";
-    const size_t s = p + k.size();
-    const size_t e = line.find(' ', s);
-    return line.substr(s, e == std::string::npos ? std::string::npos : e - s);
-}
-
-int32_t fieldInt(const std::string& line, const std::string& key) {
-    int32_t v = -999999;
-    console::parseI32(field(line, key).c_str(), v);
-    return v;
-}
+// Session, field(), fieldInt(): test_session.h
 
 void testNumbers() {
     struct D {
@@ -872,7 +809,7 @@ void testHostCalls() {
     B.con().setEvents(true);
     check(B.take().empty(), "begin and setEvents write nothing");
     check(B.con().started() && B.con().pet().minute() == -1, "begin: a life without a minute");
-    check(B.con().advance(300) == 300, "advance runs the minutes");
+    check(B.con().catchUp(300, true) == 300, "advance runs the minutes");
     const std::string evtB = B.take();
     check(evtB == evtA, "advance writes the same events as time run (and no reply line)");
     check(B.con().rngState() == A.con().rngState(), "same random state");
@@ -885,7 +822,7 @@ void testHostCalls() {
     // advance in pieces equals advance at once
     Session C;
     C.con().begin(9, 600);
-    for (int i = 0; i < 30; i++) C.con().advance(10);
+    for (int i = 0; i < 30; i++) C.con().catchUp(10, true);
     check(C.con().rngState() == B.con().rngState() && C.con().pet().hp == B.con().pet().hp, "10 x 10 minutes equals 300 minutes");
     // life count: commands and begin
     Session L;
@@ -908,18 +845,18 @@ void testHostCalls() {
     check(D.reply("get start") == "> ok start=23:00", "clock -60 -> 23:00");
     // no life, end of the life, events off
     Session E;
-    check(E.con().advance(10) == 0, "advance without a life runs nothing");
+    check(E.con().catchUp(10, true) == 0, "advance without a life runs nothing");
     E.con().begin(3, 600);
     E.take();
     E.con().setEvents(false);
-    check(E.con().advance(10) == 10 && E.take().empty(), "events off: no output");
-    check(E.con().advance(0) == 0 && E.con().advance(-5) == 0, "advance(0) and advance(<0) run nothing");
-    const int32_t ran = E.con().advance(60 * 1440);
+    check(E.con().catchUp(10, true) == 10 && E.take().empty(), "events off: no output");
+    check(E.con().catchUp(0, true) == 0 && E.con().catchUp(-5, true) == 0, "advance(0) and advance(<0) run nothing");
+    const int32_t ran = E.con().catchUp(60 * 1440, true);
     check(!E.con().pet().alive() && E.con().pet().dead() && ran > 0 && ran < 60 * 1440, "without care the pet dies before 60 days (ran " + std::to_string(ran) + ")");
-    check(E.con().advance(10) == 0, "advance after the end runs nothing");
+    check(E.con().catchUp(10, true) == 0, "advance after the end runs nothing");
     check(E.take().empty(), "still no output");
     E.con().begin(3, 600);
-    check(E.con().advance(5) == 5 && E.con().pet().alive(), "a new life runs again");
+    check(E.con().catchUp(5, true) == 5 && E.con().pet().alive(), "a new life runs again");
 }
 
 // Host hooks of the firmware: command() for what the console does not know, help() adds lines inside the help block.

@@ -16,6 +16,11 @@
 //   --run SEC          end after SEC seconds of simulated time
 //   --out DIR          folder for relative screenshot names (default _build/pcsim/shots)
 //   --state-dir DIR    folder of the emulated NVS (default _build/pcsim)
+//   --save FILE        file of the save data of the game (a relative name is relative to the workspace): the life is written to it at the
+//                      save points and found again by the next start with the same file ("game: load ok ..."); without the option the save
+//                      data live in memory only and a new start begins at the egg selection. The off time is the world time (--utc, else
+//                      the PC clock) of this start minus the one of the save: give a later --utc to simulate a pause, or use the console
+//                      command "time off <duration>"
 //   --no-console       do not read commands from stdin (window mode reads lines like ">R", ">L+R 5s", "time" from the console)
 // Keys in the window: P pause, . (period) single step of 50 ms while paused, F12 screenshot (--out folder).
 #include <windows.h>
@@ -48,6 +53,7 @@ struct Options {
     double runS = 0;
     std::string outDir = "_build/pcsim/shots";
     std::string stateDir;
+    std::string saveFile;
     bool noConsole = false;
 };
 
@@ -55,7 +61,8 @@ void usage() {
     std::fprintf(stderr,
                  "usage: tamasim [--scale N] [--speed X] [--utc \"YYYY-MM-DD HH:MM:SS\"] [--headless] [--script FILE]\n"
                  "               [--shot FILE [--shot-after SEC]]\n"
-                 "               [--run SEC] [--out DIR] [--state-dir DIR] [--no-console]\n"
+                 "               [--run SEC] [--out DIR] [--state-dir DIR] [--save FILE] [--no-console]\n"
+                 "  --save FILE: the game's save data (the life) are kept in that file; a new start with the same file goes on with the life\n"
                  "  window: keys Left/Down/Right or A/S/D = buttons L/M/R, P pause, . step, F12 screenshot; console lines act like the serial port\n"
                  "  headless: needs --script, --shot or --run (virtual time, no window)\n");
 }
@@ -128,6 +135,9 @@ bool parseArgs(int argc, char** argv, Options& o) {
         } else if (a == "--state-dir") {
             if ((v = next("--state-dir")) == nullptr) return false;
             o.stateDir = v;
+        } else if (a == "--save") {
+            if ((v = next("--save")) == nullptr) return false;
+            o.saveFile = v;
         } else {
             std::fprintf(stderr, "tamasim: unknown option %s\n", a.c_str());
             return false;
@@ -150,6 +160,7 @@ int main(int argc, char** argv) {
     }
     const std::string outDir = pchost::resolveOutputPath(o.outDir);
     if (!o.stateDir.empty()) pchost::setStateDir(pchost::resolveOutputPath(o.stateDir));
+    if (!o.saveFile.empty()) pchost::setSaveFile(pchost::resolveOutputPath(o.saveFile));
 
     pchost::initOutput();
     pchost::setHeadless(o.headless);

@@ -8,7 +8,11 @@ load("//src/core:core.bzl", "CORE_COPTS")
 
 cc_library(
     name = "game",
-    srcs = ["game.cpp"],
+    srcs = [
+        "game.cpp",
+        "off_time.cpp",
+        "snapshot.cpp",
+    ],
     hdrs = ["game.h"],
     copts = CORE_COPTS,
     visibility = ["//visibility:public"],

@@ -84,7 +84,7 @@
     Exit code: 0 = PASS, 1 = FAIL (a step failed), 2 = monitor not reachable or board not own/connected.
 
 .PARAMETER NoReboot
-    Skip the reboot (step 1). The firmware must show the egg selection EGG_CAT (no pet) then, else abort.
+    Skip the clean start (step 1: "save erase" and a reset of the board). The firmware must show the egg selection EGG_CAT (no pet) then, else abort.
 
 .PARAMETER BootTimeoutS
     Seconds to wait for the start line after the reboot (the first time sync may block). Default 20.
@@ -242,6 +242,16 @@ function Send-Board {
     $id = Get-Prop $line 'id'
     if ($null -eq $id) { throw 'send: answer without line id' }
     $script:Cursor = [int64]$id
+}
+
+# Resets the board (dbgmon reset: an RTS pulse; the firmware saves nothing then). The mark is the cursor, the waits that follow start after it.
+function Reset-Board {
+    if ($TraceFile -ne '') { Add-Content -LiteralPath $TraceFile -Value 'S <dbgmon reset>' }
+    if ($script:Dry) { return }
+    $script:BoardTouched = $true
+    $script:Cursor = Add-Mark 'test poc4: dbgmon reset'
+    $r = Invoke-Dbg @('reset')
+    if ($r.Code -ne 0) { throw ('reset: {0}' -f (Format-Failure $r)) }
 }
 
 # Waits for the first line after the cursor whose text matches Pattern (regex); moves the cursor to it.
@@ -500,7 +510,7 @@ function Test-IgnoredKey {
     if ($script:Hatched) { $script:LooksExpected++ }
     $ignored = Wait-Line (Get-ExactRegex ('ui: ' + $Key + ' ignored in RESULT')) $StepTimeoutS
     Start-Sleep -Milliseconds 400
-    Assert-NoLineAfter ('button {0} during a result picture' -f $Key) $ignored '^ui: .* -> '   # a change of the screen
+    Assert-NoLineAfter ('button {0} during a result picture' -f $Key) $ignored '^ui: (?!result end ).* -> '   # a change of the screen caused by the press (the end of the result picture by its own time is none; the waits of dbgmon take ~1 s)
 }
 
 # The number of "game: look" lines since the hatching equals the number of presses since then (every press is a look, also an
@@ -686,8 +696,14 @@ try {
             Wait-Line '^alive #\d+ .*screen=EGG_CAT pet=-( |$)' 4 | Out-Null
         }
     } else {
-        Invoke-Step 'start: reboot, "game: PoC <n> started, screen=EGG_CAT ..."' {
-            Send-Board 'reboot'
+        # PoC 6: the life of an earlier run would be loaded by a "reboot" (it saves the running life first): erase the save data, reset
+        # the board by dbgmon instead; the grade must be Normal (the ring of test-poc6 leaves it so; a life on Easy would not match the replay)
+        Invoke-Step 'start: "save erase", reset of the board, "game: load none", "game: PoC <n> started, screen=EGG_CAT ..."' {
+            Send-Board 'save erase'
+            Wait-Line '^> ok save erase$' $StepTimeoutS | Out-Null
+            Reset-Board
+            Wait-Line '^game: level=0 \((default|stored)\)$' $BootTimeoutS | Out-Null
+            Wait-Line '^game: load none$' $BootTimeoutS | Out-Null
             Wait-Line '^game: PoC \d+ started, screen=EGG_CAT idle=\d+ s speed=1 start=\S+ seed=\S+$' $BootTimeoutS | Out-Null
         }
     }

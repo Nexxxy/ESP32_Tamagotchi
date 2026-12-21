@@ -2,7 +2,7 @@
 # the night.
 #   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/poc5.txt [--out <folder for the screenshots>]
 # Scenes (day): the species (an owl and a dog from the egg selection: the meal of each species through the food menu; the cat later; a
-# console "start" keeps the species of the pet, a new species needs the egg selection after the end of a life: L+R held); in the egg: the
+# console "start" keeps the species of the pet, a new species needs the egg selection after the end of a life: the reset, L+R held 6 s, then M held 6 s); in the egg: the
 # hand-over is refused (cross); the food menu (opens on the meal, Back leads to the action menu on Feed) and the action menu ring with
 # seven entries; the meal of the cat; the cake (done in the Kitchen; refused: too weak and too full at once -> "cake_weak" (the weakness
 # counts first), only too full -> "full", only too weak -> "cake_weak"; it wakes a sleeping pet); the day care question (No -> back to the
@@ -60,15 +60,20 @@ expect log game: pet=OWL_BABY_EATING \(PET_EATING\) min=4 within 1s
 expect log game: current_room=kitchen within 1s
 expect log game: pet=OWL_BABY_NORMAL \(PET_NORMAL\) min=4 within 15s
 expect log alive \S+ screen=ROOM pet=OWL_BABY_NORMAL min=4 .*satt=[67]\d .*current_room=home shown_room=home in_transit=0 within 15s
-# no care: the owl dies (the game stops at the death), the egg selection comes with L+R held at the end of a life
+# no care: the owl dies (the game stops at the death), the egg selection comes with the reset: L+R held for 6 s asks, M held for 6 s resets
 cmd set hp 5
 cmd set satt 0
 cmd set hyg 0
 cmd set spass 0
 cmd time warp 600
 expect log game: pet=OWL_GHOST \(PET_DEAD_GHOST\) within 2s
-hold L+R 5.2s
-expect log ui: L\+R 5s -> EGG_CAT \(reset\) within 1s
+hold L+R 6.2s
+expect log ui: reset confirm within 1s
+expect log ui: L\+R 6s -> RESET_CONFIRM within 1s
+wait 500ms
+hold M 6.2s
+expect log ui: M 6s -> EGG_CAT \(reset\) within 1s
+expect log ui: reset done within 1s
 wait 500ms
 
 # --- the dog (egg selection: L, L from the cat): the bone through the food menu, then the end of the life ---
@@ -101,8 +106,11 @@ cmd set hyg 0
 cmd set spass 0
 cmd time warp 600
 expect log game: pet=DOG_GHOST \(PET_DEAD_GHOST\) within 2s
-hold L+R 5.2s
-expect log ui: L\+R 5s -> EGG_CAT \(reset\) within 1s
+hold L+R 6.2s
+expect log ui: reset confirm within 1s
+wait 500ms
+hold M 6.2s
+expect log ui: M 6s -> EGG_CAT \(reset\) within 1s
 wait 500ms
 
 # --- the cat; the egg after the first game minute: the hand-over is refused with the cross (like every action in the egg) ---

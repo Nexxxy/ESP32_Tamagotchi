@@ -65,8 +65,11 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // the light sleep, so in the sleep nothing but the buttons, the serial port and "timesync" wakes the device; awake,
 // run() waits for the next timer of ALL timers):
 //   "buttons"  (every buttons::kPollMs): a single press, counted when the button is released (not in a grip with a second
-//              button), becomes Event::L/M/R (in the order L, M, R); L+R held for
-//              kResetHoldMs (input::HoldDetector) becomes Event::HoldLR. Every press and every hold restarts "idle".
+//              button), becomes Event::L/M/R (in the order L, M, R); L+R held for kDifficultyHoldMs (input::HoldDetector) becomes
+//              Event::HoldLR (the difficulty ring), L+R held for kResetArmHoldMs Event::HoldLRLong (the reset question), M held for
+//              kResetConfirmHoldMs while the question is open Event::HoldM (the reset). Every press and every hold restarts "idle".
+//              The progress of the reset holds goes to visu from 1 s of holding on (updateResetProgress(), see "the reset" below).
+//   "resetask" one-shot, kResetConfirmWaitMs after the reset question was asked: Event::ResetTimeout (unless M is being held)
 //   "idle"     one-shot, kIdleTimeoutMs after the last press or serial line: Event::IdleTimeout -> screen DisplayOff
 //   "gameminute"  one-shot (src/gameplay), at the next whole game minute: advances the core, plans itself anew. Runs also
 //              in menu and status view; not in the sleep (the catch-up does it after the wake); none at speed 0
@@ -122,13 +125,40 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // The game time (src/gameplay) is real time x factor and runs on in light sleep (the esp_timer time does); the wake from the
 // sleep catches the core up (gameplay::catchUp()) before the wake event.
 //
+// Save data (PoC 6, src/gameplay.h): boot() loads a saved life after the time is known (gameplay::load(): the off time since the save
+// is caught up with the rules of the off time) and puts the machine on it (ui::Machine::restore(), then gameplay::resume()): the game
+// goes on in the room or the day care scene, without a saved life it starts at the egg selection. The app saves when the display goes
+// off (enterSleep()); the other save points are in src/gameplay.cpp. The reset erases the save data (the difficulty chosen last stays).
+//
+// Difficulty (PoC 6): the hidden ring (screen DifficultyMenu: egg selection on the owl egg, Hold L+R 5 s) takes over a grade with M; the app
+// writes it to the storage (gameplay::setChosenLevel(), log "ui: difficulty <easy|normal|hard|ultra>") and every life started with the buttons
+// gets it. visu shows the grade as a small symbol in the egg selection (the chosen grade) and the status view (the grade of the running life).
+// The grade Easy has no day care: the action menu has six entries (ui::Machine::setDaycareOffered()).
+//
+// Reset (PoC 6): in the room with a pet (alive or at its end) Hold L+R for 6 s asks "Reset?" (screen ResetConfirm), then M held for 6 s
+// within 10 s resets: the life and the save data are gone, the egg selection comes (the grade stays). Every press, the timeout (10 s without
+// a hold of M), the idle time (the display goes off) or letting go too early give it up, nothing happens. While the question is asked the idle
+// timer is not stopped (it is longer than the 10 s and restarts with every hold); visu shows the progress bar from the first second of every hold.
+// Log lines (info): "ui: reset hold" (L+R held for 1 s, the screen shows), "ui: reset confirm" (the question), "ui: reset done",
+// "ui: reset cancelled <released|blocked|timeout|button|idle|life|daycare>"; "ui: reset progress <phase> <percent>%" at debug level.
+//
+// Pending stage change (AF14): a hatching or an evolution of the core is kept by gameplay until the player can see it; the app starts
+// its animation (releaseEvolutionIfDue(): display on, the screen room, bright = lamp on or day by the game clock) after every change
+// that can make it due (settleArrival(), the hook changed(), the timer "alive" for the day). Without a display it starts at once.
+//
 // Display off: IdleTimeout -> screen DisplayOff -> "frame" and "idle" stop, display.sleep(), and run() sleeps in a loop
 // (power::lightSleep() until a waking timer is due). A wake by a button or the serial port: catch-up, the machine goes to
 // the room (Event::Wake), display.wake() (backlight stays off), whole picture again, "frame" and "idle" start, the first frame turns
 // the backlight on ("display: picture on after_wake_ms=<ms>"); the press that woke the device
 // does nothing else (buttons::swallowPress()). A wake by a timer runs the due timers and sleeps again.
 
-constexpr uint32_t kResetHoldMs = 5000;  // L+R held this long resets the pet (at its end)
+// The holds (all measured by input::HoldDetector from the debounced button state, see buttonsTick()):
+constexpr uint32_t kDifficultyHoldMs = 5000;     // L+R: opens the difficulty ring (egg selection on the owl egg)
+constexpr uint32_t kResetArmHoldMs = 6000;       // L+R: the reset question (room with a pet)
+constexpr uint32_t kResetConfirmHoldMs = 6000;   // M: the reset itself (in the question)
+constexpr uint32_t kResetConfirmWaitMs = 10000;  // the question waits this long for M to be held, then it is given up
+constexpr uint32_t kResetProgressFromMs = 1000;  // the progress of a hold shows from this long held on (a normal grip shows nothing)
+constexpr uint32_t kResetProgressStep = 5;       // the bar moves in steps of this many percent (every change marks a frame)
 constexpr uint32_t kIdleTimeoutMs = static_cast<uint32_t>(APP_IDLE_TIMEOUT_S) * 1000u;
 static_assert(sched::kNever == power::kNoTimer, "no timer is the same value for the scheduler and the sleep");
 
@@ -153,8 +183,17 @@ static_assert(kDayStartMin == 420 && kNightStartMin == 1080, "window limits chan
 
 pet::Pet g_pet;
 ui::Machine g_ui(g_pet);
-input::HoldDetector g_hold(buttons::mask(buttons::Button::L) | buttons::mask(buttons::Button::R), kResetHoldMs);
+constexpr uint8_t kMaskLR = buttons::mask(buttons::Button::L) | buttons::mask(buttons::Button::R);
+input::HoldDetector g_holdDifficulty(kMaskLR, kDifficultyHoldMs);
+input::HoldDetector g_holdResetArm(kMaskLR, kResetArmHoldMs);
+input::HoldDetector g_holdResetConfirm(buttons::mask(buttons::Button::M), kResetConfirmHoldMs);  // fed only while the question is open
 sched::Handle g_idleTimer = sched::kInvalidHandle;
+sched::Handle g_resetTimer = sched::kInvalidHandle;  // the question waits for M (one-shot kResetConfirmWaitMs)
+uint64_t g_resetAskedUs = 0;                         // esp_time of the question
+bool g_resetOverlay = false;                         // visu shows the reset screen while the machine is still in the room (L+R is held)
+visu::ResetPhase g_resetPhase = visu::ResetPhase::HoldLR;  // what visu was last told
+uint8_t g_resetPercent = 0;
+bool g_resetShown = false;                           // g_resetPhase / g_resetPercent were handed to visu since the screen was shown
 sched::Handle g_frameTimer = sched::kInvalidHandle;
 uint64_t g_sleepStartUs = 0;   // esp_time of the start of the sleep (display off)
 sched::Handle g_wakeCheckTimer = sched::kInvalidHandle;  // diagnostics: pin levels of the panel after the wake
@@ -254,12 +293,16 @@ void settleImage() {
     if (gameplay::waitingForImage() && !(framesRunning() && roomOnScreen())) gameplay::imageDone();
 }
 
+void releaseEvolutionIfDue();
+
 // A result waits for the pet to arrive in its room, which visu reports with its frames (frameTick()). Without frames (no display, display
 // off) or with the command "room" nothing walks: the pet counts as arrived at once, so a result cannot hang. Also hands over heaps that no
-// longer have to wait, and settles a hatching or an evolution that nothing can show (settleImage()). Call after every change of what is shown.
+// longer have to wait, starts a pending hatching or evolution when the player can see it (releaseEvolutionIfDue()) and settles one that
+// nothing can show (settleImage()). Call after every change of what is shown.
 void settleArrival() {
     if (gameplay::waitingForArrival() && (!framesRunning() || g_debugRoomSet)) gameplay::petArrived();
     flushPoo();
+    releaseEvolutionIfDue();
     settleImage();
 }
 
@@ -287,6 +330,19 @@ visu::Sky skyNow() {
 }
 
 const char* skyName(visu::Sky sky) { return sky == visu::Sky::Day ? "day" : "night"; }
+
+// A stage change that the game keeps (gameplay::evolutionPending(): hatching or evolution) starts its animation once the player can see
+// it: the display is on, the room is on the screen (the screen room, not a menu, a result or the day care scene) and it is bright (the
+// lamp is on, or it is day by the game clock). Without a display nothing can be seen: it starts at once (settleImage() ends it). A sleeping
+// pet does not matter: the animation runs, the pet is asleep again after it. Call after every change that can make it due.
+void releaseEvolutionIfDue() {
+    if (!gameplay::evolutionPending()) return;
+    if (g_visu.on) {
+        if (!framesRunning() || g_ui.screen() != ui::Screen::Room) return;
+        if (!gameplay::lampOn() && skyNow() != visu::Sky::Day) return;
+    }
+    gameplay::releaseEvolution();
+}
 
 // Checks the window and hands a change to visu (also logged).
 void updateSky() {
@@ -363,6 +419,48 @@ void showMenuOf(visu::Menu menu, uint8_t cursor) {
     Log::warn << "game: showMenu " << static_cast<unsigned>(menu) << " cursor " << static_cast<unsigned>(cursor) << " refused" << Log::endd;
 }
 
+// ui::Difficulty has the grades and the order of visu::Difficulty.
+visu::Difficulty toVisu(ui::Difficulty difficulty) {
+    switch (difficulty) {
+        case ui::Difficulty::Easy: return visu::Difficulty::Easy;
+        case ui::Difficulty::Normal: return visu::Difficulty::Normal;
+        case ui::Difficulty::Hard: return visu::Difficulty::Hard;
+        case ui::Difficulty::Ultra: return visu::Difficulty::Ultra;
+    }
+    return visu::Difficulty::Normal;
+}
+
+const char* resetPhaseName(visu::ResetPhase phase) {
+    switch (phase) {
+        case visu::ResetPhase::HoldLR: return "hold_lr";
+        case visu::ResetPhase::WaitM: return "wait_m";
+        case visu::ResetPhase::HoldM: return "hold_m";
+    }
+    return "?";
+}
+
+// Hands the progress of the reset to visu (the reset screen must be on): the bar moves in steps of kResetProgressStep percent and only
+// when phase or step change (every call marks a frame). force: hand it over again (the screen was shown anew).
+void pushResetProgress(visu::ResetPhase phase, uint32_t percent, bool force = false) {
+    if (percent > 100) percent = 100;
+    percent = percent / kResetProgressStep * kResetProgressStep;
+    if (!force && g_resetShown && phase == g_resetPhase && percent == g_resetPercent) return;
+    g_resetPhase = phase;
+    g_resetPercent = static_cast<uint8_t>(percent);
+    g_resetShown = true;
+    if (!g_visu.on) return;
+    visu::setResetProgress(phase, g_resetPercent);
+    kickFrame();
+    Log::debug << "ui: reset progress " << resetPhaseName(phase) << " " << static_cast<unsigned>(percent) << "%" << Log::endd;
+}
+
+// The reset screen of visu with what was last known (the question, or L+R held on in the room).
+void showResetView() {
+    if (!g_visu.on) return;
+    visu::showScreen(visu::Screen::Reset);
+    pushResetProgress(g_resetPhase, g_resetPercent, true);
+}
+
 // Hands the state of the machine to visu: the egg screen of the selected egg, the action menu entry, the food menu, the day care
 // question, the status view or the room with the picture of the pet in current_room (nothing while the display is off). In the menu
 // and the status view the room is not touched: a walk goes on there (visu advances it in every view). The food menu, the day care
@@ -379,15 +477,28 @@ void applyState() {
             const uint64_t c0 = platform::cpuUs();
             visu::setPet(toVisu(egg), seedOf(egg));
             logComputeTime("visu::setPet", c0);
+            visu::setDifficulty(toVisu(g_ui.difficulty()));  // the grade of the next life
             visu::showEgg(toVisu(egg), visu::EggPhase::Select);
             visu::showText(g_ui.screenName());
             return;
         }
+        case ui::Screen::DifficultyMenu:  // cursor: Easy 0, Normal 1, Hard 2, Ultra 3, Back 4
+            showMenuOf(visu::Menu::Difficulty, g_ui.difficultyCursor());
+            visu::showText(g_ui.screenName());
+            return;
+        case ui::Screen::ResetConfirm:  // the question: visu shows the progress (the bar), see updateResetProgress()
+            g_resetOverlay = false;
+            g_resetPhase = visu::ResetPhase::WaitM;  // the question starts with the whole time left
+            g_resetPercent = 100;
+            showResetView();
+            visu::showText(g_ui.screenName());
+            return;
         case ui::Screen::ActionMenu:
             visu::showActionMenu(ui::menuImage(g_ui.menuItem()));
             visu::showText(g_ui.screenName());
             return;
         case ui::Screen::Status:
+            visu::setDifficulty(toVisu(ui::difficultyOfLevel(gameplay::level())));  // the grade of the running life
             visu::showStatus(statusView());
             visu::showText(g_ui.screenName());
             return;
@@ -405,6 +516,12 @@ void applyState() {
             visu::showText(g_ui.screenName());
             return;
         case ui::Screen::Room:
+            if (g_resetOverlay) {  // L+R is held for the reset question: the reset screen stays over the room
+                showResetView();
+                return;
+            }
+            showRoomPicture();
+            return;
         case ui::Screen::Result:  // the result picture is the room with the pet in its result state and the symbol
             showRoomPicture();
             return;
@@ -423,6 +540,9 @@ const char* eventName(ui::Event event) {
         case ui::Event::M: return "M";
         case ui::Event::R: return "R";
         case ui::Event::HoldLR: return "L+R 5s";
+        case ui::Event::HoldLRLong: return "L+R 6s";
+        case ui::Event::HoldM: return "M 6s";
+        case ui::Event::ResetTimeout: return "reset timeout";
         case ui::Event::IdleTimeout: return "idle";
         case ui::Event::Wake: return "wake";
         case ui::Event::LifeStarted: return "life";  // fed by gameplay::Hooks when a console command started the life
@@ -474,9 +594,12 @@ void formatSeconds(char* out, size_t size, uint64_t ms) {
 // "ui: L -> DAYCARE code=1/3" (the complete code "code=3/3 pickup", the first wrong press "code=0/3 wrong").
 void logChange(ui::Event event, const ui::Result& result) {
     switch (event) {
-        case ui::Event::HoldLR:
+        case ui::Event::HoldM:
             Log::info << "ui: " << eventName(event) << " -> " << g_ui.screenName() << " (reset)" << Log::endd;
             break;
+        case ui::Event::HoldLR:
+        case ui::Event::HoldLRLong:
+        case ui::Event::ResetTimeout:
         case ui::Event::L:
         case ui::Event::M:
         case ui::Event::R:
@@ -613,6 +736,7 @@ void enterSleep() {
     gameplay::petArrived();
     settleImage();
     flushPoo();
+    gameplay::save("sleep");  // the game minutes stand still in the sleep (the catch-up after the wake runs them), so this is the last state
     Log::info << "power: sleep (idle " << APP_IDLE_TIMEOUT_S << " s)" << Log::endd;
     g_sleepStartUs = timeNowUs();
     g_display.sleep();
@@ -632,6 +756,94 @@ void leaveSleep() {
         g_display.backlightOnWhenSent();
     }
     armIdle();
+}
+
+// ---- the reset (L+R for 6 s, then M for 6 s) and the difficulty ----
+//
+// The progress of the holds is shown by the app, not by the machine: while L+R is held in the room (from kResetProgressFromMs on, a normal
+// grip shows nothing) visu shows the reset screen over the room with the phase HoldLR (g_resetOverlay, the machine stays in the room); when
+// the hold has run through the machine asks the question (screen ResetConfirm, phase WaitM: the bar is the time left of the
+// kResetConfirmWaitMs), and the hold of M shows phase HoldM. A hold that is let go before it has run through only takes the screen away. The
+// machine does not know the progress; it only gets the three events (HoldLRLong, HoldM, ResetTimeout) and the presses.
+
+// The action menu has no day care on the grade Easy: told to the machine when a life starts or is loaded (the level of the console's life).
+void syncDaycareOffer() { g_ui.setDaycareOffered(ui::difficultyOfLevel(gameplay::level()) != ui::Difficulty::Easy); }
+
+// The question waited kResetConfirmWaitMs for M. A hold of M that has begun is left to run through (its end is a press or the reset).
+void onResetTimeout(void*) {
+    g_resetTimer = sched::kInvalidHandle;  // one-shot
+    if (g_ui.screen() != ui::Screen::ResetConfirm) return;
+    if (g_holdResetConfirm.elapsedMs() > 0) {
+        Log::debug << "ui: reset timeout ignored (M is held)" << Log::endd;
+        return;
+    }
+    Log::info << "ui: reset cancelled timeout" << Log::endd;
+    handleEvent(ui::Event::ResetTimeout);
+}
+
+// The timer of the question runs exactly while the machine is in it.
+void syncResetTimer() {
+    const bool asked = g_ui.screen() == ui::Screen::ResetConfirm;
+    if (asked && g_resetTimer == sched::kInvalidHandle) {
+        g_resetAskedUs = timeNowUs();
+        sched::Options opt;
+        opt.name = "resetask";
+        opt.wakes = false;
+        g_resetTimer = g_sched.after(kResetConfirmWaitMs, &onResetTimeout, nullptr, opt);
+    } else if (!asked && g_resetTimer != sched::kInvalidHandle) {
+        g_sched.cancel(g_resetTimer);
+        g_resetTimer = sched::kInvalidHandle;
+    }
+}
+
+// Why the question was left (log line "ui: reset cancelled <reason>"; the timeout logs its own line in onResetTimeout()).
+const char* resetCancelReason(ui::Event event) {
+    switch (event) {
+        case ui::Event::L:
+        case ui::Event::M:
+        case ui::Event::R: return "button";
+        case ui::Event::IdleTimeout: return "idle";
+        case ui::Event::LifeStarted: return "life";
+        case ui::Event::DaycareStarted: return "daycare";
+        default: return nullptr;
+    }
+}
+
+// The progress of the holds (every buttons poll, after the detectors were updated and their events handled).
+void updateResetProgress() {
+    const ui::Screen screen = g_ui.screen();
+    if (screen == ui::Screen::ResetConfirm) {
+        const uint32_t heldM = g_holdResetConfirm.elapsedMs();
+        if (heldM >= kResetProgressFromMs) {
+            pushResetProgress(visu::ResetPhase::HoldM, heldM * 100 / kResetConfirmHoldMs);
+        } else {
+            const uint64_t waitedMs = (timeNowUs() - g_resetAskedUs) / 1000;
+            const uint64_t left = waitedMs >= kResetConfirmWaitMs ? 0 : 100 - waitedMs * 100 / kResetConfirmWaitMs;
+            pushResetProgress(visu::ResetPhase::WaitM, static_cast<uint32_t>(left));
+        }
+        return;
+    }
+    const uint32_t heldLR = g_holdResetArm.elapsedMs();
+    const bool arming = screen == ui::Screen::Room && g_ui.resetPossible() && g_visu.on && !doorWalkActive() && !g_holdResetArm.fired() &&
+                        heldLR >= kResetProgressFromMs;
+    if (arming) {
+        if (!g_resetOverlay) {
+            g_resetOverlay = true;
+            g_resetShown = false;
+            g_resetPhase = visu::ResetPhase::HoldLR;
+            g_resetPercent = static_cast<uint8_t>(heldLR * 100 / kResetArmHoldMs / kResetProgressStep * kResetProgressStep);
+            Log::info << "ui: reset hold" << Log::endd;
+            showResetView();
+        }
+        pushResetProgress(visu::ResetPhase::HoldLR, heldLR * 100 / kResetArmHoldMs);
+    } else if (g_resetOverlay) {  // let go too early, or something else took the room: the room comes back
+        g_resetOverlay = false;
+        Log::info << "ui: reset cancelled " << (heldLR == 0 ? "released" : "blocked") << Log::endd;
+        if (screen != ui::Screen::DisplayOff) {
+            showState();
+            settleArrival();
+        }
+    }
 }
 
 // A result picture is running (an action or the remaining time box): the machine goes to the result screen until it is over.
@@ -666,17 +878,33 @@ void handleEvent(ui::Event event, bool isPress) {
     }
     if (isPress) gameplay::look();
     // The pet walks through the door: the press is a look, but the machine does not get it (the lock code counts what can be seen).
-    const bool isButton = event == ui::Event::L || event == ui::Event::M || event == ui::Event::R || event == ui::Event::HoldLR;
+    const bool isButton = event == ui::Event::L || event == ui::Event::M || event == ui::Event::R || event == ui::Event::HoldLR ||
+                          event == ui::Event::HoldLRLong || event == ui::Event::HoldM;
     if (isPress && isButton && doorWalkActive()) {
         Log::debug << "ui: " << eventName(event) << " ignored (door walk)" << Log::endd;
         return;
     }
+    const ui::Screen before = g_ui.screen();
     const ui::Result result = g_ui.handle(event);
     if (!result.any()) {
         Log::debug << "ui: " << eventName(event) << " ignored in " << g_ui.screenName() << Log::endd;
         return;
     }
     logChange(event, result);
+    // The phases of the reset: the question, the reasons to give it up, the reset (its line is the one of logChange()).
+    if (before == ui::Screen::Room && g_ui.screen() == ui::Screen::ResetConfirm) {
+        Log::info << "ui: reset confirm" << Log::endd;
+    } else if (before == ui::Screen::ResetConfirm && g_ui.screen() != ui::Screen::ResetConfirm) {
+        if (event == ui::Event::HoldM) {
+            Log::info << "ui: reset done" << Log::endd;
+        } else if (const char* reason = resetCancelReason(event)) {
+            Log::info << "ui: reset cancelled " << reason << Log::endd;
+        }
+    }
+    if (result.difficultyChosen) {
+        Log::info << "ui: difficulty " << ui::difficultyName(g_ui.difficulty()) << Log::endd;
+        gameplay::setChosenLevel(ui::levelOf(g_ui.difficulty()));
+    }
     if (result.petChanged) {
         // The player took an egg: the game starts. A life started by a console command is already known to gameplay
         // (it is the one that fed the event).
@@ -685,7 +913,9 @@ void handleEvent(ui::Event event, bool isPress) {
         } else if (event != ui::Event::LifeStarted) {
             gameplay::startLife();
         }
+        syncDaycareOffer();  // the level of the new life (Easy: no day care in the menu)
     }
+    syncResetTimer();
     if (result.woke) leaveSleep();
     if (result.screenChanged && g_ui.screen() == ui::Screen::DisplayOff) enterSleep();
     // The action of the menu entry, of the food menu, of the day care question or of R; a result picture (eating, bath, medicine,
@@ -733,6 +963,7 @@ public:
             ((changes & gameplay::kStatus) != 0 && screen == ui::Screen::Status)) {
             showState();
         }
+        releaseEvolutionIfDue();  // a pending change may have become due (lamp on, a screen change reported by the game)
     }
 
     void resultEnded() override { handleEvent(ui::Event::ResultDone); }
@@ -779,7 +1010,21 @@ void buttonsTick(void*) {
             if ((pressed & buttons::mask(static_cast<buttons::Button>(i))) != 0) handleEvent(kEvents[i], true);
         }
     }
-    if (g_hold.update(buttons::held(), buttons::kPollMs)) handleEvent(ui::Event::HoldLR, true);
+    // The holds: L+R for 5 s (difficulty ring), L+R for 6 s (reset question), M for 6 s (the reset, only while the question is open, so an
+    // M that is held before the question does not count). All see the same debounced state, so a grip that goes through 5 s and 6 s gives
+    // both events in turn.
+    const uint8_t held = buttons::held();
+    const bool holdDifficulty = g_holdDifficulty.update(held, buttons::kPollMs);
+    const bool holdResetArm = g_holdResetArm.update(held, buttons::kPollMs);
+    const bool holdReset = g_holdResetConfirm.update(g_ui.screen() == ui::Screen::ResetConfirm ? held : 0, buttons::kPollMs);
+    if (holdDifficulty) handleEvent(ui::Event::HoldLR, true);
+    if (holdResetArm) handleEvent(ui::Event::HoldLRLong, true);
+    if (holdReset) {
+        // The hold of M ends with the release of M, which must not count as a press (it would pick the egg the reset leads to).
+        buttons::swallowPress();
+        handleEvent(ui::Event::HoldM, true);
+    }
+    updateResetProgress();
 }
 
 // Starts the game: binds visu to the display (if it is up) with lamp on, no heaps, looking right, the
@@ -791,8 +1036,9 @@ void gameStart() {
         g_food = visu::Food::Meal;  // visu starts with the meal
         g_shownImageValid = false;
         g_doorWalk = false;
-        visu::setLamp(true);
-        visu::setPoo(0);
+        visu::setLamp(gameplay::lampOn());  // a life loaded from the save data may be in the dark with heaps (no life: lamp on, no heaps)
+        const int heaps = gameplay::poopCount();
+        visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo));
         visu::setFacing(visu::Facing::Right);
         g_visu.sky = skyNow();
         visu::setSky(g_visu.sky, 0);
@@ -829,6 +1075,8 @@ const char* gameValues(char* out, size_t size) {
 // Once per second: one line with the alive counter, screen and pet picture, the values of the game (while a life runs), the
 // frame counters of the last second (then reset), the free heap and the time. Also checks the window (day or night).
 void aliveTick(void*) {
+    if (g_visu.on) updateSky();
+    releaseEvolutionIfDue();  // a pending change becomes due when the day comes (checked every second)
     const unsigned long heap = ul(platform::freeHeap());
     timekeeping::TimeText t;
     timekeeping::describe(t);
@@ -840,7 +1088,6 @@ void aliveTick(void*) {
                   << " daycare=" << (gameplay::inDaycare() ? 1 : 0) << Log::endd;
         return;
     }
-    updateSky();
     Log::info << "alive #" << g_aliveCount++ << " screen=" << g_ui.screenName() << " pet=" << petImageName() << game
               << " shown_room=" << gameplay::roomName(shownRoom()) << " in_transit=" << (shownInTransit() ? 1 : 0)
               << " frames=" << ul(g_visu.frames) << " max_frame_us=" << ul(g_visu.frameMaxUs)
@@ -919,6 +1166,15 @@ void boot() {
     bootDisplay();
     timekeeping::init(g_sched);  // first sync (may block, see timekeeping.h), then the timer "timesync" once a day
     gameplay::init(g_sched, g_pet, g_gameHooks);  // the game: console, game clock (before the first serial line)
+    g_ui.setDifficulty(ui::difficultyOfLevel(gameplay::chosenLevel()));  // the grade chosen last (the difficulty ring opens on it)
+    // A saved life goes on (the off time since the save is caught up with the rules of the off time): the machine starts in the room or the
+    // day care scene with the pet; without save data (or with rejected ones) the game starts at the egg selection. world_time is known here.
+    const gameplay::LoadResult saved = gameplay::load();
+    if (saved.status == gameplay::LoadStatus::Restored) {
+        g_ui.restore(saved.species, saved.inDaycare);
+        syncDaycareOffer();  // a life of the grade Easy has no day care, a life of another grade has
+        gameplay::resume();
+    }
     commands::init(g_sched);     // serial commands (timer "serial")
 
     // wakes = false: these timers do not wake the device from light sleep (only "timesync" does; the buttons and the

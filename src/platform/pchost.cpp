@@ -42,6 +42,7 @@ bool g_color = false;
 int g_resetReason = -1;
 bool g_headless = false;
 std::string g_stateDir;
+std::string g_saveFile;
 
 void ensureConsoleInit() {
     if (g_consoleInit) return;
@@ -305,6 +306,10 @@ std::string stateDir() {
 }
 
 void setStateDir(const std::string& dir) { g_stateDir = dir; }
+
+std::string saveFile() { return g_saveFile; }
+
+void setSaveFile(const std::string& path) { g_saveFile = path; }
 
 std::string resolveInputPath(const std::string& path) {
     if (isAbsolute(path) || exists(path)) return path;

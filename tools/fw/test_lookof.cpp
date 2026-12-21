@@ -514,6 +514,27 @@ void lookofCases() {
         check(pictures == 120, "3 species x 5 stages x 8 states = 120 living pictures, all present");
     });
 
+    runCase("lookOf: shownStage keeps the old stage of a pending stage change (hatching, evolution)", [] {
+        Life life;
+        check(life.toStage(1), "to stage 1");
+        // hatching pending: the core is in stage 1, the picture still shows the egg
+        expectLook(pet::lookOf(life.core, Overlay::None, 0), Stage::Egg, State::Egg, "stage 1, shown 0: the egg");
+        expectLook(pet::lookOf(life.core, Overlay::Hatching, 0), Stage::Egg, State::EggHatch, "the hatching overlay shows the hatching egg");
+        expectLook(pet::lookOf(life.core, Overlay::None, -1), Stage::Baby, State::Normal, "-1: the core's stage");
+        check(life.toStage(2), "to stage 2");
+        // evolution pending: the state is the core's, the stage the old one
+        expectLook(pet::lookOf(life.core, Overlay::None, 1), Stage::Baby, State::Normal, "stage 2, shown 1: a baby");
+        expectLook(pet::lookOf(life.core, Overlay::Eating, 1), Stage::Baby, State::Eating, "a result picture of the old stage");
+        expectLook(pet::lookOf(life.core, Overlay::Evolution, 2), Stage::Child, State::Evolution, "the animation of the released change");
+        // the endings always show the core's stage
+        check(life.toDay(2), "daytime");
+        life.core.hp = 0;
+        life.core.satt = 0;
+        life.core.tick();
+        check(life.core.dead(), "the pet died");
+        expectLook(pet::lookOf(life.core, Overlay::None, 1), Stage::Child, State::DeadGhost, "the ghost shows the core's stage");
+    });
+
     runCase("lookOf: the look of a running life always translates to a picture", [] {
         // a life without care, 3 days of game time per seed: whatever shows up must be a valid picture
         for (uint32_t seed : {1u, 2u, 3u}) {

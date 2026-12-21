@@ -238,6 +238,28 @@ void roomCommand(int argc, char** argv, Console& c) {
     c.replyOk(reply);
 }
 
+// "save now|erase": the save data of the game (src/gameplay.h). The reply says what happened.
+void saveCommand(int argc, char** argv, Console& c) {
+    constexpr const char* kUsage = "Aufruf save now | erase";
+    if (argc != 2) {
+        c.replyErr("save", kUsage);
+    } else if (cmdline::equals(argv[1], "now")) {
+        if (gameplay::save("command save")) {
+            c.replyOk("save now");
+        } else {
+            c.replyErr("save", "nichts gespeichert (kein Leben oder Speicherfehler)");
+        }
+    } else if (cmdline::equals(argv[1], "erase")) {
+        if (gameplay::eraseSave("command save")) {
+            c.replyOk("save erase");
+        } else {
+            c.replyErr("save", "Speicherfehler");
+        }
+    } else {
+        c.replyErr("save", kUsage);
+    }
+}
+
 // The firmware's part of the serial interface: what the game console does not know.
 class FirmwareHost : public tama::console::Host {
 public:
@@ -251,8 +273,11 @@ public:
             displayCommand(argc, argv, c);
         } else if (cmdline::equals(word, "room")) {
             roomCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "save")) {
+            saveCommand(argc, argv, c);
         } else if (cmdline::equals(word, "reboot")) {
             Log::info << "command: reboot (esp_restart)" << Log::endd;
+            gameplay::save("reboot");  // a controlled restart: the game goes on where it was (the power cut: only the save points count)
             c.replyOk("reboot");
             platform::serialFlush();
             platform::delayMs(50);
@@ -298,6 +323,7 @@ public:
         c.line("time speed [n]               Spielgeschwindigkeit 0-1440 (0 = Pause, 1 = Echtzeit), ohne n anzeigen (Firmware)");
         c.line("disp [bl 0|1|fill w|k|r|g|b|reinit|oe|spi]  Display-Diagnose: Pins/Register, Licht, Farbflaeche, Neuaufbau, Pads (Firmware)");
         c.line("room [playroom|kitchen|home|utility|bathroom|sickroom|auto]  Tier ins Zimmer schicken, auto = Spiel entscheidet (Firmware)");
+        c.line("save now | erase             Spielstand jetzt speichern | loeschen (das laufende Leben geht weiter) (Firmware)");
         c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
         c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");
     }

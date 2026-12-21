@@ -51,7 +51,13 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-_(keine offenen Bestellungen)_
+Zu PoC 6 (Entwurf `draft_poc6_spielstand_start`). Der Core baut bis zur Lieferung Platzhalter aus LUXEL-Elementen in `src/visu`, die die Lieferung ersetzt.
+
+- `[Bestellung]` **Grad-Symbole** `DIFF_EASY`, `DIFF_NORMAL`, `DIFF_HARD`, `DIFF_ULTRA` (Namen vorläufig, in `src/visu/image_id.h`), je in zwei Größen: groß als Ring-Icon wie die Menü-Icons (144 px), klein für die Ecke. Status: bestellt (2026-12-21).
+- `[Bestellung]` **Grad-Ring** über `visu::showMenu(Menu::Difficulty, cursor)`: ganzer Screen wie das Aktionsmenü, fünf Einträge (Cursor 0–4) Leicht, Normal, Schwer, Ultra, Zurück (`MENU_BACK`), Name darunter, „<“ und „>“ an den Seiten. Status: bestellt (2026-12-21).
+- `[Bestellung]` **Kleines Grad-Symbol rechts unten** in der Ei-Auswahl und in der Status-Ansicht, immer (auch Normal); Vorschlag `visu::setDifficulty(Difficulty)`, wirkt auf beide Screens. Status: bestellt (2026-12-21).
+- `[Bestellung]` **Reset-Bestätigung** über `visu::showScreen(Screen::Reset)` mit Fortschrittsbalken für beide Halte-Phasen (L+R 6 s, dann M 6 s; dazwischen bis 10 s Warten auf M); Vorschlag `visu::setResetProgress(phase, percent)`. Status: bestellt (2026-12-21).
+- Hinweis an den Grafik-Entwickler: `Screen::New` wird nicht gebraucht; ohne Spielstand startet das Spiel mit der Ei-Auswahl.
 
 ## Bugs
 
@@ -66,6 +72,10 @@ _(leer)_
 - `[Idee]` RTC RV-3028-C7 statt DS3231, falls auf lange Akkulaufzeit optimiert wird: rund 45 nA, 32-bit-UNIX-Zähler (Aus-Dauer ohne Datumsrechnung), aber nicht temperaturkompensiert; braucht eine zweite Treiber-Variante (`src/hal/rtc`), s. [[decisions]].
 
 - `[Idee]` Pflege-Simulator um einen Aus-Modus erweitern: Gerät stundenweise aus (z. B. über Nacht), nachgerechnet nach den Aus-Regeln mit Schonzeit-Raten für Nachtstunden ([[konzept_spiel_tag#Wenn das Gerät aus ist]]); prüft, ob Ausschalten nie bestraft und nie belohnt (`tools/html-helper/pflege_sim.html`, simuliert bisher „Gerät immer an“).
+
+- `[Idee]` Engel-Zähler mit Sternen im Nachtfenster: Zähler im NVS, überlebt den Reset; `visu::setSky(sky, stars)` gibt es schon (in PoC 6 bewusst nicht gebaut, Entwurf `draft_poc6_spielstand_start` AF13).
+- `[Idee]` Eigene Faktoren für die Stufe Leicht (Abbau, HP-Verlust) mit dem Balancing-Simulator prüfen; in PoC 6 rechnet Leicht mit den Faktoren von Normal (AG2).
+- `[Idee]` Neues Leben mit zufälligem Seed und Startuhrzeit aus world_time (`APP_GAME_SEED -1`, `APP_GAME_START_CLOCK -1`), damit die Spiel-Nacht zur echten Nacht passt; in PoC 6 bleiben Seed 1 und 10:00 (AF12).
 
 - `[Idee]` Aussehen je Tier aus Seed und Kleidung im Spiel nutzen: LUXEL erzeugt Tiere aus Art, Seed (DNA) und Outfit; offen ist, wie das Spiel Seed und Kleidung wählt (z. B. je Ei ein Seed, Kleidung als Belohnung), [[konzept_spiel_grafik]].
 

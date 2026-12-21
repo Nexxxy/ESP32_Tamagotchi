@@ -450,6 +450,9 @@ int main() {
     ruleCases();
     reglerCases();
     consoleCases();
+    saveCases();
+    offCases();
+    easyCases();
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;
     totals(passed, failed, cases, failedCases);

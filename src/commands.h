@@ -15,7 +15,10 @@
 //   room [<name>|auto]  debug: shows the pet in a room (playroom, kitchen, home, utility, bathroom, sickroom) instead of current_room of the
 //                 game, visu walks it there; "auto" gives the decision back to the game; without an argument it shows the state
 //                 ("> ok room=<name|auto> current_room=<room> shown=<room> in_transit=<0|1>")
-//   reboot        esp_restart() (software reset), for the proof of concept: does the system time survive?
+//   save now|erase  the save data of the game (src/gameplay.h): write the running life now, or delete the stored one (the life goes on,
+//                 the next boot starts at the egg selection); reply "> ok save now" / "> ok save erase"
+//   reboot        esp_restart() (software reset), for the proof of concept: does the system time survive? Saves the game first
+//                 ("game: save reboot"), so the time since the last save point is not counted as off time
 //   panic         deliberate abort() (panic reset), same purpose
 //   >L >M >R      press a button virtually (same path as the real buttons: buttons::poll() -> events -> ui::Machine)
 //   >L+R 5s       hold buttons virtually for n seconds (">M 6s", ">L+R" alone = 5 s; 0 < n <= 600, up to 3 decimals);

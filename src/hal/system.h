@@ -4,7 +4,7 @@
 //
 // NVS: init() initialises the flash storage once (the Arduino core already does it before setup(); then it only confirms,
 // and if the storage is broken it is erased and set up again, like the core does). Whoever opens an NVS namespace calls
-// nvsReady() first; the namespaces in use are "system" (this module: key "boot") and "wlan" (src/hal/wlan: "ssid", "pass").
+// nvsReady() first; the namespaces in use are "system" (this module: key "boot") and "wlan" (src/hal/wlan: "ssid", "pass") and "game" (src/hal/storage: "save", "level").
 #pragma once
 
 #include <cstdint>

@@ -96,6 +96,10 @@ bool headless();
 // "bz run") or the current folder. setStateDir() overrides it.
 std::string stateDir();
 void setStateDir(const std::string& dir);
+// The file for the game's save data (option --save, src/hal/pc/storage_pc.cpp): empty = none, the save data then stay in memory and are
+// gone when the simulator ends. The path is used as given (the caller resolves it).
+std::string saveFile();
+void setSaveFile(const std::string& path);
 // A path as typed on the command line: absolute stays, a relative one is looked up in the current folder first, then in the
 // workspace (the working folder of "bz run" is not the folder where the user typed the command).
 std::string resolveInputPath(const std::string& path);

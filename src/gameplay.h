@@ -15,7 +15,7 @@
 // Timers of this module (both one-shot, wakes = false, so only a waking timer or a wake source ends the light sleep):
 //   "gameminute"  at the next whole game minute of the game clock (not with speed 0, no life or after its end): advances the
 //                 core by the minutes that are due and shows the result; plans itself anew.
-//   "overlay"     right after a stage change (not while the pet is in day care) the hatching or evolution picture runs until visu says
+//   "overlay"     right after the release of a pending stage change (releaseEvolution()) the hatching or evolution picture runs until visu says
 //                 it is done (see "Hatching and evolution" below); the timer is only a guard of 10 s (a warning in the log). After an
 //                 action of the buttons (the result: feeding, cake, bathing, medicine, playing, cleaning, or a refusal, or the remaining
 //                 day care time box) kResultMs / kRefuseMs, but only from the moment the pet has
@@ -24,8 +24,8 @@
 //                 Hooks::resultEnded()); an action does not replace a running hatching or evolution (it takes effect, but shows no
 //                 result). A change of the day care mode (hand-over, return) ends a running result as well.
 //
-// Hatching and evolution: the picture ends when visu reports it finished (visu::petImageDone() after showing it), not after a fixed
-// time. waitingForImage() says one runs; the app calls imageDone() when visu says so, or at once when nothing can show it (no frames,
+// Hatching and evolution (after the release, see "Evolution pending"): the picture ends when visu reports it finished
+// (visu::petImageDone() after showing it), not after a fixed time. waitingForImage() says one runs; the app calls imageDone() when visu says so, or at once when nothing can show it (no frames,
 // display off, the room is not on the screen: menu, status, egg selection). Cake and feeding both use the overlay Eating: eatingCake()
 // tells the app which one runs (the cake in the bowl).
 //
@@ -43,7 +43,9 @@
 // step, "daycare=out" comes first. The remaining time box (showDaycareInfo()) is a result of its own (overlay DaycareInfo, kResultMs,
 // room Home); the day care ends it, too.
 //
-// Log lines (formats in src/gameplay.cpp): "game: life start ...", "game: pet=<picture> (<state>) min=.. clock=..",
+// Save data, loading at the boot and keeping a stage change until the player looks: see "save data" and "Evolution pending" below.
+//
+// Log lines (formats in src/gameplay.cpp): "game: life start ...","game: pet=<picture> (<state>) min=.. clock=..",
 // "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", "game: current_room=<room>" when current_room changes,
 // "game: arrived current_room=<room>" when the pet has arrived (rooms: playroom kitchen home utility bathroom sickroom),
 //   game: daycare=in by=buttons                       the pet went into day care / came back (by=buttons|console|max)
@@ -116,8 +118,82 @@ void execute(const char* line);
 // APP_GAME_SEED and APP_GAME_START_CLOCK, the clock starts. Logs "game: life start ...".
 void startLife();
 
-// The pet was reset (L+R at its end): the timers stop; the old console life stays untouched until the next life.
+// The pet was reset (L+R for 6 s, then M for 6 s, see src/app.cpp): the timers stop; the old console life stays untouched until the next
+// life. The save data are erased ("game: save erased (reset)"); the chosen level (below) stays.
 void stopLife();
+
+// ---- difficulty (PoC 6) ----
+//
+// The level that every life started with the buttons gets (startLife() makes the console use it): the one chosen last in the hidden difficulty
+// ring (ui::DifficultyMenu), in the storage (namespace "game", key "level", one byte, game::validLevel) so that it survives the reset and the
+// restart; without an entry (the first life) 0 = Normal. Read once in init(). A life loaded from the save data keeps its own level (the one
+// of the save data), a life started by a console command "start stufe=..." its own as well; neither changes the chosen level.
+// Levels: 0 Normal, 1 Schwer, 2 Ultra, tama::game::kLevelEasy (4) Leicht (ui::levelOf()).
+int chosenLevel();
+// Takes over a level as the chosen one and writes it down; false for an invalid level or when the write failed (the level counts for this
+// run anyway). Log line "game: level=<n> chosen" (a warning when the write fails).
+bool setChosenLevel(int level);
+// The level of the running life, without a life the chosen one (for the small symbol of the screens).
+int level();
+
+// ---- save data (PoC 6) ----
+//
+// The running life is kept in the storage (src/hal/storage.h, namespace "game", key "save": tama::console::SaveData with the time stamp
+// world_time UTC in seconds, 0 = unknown). Save points (log line "game: save <reason>" at debug level, a warning when it fails):
+//   "sleep"        before the light sleep (the app: save() when the display goes off)
+//   "act"          after every action of the buttons that took effect or woke the pet
+//   "command"      after the console commands act, set and time run|warp|off
+//   "life start"   a life begins (by the buttons, "life start (console)" by a console command start/reset)
+//   "stage"        every stage change of the core (also while the picture still waits, see "Evolution pending")
+//   "end"          the life is over (ghost, angel)
+//   "reboot"       the command reboot
+// Only the life is saved; the time speed is not (it is 1 after every boot), and neither are balancing values changed with "set".
+// The reset (stopLife()) erases the save data. The flags of SaveData::flags that belong to this module: bit 0 evolution pending, bits 4..6
+// the stage the picture shows while it is pending, bits 8..9 the species (pet::Species).
+
+// Writes the running life to the storage now. False without a life or when the write failed. reason: text for the log line.
+bool save(const char* reason);
+// Deletes the save data from the storage (the running life goes on). False when the storage failed.
+bool eraseSave(const char* reason);
+
+enum class LoadStatus : uint8_t {
+    None,      // no save data (or the storage does not work): the game starts at the egg selection
+    Restored,  // the life of the save data is loaded and the off time is caught up
+    Rejected   // save data of another format version, damaged or not valid: erased, a warning logged, the game starts at the egg selection
+};
+
+struct LoadResult {
+    LoadStatus status = LoadStatus::None;
+    pet::Species species = pet::Species::Cat;  // the species of the saved pet
+    bool inDaycare = false;                    // the pet is in day care (the app starts on the day care scene)
+    int32_t offMinutes = 0;                    // the off time that was caught up (whole minutes, 0 = none or unknown)
+};
+
+// Step 1 of the start with a saved life, once from the boot after init() and timekeeping::init() (world_time is known now): reads the
+// save data and restores the life of the console. Off time = world_time now minus the time stamp, in whole minutes of real time (the
+// time speed of the last run does not count); an unknown time (no world_time, time stamp 0) or a clock that went backwards counts as 0
+// with a warning. Then Console::catchUp(off, false) rules the off time (src/core/game). Log lines:
+//   game: load none                      no save data
+//   game: load ok off=120 min (run 120) species=cat level=0 stage=2 min=400 clock=16:52 [ended] [daycare]
+//   game: load rejected bad_version      (bad_magic, bad_checksum, invalid, size, flags, no_life): the save data are erased
+// With Restored the app puts the screen machine on the life (ui::Machine::restore(species, inDaycare)) and calls resume().
+LoadResult load();
+// Step 2: the pet model exists again (the machine has started it): the picture follows the core, the trackers and the game clock start
+// like after a life start (time speed 1), the minute timer is planned. Logs "game: resume ...".
+void resume();
+
+// ---- Evolution pending (AF14) ----
+//
+// A stage change of the core (hatching, evolution) is not shown at once: it is kept ("game: evolution pending stage=<n> shown=<old>") and
+// the picture stays on the old stage (the egg until the first hatching) while the rules of the core go on. The app calls
+// releaseEvolution() when the player can see it: the display is on, the room is on the screen and it is bright (lamp on, or day by the
+// game clock). The animation (overlay Hatching or Evolution, ends like before: imageDone()) then runs exactly once. The flag is in the
+// save data, so it survives a restart. A sleeping pet is not woken by it (it runs, the pet is asleep again after it). Not while the pet
+// is in day care (it comes out in the new stage after the pick-up, then the animation runs); dropped at the end of the life.
+bool evolutionPending();
+// Starts the pending animation ("game: evolution start (hatching|evolution) stage=<n>"). False (nothing done) when none is pending, the
+// pet is in day care or a result or the animation is running.
+bool releaseEvolution();
 
 // The device woke from light sleep: runs the game minutes that are due (time slept: elapsedMs, only for the log line)
 // and shows the result; before the wake event. Without a life it does nothing.

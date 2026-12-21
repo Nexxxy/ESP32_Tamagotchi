@@ -180,6 +180,73 @@ void inputCases() {
         check(h.update(L | R, 1000), "reset also re-arms a fired grip");
     });
 
+    runCase("hold: elapsedMs counts the time held for a progress display, fired() tells the grip is done", [] {
+        input::HoldDetector h(L | R, 6000);
+        check(h.elapsedMs() == 0 && h.holdMs() == 6000 && !h.fired(), "fresh: nothing held");
+        h.update(L | R, 500);
+        check(h.elapsedMs() == 500 && !h.fired(), "0.5 s held");
+        h.update(L | R, 1500);
+        check(h.elapsedMs() == 2000, "2 s held");
+        h.update(L, 10);
+        check(h.elapsedMs() == 0 && !h.fired(), "another button state: back to 0");
+        h.update(L | R, 5999);
+        check(h.elapsedMs() == 5999 && !h.fired(), "5.999 s: not done");
+        check(h.update(L | R, 1) && h.elapsedMs() == 6000 && h.fired(), "6 s: fires, saturated at the hold time");
+        h.update(L | R, 60000);
+        check(h.elapsedMs() == 6000 && h.fired(), "stays saturated and fired while held");
+        h.update(0, 10);
+        check(h.elapsedMs() == 0 && !h.fired(), "released: 0 again");
+        h.update(L | R, 1000);
+        h.reset();
+        check(h.elapsedMs() == 0, "reset: 0");
+        input::HoldDetector off(0, 100);
+        off.update(0, 500);
+        check(off.elapsedMs() == 0, "an empty mask never counts");
+    });
+
+    runCase("hold: M held 6 s with the swallow of the app gives no single press on release", [] {
+        // The reset: M held for 6 s fires the hold; the app swallows the grip, so releasing M (a single press of M, however long it was
+        // held) does not count as a press (it would pick the cat egg on the egg selection the reset leads to).
+        Pad p;
+        input::HoldDetector h(M, 6000);
+        p.run("000");
+        std::string singles;
+        int fired = 0;
+        auto feedStep = [&](uint8_t raw) {
+            const uint8_t s = p.step(raw);
+            if (s != 0) singles += static_cast<char>('0' + s);
+            const uint8_t held = p.d[1].pressed() ? M : 0;
+            if (h.update(held, 10)) {
+                ++fired;
+                p.sp.swallow();
+            }
+        };
+        for (int i = 0; i < 650; ++i) feedStep(M);  // 6.5 s: the hold fires at 6 s
+        for (int i = 0; i < 6; ++i) feedStep(0);
+        check(fired == 1, "the hold fires once");
+        check(singles.empty(), "the release after the hold is no single press");
+        for (int i = 0; i < 4; ++i) feedStep(M);
+        for (int i = 0; i < 4; ++i) feedStep(0);
+        check(singles == "2", "the next short press of M counts again");
+        // A release before the 6 s is a single press (the app cancels the question with it).
+        Pad q;
+        input::HoldDetector hq(M, 6000);
+        q.run("000");
+        std::string early;
+        for (int i = 0; i < 300; ++i) {
+            const uint8_t s = q.step(M);
+            hq.update(q.d[1].pressed() ? M : 0, 10);
+            if (s != 0) early += static_cast<char>('0' + s);
+        }
+        check(hq.elapsedMs() > 2900 && !hq.fired(), "3 s held: progress, not done");
+        for (int i = 0; i < 6; ++i) {
+            const uint8_t s = q.step(0);
+            hq.update(q.d[1].pressed() ? M : 0, 10);
+            if (s != 0) early += static_cast<char>('0' + s);
+        }
+        check(early == "2" && hq.elapsedMs() == 0, "early release: a single press of M, the progress is back to 0");
+    });
+
     // ---- single press on release (single_press.h) ----
 
     runCase("single: a press counts on release, not on press, whatever the length", [] {
