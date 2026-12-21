@@ -92,7 +92,6 @@ _(leer)_
 
 ## Aufräumen
 
-- `[Aufräumen]` Alte Branches auf origin löschen (Core-Entwickler): `feature/luxel_todos`, `feature/pet_detail` und `feature/status_icons_owl` sind vollständig in `main` enthalten.
 - `[Aufräumen]` [[konzept_spiel_werte]] (Parameter-Tabelle, Zeile „Geweckt“) sagt noch „Sauber machen und Licht nie“; seit AD9 weckt eine ausgeführte Reinigung ([[decisions]]).
 - `[Aufräumen]` `src/app.cpp` ruft noch IDF direkt (esp_timer für die Scheduler-Zeit, Heap-Abfragen und Linker-Symbole in `reportMemory`); nach `src/hal/system` verschieben, z. B. `sys::uptimeUs()` und `sys::heapInfo()` (Fragerunde V, V4 in [[decisions]]).
 
