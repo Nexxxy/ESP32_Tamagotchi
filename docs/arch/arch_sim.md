@@ -69,6 +69,10 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
   `can…()`-Prüfung (`canLightOn`, `canDaycareEnd` nach der Mindestdauer,
   `playIsQuiet` für das ruhige Spiel). Der Simulator ruft sie aus dem
   Kind-Modell auf, die Konsole aus Befehlen ([[arch_sim_konsole]]).
+  `alive()` ist wahr, solange das Tier nicht tot ist und sein Ende nicht eingetreten
+  ist; das Ende der Lebenszeit (`total()`, geplant) wartet in der Betreuung, `endMinute()` ist
+  das tatsächliche Ende ([[spec_pflege_sim#Lebensende in der Betreuung]]);
+  `daycareMinutesToReturn()` liefert lesend die Minuten bis zur Höchstdauer.
   `deficit(c)` sagt, ob der Mangel `c` gerade gilt (auch dort, wo er keine HP
   kostet), `deficitStrong(c)` ob er in der starken Zone liegt (Satt, Spaß und
   Hygiene unter ihrer Schwelle; Müdigkeit und Häufchen haben keine Zonen).

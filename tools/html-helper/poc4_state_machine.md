@@ -180,7 +180,7 @@ Das Licht darf auch im Ei geschaltet werden
 - ebene: pet
 
 Schlüpf-Animation (LUXEL Hatching,
-einmal, 2,1 s Echtzeit): Overlay nach dem
+einmal, bis visu "Bild fertig" meldet): Overlay nach dem
 Stufenwechsel 0 nach 1 des Kerns. Ein
 laufendes Ergebnis-Bild wird ersetzt.
 Danach gilt der Zustand nach der
@@ -283,7 +283,7 @@ nicht.
 - ebene: pet
 
 Entwicklung in die nächste Stufe (LUXEL
-Evolving, einmal, 2,1 s Echtzeit): Overlay
+Evolving, einmal, bis visu "Bild fertig" meldet): Overlay
 nach dem Stufenwechsel des Kerns. Ein
 laufendes Ergebnis-Bild wird ersetzt.
 
@@ -414,7 +414,7 @@ Log-Zeile).
 | DISPLAY_OFF | - | DISPLAY_OFF | Event LifeStarted: Konsolenbefehl start oder reset, das Tier beginnt (gleiche Art, sonst das Ei unter dem Cursor), das Display bleibt aus | |
 | NO_PET | - | PET_EGG | Ei gewählt (Ei-Auswahl, M) oder Konsolenbefehl start/reset: Art setzen, Kern beginnt, Spieluhr startet | |
 | PET_EGG | - | PET_EGG_HATCH | Kern: Stufe 0 nach 1 (Schlüpfen); Overlay Schlüpfen startet | Spielminute läuft |
-| PET_EGG_HATCH | T 2.1s | PET_NORMAL | Overlay zu Ende: Stufe BABY, Zustand nach der Prioritätenliste | kein Mangel, nicht krank, wach |
+| PET_EGG_HATCH | - | PET_NORMAL | Bild fertig (visu::petImageDone(); ohne Frames sofort): Overlay zu Ende, Stufe BABY, Zustand nach der Prioritätenliste | kein Mangel, nicht krank, wach |
 | PET_NORMAL | - | PET_HUNGRY | Kern: Mangel Satt | wach, nicht krank |
 | PET_HUNGRY | - | PET_NORMAL | Mangel behoben | |
 | PET_NORMAL | - | PET_TIRED | Kern: Mangel Fitness | wach, nicht krank, nicht hungrig |
@@ -430,7 +430,7 @@ Log-Zeile).
 | PET_SLEEPING | - | PET_SLEEPING | Sauber machen ohne Häufchen (abgelehnt): das Tier schläft weiter, kein Ergebnis, kein Symbol, kein Zimmerwechsel (nur die Log-Zeile game: act=clean_all refused=no_poop ...) | |
 | PET_SLEEPING | - | PET_NORMAL | Sauber machen ausgeführt (Menü Sauber machen, M): das Tier wird geweckt (Log woke=1) und geht in den Utility | Häufchen vorhanden |
 | PET_NORMAL | - | PET_EVOLUTION | Kern: nächste Stufe; Overlay Entwicklung startet | Stufe ≥ BABY |
-| PET_EVOLUTION | T 2.1s | PET_NORMAL | Overlay zu Ende: neue Stufe, Zustand nach der Prioritätenliste | |
+| PET_EVOLUTION | - | PET_NORMAL | Bild fertig (visu::petImageDone(); ohne Frames sofort): Overlay zu Ende, neue Stufe, Zustand nach der Prioritätenliste | |
 | PET_NORMAL | - | PET_EATING | Füttern ausgeführt (Menü Füttern, M); Overlay Essen startet (Kitchen), Event ResultShown | wach oder schlafend (die Aktion weckt), Stufe ≥ BABY |
 | PET_EATING | T 5s | PET_NORMAL | 5 s ab Ankunft in der Kitchen: Overlay zu Ende (Event ResultDone): Zustand nach der Prioritätenliste aus den aktuellen Werten | |
 | PET_NORMAL | - | PET_BATH | Baden ausgeführt (Menü Baden, M); Overlay Baden startet (Bathroom), Event ResultShown | Stufe ≥ BABY |

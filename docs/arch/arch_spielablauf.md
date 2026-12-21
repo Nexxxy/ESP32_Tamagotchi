@@ -16,9 +16,10 @@ steht in [[howto_build_flash_spielablauf]], das Warum in [[decisions]].
 
 ## Spielablauf
 
-Die Firmware fährt den „PoC 4“: Ei wählen, das Ei schlüpft im Zimmer, das Tier lebt
+Die Firmware spielt das Spiel am Gerät: Ei wählen, das Ei schlüpft im Zimmer, das Tier lebt
 nach den echten Regeln des Spielkerns (Werte sinken, Schlaf, Häufchen, Krankheit, Geist
-oder Engel), dazu Aktionsmenü, Status-Ansicht, Display aus mit Light Sleep und Reset.
+oder Engel), dazu Aktionsmenü mit Futter-Menü und Betreuung, Status-Ansicht, Display aus mit
+Light Sleep und Reset.
 Gepflegt wird das Tier mit den drei Tasten ([[#Aktionen mit den Tasten]]) oder über die
 Konsole (`act …`, [[arch_firmware_konsole]]); beide gehen über denselben Weg. Es gibt
 keinen Spielstand: Nach einem Neustart
@@ -34,7 +35,7 @@ beginnt das Spiel bei der Ei-Auswahl. Zustände, Ereignisse und Verhalten stehen
   `start stufe=…`), die Spieluhr und die Overlays. Es setzt nach jeder Spielminute und jeder
   Aktions-Wirkung das Bild des Tieres aus dem Kern (`pet::lookOf`,
   [[spec_state_machine#Vom Spielkern zum Bild]]) und meldet der App über `gameplay::Hooks`, was
-  sich geändert hat (Bild, Lampe, Häufchen, Status-Werte, Symbol, Ende eines Ergebnis-Bildes). Ein Leben beginnt mit M auf der
+  sich geändert hat (Bild, Lampe, Häufchen, Status-Werte, Symbol, Wechsel der Betreuung, Ende eines Ergebnis-Bildes). Ein Leben beginnt mit M auf der
   Ei-Auswahl (`startLife`) oder mit einem Konsolenbefehl `start`/`reset` (die App speist dann
   `ui::Event::LifeStarted` ein; ein offener Screen wechselt ins Zimmer, bei ausgeschaltetem
   Display bleibt er aus).
@@ -44,18 +45,21 @@ beginnt das Spiel bei der Ei-Auswahl. Zustände, Ereignisse und Verhalten stehen
 | Timer „buttons“ (10 ms): Einzeldruck, gezählt beim Loslassen | `L`, `M`, `R` (bei mehreren gleichzeitig in dieser Reihenfolge) |
 | Timer „buttons“: `HoldDetector(L \| R, 5000 ms)` über `buttons::held()` | `HoldLR` |
 | `gameplay::Hooks::resultEnded` (das Ergebnis-Bild ist vorbei) | `ResultDone` |
+| `gameplay::Hooks::changed` mit `kDaycareChange` (das Tier ist in die Betreuung gegangen bzw. zurück, `gameplay::inDaycare()`) | `DaycareStarted` bzw. `DaycareEnded` |
 | Timer „idle“ (`APP_IDLE_TIMEOUT_S` nach dem letzten Druck oder der letzten seriellen Zeile) | `IdleTimeout` |
 | Wecken aus dem Light Sleep durch die serielle Eingabe oder eine Taste | `Wake` (bei einer Taste mit dem Druck selbst: `swallowPress`, [[#Ruhezustand und Light Sleep]]) |
 | Konsolenbefehl `start` oder `reset` (`Console::lifeCount()` hat sich geändert) | `LifeStarted` |
 
 Druck und Halten kommen aus echten oder virtuellen Tasten ([[arch_firmware#Tasten]]); die App unterscheidet
-sie nicht. `ResultShown` speist die App selbst ein, wenn eine Aktion ein Ergebnis-Bild gestartet hat.
+sie nicht. `ResultShown` speist die App selbst ein, wenn eine Aktion ein Ergebnis-Bild gestartet hat
+(auch die Restzeit-Box der Betreuung, [[#Futter-Menü und Betreuung]]).
 
 ### Aktionen mit den Tasten
 
-M auf einem Eintrag des Aktionsmenüs und R im Zimmer führen eine Pflege-Aktion aus: Die
-Screen-Maschine meldet sie im `Result` (`menuItemChosen` bzw. `lightToggle`), die App ruft
-`gameplay::act(Aktion)`. Das ist `Console::act` mit Geschick 1 (Spielen zählt als voll gelungen) –
+M auf einem Eintrag des Aktionsmenüs, M auf Mahlzeit oder Kuchen im Futter-Menü, M auf „Ja“ der
+Rückfrage zur Betreuung, der vollständige Sperrcode und R im Zimmer führen eine Pflege-Aktion aus: Die
+Screen-Maschine meldet sie im `Result` (`menuItemChosen`, `foodChosen`, `daycareChosen`,
+`pickupRequested` bzw. `lightToggle`), die App ruft `gameplay::act(Aktion)`. Das ist `Console::act` mit Geschick 1 (Spielen zählt als voll gelungen) –
 dieselbe Funktion, die der Konsolenbefehl `act` benutzt (`Console::act`, `src/core/console`; sie
 schreibt keine Antwortzeile, das macht `cmdAct` mit den Texten des Protokolls). So ist eine
 Aktion mit den Tasten bitgleich zur Aktion über die Konsole. Danach folgt das Bild
@@ -63,8 +67,11 @@ Aktion mit den Tasten bitgleich zur Aktion über die Konsole. Danach folgt das B
 
 | Menü-Eintrag bzw. Taste | Aktion | Overlay | Zimmer | Bild bei Erfolg |
 |---|---|---|---|---|
-| Spielen | `Play` | `Play` | `Playroom` | normaler Vorrang |
-| Füttern | `Feed` | `Eating` | `Kitchen` | `PET_EATING` |
+| Spielen | `Play` | `Play` | `Playroom` | `PET_HAPPY` |
+| Füttern, Mahlzeit | `Feed` | `Eating` | `Kitchen` | `PET_EATING` |
+| Füttern, Kuchen | `Cake` | `Eating` | `Kitchen` | `PET_EATING` (Kuchen im Napf) |
+| Betreuung, „Ja“ der Rückfrage | `DaycareIn` | keines (kein Ergebnis-Bild, die Szene folgt) | – | – |
+| Sperrcode vollständig | `DaycareOut` | keines | – | – |
 | Sauber machen | `CleanAll` (jedes liegende Häufchen, je das jüngste) | `Clean` | `Utility` | normaler Vorrang |
 | Baden | `Bath` | `Bath` | `Bathroom` | `PET_BATH` |
 | Medizin | `Medicine` | `Medicine` | `Sickroom` | `PET_MEDICINE` |
@@ -76,21 +83,23 @@ Overlay.
 `Console::act` prüft wie `act` die Ablehnung (`Refusal`): kein Leben, noch keine Spielminute, tot,
 Ei (jede Aktion außer dem Licht), danach die Regeln der Aktion. Eine Ablehnung, die die Tasten
 erreichen können, zeigt `PET_REFUSE` (Kopfschütteln) mit dem Symbol des Grundes
-(`ui::refusalView`, `src/core/ui/refusal.h`); jede andere (kein Leben, tot, Kuchen, Häufchen-Index,
-Licht schon an/aus, Betreuung) ist mit den drei Tasten nicht erreichbar und wird nur geloggt.
+(`ui::refusalView`, `src/core/ui/refusal.h`); jede andere (kein Leben, tot, Häufchen-Index,
+Licht schon an/aus, Betreuung außer den zwei Fällen in [[#Futter-Menü und Betreuung]]) ist mit den
+drei Tasten nicht erreichbar und wird nur geloggt.
 Das Licht ist ein Zustand des Zimmers: `Pet::canLightOff()` gilt, solange die Lampe an ist, zu jeder
 Uhrzeit, im Ei und bei schlafendem Tier; es gibt keinen Ablehnungsgrund „noch Tag“.
 
 | Grund | Symbol |
 |---|---|
 | Füttern: satt | `Full` |
+| Kuchen: HP zu niedrig (`cake_weak`, geht vor „satt“) / satt (`full`) | `Weak` / `Full` |
 | Spielen: HP zu niedrig / Fitness zu niedrig / Satt zu niedrig (in dieser Reihenfolge) | `Weak` / `Tired` / `Hunger` |
 | Baden: sauber genug | `Clean` |
 | Sauber machen: kein Häufchen | `NoPoo` |
 | Medizin: starker Mangel | je nach Bedürfnis `Hunger`, `Boredom`, `Dirt` |
 | Medizin: wirkt noch | `Clock` |
 | Medizin: nicht krank | keines, nur Kopfschütteln |
-| Ei (jede Aktion außer dem Licht), noch keine Spielminute | `Cross` |
+| Ei (jede Aktion außer dem Licht, auch die Abgabe), noch keine Spielminute | `Cross` |
 
 **Schlafendes Tier.** `Console::act` merkt sich, ob das Tier schlief (`ActResult::asleep`).
 Füttern, Kuchen, Baden, Spielen und Medizin wecken ein schlafendes Tier (Nickerchen und
@@ -106,16 +115,16 @@ zeigt weder Ergebnis noch Symbol, es bleibt bei der Log-Zeile ([[arch_firmware_l
 abgelehnte Reinigung.
 
 **Ergebnis.** Es ist ein weiteres Overlay wie Schlüpfen und Entwicklung (`pet::Overlay`
-`Eating`, `Bath`, `Medicine`, `Play`, `Clean`, `Refuse`) und nutzt denselben Timer „overlay“:
-`kResultMs` (5 s) für die fünf Aktionen, `kRefuseMs` (2 s) für eine Ablehnung (beide in
+`Eating`, `Bath`, `Medicine`, `Play`, `Clean`, `Refuse`, `DaycareInfo`) und nutzt denselben Timer „overlay“:
+`kResultMs` (5 s) für die fünf Aktionen und die Restzeit-Box, `kRefuseMs` (2 s) für eine Ablehnung (beide in
 `src/core/pet/pet.h`). Die Zeit beginnt erst mit der Ankunft des Tieres im Zimmer der Aktion
 ([[#Zimmer des Tieres]]). Beim Start speist die App `ResultShown` ein (Screen `Result`, Tasten
 ohne Wirkung, auch auf dem Hinweg); läuft der Timer ab, meldet `gameplay` es über
-`Hooks::resultEnded()`, die App speist `ResultDone` ein (Screen `Room`, `current_room` ist
-wieder `Home`, die Tasten wirken, das Tier läuft heim), das Bild folgt dem Kern. Schlüpft das Tier oder
+`Hooks::resultEnded()`, die App speist `ResultDone` ein (Screen `Room`, in der Betreuung `Daycare`,
+`current_room` ist wieder `Home`, die Tasten wirken, das Tier läuft heim), das Bild folgt dem Kern. Schlüpft das Tier oder
 entwickelt es sich während des Ergebnisses, ersetzt die Animation es (`refresh` meldet dessen Ende);
 eine Aktion während Schlupf oder Entwicklung wirkt im Kern, zeigt aber kein Ergebnis und kein
-Symbol. Auch der Tod beendet das Ergebnis. Das Symbol (`gameplay::resultSymbol()`) geht mit dem
+Symbol. Auch der Tod und jeder Wechsel der Betreuung beenden das Ergebnis. Das Symbol (`gameplay::resultSymbol()`) geht mit dem
 Ergebnis: `visu::showSymbol` setzt es beim Start und entfernt es beim Ende.
 
 **Licht.** R schaltet die Lampe jederzeit um, auch im Ei und bei schlafendem Tier (ohne Wecken, ohne
@@ -130,6 +139,72 @@ Reihenfolge bei einem Wecken durch eine Taste ist Nachrechnen ([[#Ruhezustand un
 dann Blick, dann Maschine; ein Wecken durch die serielle Eingabe zählt nicht als Blick. Wo die
 Konsole `blick` ablehnt (vor der ersten Spielminute, im Ei, nach dem Tod), zählt der Druck nicht.
 
+### Futter-Menü und Betreuung
+
+**Futter-Menü.** M auf „Füttern“ führt nicht sofort die Aktion aus, sondern öffnet den Screen `FoodMenu`
+(Cursor auf der Mahlzeit): Die Mahlzeit ruft `act(Feed)`, der Kuchen `act(Cake)`, „Zurück“ geht ins
+Aktionsmenü auf „Füttern“. Welche Mahlzeit zu sehen ist (Fisch, Knochen), entscheidet `visu` nach der
+Art; der Ring ist für alle gleich. Das Futter im Napf setzt `showRoomPicture()` mit `visu::setFood`
+(`Cake`, solange `gameplay::eatingCake()`, sonst `Meal`), nur bei einer Änderung, weil jeder Aufruf in
+`visu` alles als geändert markiert.
+
+**Abgabe.** M auf „Betreuung“ öffnet die Rückfrage (`Confirm`, Cursor auf „Nein“); „Nein“ geht ins
+Aktionsmenü auf „Betreuung“, „Ja“ ruft `act(DaycareIn)`. Eine ausgeführte Abgabe zeigt kein Ergebnis-Bild,
+die Szene folgt aus dem Modus-Wechsel; im Ei lehnt der Kern ab (Kreuz wie jede Aktion im Ei).
+
+**Modus-Wechsel.** `gameplay` merkt sich, ob das Tier in der Betreuung ist (`inDaycare()`: der Kern ist im Modus
+Betreuung und sein Leben läuft), und vergleicht das mit dem Kern an drei Stellen: nach dem Minuten-Schritt
+(`advance`, deckt auch die Nachberechnung, `time warp` und `time run` ab: `by=max`, die Höchstdauer endet so von
+selbst), nach einer Aktion mit den Tasten (`by=buttons`) und nach einem Konsolenbefehl `act` (`by=console`).
+Ein Wechsel wird geloggt (`game: daycare=in|out by=…`), beendet ein laufendes Ergebnis (das Tier ist nicht dort,
+wo es gezeigt wird) und kommt als `Hooks::changed(kDaycareChange)` in die App; die speist `DaycareStarted` bzw.
+`DaycareEnded` in die Maschine, gleich welcher Weg es war. Der gemerkte Stand wird mit dem Beginn und dem Ende
+eines Lebens neu gesetzt, ein neues Leben ist nie in der Betreuung. Nach dem Lebensende gibt es keine Szene
+(eine Abgabe über die Konsole danach zeigt die Firmware nicht); enden Höchstdauer und Lebensende im selben
+Minuten-Schritt, kommt `daycare=out` zuerst. Das Lebensende selbst wartet im Kern, bis das Tier zurück ist
+([[spec_pflege_sim#Lebensende in der Betreuung]]); die App prüft es über `alive()`.
+
+**Szene.** Im Screen `Daycare` zeigt `showRoomPicture()` das Zimmer ohne Tier mit dem Zettel an der Tür
+(`visu::setDoorNote`, folgt `ui::Machine::inDaycare()`; Häufchen bleiben liegen) und darüber die Punkte des
+Sperrcodes (`visu::showMenu(Menu::Lock, Fortschritt)`, nach `showPetImage`, weil jedes andere `show…` sie
+entfernt). Das Bild des Tieres folgt weiter `lookOf` (die Betreuung ist kein Pet-Zustand); es ist nur nicht
+zu sehen. Die Lampe schaltet in der Szene nur die Konsole, das automatische Licht um 8:00 wirkt weiter.
+Jeder Druck zählt wie sonst als Blick.
+
+**Abholen.** Der vollständige Code (`pickupRequested`) ruft `act(DaycareOut)`. Ausgeführt: Modus-Wechsel, das
+Tier kommt durch die Tür ins Zimmer `Home`. Abgelehnt mit `daycare_too_short` (richtiger Code vor der
+Mindestdauer) und bei einem falschen Druck (`codeWrong`) zeigt die App die **Restzeit-Box**: `showDaycareInfo`
+startet ein Ergebnis mit dem Overlay `DaycareInfo` (5 s ab dem Start, Zimmer `Home`, kein eigenes Tier-Bild,
+kein Symbol) und loggt `game: daycare info=… return_in=<hh:mm>`; `showRoomPicture()` zeigt dazu
+`visu::showInfoBox("Restzeit: hh:mm")` (Spielzeit bis zur Heimkehr, `daycareReturnText()`), sonst
+`showInfoBox(nullptr)`. Wie jedes Ergebnis: `ResultShown`, Tasten ohne Wirkung, `ResultDone` → zurück in die
+Szene.
+
+**Display aus in der Betreuung.** Der Screen geht wie sonst nach `DisplayOff`; der nächste Druck oder `Wake`
+führt in die Szene mit Code 0, der weckende Druck zählt nicht für den Code. Endet die Betreuung bei
+ausgeschaltetem Display, bleibt es aus, der nächste Druck zeigt das Zimmer mit dem Tier. Während der Betreuung
+entwickelt sich das Tier nicht sichtbar (keine Animation); nach dem Abholen steht es in der neuen Stufe da.
+
+**Weg durch die Tür.** Die Abgabe und das Zurückkommen sind ein Weg des Tieres durch die Tür
+(`visu::setDoorNote`, [[spec_visu#Zimmer]]). `syncDoorNote()` merkt sich einen Türweg, sobald der Zettel bei
+laufenden Frames wechselt; die Marke endet im Timer „frame“, sobald `visu::inTransit()` falsch ist, und bei
+Display aus oder ohne Frames. Solange sie gilt, erreichen `L`, `M`, `R` und `HoldLR` die Maschine nicht: Der
+Druck zählt als Blick und startet die Ruhezeit neu, mehr nicht (Debug-Zeile `ui: <Taste> ignored (door walk)`).
+So zählt kein Schritt des Sperrcodes, bevor seine Punkte zu sehen sind. Die Wege zwischen den Zimmern sperren
+die Tasten nicht. `enterSleep()` ruft `visu::finishWalk()`: Das Tier steht im Schlaf dort, wohin es geschickt wurde.
+
+### Schlüpfen und Entwicklung
+
+Das Overlay `Hatching` bzw. `Evolution` hat keine feste Dauer: Es endet, wenn `visu` sein Bild als fertig
+meldet. Im Timer „frame“ prüft die App nach `visu::tick()`, ob das zuletzt mit `showPetImage` gezeigte Bild das
+des Tieres ist und `visu::petImageDone()` gilt (Muster wie bei der Ankunft); dann ruft sie
+`gameplay::imageDone()`, das Overlay endet und das Bild folgt dem Kern. `gameplay::waitingForImage()` sagt,
+dass eine Animation läuft. Wo nichts sie zeigen kann (keine Frames, Display aus, das Zimmer ist nicht zu sehen:
+Menü, Status-Ansicht, Ei-Auswahl), endet sie sofort (`settleImage()`); das gilt auch für einen Stufenwechsel
+der Nachberechnung beim Wecken. Der Timer „overlay“ ist hier nur ein Wächter (`kImageGuardMs`, 10 s): Meldet
+`visu` das Bild nie als fertig, endet das Overlay mit der Warnung `game: picture … not reported done within
+10000 ms, overlay ended`.
+
 ### Zimmer des Tieres
 
 `current_room` (`gameplay::currentRoom()`, Typ `pet::Room`) ist das Zimmer, in dem das Tier gerade
@@ -139,18 +214,18 @@ mit einem `static_assert` und übersetzt in `toVisu()`. Ändert sich `current_ro
 `gameplay` die Änderung `kRoom`.
 
 - **Start:** Ein Ergebnis beginnt im Zustand „wartet auf Ankunft“ (`gameplay::waitingForArrival()`), der
-  Timer läuft noch nicht. Schlüpfen und Entwicklung starten ihren Timer sofort. Die Ablehnung bleibt
+  Timer läuft noch nicht. Schlüpfen und Entwicklung zeigen keinen Weg und starten sofort. Die Ablehnung bleibt
   in `Home`, wartet aber ebenfalls auf die Ankunft, falls das Tier gerade heimläuft.
-- **Weg:** `applyState()` ruft `visu::setRoom(current_room)` nach `setPet()` für die Screens `Room`
-  und `Result`; `visu` lässt das Tier hinaus- und hereingehen ([[spec_visu#Zimmer]]). Im Menü und in
+- **Weg:** `applyState()` ruft `visu::setRoom(current_room)` nach `setPet()` für die Screens `Room`,
+  `Result` und `Daycare`; `visu` lässt das Tier hinaus- und hereingehen ([[spec_visu#Zimmer]]). Im Menü und in
   der Status-Ansicht fasst die App das Zimmer nicht an, `visu` schiebt den Weg dort unsichtbar weiter.
 - **Ankunft:** Im Timer „frame“ meldet die App nach `visu::tick()` die Ankunft (`gameplay::petArrived()`),
   sobald `!visu::inTransit()` gilt und `visu::room()` das Zimmer `current_room` ist. `petArrived()`
   startet den Timer (`kResultMs` bzw. `kRefuseMs`) und loggt `game: arrived current_room=<name>`;
   wiederholte Aufrufe tun nichts. Ohne laufende Frames (kein Display, Display aus, `enterSleep()`,
   Overlay-Start bei Display aus) gilt das Tier sofort als angekommen, so hängt kein Ergebnis fest;
-  ein gesetztes Debug-Zimmer (`room …`, [[arch_firmware_konsole]]) ebenso. Ein Weg bleibt bei
-  Display aus stehen und läuft nach dem Wecken weiter.
+  ein gesetztes Debug-Zimmer (`room …`, [[arch_firmware_konsole]]) ebenso. Beim Ausschalten
+  des Displays beendet `enterSleep()` jeden Weg sofort (`visu::finishWalk()`), das Tier steht am Ziel.
 - **Häufchen:** Sie liegen nur in `Home`. Beim Sauber machen hält die App die Häufchen-Änderung
   zurück, solange `current_room` nicht `Home` und `visu` noch `Home` zeichnet; sie geht an `visu`,
   sobald `Home` nicht mehr gezeichnet wird (Debug-Zeile `game: poo to visu=<n> shown_room=<name>`).
@@ -188,9 +263,8 @@ Symbol mit dem zuletzt gezeigten Stand und meldet Änderungen der App. Die Mäng
 (hungrig, müde, schmutzig, gelangweilt) kommen aus den aktuellen Werten (`deficitNow`), nicht
 aus dem letzten Minuten-Schritt: Nach dem Füttern zeigt das Zimmer sofort den neuen Stand.
 Ein Stufenwechsel des Kerns startet
-den Timer „overlay“: Schlüpfen (Stufe 0 → 1) bzw. Entwicklung zeigt das Bild 2,1 s
-(`pet::kHatchMs`, `kEvolutionMs`), danach folgt es wieder dem Kern. Das gilt auch nach der
-Nachberechnung. Die Animation verdeckt einen Mangel bis zu ihrem Ende. Es gibt keine
+das Overlay Schlüpfen (Stufe 0 → 1) bzw. Entwicklung ([[#Schlüpfen und Entwicklung]]); danach
+folgt das Bild wieder dem Kern. Die Animation verdeckt einen Mangel bis zu ihrem Ende. Es gibt keine
 Zeile je Spielminute: geloggt wird, was sich ändert ([[arch_firmware_log]]).
 
 ### Anzeige
@@ -199,19 +273,24 @@ Zeile je Spielminute: geloggt wird, was sich ändert ([[arch_firmware_log]]).
 ausgeschaltetem Display):
 
 - Ei-Auswahl: `visu::setPet` mit der Art unter dem Cursor und `showEgg(Art, Select)`.
-- Aktionsmenü: `visu::showActionMenu(ui::menuImage(Eintrag))`.
+- Aktionsmenü: `visu::showActionMenu(ui::menuImage(Eintrag))` (sieben Einträge, mit „Betreuung“ vor „Zurück“).
+- Futter-Menü und Rückfrage: `visu::showMenu(Menu::Food, Cursor)` (0 Mahlzeit, 1 Kuchen, 2 Zurück) bzw.
+  `showMenu(Menu::Confirm, Cursor)` (0 Nein, 1 Ja); liefert `visu` für einen gültigen Cursor `false`, loggt die
+  App eine Warnung (`game: showMenu … refused`).
+- Betreuungs-Szene (Screen `Daycare`): das Zimmer mit dem Zettel und den Punkten des Sperrcodes
+  ([[#Futter-Menü und Betreuung]]); `setDoorNote` folgt dem Zustand der Maschine (`inDaycare()`) und wird nur bei einer Änderung gesetzt.
 - Status-Ansicht: `visu::showStatus(StatusView)`. Die Werte (HP, Satt, Fitness, Spaß) liefert
   der Spielkern (`gameplay::status()`, auf ganze Zahlen 0 bis 100 gerundet), die Marken an den
   Zonengrenzen kommen aus den Standardwerten des Balancings (`tama::defaultBalance()`,
   `static_assert`s prüfen sie); das Thermometer erscheint, solange der Kern das Tier krank
   meldet. Die Ansicht wird bei jeder Änderung eines Wertes neu gesetzt.
-- Zimmer und Ergebnis (Screen `Room` und `Result`): `visu::setPet` (Art und Seed),
+- Zimmer und Ergebnis (Screen `Room`, `Result` und `Daycare`): `visu::setPet` (Art und Seed),
   `setRoom(current_room)` ([[#Zimmer des Tieres]]), `setFacing(Right)`, `showPetImage(imageId(pet))`; das Schlüpfen ist die Bild-ID
   `<ART>_EGG_HATCH`. Passt die Bild-ID nicht zur gesetzten Art, loggt die App eine Warnung
   (`game: picture … does not fit the pet`). Dazu `visu::showSymbol(gameplay::resultSymbol())`:
-  das Symbol der Ablehnung, `None` entfernt es.
-- Debug-Text (`showText`): der Name des Screens in Ei-Auswahl, Aktionsmenü und
-  Status-Ansicht, im Zimmer der Name der Bild-ID (`CAT_BABY_NORMAL`); so ist jeder Schritt
+  das Symbol der Ablehnung, `None` entfernt es, und `visu::showInfoBox` für die Restzeit-Box.
+- Debug-Text (`showText`): der Name des Screens in Ei-Auswahl, Aktionsmenü, Futter-Menü, Rückfrage,
+  Betreuung und Status-Ansicht, im Zimmer der Name der Bild-ID (`CAT_BABY_NORMAL`); so ist jeder Schritt
   am Gerät prüfbar.
 - Seeds der drei Tiere: Katze 1234, Hund 4321, Eule 2468.
 - Zimmer: Die Lampe (`visu::setLamp`) folgt dem Licht des Kerns, die Häufchen
@@ -270,13 +349,14 @@ rechnet die Schlafzeit dazu); an ihr misst die App die geschlafene Zeit.
 - `uart` und `button`: dann **zuerst die Nachberechnung**, dann das Ereignis `Wake`. Die
   Nachberechnung ist `gameplay::catchUp`: Der Kern rechnet alle seit der letzten Rechnung
   fälligen Spielminuten in einem Zug, mit demselben Schritt wie im Wachbetrieb
-  ([[#Spielzeit]], [[spec_state_machine#Nachberechnung nach dem Schlaf]]); die App loggt
+  ([[#Spielzeit]], [[spec_state_machine_screens#Nachberechnung nach dem Schlaf]]); die App loggt
   `game: catch-up <s> s, <n> min -> <ID> (<PET_…>)`. Ohne Leben tut sie nichts. Danach
   geht die Screen-Maschine ins Zimmer (ohne Tier in die Ei-Auswahl), die App schaltet das
   Panel an (`wake()`, das Licht bleibt aus), zeichnet das ganze Bild neu (`visu::invalidate`),
   startet „frame“ und „idle“ und zeigt den Zustand; das erste fertige Bild schaltet das Licht ein
   ([[arch_display#Schlaf]]). Ohne `visu` gibt es kein Bild, dann geht das Licht sofort an.
-  Ein Weg des Tieres bleibt im Schlaf stehen und läuft danach weiter ([[#Zimmer des Tieres]]).
+  Ein Weg des Tieres ist beim Einschlafen beendet ([[#Zimmer des Tieres]]); ein Stufenwechsel der
+  Nachberechnung zeigt seine Animation nicht ([[#Schlüpfen und Entwicklung]]).
 
 Der Druck, der geweckt hat, tut sonst nichts (`swallowPress` schluckt auch sein Loslassen),
 zählt aber als Blick ([[#Aktionen mit den Tasten]]); ein offenes Menü ist nach dem Wecken

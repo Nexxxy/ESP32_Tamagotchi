@@ -37,10 +37,20 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `game: speed=<f>` | der Faktor der Spieluhr wurde gestellt (`time speed`) |
 | `game: window -> day\|night` | beim Wechsel des Fensters (Tag, Nacht) nach der Uhr des Spiels |
 | `game: picture <ID> does not fit the pet` (warn) | Bild-ID und gesetzte Art passen nicht zusammen |
+| `game: picture <ID> not reported done within 10000 ms, overlay ended` (warn) | der Wächter von Schlüpfen oder Entwicklung hat angeschlagen: `visu` hat das Bild nicht als fertig gemeldet ([[arch_spielablauf#Schlüpfen und Entwicklung]]) |
+| `game: food=cake\|meal` (debug) | die App hat `visu` das Futter im Napf gesetzt (nur bei einer Änderung) |
+| `game: showMenu <menü> cursor <n> refused` (warn) | `visu::showMenu` hat einen gültigen Cursor abgelehnt |
+| `game: daycare=in\|out by=buttons\|console\|max` | das Tier ist in die Betreuung gegangen bzw. zurück; `by` sagt, wer es ausgelöst hat: die Tasten, ein Konsolenbefehl `act` oder der Minuten-Schritt (Höchstdauer, auch bei Nachrechnen und `time warp`) |
+| `game: daycare info=wrong_code\|too_short return_in=<hh:mm>` | die Restzeit-Box startet: falscher Druck bzw. richtiger Code vor der Mindestdauer; `return_in` ist die Spielzeit bis zur Heimkehr |
 | `game: catch-up <s> s, <n> min -> <ID> (<PET_…>)` | die Nachberechnung beim Wecken (mit Leben), immer |
 | `ui: <L\|M\|R> -> <screen>` bzw. `… -> ROOM pet=<ID>` | ein Druck mit Wirkung (Cursor bewegt, Ei gewählt, Status-Ansicht oder Menü geöffnet oder verlassen; R im Zimmer: `ui: R -> ROOM`, das Licht) |
 | `ui: life -> <screen> pet=<ID>` | ein Konsolenbefehl hat ein Leben begonnen |
-| `ui: M -> <MENU_…> -> <screen>` | M auf einem Menü-Eintrag außer `MENU_BACK`: zurück ins Zimmer; die Aktion folgt als `game: act=…` |
+| `ui: M -> <MENU_…> -> <screen>` | M auf einem Menü-Eintrag, der eine Aktion auslöst (nicht `MENU_FEED`, `MENU_DAYCARE`, `MENU_BACK`): zurück ins Zimmer; die Aktion folgt als `game: act=…` |
+| `ui: M -> MENU_FOOD_MEAL\|MENU_FOOD_CAKE -> ROOM` | M auf Mahlzeit oder Kuchen im Futter-Menü; `game: act=feed …` bzw. `game: act=cake …` folgt |
+| `ui: M -> MENU_CONFIRM_YES -> ROOM` | M auf „Ja“ der Rückfrage; `game: act=daycare_in done …` folgt |
+| `ui: daycare in -> DAYCARE`, `ui: daycare out -> ROOM` | der Spielkern hat die Betreuung gewechselt (Abgabe bzw. Abholen oder Höchstdauer), die Maschine zieht nach |
+| `ui: <L\|M\|R> -> DAYCARE code=<n>/3` | ein Schritt des Sperrcodes; der vollständige Code `code=3/3 pickup`, der erste falsche Druck `code=0/3 wrong` |
+| `ui: <L\|M\|R\|L+R> ignored (door walk)` (debug) | ein Druck im Weg durch die Tür: zählt als Blick, erreicht die Maschine nicht |
 | `game: act=<aktion> done woke=<0\|1> -> <PET_…>` | eine Aktion mit den Tasten hat gewirkt; der Zustand ist das Bild, das folgt (Ergebnis-Bild oder was der Kern zeigt) |
 | `game: act=<aktion> refused=<grund> symbol=<symbol>[ woke=1]` | eine Aktion wurde abgelehnt, mit Grund und Symbol (`none`: nur Kopfschütteln oder kein Bild); `woke=1`: sie hat ein schlafendes Tier geweckt (auch eine abgelehnte Fütterung; die abgelehnte Reinigung weckt nicht und zeigt bei schlafendem Tier nichts, `symbol=none`). Aktionen: `look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake`; Gründe und Symbole: Kopfkommentar in `src/gameplay.h` |
 | `game: look` (debug) | ein Tastendruck hat als Blick gezählt (eine Zeile je Druck, nur auf Debug-Ebene) |
@@ -51,15 +61,17 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `power: sleep (idle <n> s)` | das Display geht aus, das Gerät schläft |
 | `power: wake after <s> s (button\|uart\|timer\|other)` | Wecken, mit der geschlafenen Zeit seit dem Einschlafen und der Ursache |
 | `power: … failed: <Fehler>`, `power: light sleep did not start: …` (warn) | ein IDF-Aufruf der Weckquellen bzw. der Schlaf selbst ist gescheitert |
-| `alive #<n> visu=off screen=<screen> pet=<ID\|-> [<Spielwerte>] heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
-| `alive #<n> screen=<screen> pet=<ID\|-> [<Spielwerte>] shown_room=<name> in_transit=<0\|1> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality>` | jede Sekunde, solange die Anzeige läuft |
+| `alive #<n> visu=off screen=<screen> pet=<ID\|-> [<Spielwerte>] heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality> daycare=<0\|1>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
+| `alive #<n> screen=<screen> pet=<ID\|-> [<Spielwerte>] shown_room=<name> in_transit=<0\|1> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality> daycare=<0\|1>` | jede Sekunde, solange die Anzeige läuft |
 
 `<Spielwerte>` stehen nur, solange ein Leben läuft: `min=<Spielminute> clock=<hh:mm>
 speed=<Faktor> hp=<n> satt=<n> fit=<n> spass=<n> hyg=<n> poo=<n> current_room=<name>`.
-`shown_room` ist das Zimmer, das `visu` gerade zeichnet, `in_transit` sagt, ob das Tier unterwegs ist.
+`shown_room` ist das Zimmer, das `visu` gerade zeichnet, `in_transit` sagt, ob das Tier unterwegs ist
+(auch durch die Tür). `daycare=1` heißt: Das Tier ist in der Betreuung; das Feld steht immer am Zeilenende.
 
-`<screen>` ist `EGG_CAT`, `EGG_DOG`, `EGG_OWL`, `ROOM`, `STATUS`, `RESULT`, `MENU_PLAY` bis
-`MENU_BACK` oder `DISPLAY_OFF`, `<ID>` der Name der
+`<screen>` ist `EGG_CAT`, `EGG_DOG`, `EGG_OWL`, `ROOM`, `STATUS`, `RESULT`, `DAYCARE`, `MENU_PLAY` bis
+`MENU_BACK` (Aktionsmenü), `MENU_FOOD_MEAL`, `MENU_FOOD_CAKE`, `MENU_FOOD_BACK` (Futter-Menü),
+`MENU_CONFIRM_NO`, `MENU_CONFIRM_YES` (Rückfrage) oder `DISPLAY_OFF`, `<ID>` der Name der
 Bild-ID (`CAT_BABY_NORMAL`, [[spec_state_machine#Bild-ID und Übersetzer]]); ohne Tier
 steht `-`. In der Sekundenzeile zählt `frames` die Takte der letzten Sekunde, in
 denen `visu::tick` Pixel gesendet hat, und `max_frame_us` ist der längste Takt

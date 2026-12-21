@@ -2,6 +2,7 @@
 type: spec
 topic: spiel
 status: aktuell
+hub: true
 ---
 
 # Spec: State Machine des Spiels (Screen, Pet, Bild-ID)
@@ -9,10 +10,11 @@ status: aktuell
 Was verbindlich gilt für die Spielsteuerung am Gerät: die zwei Ebenen der State
 Machine, die Zustände des Tieres und ihre Herkunft aus dem Spielkern, der
 Übersetzer in die flache Bild-ID, das Ring-Menü, die Screen-Maschine und der
-Halte-Erkenner. Präsens, datumsfrei. Die Firmware fährt heute den „PoC 4“: Ei
+Halte-Erkenner. Präsens, datumsfrei. Die Firmware spielt das Spiel am Gerät: Ei
 wählen, das Ei schlüpft im Zimmer, das Tier lebt nach den echten Regeln des
 Spielkerns (`src/core/game`: Werte sinken, Schlaf, Häufchen, Krankheit, Geist oder
-Engel) und wird mit den drei Tasten gepflegt: Das Aktionsmenü wirkt auf den Kern, R
+Engel) und wird mit den drei Tasten gepflegt: Das Aktionsmenü wirkt auf den Kern
+(Füttern über das Futter-Menü, Betreuung mit Rückfrage und Sperrcode), R
 schaltet im Zimmer das Licht, ein Ergebnis-Bild zeigt, was geschah. Dazu Status-Ansicht,
 Display aus mit Light Sleep und Reset. Der
 Kern läuft hinter der seriellen Konsole; einen Spielstand gibt es nicht. Die Verdrahtung steht in
@@ -20,7 +22,7 @@ Kern läuft hinter der seriellen Konsole; einen Spielstand gibt es nicht. Die Ve
 Spielkonzept, das die State Machine einmal ganz abbilden soll, in [[konzept_spiel]]
 und [[konzept_spiel_bedienung]]. Das Diagramm des Ablaufs liegt im Format
 [[spec_tasten_diagramm]] als
-[`poc4_state_machine.md`](../../tools/html-helper/poc4_state_machine.md) vor
+[`poc5_state_machine.md`](../../tools/html-helper/poc5_state_machine.md) vor
 (Bedienung des Editors: [[howto_tasten_diagramm]]); die Screen-Tabelle in
 `src/core/ui/machine.cpp` ist darauf abgestimmt.
 
@@ -31,7 +33,7 @@ Kombinationen aus Screen und Pet-Zustand gibt es nicht.
 
 | Ebene | Frage | Übergänge durch | Code |
 |---|---|---|---|
-| **Screen** | Welcher Bildschirm ist zu sehen? (Ei-Auswahl, Zimmer, Status, Aktionsmenü, Ergebnis-Bild, Display aus) | Tasten, Halten, Ruhezeit, Wecken | `src/core/ui` |
+| **Screen** | Welcher Bildschirm ist zu sehen? (Ei-Auswahl, Zimmer, Status, Aktionsmenü, Futter-Menü, Rückfrage, Betreuungs-Szene, Ergebnis-Bild, Display aus) | Tasten, Halten, Ruhezeit, Wecken | `src/core/ui` |
 | **Pet** | Was ist das Tier gerade, was tut es? | der Spielkern (Spielminuten, Konsolenbefehle), Abbildung in [[#Vom Spielkern zum Bild]] | `src/core/pet`, `src/core/game` |
 
 Im Diagramm tragen Pet-Knoten die Zeile `- ebene: pet`
@@ -46,7 +48,7 @@ Ergebnis geht an `visu` und ins Log.
 
 ## Pet-Zustände
 
-`pet::State` hat 16 Zustände; der Name im Log und im Diagramm ist
+`pet::State` hat 17 Zustände; der Name im Log und im Diagramm ist
 `pet::stateName` (`PET_…`):
 
 | Zustand | Bedeutung |
@@ -67,6 +69,7 @@ Ergebnis geht an `visu` und ins Log.
 | `PET_HUNGRY` | hungrig |
 | `PET_TIRED` | müde |
 | `PET_REFUSE` | lehnt ab (Kopfschütteln) |
+| `PET_HAPPY` | spielt (Ergebnis der Aktion Spielen) |
 
 Dazu kommen getrennt die **Art** (`pet::Species`: `Cat`, `Dog`, `Owl`) und die
 **Altersstufe** (`pet::Stage`: `Egg`, `Baby`, `Child`, `Teen`, `Adult`, `Grand`).
@@ -76,12 +79,12 @@ aber seine Stufe im Modell.
 
 **Vorrang**, wenn mehreres zutrifft, ist im Konzept festgelegt
 ([[konzept_spiel_grafik#Welcher Zustand zu sehen ist]]) und in `pet::lookOf`
-gebaut ([[#Vom Spielkern zum Bild]]). Die Zustände `PET_EATING`, `PET_BATH`,
-`PET_MEDICINE` und `PET_REFUSE` (Aktions-Ergebnisse) setzt die Firmware als
+gebaut ([[#Vom Spielkern zum Bild]]). Die Zustände `PET_EATING` (Füttern und Kuchen), `PET_BATH`,
+`PET_MEDICINE`, `PET_HAPPY` und `PET_REFUSE` (Aktions-Ergebnisse) setzt die Firmware als
 Ergebnis-Bild nach einer Aktion mit den Tasten ([[arch_spielablauf#Aktionen mit den Tasten]]).
-Spielen und Sauber machen haben keinen eigenen Zustand: Ihr Ergebnis ändert nur das Zimmer des
+Sauber machen hat keinen eigenen Zustand: Sein Ergebnis ändert nur das Zimmer des
 Tieres, das Bild folgt dem normalen Vorrang.
-Die Betreuung ist kein Pet-Zustand (das Tier ist dann nicht im Zimmer).
+Die Betreuung ist kein Pet-Zustand (das Tier ist dann nicht im Zimmer; die Anzeige zeigt das leere Zimmer).
 
 ### Das Tier im Modell (`pet::Pet`)
 
@@ -97,12 +100,12 @@ zeigt.
 | `species()`, `stage()`, `state()` | aktuelle Werte |
 | `ended()` | das Tier steht an einem Ende (Geist oder Engel) |
 
-Dazu die Konstanten `kHatchMs` und `kEvolutionMs` (je 2100 ms): die Länge der
-LUXEL-Animationen „Hatching“ und „Evolving“ (je drei Phasen zu 700 ms), die die
-Firmware nach einem Stufenwechsel in Echtzeit zeigt, und die Dauer der Ergebnisse
-einer Aktion: `kResultMs` (5000 ms, für Füttern, Baden, Medizin, Spielen und Sauber
-machen) und `kRefuseMs` (2000 ms, die Ablehnung). Beide laufen erst ab der Ankunft des
-Tieres im Zimmer der Aktion ([[#Zimmer des Tieres]]).
+Dazu die Dauer der Ergebnisse einer Aktion: `kResultMs` (5000 ms, für Füttern, Kuchen, Baden,
+Medizin, Spielen, Sauber machen und die Restzeit-Box der Betreuung) und `kRefuseMs` (2000 ms, die
+Ablehnung). Beide laufen erst ab der Ankunft des Tieres im Zimmer der Aktion
+([[#Zimmer des Tieres]]). Die LUXEL-Animationen „Hatching“ und „Evolving“, die die Firmware nach einem
+Stufenwechsel zeigt, haben keine feste Dauer: Sie enden, wenn `visu` das Bild als fertig meldet
+([[#Schlüpfen und Entwicklung]]).
 
 ## Vom Spielkern zum Bild
 
@@ -111,11 +114,11 @@ Die Abbildung `pet::lookOf(const tama::game::Pet& core, Overlay overlay)`
 des Spielkerns die Stufe und den Pet-Zustand des Bildes. Die Firmware ruft sie nach
 jeder Spielminute und nach jeder Aktion (Konsole oder Tasten) und setzt das Ergebnis mit
 `Pet::set`. Der **Overlay** (`None`, `Hatching`, `Evolution`, `Eating`, `Bath`,
-`Medicine`, `Play`, `Clean`, `Refuse`) ist ein kurzes Bild, das die Firmware in Echtzeit hält: nach einem
-Stufenwechsel die Animation (`kHatchMs` bzw. `kEvolutionMs`, der Kern ist dann schon in
+`Medicine`, `Play`, `Clean`, `Refuse`, `DaycareInfo`) ist ein kurzes Bild, das die Firmware in Echtzeit hält: nach einem
+Stufenwechsel die Animation (bis „Bild fertig“, der Kern ist dann schon in
 der nächsten Stufe), nach einer Aktion mit den Tasten das Ergebnis (Fressen, Baden,
-Medizin, Spielen, Sauber machen, Ablehnung; Dauern oben). `Play` und `Clean` haben kein
-eigenes Bild, sie bestimmen nur das Zimmer.
+Medizin, Spielen, Sauber machen, Ablehnung; Dauern oben) und in der Betreuung die Restzeit-Box. `Clean` und
+`DaycareInfo` haben kein eigenes Bild, sie bestimmen nur das Zimmer (`DaycareInfo` zeigt `Home`).
 
 **Vorrang** (höchster zuerst):
 
@@ -126,8 +129,8 @@ eigenes Bild, sie bestimmen nur das Zimmer.
 | 3 | Overlay `Hatching` | `Egg`, `PET_EGG_HATCH` |
 | 4 | Kern-Stufe 0 (Ei) | `Egg`, `PET_EGG` |
 | 5 | Overlay `Evolution` | aktuelle Stufe, `PET_EVOLUTION` |
-| 5b | Overlay `Eating`, `Bath`, `Medicine` oder `Refuse` (Ergebnis einer Aktion; das Ei zeigt weiter das Ei, Nr. 4) | aktuelle Stufe, `PET_EATING`, `PET_BATH`, `PET_MEDICINE`, `PET_REFUSE` |
-| 5c | Overlay `Play` oder `Clean` | kein eigener Zustand: weiter mit Nr. 6 bis 9 |
+| 5b | Overlay `Eating`, `Bath`, `Medicine`, `Play` oder `Refuse` (Ergebnis einer Aktion; das Ei zeigt weiter das Ei, Nr. 4) | aktuelle Stufe, `PET_EATING`, `PET_BATH`, `PET_MEDICINE`, `PET_HAPPY`, `PET_REFUSE` |
+| 5c | Overlay `Clean` oder `DaycareInfo` | kein eigener Zustand: weiter mit Nr. 6 bis 9 |
 | 6 | Nachtschlaf oder Nickerchen (`mode()`) | `PET_SLEEPING` |
 | 7 | krank | `PET_SICK` |
 | 8 | Mangel aus den aktuellen Werten (`deficitNow()`), in dieser Reihenfolge Hunger, Müdigkeit, Schmutz, Langeweile | `PET_HUNGRY`, `PET_TIRED`, `PET_DIRTY`, `PET_BORED` |
@@ -166,14 +169,14 @@ derselben Reihenfolge: `Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Si
 | `Clean` | `Utility` |
 | `Bath` | `Bathroom` |
 | `Medicine` | `Sickroom` |
-| alle anderen (kein Overlay, `Hatching`, `Evolution`, `Refuse`) | `Home` |
+| alle anderen (kein Overlay, `Hatching`, `Evolution`, `Refuse`, `DaycareInfo`) | `Home` |
 
 Ein Ergebnis beginnt im Zustand „wartet auf Ankunft“: Das Tier geht aus dem Bild, das Zimmer
 wechselt, das Tier kommt herein ([[spec_visu#Zimmer]]). Erst ab der Ankunft läuft die Zeit
 des Ergebnisses (`kResultMs` bzw. `kRefuseMs`); wie lange der Weg dauert, ist gleichgültig.
 Ohne laufende Frames (kein Display, Display aus) gilt das Tier sofort als angekommen. Die
 Ablehnung bleibt in `Home`, wartet aber die Ankunft ab, falls das Tier gerade heimläuft.
-Schlüpfen und Entwicklung zeigen keinen Weg: Ihre Zeit läuft sofort, das Tier ist in `Home`.
+Schlüpfen und Entwicklung zeigen keinen Weg: Sie beginnen sofort, das Tier ist in `Home`.
 Das Ei, der Engel und der Geist laufen nie; das Zimmer wechselt dann sofort.
 
 Endet das Ergebnis, wird `current_room` wieder `Home`, und das Tier läuft heim. Der Screen
@@ -182,6 +185,19 @@ auf dem Heimweg wirken sie. Eine neue Aktion auf dem Heimweg wirkt sofort im Spi
 in ihr Zimmer beginnt das Tier erst nach der Ankunft in `Home` (`visu` übernimmt das neue Ziel
 dann), und ihre Zeit läuft ab der Ankunft dort. Eine Ablehnung auf dem Heimweg wartet ebenso, bis
 das Tier in `Home` ist. Menü und Status-Ansicht schieben den Weg unsichtbar weiter.
+
+Der Weg durch die Tür (Abgabe und Heimkehr aus der Betreuung, `visu::setDoorNote`) ist ein eigener Weg:
+Solange er läuft, haben `L`, `M`, `R` und `HoldLR` keine Wirkung auf die Screen-Maschine; die App hält die
+Ereignisse zurück, bevor die Maschine sie sieht ([[#Screen-Maschine]], Reihenfolge in der App).
+
+### Schlüpfen und Entwicklung
+
+Die Overlays `Hatching` und `Evolution` haben keine feste Dauer. Sie enden mit **„Bild fertig“**: Sobald
+`visu::petImageDone()` für das zuletzt gezeigte Bild des Tieres wahr ist, meldet die App es, und das Bild
+folgt wieder dem Kern. Wo nichts das Bild zeigen kann (kein Display, Display aus, das Zimmer ist nicht zu sehen:
+Menü, Status-Ansicht, Ei-Auswahl), endet das Overlay sofort. Ein Wächter von 10 s beendet es mit einer Warnung
+im Log, falls `visu` das Bild nie als fertig meldet. Während der Betreuung entwickelt sich das Tier ohne
+Animation; nach dem Abholen steht es in der neuen Stufe da.
 
 ## Bild-ID und Übersetzer
 
@@ -200,21 +216,24 @@ eigenen Namen; die Zuordnung Code-Name → LUXEL-Bild (und jeder Platzhalter) li
 in `visu` ([[spec_visu#Abbildung auf LUXEL]]). Bestellungen beim Grafik-Entwickler
 nennen diese Code-Namen ([[todo#Bestellungen]]).
 
-**Tierbilder je Art** (`CAT`, `DOG`, `OWL`), 64 IDs je Art, 192 insgesamt, in dieser
+**Tierbilder je Art** (`CAT`, `DOG`, `OWL`), 69 IDs je Art, 207 insgesamt, in dieser
 Reihenfolge:
 
 1. `<ART>_EGG`: das Ei (ohne Stufe),
 2. `<ART>_EGG_HATCH`: das schlüpfende Ei (Animation, ohne Stufe),
 3. je Stufe `BABY`, `CHILD`, `TEEN`, `ADULT`, `GRAND` (Stufe vorn, Zustand
-   danach) die zwölf lebenden Zustände `NORMAL`, `TIRED`, `HUNGRY`, `SICK`,
+   danach) die dreizehn lebenden Zustände `NORMAL`, `TIRED`, `HUNGRY`, `SICK`,
    `BORED`, `DIRTY`, `SLEEPING`, `EATING`, `BATH`, `MEDICINE`, `REFUSE`,
-   `EVOLUTION`: `<ART>_<STAGE>_<STATE>`, z. B. `CAT_BABY_NORMAL`,
+   `EVOLUTION`, `HAPPY`: `<ART>_<STAGE>_<STATE>`, z. B. `CAT_BABY_NORMAL`,
 4. `<ART>_GHOST`, `<ART>_ANGEL`: die zwei Enden (ohne Stufe).
 
 **Weitere Bilder** (nach den drei Art-Blöcken, an keiner Art hängend): die Icons
 der Status-Ansicht `ICON_STAT_HP`, `ICON_STAT_SATIETY`, `ICON_STAT_FITNESS`,
-`ICON_STAT_FUN`, das Thermometer `ICON_SICK` und die Einträge des Aktionsmenüs
-`MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_BACK`.
+`ICON_STAT_FUN`, das Thermometer `ICON_SICK`, die Einträge des Aktionsmenüs
+`MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_DAYCARE`, `MENU_BACK` und
+die Bilder der weiteren Menüs: Futter-Menü `MENU_FOOD_FISH`, `MENU_FOOD_FISH_OWL`, `MENU_FOOD_BONE`,
+`MENU_FOOD_CAKE` (die Mahlzeit je Art), Rückfrage `MENU_CONFIRM_NO`, `MENU_CONFIRM_YES` und der Punkt des
+Sperrcodes `MENU_LOCK_DOT`.
 `isPetImage` unterscheidet sie von den Tierbildern; `showPetImage` nimmt nur
 Tierbilder an.
 
@@ -246,149 +265,12 @@ für alle Menüs: Einträge im Ring, **R** geht weiter (`next`), **L** zurück
 (`prev`), am Ende geht es auf der anderen Seite weiter; **M** wählt (das
 entscheidet der Nutzer der Klasse). Das Menü hält nur die Position
 (`cursor`, `count`, `setCursor`); was die Einträge bedeuten, bestimmt der Aufrufer.
-Die Ei-Auswahl nutzt es mit drei Einträgen, das Aktionsmenü mit sechs
-(`ui::MenuItem`: `Play`, `Feed`, `Clean`, `Bath`, `Medicine`, `Back`; die Werte
-sind die Cursor-Positionen).
+Die Ei-Auswahl nutzt es mit drei Einträgen, das Aktionsmenü mit sieben
+(`ui::MenuItem`: `Play`, `Feed`, `Clean`, `Bath`, `Medicine`, `Daycare`, `Back`; die Werte
+sind die Cursor-Positionen), das Futter-Menü mit drei (`ui::FoodItem`: `Meal`, `Cake`, `Back`; welche
+Mahlzeit zu sehen ist, entscheidet die Anzeige nach der Art) und die Rückfrage zur Betreuung mit zwei
+(`ui::ConfirmItem`: `No`, `Yes`).
 
-## Screen-Maschine
+## Teil-Notes
 
-`ui::Machine(pet::Pet&)` hält den Screen und verändert das Tier. Sie startet auf
-der Ei-Auswahl (Kätzchen) und entfernt das Tier. Ein Aufruf `handle(Event)`
-liefert ein `Result`. Das Verhalten ist eine **Tabelle** `kRows[]` (Screen ×
-Ereignis × Bedingung → Aktion, Ziel-Screen) in `machine.cpp`; die erste passende
-Zeile gilt, ein Ereignis ohne Zeile tut nichts.
-
-**Screens** (`ui::Screen`) und ihre Namen im Diagramm und Log (`screenName()`):
-
-| Screen | Name | Was zu sehen ist |
-|---|---|---|
-| `EggSelect` | `EGG_CAT`, `EGG_DOG`, `EGG_OWL` (je nach Cursor) | Ei-Auswahl als Ring ([[spec_visu#Tier]], `showEgg`) |
-| `Room` | `ROOM` | das Zimmer `current_room` mit dem Tier (meist `Home`, auch auf dem Weg dorthin) |
-| `Status` | `STATUS` | Status-Ansicht ([[spec_visu#Overlays und Screens]], `showStatus`) |
-| `ActionMenu` | `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_BACK` (je nach Cursor) | Aktionsmenü als Ring (`showActionMenu`) |
-| `Result` | `RESULT` | das Ergebnis einer Aktion: das Zimmer der Aktion mit dem Tier im Ergebnis-Zustand (Fressen, Baden, Medizin, Ablehnung; bei Spielen und Sauber machen der normale Zustand) und dem Symbol des Grundes; auch während des Hinwegs |
-| `DisplayOff` | `DISPLAY_OFF` | nichts: Display aus, Gerät im Light Sleep |
-
-**Ereignisse** (`ui::Event`): `L`, `M`, `R` (Druck), `HoldLR` (L und R zusammen
-5 s gehalten, [[#Halte-Erkenner]]), `IdleTimeout` (die Ruhezeit ohne Tastendruck ist
-abgelaufen), `Wake` (Wecken ohne Druck, z. B. durch die serielle Eingabe),
-`LifeStarted` (ein Befehl der Konsole, `start` oder `reset`, hat ein Leben begonnen; die App
-speist es ein, wenn sich `Console::lifeCount()` ändert) und die zwei Enden des
-Ergebnis-Bildes: `ResultShown` (eine Aktion hat ein Ergebnis-Bild gestartet, Zimmer → Result) und
-`ResultDone` (das Bild ist vorbei, Result → Zimmer; die App speist es ein, wenn `gameplay`
-das Ende meldet).
-
-Ein **Druck** (`L`, `M`, `R`) zählt beim Loslassen der Taste, nicht beim Drücken
-([[#Halte-Erkenner]]); virtuelle Tasten sind ein sofortiger Druck.
-
-**Bedingungen** der Zeilen, gegen das Tier zum Zeitpunkt des Ereignisses:
-*lebt* (es gibt ein Tier, nicht am Ende), *am Ende* (Geist oder Engel), *hat Tier*
-(lebend oder am Ende), *kein Tier*.
-
-**Verhalten:**
-
-| Screen | Ereignis | Bedingung | Wirkung |
-|---|---|---|---|
-| Ei-Auswahl | `L` / `R` | – | Cursor zurück / weiter (mit Umlauf) |
-| Ei-Auswahl | `M` | – | Tier als Ei der gewählten Art starten, weiter zum Zimmer |
-| Zimmer | `L` | lebt | Status-Ansicht |
-| Zimmer | `M` | lebt | Aktionsmenü, Cursor auf Spielen |
-| Zimmer | `R` | lebt | bleibt im Zimmer; `Result::lightToggle` meldet „Licht schalten“ (die App führt es aus, auch im Ei) |
-| Zimmer | `HoldLR` | am Ende | Reset: Tier entfernen, Ei-Auswahl auf dem Kätzchen |
-| Zimmer | `R`, `L`, `M` am Ende; `HoldLR` bei lebendem Tier | – | nichts |
-| Zimmer | `ResultShown` | – | Ergebnis-Bild (Screen `Result`) |
-| Ergebnis-Bild | `ResultDone` | – | zurück ins Zimmer |
-| Ergebnis-Bild | `L`, `M`, `R`, `HoldLR` | – | nichts (das Ergebnis läuft vollständig, auch auf dem Hinweg) |
-| Status-Ansicht | `L`, `M`, `R` | – | zurück ins Zimmer |
-| Aktionsmenü | `L` / `R` | – | Cursor zurück / weiter (mit Umlauf) |
-| Aktionsmenü | `M` | – | zurück ins Zimmer; ein anderer Eintrag als `Back` wird im `Result` gemeldet (die App führt die Aktion aus, [[arch_spielablauf#Aktionen mit den Tasten]]) |
-| Ei-Auswahl, Zimmer, Status-Ansicht, Aktionsmenü, Ergebnis-Bild | `IdleTimeout` | – | Display aus (`DisplayOff`); der Screen wird nicht gemerkt |
-| Display aus | `L`, `M`, `R`, `Wake` | hat Tier | Zimmer; der Druck tut sonst nichts |
-| Display aus | `L`, `M`, `R`, `Wake` | kein Tier | Ei-Auswahl, der Ei-Cursor bleibt auf dem zuletzt gewählten Ei |
-| Ei-Auswahl | `LifeStarted` | – | Tier als Ei der gewählten Art starten, Zimmer |
-| Zimmer, Status-Ansicht, Aktionsmenü, Ergebnis-Bild | `LifeStarted` | – | Tier neu starten (gleiche Art), Zimmer |
-| Display aus | `LifeStarted` | – | Tier starten (gleiche Art, ohne Tier das gewählte Ei), der Screen bleibt `DisplayOff` |
-
-Das Aktionsmenü und die Status-Ansicht sind in jeder Zimmer-Variante erreichbar
-(Ei, Schlüpfen, alle lebenden Zustände), nicht am Ende. Das Wecken führt immer ins
-Zimmer bzw. in die Ei-Auswahl; ein offenes Menü ist danach geschlossen.
-
-**`Result`** (die Struktur, nicht der Screen) meldet, was sich beim `handle` geändert hat:
-`screenChanged` (anderer
-Screen), `selectionChanged` (ein Ring-Cursor bewegt, oder beim Reset
-zurückgesetzt), `petChanged` (Tier gestartet oder entfernt), `woke` (das Display ist
-wieder an: `DisplayOff` verlassen), `menuItemChosen` mit `chosenItem` (M auf einem
-Eintrag außer `Back`), `lightToggle` (R im Zimmer); `any()` ist wahr, wenn eines gilt. Die
-App zeigt und loggt nur bei `any()`.
-
-**Reihenfolge in der App** bei jedem Druck: Nachrechnen (falls das Display aus war), Blick
-([[arch_spielablauf#Aktionen mit den Tasten]]), dann die Maschine. Ein Druck, den die Maschine
-ignoriert (z. B. in `Result`), zählt trotzdem als Blick und setzt die Ruhezeit zurück; er
-hat nur keine Wirkung auf den Screen.
-
-Die App loggt (Details [[arch_firmware_log]]): `ui: R -> ROOM` (R im Zimmer),
-`ui: result -> RESULT` (Ergebnis-Bild beginnt), `ui: result end -> ROOM` (es ist vorbei) und
-auf Debug-Ebene `ui: L ignored in RESULT` für einen Druck ohne Wirkung.
-
-## Nachberechnung nach dem Schlaf
-
-Im Light Sleep rechnet der Kern nicht von selbst weiter (der Timer „gameminute“ weckt
-das Gerät nicht, [[arch_spielablauf#Ruhezustand und Light Sleep]]). Beim Wecken fragt die
-Firmware die Spieluhr, wie viele ganze Spielminuten seit der letzten Rechnung fällig
-sind (`esp_time` läuft im Light Sleep weiter), und lässt den Kern sie in einem Zug
-rechnen, **bevor** sie das Ereignis `Wake` bzw. den Druck an die Screen-Maschine gibt.
-Es ist derselbe Minutenschritt wie im Wachbetrieb und bei `time warp` (s. „Eine Zeit,
-ein Weg“ oben); das Tier trifft danach den Zustand, den es nach der Uhr haben muss,
-auch wenn die Zeit mehrere Stufen oder das Ende überspannt. Eine Stufen-Animation
-(Schlüpfen, Entwicklung), die dabei auftritt, wird danach 2,1 s gezeigt.
-
-## Halte-Erkenner
-
-`input::HoldDetector(buttonMask, holdMs)` (`src/core/input/hold.h`, nur Header,
-plattformneutral) erkennt das Halten einer Tastenkombination. Die Masken sind die
-von `buttons::mask`: L = 1, M = 2, R = 4.
-
-- `update(heldMask, dtMs)` bekommt den entprellten Haltezustand aller Tasten
-  (`buttons::held()`) und die seit dem letzten Aufruf vergangene Zeit.
-- Es liefert `true` **genau einmal je Griff**: wenn **genau** die konfigurierte
-  Kombination (keine weitere Taste) ununterbrochen mindestens `holdMs` gehalten
-  wird. Danach schweigt es, bis die Kombination verlassen und erneut gehalten wird.
-- Die verstrichene Zeit sättigt bei `holdMs`; eine leere Maske löst nie aus.
-- `reset()` vergisst den laufenden Griff.
-
-Die Firmware nutzt ihn für L+R mit 5000 ms (`HoldLR`). **Einzeldruck beim Loslassen:**
-Der Tasten-Treiber meldet einen einzelnen Druck erst, wenn die Taste losgelassen wird,
-gleich wie lang sie gehalten war (`input::SinglePress`, `src/core/input/single_press.h`,
-[[arch_firmware#Tasten]]). Ein Griff, bei dem zu irgendeinem Zeitpunkt eine zweite
-Taste unten war (L+R für den Reset oder das versteckte Menü), ergibt keinen Einzeldruck:
-Beim Greifen von L und R entstehen kein `L` und kein `R`. Der Reset gilt nur am Ende des
-Tieres; dort tun L, M und R im Zimmer nichts. Solange das Tier lebt, hat `HoldLR` im
-Zimmer keine Wirkung, im Ergebnis-Bild ebenfalls nicht.
-
-## Virtuelle Tasten
-
-Die serielle Konsole drückt und hält Tasten über denselben Weg wie die echten
-(`buttons::injectPress`/`injectHold`, [[arch_firmware#Tasten]]); die Screen-Maschine
-und der Halte-Erkenner sehen keinen Unterschied; ein virtueller Druck zählt sofort (es gibt
-kein Loslassen). Die Befehle haben die Schreibweise der
-Auslöser im [[spec_tasten_diagramm|Tasten-Diagramm]] mit einem führenden `>`
-(Parser `input::parseButtonCommand`, `src/core/input/virtual_buttons.h`):
-
-| Befehl | Wirkung |
-|---|---|
-| `>L`, `>M`, `>R` | Druck der Taste |
-| `>L+R 5s`, `>M 6s` | Halten der Taste bzw. Kombination für n Sekunden |
-| `>L+R` | Kombination ohne Dauer: Halten für 5 s |
-
-- **Dauer:** größer 0 und höchstens 600 s; Dezimalpunkt erlaubt, höchstens drei
-  Nachkommastellen; das `s` ist optional. Eine einzelne Taste mit Dauer ist ein Halten,
-  ohne Dauer ein Druck.
-- **Schreibweise:** Tasten ohne Groß-/Kleinschreibung, Reihenfolge egal (`>R+L` ist `>L+R`);
-  eine wiederholte oder unbekannte Taste ist ein Fehler. Kein Leerzeichen zwischen `>` und den
-  Tasten; die Dauer ist das zweite Wort.
-- **Halten:** dauert genau `ceil(ms / Abfrageperiode)` Abfragen und erzeugt **keine** Drücke
-  (anders als das Greifen echter Tasten, [[#Halte-Erkenner]]). Ein neues Halten ersetzt ein
-  laufendes.
-- **Fehler:** ungültige Eingabe antwortet `> err button: Aufruf >L | >M | >R | >L+R 5s`.
-- **Konsolenbefehle `B_L`, `B_M`, `B_R`, `B_LR [ms]` und `btn <L|M|R|LR> [ms]`:** gleicher
-  Weg; bis 500 ms ein Druck, länger ein Halten ([[arch_firmware_konsole]]).
+- [[spec_state_machine_screens]] — Screen-Maschine, Nachberechnung und Eingabe

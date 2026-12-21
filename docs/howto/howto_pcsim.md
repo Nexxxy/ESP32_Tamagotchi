@@ -87,7 +87,11 @@ Vorlagen: `tools/pcsim/scripts/smoke.txt` (Start, Ei-Auswahl, Zimmer, Zurückset
 Konsolenbefehl, Display-aus-Schlaf und Wecken) und `tools/pcsim/scripts/poc4.txt` (Pflege mit
 den Tasten: Einzeldruck beim Loslassen, Ablehnungen mit Symbol, Ergebnisse samt Weg in das Zimmer
 der Aktion, Licht im Ei und am Mittag, schlafendes Tier, Blick je Druck; Kopf des Skripts nennt die
-Szenen). `tools/pcsim/scripts/rooms.txt` schickt das Tier mit dem Befehl `room` durch alle
+Szenen). `tools/pcsim/scripts/poc5.txt` (Futter-Menü, Kuchen und Betreuung mit Sperrcode, Restzeit-Box,
+Weg durch die Tür ohne wirksame Tasten, Höchstdauer, Lebensende in der Betreuung und die Nacht ab 20:30
+mit Screenshots von Lampe an und aus, schlafendem Tier und Betreuungs-Szene; Aufruf mit
+`bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/poc5.txt`).
+`tools/pcsim/scripts/rooms.txt` schickt das Tier mit dem Befehl `room` durch alle
 Zimmer (`Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`): jedes Zimmer von `Home`
 aus und zurück, Wege von Zimmer zu Zimmer, ein unterbrochener Weg, die Nacht, ein Ergebnis des
 Spiels bei gesetztem Zimmer und die Rückkehr mit `room auto`.
@@ -101,7 +105,7 @@ Beim Schreiben von Skripten:
 - Drücke brauchen etwa 300 ms Abstand (`wait 300ms`). Ein Druck direkt nach dem Loslassen
   eines L+R-Griffs gehört wegen der Entprellung noch zum Griff; nach dem Griff kurz warten.
 - Ein Einzeldruck (`press`, `hold` einer Taste) zählt beim Loslassen, ein Griff mit zwei
-  Tasten (`hold L+R`) ergibt kein `L` und kein `R` ([[spec_state_machine#Halte-Erkenner]]).
+  Tasten (`hold L+R`) ergibt kein `L` und kein `R` ([[spec_state_machine_screens#Halte-Erkenner]]).
 - Ein Weg des Tieres in ein Zimmer hat keine feste Dauer (einige Sekunden): `expect log … within 15s`
   statt einer festen Wartezeit; die Ergebnis-Zeit (5 s bzw. 2 s) beginnt erst bei
   `game: arrived current_room=<zimmer>`. Der Befehl `room <name>` schickt das Tier unabhängig vom

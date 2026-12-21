@@ -248,6 +248,20 @@ Kind-Modell ([[arch_sim_konsole#Kind-Modell als Vorlage (kid.h)]]), nicht im
 Kern. Die Rückfrage vor der Abgabe gehört zur Bedienung des Geräts, nicht zur
 Spiellogik.
 
+#### Lebensende in der Betreuung
+
+Das Lebensende wartet in der Betreuung: Endet die Lebenszeit (`gesamt`), während
+das Tier in der Betreuung ist, lebt es dort weiter (`Pet::alive()` ist wahr, die
+Stufe bleibt die letzte, die Minuten laufen, HP sinkt nicht, ein Geist ist dort
+nicht möglich). Der Engel kommt im ersten Minuten-Schritt, in dem das Tier nicht
+mehr in der Betreuung ist: nach dem Abholen oder im Schritt der Höchstdauer. Ohne
+Betreuung bleibt das Ende die letzte Minute der Lebenszeit. `Pet::endMinute()` ist
+das tatsächliche Ende, `Pet::total()` das geplante; `Pet::daycareMinutesToReturn()`
+liefert lesend die Minuten bis zur Höchstdauer. Der Simulator rechnet die Regel mit
+(Kind-Modell und Prototyp-Pet); sie trifft nur Leben, deren Ende in eine Betreuung
+fällt, also das Kind-Profil, das tagsüber abgibt. Warum und wie sich das auswirkt:
+[[decisions]].
+
 ### Unruhige Nacht (`schlaf.unruhig`)
 
 Regeln für ein nachts wach gebliebenes Tier (Licht nicht ausgeschaltet) von

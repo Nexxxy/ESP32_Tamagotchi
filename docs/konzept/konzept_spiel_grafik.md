@@ -84,10 +84,11 @@ eigenen Zustand im Spiel.
     ohne Bild-ID.
 - **Reaktionen auf Aktionen** (Ergebnis-Bild nach einer Aktion,
   [[konzept_spiel_bedienung#Aktionsmenü]])
-  - `EATING` [A 2–4] — mit dem Futter-Sprite davor (s. [[#Menüs]]).
+  - `EATING` [A 2–4] — mit dem Futter im Napf davor: die Mahlzeit der Art
+    oder der Kuchen (s. [[#Menüs]]).
   - `REFUSE` [A 2–3] [P] — schüttelt den Kopf, lehnt ab; dazu ein Symbol für den Grund
     (s. [[#Symbole]]).
-  - `HAPPY` [A 2] — Vorschlag: nach Spielen und Kuchen; ohne Bild-ID.
+  - `HAPPY` [A 2] — fröhlich, das Ergebnis von Spielen (`<ART>_<STUFE>_HAPPY`).
   - `MEDICINE` [A 2] (nimmt die Pille), `BATH` [A 2–4], Sauber machen — erst mit den
     Pflege-Minispielen; bis dahin „coming soon“ ohne Animation
     ([[konzept_spiel_minispiele]]).
@@ -102,8 +103,8 @@ eigenen Zustand im Spiel.
 Das Tier zeigt immer genau einen Zustand. Treffen mehrere Gründe zu, gilt der
 Vorrang (links schlägt rechts):
 
-Entwicklung (`EVOLUTION`) > laufende Aktion (fressen, baden, Pille,
-Kopfschütteln) > schläft > krank > hungrig > müde > schmutzig > gelangweilt >
+Entwicklung (`EVOLUTION`) > laufende Aktion (fressen, baden, Pille, fröhlich
+nach dem Spielen, Kopfschütteln) > schläft > krank > hungrig > müde > schmutzig > gelangweilt >
 normal (`NORMAL`).
 
 Einen Mangel zeigt das Tier, sobald er HP kostet: Hunger, Schmutz und
@@ -203,9 +204,10 @@ erscheinen. Code-Name: `ICON_<NAME>`.
     [[konzept_spiel_bedienung#Ablehnungen]]).
   - `ICON_STILL_DAY` (Sonne) — Bild liegt vor, ist aber keinem Grund
     zugeordnet: Das Licht lehnt nie ab ([[konzept_spiel_tag#Das Licht]]).
-  - `ICON_CLOCK` mit Restzeit — Abholen vor der Mindestdauer
-    ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]); die Restzeit als
-    Text (s. [[#Schrift]]).
+  - Restzeit-Box — kein Symbol: eine Box mit Text in der Mitte des Zimmers
+    („Restzeit: 09:12“) bei einem falschen Sperrcode und beim Code vor der
+    Mindestdauer ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]); der
+    Text in der Schrift (s. [[#Schrift]]).
 - **Ursache** im Geist-Bild: `ICON_HUNGER`, `ICON_DIRT`, `ICON_BOREDOM`,
   `ICON_DISEASE` (die ersten drei sind dieselben Bilder wie oben).
 - **Zustände**
@@ -263,8 +265,11 @@ Code-Name: `SCREEN_<NAME>`.
   machen und Medizin, solange es dort nur den Platzhalter gibt.
 - `SCREEN_RESET` — Anzeige während des Haltens beim Reset; **[offen]** wie sie
   aussieht ([[konzept_spiel_bedienung#Reset]]).
-- **Abholen aus der Betreuung** — **[offen]** ob es eine eigene Animation
-  gibt ([[konzept_spiel_bedienung#Offene Fragen]]).
+- **Weg durch die Tür** — bei der Abgabe geht das Tier durch die Tür von
+  `Home` hinaus, beim Abholen und nach der Höchstdauer kommt es herein
+  ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]); keine eigene
+  Animation daneben.
+- Die Screens ohne Zimmer (Menüs, Status-Ansicht) sind nachts abgedunkelt.
 
 ## Schrift
 

@@ -93,7 +93,7 @@ Richtung fest (erhöht, hoch, niedrig); die Zahlen stehen in den Parametern.
 
 | Ende | Wann | Bild |
 |---|---|---|
-| **Engel** (gutes Ende) | Das Tier überlebt die Stufe „Alt“ | fliegt als Engel in den Himmel; der Engel bleibt endlos |
+| **Engel** (gutes Ende) | Das Tier überlebt die Stufe „Alt“; endet die Lebenszeit in der Betreuung, erst nach der Rückkehr ins Zimmer ([[konzept_spiel_tag#Betreuung]]) | fliegt als Engel in den Himmel; der Engel bleibt endlos |
 | **Geist** (schlechtes Ende) | HP fällt auf 0, in jeder Stufe | das Tier als Geist (je Art, ohne Stufe) mit einem Symbol für die Ursache (Hunger, Schmutz, Langeweile, Krankheit) |
 
 Nach beiden Enden geht es nur mit dem Reset weiter

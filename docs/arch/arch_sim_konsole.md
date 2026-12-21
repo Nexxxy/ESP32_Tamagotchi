@@ -65,7 +65,8 @@ noch stdio.
   eine Aktion ausgeführt wird: Es prüft die Ablehnung (`Refusal`: kein Leben, noch keine
   Spielminute, tot, Ei – dort sind nur die Lampen-Aktionen erlaubt –, dann die Regeln der
   Aktion) und führt sie aus, ohne eine Antwortzeile zu schreiben (`ActResult`: ausgeführt,
-  Grund, geweckt, schlief, Ursache; ein schlafendes Tier weckt jede Ablehnung von Füttern,
+  Grund, geweckt, schlief, Ursache; beim Kuchen sind die Gründe `CakeWeak` (HP unter
+  `kuchenAbHp`, wird zuerst geprüft) und `Full`; ein schlafendes Tier weckt jede Ablehnung von Füttern,
   Kuchen, Baden, Spielen und Medizin sowie eine ausgeführte Reinigung (`Pet::clean`, bei
   `CleanAll` nur die erste), nicht aber die Ablehnung der Reinigung). `cmdAct` baut daraus die Antworttexte des Protokolls; die
   Firmware ruft dieselbe Funktion für ihre Tasten auf ([[arch_spielablauf#Aktionen mit den Tasten]]).
@@ -139,6 +140,11 @@ Weitere Regeln des Kind-Modells:
   Es gibt das Tier an einem Schultag zu Schulbeginn höchstens einmal je
   Kalendertag ab, mit der Wahrscheinlichkeit `verhalten.betreuung` des Profils;
   der Kern lässt die Abgabe immer zu.
+- **Lebensende in der Betreuung:** Das Kind-Modell fragt `alive()` und rechnet bis
+  zum tatsächlichen Ende (`endMinute()`), das später als die geplante Lebenszeit
+  (`total()`) liegen kann ([[spec_pflege_sim#Lebensende in der Betreuung]]); der Plan
+  des Lockstep deckt die Minuten darüber tageweise ab, und die Aufzeichnung wächst
+  mit. Das `ProtoPet` leitet das Ende aus dem Ereignis `engel` des Ziels ab.
 
 ## Test-Kind über das Protokoll
 

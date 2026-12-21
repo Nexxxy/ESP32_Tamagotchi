@@ -189,7 +189,9 @@ braucht es einen Sperrcode, damit es nicht aus Versehen geschieht
 ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]).
 
 - **Grenzen:** Die Abgabe geht jederzeit, das Tier weigert sich nie; das Kind
-  muss morgens zur Schule oder auf einen Geburtstag können. Eine Rückfrage
+  muss morgens zur Schule oder auf einen Geburtstag können. Nur ein Ei gibt man
+  nicht ab: Es braucht keine Betreuung. Ein schlafendes Tier wird für die
+  Abgabe nicht geweckt, sie kostet nichts. Eine Rückfrage
   („Wirklich abgeben?“) verhindert die versehentliche Abgabe. Die Betreuung
   dauert mindestens `betreuung.min_dauer` Minuten und höchstens
   `betreuung.max_dauer` Stunden; abgeben kann der Spieler es auch früh am
@@ -213,7 +215,13 @@ braucht es einen Sperrcode, damit es nicht aus Versehen geschieht
   schützende Untergrenze (`betreuung.spass_min`) und kann bis 0 sinken. Das
   Tier vermisst den Spieler: Die Betreuung kostet spürbar, und nach dem
   Abholen ist erst Spielen dran.
-- **Altern:** Das Tier altert in der Betreuung normal weiter.
+- **Altern:** Das Tier altert in der Betreuung normal weiter und kann sich
+  dort auch entwickeln; nach der Rückkehr steht es in der neuen Stufe da (die
+  Verwandlung läuft in der Betreuung nicht). Nur das Lebensende wartet: Endet
+  die Lebenszeit, während das Tier in der Betreuung ist, kommt der Engel erst
+  nach der Rückkehr (Abholen oder Höchstdauer), im Zimmer. Das Kind soll das
+  Ende seines Tieres nicht versäumen ([[konzept_spiel_leben#Enden]]). Einen
+  Geist gibt es in der Betreuung nicht, weil HP dort nicht sinkt.
 
 ## Allein gelassen
 

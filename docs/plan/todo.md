@@ -37,7 +37,6 @@ Durchgeplante, noch offene Vorhaben aus den aufgelösten Plan-Notes; der alte St
 
 - `[Vorhaben]` **Spielkern auf dem Gerät, Anzeige und Bedienung:** getrennte Zufallsströme, `GameSession` mit Tierart, Schwierigkeit und Engel-Zähler, Spielzeit und Wanduhr getrennt, Nachrechnen „Gerät an“/„Gerät aus“ samt Aus-Zeit-Boden, Spielstand-Format, Zimmer und Varianten, Status-Ansicht, Menüs, Betreuung mit Sperrcode, Ereignis-Bilder, Start/Ei-Auswahl/Reset, Platzhalter für die Minispiele (CO1–CO15). Dabei die Lampen-Prüfung (Taghell) als Übergang umsetzen (vorher vor 8:00, jetzt ab 8:00) statt „Uhrzeit == 8:00“; der Simulator-Kern macht das noch nicht. Offene Fragen: Runde M in [[open-questions]]. Stand: `plan_core`.
 - `[Vorhaben]` **Firmware-Architektur, Rest:** Modul-Gerüst und Speicher-Messung (F0); Scheduler-Konsolenbefehl `timers` (F13); Log-Kern mit Reset-Grund und `RTC_NOINIT`-Ring (F1); Debug-Konsole: Balancing-Parameter nach Namen, Variablen-Registry und Host-Werkzeug (F2; die Spiel-Konsole läuft am Gerät); Spielzeit, Rest (F4; Spieluhr mit Faktor und `time warp` gibt es); Spielstand, Heartbeat, Aus-Zeit-Rahmen (F5); persistentes Ereignis-Log in der Partition `log` (F6); Backlight dimmen über LEDC (F7); Screenshot über die Konsole (F8); Asset-Pipeline (F9, mit LUXEL fraglich); Test-Kind gegen das Gerät (F15). Gebaut sind Scheduler, Display-HAL, Tasten-Treiber, Partitionstabelle, die Grafik über LUXEL, Weltzeit samt RTC-Treiber und NTP über WLAN, die Screen-Maschine als Tabelle (F11) und der Ruhezustand mit Display aus, Light Sleep, Wecken und Nachrechnen der Spielminuten (F12) ([[arch_firmware]], [[arch_worldtime]], [[spec_state_machine]]). Stand: `git show 96fcddd:docs/plan/draft_firmware.md`, ältere Pläne unter `173edde` (`plan_system*`).
-- `[Vorhaben]` **Game-Core-Loop PoC 5 – Untermenüs und Betreuung:** Futter-Menü mit Fisch bzw. Knochen, Kuchen (`kuchen_ab_hp`) und Zurück; Betreuung mit Nachfrage, Mindestdauer, Abholen mit Sperrcode L, R, M und Ende nach 8 h; Test `test-poc5.ps1` ([[konzept_spiel_bedienung#Futter-Menü]], [[konzept_spiel_bedienung#Betreuung und Sperrcode]]).
 - `[Vorhaben]` **Tier-Detail am Gerät prüfen und verfeinern (LUXEL):** mit dem Standard `pet_detail=2` flashen und `max_frame_us` sowie den freien Heap im Log ansehen; bei Bedarf `--//libs/LUXEL:pet_detail=1` ([[arch_visu]]). Offen: Rumpf und Beine in Schritten des feinen Rasters bewegen (die Gang-Anpassung rechnet bisher mit Schritten des logischen Rasters); feinere Zeichnung von Brillen-Rahmen und Kleidungsmustern bei S ≥ 2; eigene Zeichnung der Augen und Effekte für S = 3.
 - `[Aufräumen]` **Code auf Englisch umstellen** (eigener Task): Bezeichner, Parameter, Funktionsnamen und Kommentare in `src/`, `tools/`, Bazel-Regeln, PowerShell- und Python-Skripten englisch. Ausgenommen: Parameter-Pfade aus `tools/sim/schema/params.json` bzw. `sim-config.yml` und Texte, die Menschen lesen (Anzeige, Log- und Hilfetexte). Abnahme: Build grün, `bz run //tools/sim:test` grün mit unveränderten Hashes ([[decisions]]).
 
@@ -52,12 +51,7 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-- geliefert (2026-12-21) — Meldung „Bild fertig“ `visu::petImageDone()`. Offen im Core: in `frameTick` nutzen; danach entfallen `kHatchMs`/`kEvolutionMs` (`src/core/pet/pet.h`).
-- geliefert (2026-12-21) — Bild für Spielen: Bild-Zustand `HAPPY` (`<ART>_<STUFE>_HAPPY`). Offen im Core: `pet::Overlay::Play` darauf abbilden (`src/core/pet`).
-- geliefert (2026-12-21) — Restzeit-Box `visu::showInfoBox(text)`. Offen im Core: in `applyState` statt der Debug-Zeile rufen, `nullptr`, sobald sie weg soll.
-- geliefert (2026-12-21) — Futter beim Fressen: die Mahlzeit nach Art ist im Spiel. Offen im Core: `visu::setFood(visu::Food::Cake)` beim Kuchen, sonst `Meal`.
-- geliefert (2026-12-21) — Sofortiger Sprung ans Ziel bei Display aus: `visu::finishWalk()`. Offen im Core: in `enterSleep` rufen.
-- geliefert (2026-12-21) — Weg durch die Tür: läuft im Spiel über `setDoorNote`, `inTransit()` meldet ihn. Offen im Core (Task T8): Tasten während des Wegs ohne Wirkung, Tests.
+_(keine offenen Bestellungen)_
 
 ## Bugs
 
@@ -93,11 +87,13 @@ _(leer)_
 - `[Frage]` Windows-Pfadbudget: `--experimental_platform_in_output_dir` würde den Konfigurationsordner `x64_windows-fastbuild` auf `esp32-fastbuild` kürzen (6 Zeichen, experimentell), falls das Budget knapp wird ([[research_build#^9-7]]).
 - `[Frage]` `__DATE__`/`__TIME__` in eigenem Code macht Images zeitabhängig (die Toolchain redigiert nicht); der Firmware-Hash gilt nur beim Framework-Pfad der Referenz, der Benutzername steht im Image ([[spec_build]], `tools/ps/verify-image.ps1`).
 
+- `[Frage]` Entwicklung vormerken: Das Konzept will die Verwandlung aufheben, bis das Kind hinschaut ([[konzept_spiel_leben#Enden]]); die Firmware beendet Schlupf und Entwicklung sofort, wenn das Zimmer gerade nicht zu sehen ist (Menü, Status-Ansicht, Display aus), und zeigt nach der Betreuung keine (`src/app.cpp` `settleImage()`, `src/gameplay.cpp`).
 - `[Frage]` Konzept: Dauer und Fitness-Gewinn des Nickerchens sind noch nicht festgelegt ([[konzept_spiel_tag]], [[konzept_spiel_werte]]).
 
 ## Aufräumen
 
 - `[Aufräumen]` Alte Branches auf origin löschen (Core-Entwickler): `feature/luxel_todos`, `feature/pet_detail` und `feature/status_icons_owl` sind vollständig in `main` enthalten.
+- `[Aufräumen]` [[konzept_spiel_werte]] (Parameter-Tabelle, Zeile „Geweckt“) sagt noch „Sauber machen und Licht nie“; seit AD9 weckt eine ausgeführte Reinigung ([[decisions]]).
 - `[Aufräumen]` `src/app.cpp` ruft noch IDF direkt (esp_timer für die Scheduler-Zeit, Heap-Abfragen und Linker-Symbole in `reportMemory`); nach `src/hal/system` verschieben, z. B. `sys::uptimeUs()` und `sys::heapInfo()` (Fragerunde V, V4 in [[decisions]]).
 
 

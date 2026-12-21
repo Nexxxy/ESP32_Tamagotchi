@@ -38,24 +38,33 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      Start); die Stufendauern sind lang. Zum Ausprobieren stellt
      `time speed <n>` einen Zeitraffer ein, `time warp <dauer>` rechnet Spielminuten ohne
      Wartezeit, `act …` pflegt das Tier über die Konsole ([[arch_firmware_konsole]]). Das Schlüpfen und die
-     Entwicklung zeigen 2,1 s eine Animation; Schlaf, Krankheit, Mangel, Häufchen (höchstens 2
+     Entwicklung zeigen eine Animation, die endet, sobald die Anzeige sie als fertig meldet; Schlaf, Krankheit, Mangel, Häufchen (höchstens 2
      im Bild), Lampe und Fenster (Tag/Nacht nach der Uhr des Spiels, Start 10:00) folgen dem
      Kern. Der Ablauf geht auch in Menü und Status-Ansicht weiter.
    - Zimmer, solange das Tier lebt: L öffnet die Status-Ansicht (vier Balken mit Icon und
      Prozent, die echten Werte des Kerns, das Thermometer nur beim kranken Tier; jede Taste führt zurück), M das
-     Aktionsmenü (großes Icon mit Name, R blättert weiter, L zurück; M auf einem Eintrag
-     führt die Aktion aus und ins Zimmer, auf „Zurück“ nur ins Zimmer). Zählt ein Druck erst
-     beim Loslassen der Taste ([[spec_state_machine#Halte-Erkenner]]). R schaltet das Licht
-     (jederzeit, auch im Ei, ohne Ergebnis-Bild). Jede der fünf Aktionen (Spielen, Füttern,
-     Sauber machen, Baden, Medizin) schickt das Tier in ihr Zimmer: Es geht aus dem Bild, das Zimmer
+     Aktionsmenü mit sieben Einträgen (großes Icon mit Name, R blättert weiter, L zurück; M auf einem
+     Eintrag führt die Aktion aus und ins Zimmer, auf „Zurück“ nur ins Zimmer). Zählt ein Druck erst
+     beim Loslassen der Taste ([[spec_state_machine_screens#Halte-Erkenner]]). R schaltet das Licht
+     (jederzeit, auch im Ei, ohne Ergebnis-Bild). „Füttern“ öffnet das Futter-Menü (Mahlzeit der Tierart,
+     Kuchen, Zurück; es öffnet auf der Mahlzeit, „Zurück“ führt ins Aktionsmenü auf „Füttern“), „Betreuung“
+     die Rückfrage „Wirklich abgeben?“ (öffnet auf „Nein“). Jede der Aktionen Spielen, Füttern (Mahlzeit
+     oder Kuchen), Sauber machen, Baden, Medizin schickt das Tier in ihr Zimmer: Es geht aus dem Bild, das Zimmer
      wechselt (`Playroom`, `Kitchen`, `Utility`, `Bathroom`, `Sickroom`), das Tier kommt herein. Ab
-     der Ankunft zeigt das Zimmer etwa 5 s das Ergebnis (Fressen, Baden und Medizin mit ihrem
-     Bild, Spielen und Sauber machen mit dem normalen Zustand); danach läuft das Tier nach `Home`
+     der Ankunft zeigt das Zimmer etwa 5 s das Ergebnis (Fressen, Baden, Medizin und Spielen mit ihrem
+     Bild, Sauber machen mit dem normalen Zustand); danach läuft das Tier nach `Home`
      zurück. Eine Ablehnung bleibt in `Home` und zeigt etwa 2 s das Kopfschütteln mit dem Symbol des
      Grundes. Während des Ergebnisses, auch auf dem Hinweg, tun die Tasten nichts; auf dem Heimweg
      wirken sie. Beim Sauber machen liegen die Häufchen noch, wenn das Tier hinausgeht, und sind
      weg, wenn es zurückkommt ([[arch_spielablauf#Aktionen mit den Tasten]]). Ohne Aktion schickt
      der Debug-Befehl `room <name>` das Tier in ein Zimmer ([[#Zimmer und Display per Befehl prüfen]]).
+   - Betreuung: Nach „Ja“ geht das Tier durch die Tür hinaus, das Zimmer ist leer, an der Tür hängt ein
+     Zettel, drei Punkte zeigen den Sperrcode. Dort zählen alle drei Tasten nur für den Code **L, R, M**;
+     während das Tier durch die Tür geht, tun sie nichts. Der erste falsche Druck und der richtige Code vor
+     der Mindestdauer zeigen 5 s die Box „Restzeit: hh:mm“; der richtige Code nach der Mindestdauer holt das Tier
+     durch die Tür zurück. Nach der Höchstdauer kommt es von selbst. Ein Display aus in der Betreuung weckt
+     wieder in die Szene (Code 0, der weckende Druck zählt nicht). Das Lebensende wartet in der Betreuung bis zur
+     Rückkehr ([[arch_spielablauf#Futter-Menü und Betreuung]]).
    - Ruhezeit: Nach `APP_IDLE_TIMEOUT_S` Sekunden ohne Taste und ohne serielle Zeile
      (Testwert 20 s) geht das Display aus, das Gerät schläft. Eine Taste weckt es (der Druck
      tut sonst nichts), ebenso eine Zeile über die serielle Schnittstelle (`wake`); danach
@@ -83,7 +92,7 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 ## Tasten per Befehl drücken
 
 Statt der echten Tasten drückt die serielle Konsole virtuelle (gleicher Weg, die App
-sieht keinen Unterschied; Syntax und Grenzen: [[spec_state_machine#Virtuelle Tasten]]).
+sieht keinen Unterschied; Syntax und Grenzen: [[spec_state_machine_screens#Virtuelle Tasten]]).
 Der Nutzer sendet sie über ein Terminal oder `dbgmon send` ([[arch_firmware_konsole]]):
 
 - Druck: `.\tools\ps\dbgmon.ps1 send ">R"` (ebenso `">L"`, `">M"`); das Zeichen `>`
@@ -135,8 +144,8 @@ Geprüft wird, in dieser Reihenfolge (jeder Schritt druckt OK oder FEHLER):
 5. **Vergleich mit dem Simulator:** dieselbe Befehlsliste geht an das Board und an
    `pflege_sim --console` (mit den Standardwerten des Schemas, also dem Balancing des Geräts);
    alle Antwortzeilen (`> ok …`, `> err …`) müssen Bit für Bit gleich sein (`fmt exakt`).
-6. Das Bild folgt dem Kern (Spielzeit steht): Schlüpfen (`CAT_EGG_HATCH`, 2,1 s später
-   `CAT_BABY_NORMAL`), Hunger (`CAT_BABY_HUNGRY`), satt (`CAT_BABY_NORMAL`), Licht aus in der Nacht
+6. Das Bild folgt dem Kern (Spielzeit steht): Schlüpfen (`CAT_EGG_HATCH`, danach `CAT_BABY_NORMAL`, sobald die
+   Animation fertig ist; der Test erwartet das nach rund 2,1 s, Toleranz `-OverlayToleranceMs`), Hunger (`CAT_BABY_HUNGRY`), satt (`CAT_BABY_NORMAL`), Licht aus in der Nacht
    (`game: lamp=off`, `CAT_BABY_SLEEPING`, `game: window -> night`).
 7. Echtzeit mit Faktor: `time speed 60`, rund 5 s später ist die Spielminute um die vergangenen
    Sekunden vorgerückt (±1,6); die `alive`-Zeile zeigt die Spielwerte; dann `time speed 12`.
@@ -186,7 +195,8 @@ Wrapper `tools/ps/dbgmon.ps1`, kein COM-Port). Es **sendet ans Board**, deshalb 
 Nutzer. Voraussetzungen: debugMonitor läuft, die Firmware ist geflasht (mit den Debug-Zeilen im
 Log: Debug-Ebene ist eingebaut), das Board gehört dem Projekt (`board: own`) und ist verbunden;
 Startuhrzeit und Seed in `h/app_config.h` müssen feste Werte sein. Der Test dauert etwa 1,5 bis 3
-Minuten.
+Minuten. Füttern geht über das Futter-Menü (M auf „Füttern“ öffnet es auf der Mahlzeit, ein zweites M
+füttert); Spielen zeigt `PET_HAPPY`. Betreuung, Kuchen und Nacht prüft der Test PoC 5.
 
 Die Spielzeit steht still (`time speed 0`), jede Spielminute kommt mit `time warp`; die
 Ergebnisse laufen in Echtzeit: Der Weg ins Zimmer hat keine feste Dauer (er dauert einige Sekunden),
@@ -213,3 +223,42 @@ Fachtests in `//tools/fw:test`.
 
 Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen (die Ausgabe nennt ihn), 2 =
 debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts gesendet).
+
+## Automatischer Test von Futter-Menü, Betreuung und Nacht (Test PoC 5)
+
+`.\tools\ps\test-poc5.ps1` ist wie der Test PoC 4 aufgebaut (virtuelle Tasten, Log des Boards nur über den
+Wrapper `tools/ps/dbgmon.ps1`, Spielzeit steht, Minuten per `time warp`, Vergleich mit
+`pflege_sim --console`) und **sendet ans Board**, deshalb startet es der Nutzer. Voraussetzungen wie beim Test
+PoC 4. Geprüft wird in Schritten, jeder druckt OK oder FEHLER:
+
+- Das Futter-Menü: die Mahlzeit je Art (Eule, Hund, Kätzchen), „Zurück“, die sieben Einträge des Aktionsmenüs.
+- Der Kuchen: ausgeführt in der `Kitchen`; abgelehnt wegen zu geringer HP (`cake_weak`, geht vor), wegen
+  „satt“ (`full`) und beides zugleich; er weckt ein schlafendes Tier.
+- Die Betreuung: die Rückfrage („Nein“, „Ja“), die Abgabe im Ei (abgelehnt), der Sperrcode (richtig nach der
+  Mindestdauer holt ab; falscher Druck und richtiger Code davor zeigen die Restzeit-Box 5 s), Display aus in der
+  Szene, ein Druck während des Wegs durch die Tür (`ui: <Taste> ignored (door walk)`, kein Schritt des Codes),
+  Abgabe und Abholen über die Konsole (`by=console`), die Höchstdauer (`by=max`) und das Lebensende in der
+  Betreuung (der Engel kommt erst nach der Rückkehr).
+- Die Nacht (Leben ab 20:30): Lampe aus und an, Nachtschlaf, Fressen in der `Kitchen`, Abgabe eines
+  schlafenden Tieres, Abholen nachts, Höchstdauer über die Nacht bis zum Morgen.
+
+Der Test dauert rund 8 Minuten (dazu dreimal `-NightPauseS`). Die Anzeige selbst (Menüs, Zettel an der Tür, Punkte,
+Box, gedimmtes Zimmer) prüft der Test nicht, sie ist für das Auge: Mit `-NightPauseS <n>` hält er an drei Stellen
+der Nacht (Lampe aus, Lampe an, Betreuung) n Sekunden an, sagt in der Konsole, was zu sehen sein soll, und
+schickt alle 10 s eine harmlose Zeile (`time`), damit das Display nicht ausgeht. Der Weg durch die Tür dauert
+am Gerät nur kurz: Der Test schickt den Druck im Weg darum direkt hinter der auslösenden Taste.
+
+| Parameter | Bedeutung |
+|---|---|
+| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
+| `-BootTimeoutS`, `-StepTimeoutS` | Wartezeit auf die Startzeile bzw. auf die Antwort eines Befehls (Standard 20 s bzw. 3 s) |
+| `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge eines Ergebnisses bzw. des Schlüpf-Bildes (Standard 600) |
+| `-WalkTimeoutS` | Sekunden, die das Skript auf den Weg des Tieres wartet (Standard 15) |
+| `-NightPauseS` | Pause an den drei Stellen der Nacht zum Hinsehen, in Sekunden (Standard 0: keine Pause) |
+| `-SimExe` | der Simulator; Standard: `bazel-bin\tools\sim\pflege_sim.exe`, das Skript baut ihn |
+| `-SimOnly` | nur die Simulator-Hälfte: der ganze Ablauf ohne Board und ohne debugMonitor, nichts wird gesendet, keine Pause; prüft **kein Timing** (z. B. nicht den Druck im Weg durch die Tür) |
+| `-TraceFile` | hängt je gesendetem Befehl und je erwarteter Log-Zeile eine Zeile an |
+
+Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen, 2 = debugMonitor nicht erreichbar oder Board nicht
+`own`/verbunden (es wurde nichts gesendet). Ohne Board läuft dieselbe Szene im PC-Simulator
+(`tools/pcsim/scripts/poc5.txt`, [[howto_pcsim]]).

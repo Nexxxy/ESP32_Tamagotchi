@@ -48,7 +48,7 @@ Info-Zeile ins Log; die Ereignisse sind am Gerät von Anfang an an.
 | `reboot` | Software-Reset (`esp_restart`) nach dem Leeren der seriellen Ausgabe |
 | `panic` | absichtlicher Absturz (`abort()`), mit Warnung im Log |
 | `>L`, `>M`, `>R` | virtueller Tastendruck (`command: press R`), derselbe Weg wie eine echte Taste ([[arch_firmware#Tasten]]) |
-| `>L+R 5s`, `>M 6s` | virtuelles Halten (`command: hold L+R 5000 ms`); Syntax: [[spec_state_machine#Virtuelle Tasten]] |
+| `>L+R 5s`, `>M 6s` | virtuelles Halten (`command: hold L+R 5000 ms`); Syntax: [[spec_state_machine_screens#Virtuelle Tasten]] |
 | `B_L`, `B_M`, `B_R`, `B_LR [ms]`, `btn <L\|M\|R\|LR> [ms]` | Taste der Konsole: bis 500 ms ein Druck, länger ein Halten, über denselben Weg |
 | `wake` | tut nichts (Debug-Zeile `command: wake (no action: …)`, Antwort `> ok wake`): Die Zeile selbst weckt das Gerät aus dem Light Sleep; ihre ersten Zeichen gehen dabei verloren, danach folgen die echten Befehle ([[arch_spielablauf#Ruhezustand und Light Sleep]]) |
 

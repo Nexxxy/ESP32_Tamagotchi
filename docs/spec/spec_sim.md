@@ -288,7 +288,10 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
   (Aktion ohne Menü, darunter `licht_an` und `licht_aus` jederzeit; im Ei
   ist jede Aktion abgelehnt (`> err act: noch ein Ei`) außer `licht`, `licht_aus` und
   `licht_an`; `abholen` erst nach `betreuung.min_dauer`; `medizin` lehnt das Tier bei
-  starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; Füttern, Kuchen,
+  starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; `kuchen` lehnt
+  ab, wenn die HP unter `aktionen.kuchen_ab_hp` liegen (`nicht moeglich (zu schwach)`,
+  Grund `cake_weak`), sonst wenn Satt zu hoch ist (`nicht moeglich (satt)`, Grund `full`
+  wie beim Füttern); trifft beides zu, gilt „zu schwach“; Füttern, Kuchen,
   Baden, Spielen und Medizin wecken ein schlafendes Tier auch bei Ablehnung, dann
   meldet die Antwort `geweckt=1`; eine ausgeführte Reinigung weckt ebenfalls, eine abgelehnte
   (kein Häufchen) nicht), `time` (`time run <dauer> [until …] [draw <ab>]`,
@@ -310,7 +313,8 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
 - **`time run`:** rechnet so schnell wie möglich, meldet Ereignisse und hält
   bei der Dauer oder schon an einer Bedingung davor (`until`: Spielminute —
   Halt nach dieser Minute —, `rng`, `haeufchen`, `krank`, `schlaf`, `stufe`,
-  `zustand`). Tod und Lebensende als Engel halten immer.
+  `zustand`). Tod und Lebensende als Engel halten immer; in der Betreuung wartet das
+  Lebensende bis zur Rückkehr ([[spec_pflege_sim#Lebensende in der Betreuung]]).
 - **Gemeinsamer Zufallsstrom:** `rng` (Stand, hex) steht in der Statuszeile und
   lässt sich mit `set rng` zurückschreiben; `draw <ab>` verwirft ab der Minute
   eine Zahl je Minute. Darauf baut der Lockstep des Test-Kinds

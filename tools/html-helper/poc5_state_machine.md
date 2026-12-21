@@ -75,8 +75,8 @@ Zimmer der Aktion (current_room: Spielen
 Playroom, Füttern und Kuchen Kitchen, Sauber machen
 Utility, Baden Bathroom, Medizin Sickroom; eine
 Ablehnung bleibt in Home) und zeigt dort das Bild
-der Aktion (Essen, Baden, Pille; Spielen und Sauber
-machen ohne eigenes Bild: das Tier sieht aus wie
+der Aktion (Essen, Baden, Pille, Spielen: PET_HAPPY;
+Sauber machen ohne eigenes Bild: das Tier sieht aus wie
 sein Zustand) je 5 s, Kopfschütteln bei Ablehnung
 2 s mit dem Symbol des Grundes oben rechts (32x32).
 Die Zeit läuft erst ab der Ankunft des Tieres
@@ -99,8 +99,8 @@ bis zur Heimkehr (Pet::daycareMinutesToReturn),
 nach einem falschen Code oder dem richtigen Code
 vor der Mindestdauer. Die Tasten tun auch hier
 nichts; danach (ResultDone, in der Betreuung)
-zurück in DAYCARE. Platzhalter bis zur Lieferung
-der Anzeige: die Debug-Zeile "Restzeit: hh:mm".
+zurück in DAYCARE. Die Box zeigt visu
+(showInfoBox).
 Endet die Betreuung währenddessen (Höchstdauer,
 Konsole), geht es direkt ins Zimmer.
 
@@ -215,8 +215,10 @@ Bildschirm nach DAYCARE.
 - pos: 1400, -520
 
 Betreuung: das Tier ist abgegeben, das Zimmer ist
-leer (Anzeige: setDoorNote, bis zur Lieferung ein
-Platzhalter mit der Debug-Zeile "DAYCARE n/3").
+leer (Anzeige: setDoorNote, Zettel an der Tür, Punkte
+des Sperrcodes). Solange das Tier durch die Tür geht
+(hinaus oder herein), tun L, M, R und L+R-Halten nichts
+(sie zählen nur als Blick; Log ui: <Taste> ignored (door walk)).
 Der Spielkern läuft weiter (Mindestdauer
 betreuung.min_dauer 60 Spielminuten, Höchstdauer
 betreuung.max_dauer 10 h; dann kommt das Tier von
@@ -286,7 +288,7 @@ Das Licht darf auch im Ei geschaltet werden
 - ebene: pet
 
 Schlüpf-Animation (LUXEL Hatching,
-einmal, 2,1 s Echtzeit): Overlay nach dem
+einmal, bis visu "Bild fertig" meldet): Overlay nach dem
 Stufenwechsel 0 nach 1 des Kerns. Ein
 laufendes Ergebnis-Bild wird ersetzt.
 Danach gilt der Zustand nach der
@@ -305,8 +307,8 @@ ohne Spielminute: Ei. 2. tot: Geist; Leben
 zu Ende: Engel. 3. Overlay Schlüpfen.
 4. Kern Stufe 0: Ei. 5. Overlay Entwicklung.
 5b. Ergebnis-Bild einer Aktion (Essen, Baden,
-Medizin, Ablehnen; Spielen und Sauber machen haben
-kein eigenes Bild, für sie gilt die Liste ab 6, nur
+Medizin, Spielen: PET_HAPPY, Ablehnen; Sauber machen hat
+kein eigenes Bild, für es gilt die Liste ab 6, nur
 das Zimmer ändert sich; die Restzeit-Box der
 Betreuung ist ein Overlay ohne Tier-Bild: das Tier
 wird wie wach abgebildet, Zimmer Home). 6. schläft
@@ -397,7 +399,7 @@ nach dem Abholen noch im selben Schlaf.
 - ebene: pet
 
 Entwicklung in die nächste Stufe (LUXEL
-Evolving, einmal, 2,1 s Echtzeit): Overlay
+Evolving, einmal, bis visu "Bild fertig" meldet): Overlay
 nach dem Stufenwechsel des Kerns. Ein
 laufendes Ergebnis-Bild wird ersetzt. Kein
 Overlay, solange das Tier in der Betreuung ist.
@@ -466,9 +468,16 @@ bis zur Heimkehr (Pet::daycareMinutesToReturn),
 nach einem falschen Code oder dem richtigen Code
 vor der Mindestdauer. Log:
 game: daycare info=wrong_code|too_short return_in=<hh:mm>.
-Platzhalter bis zur Lieferung: die Debug-Zeile.
 Das Tier selbst bleibt wie wach (die Betreuung ist
 kein Tier-Zustand).
+
+### PET_HAPPY
+- pos: 1400, 480
+- ebene: pet
+
+Ergebnis-Bild Spielen (Overlay, 5 s Echtzeit ab der
+Ankunft im Playroom): das Tier spielt. Log:
+game: act=play done woke=<0|1> -> PET_HAPPY.
 
 ## Übergänge
 
@@ -515,7 +524,7 @@ kein Tier-Zustand).
 | STATUS | - | DAYCARE | Event DaycareStarted: Betreuung durch die Konsole (act abgeben) | |
 | STATUS | - | ROOM | Event LifeStarted: Konsolenbefehl start oder reset, das Tier beginnt neu | |
 | MENU_PLAY | L | MENU_BACK | | |
-| MENU_PLAY | M | ROOM | Spielen (Console::act spielen, Geschick 1: voll gelungen): das Tier geht ins Playroom, 5 s ab Ankunft, kein eigenes Bild (Log game: act=play done ...); abgelehnt (HP, Fitness oder Satt zu niedrig; im Ei) zeigt in Home das Ergebnis mit dem Grund | |
+| MENU_PLAY | M | ROOM | Spielen (Console::act spielen, Geschick 1: voll gelungen): das Tier geht ins Playroom, 5 s ab Ankunft, PET_HAPPY (Log game: act=play done ...); abgelehnt (HP, Fitness oder Satt zu niedrig; im Ei) zeigt in Home das Ergebnis mit dem Grund | |
 | MENU_PLAY | R | MENU_FEED | | |
 | MENU_PLAY | T 20s | DISPLAY_OFF | Ruhezeit ohne Taste und ohne serielle Zeile | |
 | MENU_PLAY | - | DAYCARE | Event DaycareStarted: Betreuung durch die Konsole (act abgeben) | |
@@ -608,7 +617,7 @@ kein Tier-Zustand).
 | DISPLAY_OFF | - | DISPLAY_OFF | Event LifeStarted: Konsolenbefehl start oder reset, das Tier beginnt (gleiche Art, sonst das Ei unter dem Cursor), die Betreuung endet, das Display bleibt aus | |
 | NO_PET | - | PET_EGG | Ei gewählt (Ei-Auswahl, M) oder Konsolenbefehl start/reset: Art setzen, Kern beginnt, Spieluhr startet | |
 | PET_EGG | - | PET_EGG_HATCH | Kern: Stufe 0 nach 1 (Schlüpfen); Overlay Schlüpfen startet | Spielminute läuft |
-| PET_EGG_HATCH | T 2.1s | PET_NORMAL | Overlay zu Ende: Stufe BABY, Zustand nach der Prioritätenliste | kein Mangel, nicht krank, wach |
+| PET_EGG_HATCH | - | PET_NORMAL | Bild fertig (visu::petImageDone(); ohne Frames sofort): Overlay zu Ende, Stufe BABY, Zustand nach der Prioritätenliste | kein Mangel, nicht krank, wach |
 | PET_NORMAL | - | PET_HUNGRY | Kern: Mangel Satt | wach, nicht krank |
 | PET_HUNGRY | - | PET_NORMAL | Mangel behoben | |
 | PET_NORMAL | - | PET_TIRED | Kern: Mangel Fitness | wach, nicht krank, nicht hungrig |
@@ -625,7 +634,7 @@ kein Tier-Zustand).
 | PET_SLEEPING | - | PET_SLEEPING | Abgabe in die Betreuung (Menü Betreuung, Ja): das Tier schläft in der Betreuung weiter (Log game: act=daycare_in done woke=0), kein Ergebnis-Bild | |
 | PET_SLEEPING | - | PET_NORMAL | Sauber machen ausgeführt (Menü Sauber machen, M): das Tier wird geweckt (Log woke=1) und geht in den Utility | Häufchen vorhanden |
 | PET_NORMAL | - | PET_EVOLUTION | Kern: nächste Stufe; Overlay Entwicklung startet | Stufe ≥ BABY, nicht in der Betreuung |
-| PET_EVOLUTION | T 2.1s | PET_NORMAL | Overlay zu Ende: neue Stufe, Zustand nach der Prioritätenliste | |
+| PET_EVOLUTION | - | PET_NORMAL | Bild fertig (visu::petImageDone(); ohne Frames sofort): Overlay zu Ende, neue Stufe, Zustand nach der Prioritätenliste | |
 | PET_NORMAL | - | PET_EATING | Füttern oder Kuchen ausgeführt (Futter-Menü, M); Overlay Essen startet (Kitchen), Event ResultShown | wach oder schlafend (die Aktion weckt), Stufe ≥ BABY |
 | PET_EATING | T 5s | PET_NORMAL | 5 s ab Ankunft in der Kitchen: Overlay zu Ende (Event ResultDone): Zustand nach der Prioritätenliste aus den aktuellen Werten | |
 | PET_NORMAL | - | PET_BATH | Baden ausgeführt (Menü Baden, M); Overlay Baden startet (Bathroom), Event ResultShown | Stufe ≥ BABY |
@@ -634,6 +643,8 @@ kein Tier-Zustand).
 | PET_MEDICINE | T 5s | PET_NORMAL | 5 s ab Ankunft im Sickroom: Overlay zu Ende (Event ResultDone): Zustand nach der Prioritätenliste | |
 | PET_NORMAL | - | PET_REFUSE | Aktion abgelehnt (Füttern satt, Kuchen schwach oder satt, Spielen HP/Fitness/Satt zu niedrig, Baden sauber genug, Sauber machen ohne Häufchen, Medizin nicht möglich, Abgabe im Ei); Overlay Ablehnen startet mit dem Symbol des Grundes in Home (2 s ab Ankunft; läuft das Tier gerade heim, wartet es die Ankunft ab), Event ResultShown. Ein schlafendes Tier wird von jeder dieser Ablehnungen außer Sauber machen geweckt (Log woke=1); die Ablehnung von Sauber machen bei schlafendem Tier zeigt nichts | Stufe ≥ BABY, nicht (Sauber machen ohne Häufchen bei schlafendem Tier) |
 | PET_REFUSE | T 2s | PET_NORMAL | 2 s ab Ankunft in Home: Overlay zu Ende (Event ResultDone): das Symbol verschwindet, Zustand nach der Prioritätenliste | |
+| PET_NORMAL | - | PET_HAPPY | Spielen ausgeführt (Menü Spielen, M); Overlay Spielen startet (Playroom), Event ResultShown | wach oder schlafend (die Aktion weckt), Stufe ≥ BABY |
+| PET_HAPPY | T 5s | PET_NORMAL | 5 s ab Ankunft im Playroom: Overlay zu Ende (Event ResultDone): Zustand nach der Prioritätenliste | |
 | PET_NORMAL | - | PET_DAYCARE_INFO | Falscher Code oder richtiger Code vor der Mindestdauer in der Betreuung: Overlay DaycareInfo startet (Zimmer Home, ohne Tier-Bild), Event ResultShown; Log game: daycare info=wrong_code oder too_short return_in=<hh:mm> | in der Betreuung |
 | PET_DAYCARE_INFO | T 5s | PET_NORMAL | 5 s: Overlay zu Ende (Event ResultDone, in der Betreuung zurück in DAYCARE): Zustand nach der Prioritätenliste | |
 | PET_NORMAL | - | PET_DEAD_GHOST | Kern: Tier gestorben (HP 0) | |

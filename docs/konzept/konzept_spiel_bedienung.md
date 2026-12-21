@@ -121,8 +121,10 @@ sich zuerst darum und bietet die Pille danach noch einmal an
 Jede Ablehnung sieht gleich aus: Das Tier schüttelt den Kopf und zeigt ein
 kleines Symbol für den Grund. So lernt das Kind die Regeln am Spiel selbst und
 muss nicht raten, warum etwas nicht geht. Beispiele: ein voller Bauch für
-„satt“, Zzz für „zu müde“, eine Uhr mit der Restzeit beim Abholen vor der
-Mindestdauer, ein Kreuz für „geht noch nicht“ (jede Aktion im Ei). Das Licht
+„satt“, Zzz für „zu müde“, ein Kreuz für „geht noch nicht“ (jede Aktion im
+Ei, auch die Abgabe in die Betreuung). Das Abholen vor der Mindestdauer ist
+keine Ablehnung mit Kopfschütteln: Das Tier ist ja nicht da, es erscheint die
+Restzeit-Box ([[#Betreuung und Sperrcode]]). Das Licht
 lehnt nie ab: Es lässt sich jederzeit ein- und ausschalten
 ([[konzept_spiel_tag#Das Licht]]). Bei der Medizin ist das Symbol das fehlende
 Bedürfnis (Hunger, Langeweile, Schmutz), eine Uhr, solange die letzte Pille
@@ -146,8 +148,9 @@ in den `Utility`, Baden in den `Bathroom`, Medizin in den `Sickroom`. Es läuft
 aus dem Bild, das Zimmer wechselt, es kommt herein. Erst **ab der Ankunft**
 läuft das Ergebnis-Bild, 5 s für alle fünf Aktionen, wie lange der Weg auch
 dauert (langsame Arten und Babys laufen länger): Das Kind soll das Ergebnis
-sehen und wartet dafür. Fressen, Baden und die Pille haben ihr Pflege-Bild;
-bei Spielen und Sauber machen zeigt das Tier im Zimmer seinen normalen Zustand
+sehen und wartet dafür. Fressen (mit der Mahlzeit bzw. dem Kuchen im Napf),
+Baden und die Pille haben ihr Pflege-Bild, beim Spielen ist das Tier fröhlich;
+bei Sauber machen zeigt es im Zimmer seinen normalen Zustand
 ([[konzept_spiel_grafik#Welcher Zustand zu sehen ist]]). Beim Sauber machen
 sind die Häufchen weg, wenn das Tier zurückkommt. Eine Ablehnung (Kopfschütteln
 mit Symbol) bleibt in `Home` und dauert etwa 2 s; das Licht (R) zeigt nie ein
@@ -171,8 +174,8 @@ Bis die Minispiele feststehen, gibt es für Spielen, Baden, Sauber machen und
 Medizin kein Minispiel: Die Aktion wirkt sofort und gelingt. Spielen zählt als
 voll gelungen, Sauber machen entfernt alle Häufchen auf einmal. Alle vier
 zeigen ihr Ergebnis im Zimmer der Aktion ([[#Ergebnis und Ausgang]]); Baden und
-Medizin mit ihrem Pflege-Bild (Baden, Pille), Spielen und Sauber machen ohne
-eigenes Bild. Ein eigenes „coming soon“ erscheint nicht.
+Medizin mit ihrem Pflege-Bild (Baden, Pille), Spielen mit dem fröhlichen Tier,
+Sauber machen ohne eigenes Bild. Ein eigenes „coming soon“ erscheint nicht.
 Lehnt das Tier ab, gilt die Ablehnung unverändert (Kopfschütteln und Symbol).
 
 ## Futter-Menü
@@ -186,15 +189,34 @@ Aktionsmenü, die Auswahl steht dann auf „Füttern“. Was die Sorten bewirken
 
 ## Betreuung und Sperrcode
 
-Ist die Betreuung aktiv, holt nur ein Sperrcode das Tier zurück: **L, dann R,
-dann M**. Jede falsche Taste setzt den Code auf Anfang. So holt man das Tier
-nicht aus Versehen ab, z. B. wenn das Gerät in der Schultasche liegt. Vor
-Ablauf der Mindestdauer (`betreuung.min_dauer`) nimmt das Gerät den Code nicht an
-([[konzept_spiel_tag#Betreuung]]).
+Die Abgabe fragt nach („Wirklich abgeben?“), damit ein versehentliches M das
+Tier nicht in die Betreuung schickt. Die Rückfrage steht beim Öffnen auf
+„Nein“; „Nein“ führt zurück ins Aktionsmenü auf „Betreuung“, „Ja“ gibt ab. „Ja“
+geht immer, außer im Ei (Kreuz, [[#Ablehnungen]]): Ein Ei braucht keine
+Betreuung.
 
-Die Abgabe selbst fragt nach („Wirklich abgeben?“), damit ein versehentliches
-M das Tier nicht in die Betreuung schickt; antwortet das Kind „Ja“, geht die
-Abgabe immer.
+Bei der Abgabe geht das Tier durch die Tür hinaus; danach ist das Zimmer leer,
+an der Tür hängt ein Zettel, liegende Häufchen bleiben liegen. Beim Abholen
+und nach der Höchstdauer kommt es durch die Tür herein. Solange es durch die
+Tür geht, tun die Tasten nichts.
+
+Ist die Betreuung aktiv, holt nur ein Sperrcode das Tier zurück: **L, dann R,
+dann M**. Drei Punkte über dem Zimmer zeigen, wie weit der Code eingegeben
+ist. So holt man das Tier nicht aus Versehen ab, z. B. wenn das Gerät in der
+Schultasche liegt. In der Szene zählen alle drei Tasten nur für den Code: Das
+Licht ist dort nicht mit R schaltbar, und einen Reset gibt es in der Betreuung
+nicht.
+
+- **Falsche Taste:** Schon der erste falsche Druck (z. B. L, L) gilt als
+  falsch; der Code steht danach wieder am Anfang.
+- **Restzeit-Box:** Ein falscher Code und der richtige Code vor Ablauf der
+  Mindestdauer (`betreuung.min_dauer`) zeigen 5 s lang eine Box „Restzeit:
+  hh:mm“ mit der Spielzeit, bis das Tier von selbst heimkommt (Ende der
+  Höchstdauer); danach steht wieder die Szene da. Die Mindestdauer bleibt: Vor
+  ihrem Ablauf holt auch der richtige Code das Tier nicht ab
+  ([[konzept_spiel_tag#Betreuung]]).
+- **Abholen:** Der richtige Code nach der Mindestdauer holt das Tier ab; es
+  steht danach im Zimmer.
 
 ## Display aus
 
@@ -202,7 +224,8 @@ Nach 2 Minuten ohne Tastendruck geht das Display aus, damit das Gerät
 Strom spart. Das Tier lebt in dieser Zeit ganz normal weiter. Jede Taste
 schaltet das Display wieder ein und zeigt das Zimmer (in der Betreuung, bei
 Engel und Geist deren eigene Szene); dieser erste Druck löst sonst nichts aus
-(er zählt aber als Blick), ein offenes Menü ist danach geschlossen.
+(er zählt aber als Blick), ein offenes Menü ist danach geschlossen, ein
+angefangener Sperrcode steht wieder am Anfang.
 
 Das gilt in jedem Screen, auch in einem Minispiel: Es wird dann abgebrochen
 und zählt nicht (kein Spaß, keine Fitness-Kosten).
@@ -222,6 +245,4 @@ Loslassen passiert).
 
 ## Offene Fragen
 
-- **Abholen aus der Betreuung:** Gibt es eine Abhol-Animation, bevor das Zimmer
-  erscheint?
 - **Minispiele:** die Belegung von L, M und R je Spiel.

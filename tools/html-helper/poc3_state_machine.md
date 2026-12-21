@@ -120,7 +120,7 @@ Bild-ID z. B. CAT_EGG.
 - ebene: pet
 
 Schlüpf-Animation (LUXEL Hatching,
-einmal, 2,1 s Echtzeit): Overlay nach dem
+einmal, bis visu "Bild fertig" meldet): Overlay nach dem
 Stufenwechsel 0 nach 1 des Kerns. Danach
 gilt der Zustand nach der Prioritätenliste
 (unten), meist PET_NORMAL.
@@ -209,7 +209,7 @@ Mangel.
 - ebene: pet
 
 Entwicklung in die nächste Stufe (LUXEL
-Evolving, einmal, 2,1 s Echtzeit): Overlay
+Evolving, einmal, bis visu "Bild fertig" meldet): Overlay
 nach dem Stufenwechsel des Kerns.
 
 ### PET_EATING
@@ -311,7 +311,7 @@ Noch nicht erreichbar.
 | DISPLAY_OFF | - | DISPLAY_OFF | Event LifeStarted: Konsolenbefehl start oder reset, das Tier beginnt (gleiche Art, sonst das Ei unter dem Cursor), das Display bleibt aus | |
 | NO_PET | - | PET_EGG | Ei gewählt (Ei-Auswahl, M) oder Konsolenbefehl start/reset: Art setzen, Kern beginnt, Spieluhr startet | |
 | PET_EGG | - | PET_EGG_HATCH | Kern: Stufe 0 nach 1 (Schlüpfen); Overlay Schlüpfen startet | Spielminute läuft |
-| PET_EGG_HATCH | T 2.1s | PET_NORMAL | Overlay zu Ende: Stufe BABY, Zustand nach der Prioritätenliste | kein Mangel, nicht krank, wach |
+| PET_EGG_HATCH | - | PET_NORMAL | Bild fertig (visu::petImageDone(); ohne Frames sofort): Overlay zu Ende, Stufe BABY, Zustand nach der Prioritätenliste | kein Mangel, nicht krank, wach |
 | PET_NORMAL | - | PET_HUNGRY | Kern: Mangel Satt | wach, nicht krank |
 | PET_HUNGRY | - | PET_NORMAL | Mangel behoben | |
 | PET_NORMAL | - | PET_TIRED | Kern: Mangel Fitness | wach, nicht krank, nicht hungrig |
@@ -325,7 +325,7 @@ Noch nicht erreichbar.
 | PET_NORMAL | - | PET_SLEEPING | Kern: Nachtschlaf oder Nickerchen beginnt | |
 | PET_SLEEPING | - | PET_NORMAL | Kern: Tier wacht auf | |
 | PET_NORMAL | - | PET_EVOLUTION | Kern: nächste Stufe; Overlay Entwicklung startet | Stufe ≥ BABY |
-| PET_EVOLUTION | T 2.1s | PET_NORMAL | Overlay zu Ende: neue Stufe, Zustand nach der Prioritätenliste | |
+| PET_EVOLUTION | - | PET_NORMAL | Bild fertig (visu::petImageDone(); ohne Frames sofort): Overlay zu Ende, neue Stufe, Zustand nach der Prioritätenliste | |
 | PET_NORMAL | - | PET_DEAD_GHOST | Kern: Tier gestorben (HP 0) | |
 | PET_NORMAL | - | PET_DEAD_ANGEL | Kern: Leben zu Ende | Stufe GRAND |
 | PET_DEAD_GHOST | - | NO_PET | Reset (Zimmer, L+R 5 s) | |
