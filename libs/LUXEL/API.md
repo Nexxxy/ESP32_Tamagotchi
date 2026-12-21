@@ -64,7 +64,7 @@ Reihenfolge = Zeichenreihenfolge; spätere überdecken frühere.
 | `text(x, y, utf8, faktor, fg, bg)` | 5×7-Schrift (Zelle 6×8), ASCII und `ÄÖÜäöüß`; `textWidth()`. |
 | `bar(x, y, w, h, prozent, voll, leer, rand, marke1, marke2, zahl)` | Balken; Marken in Prozent (−1 = keine), `zahl` = „NN%“ zentriert. |
 | `image(id, x, y)` / `imagePhase(id, x, y, phase)` | Bild in Tabellengröße; Phase aus `nowMs` bzw. fest. |
-| `pet(kreatur, canvas, x, y, faktor, schatten)` | Kreatur, Puffergröße (25·Detail × 20·Detail) mal `faktor`, Ursprung oben links. Ruft `render()` selbst. |
+| `pet(kreatur, canvas, x, y, faktor, schatten, clipRechts)` | Kreatur, Puffergröße (25·Detail × 20·Detail) mal `faktor`, Ursprung oben links. Ruft `render()` selbst. Mit `clipRechts` (Standard `Scene::kNoClip`) endet die Kreatur an dieser x-Koordinate, z. B. an einem Türrahmen. |
 | `petInBox(kreatur, canvas, x, y, w, h, schatten)` | Größter ganzzahliger Faktor, der in den Kasten passt, unten bündig (z. B. 96×96). |
 | `shade(x, y, w, h, farbe, alpha, alphaUnten = -1)` | Durchscheinende Fläche (alpha 0..255); mit `alphaUnten` blendet sie senkrecht von `alpha` (oben) nach `alphaUnten` aus: Dämmerung, Nebel, Vignette. |
 | `glow(mx, my, rx, ry, farbe, alpha)` | Weicher Fleck (Ellipse, zum Rand hin ausblendend, gerastert): helle Farbe = Lichtkegel, dunkle = weicher Schatten. |
@@ -105,7 +105,7 @@ Bildaufbau.
 ### Bilder
 
 Alle Kennungen stehen mit Name, Größe, Phasen und Bildrate in `LUXEL/Assets.h`
-(`ImageId`, `imageInfo()`): Zimmer (das Wohnzimmer `RoomBackground` und je Aktion ein eigenes: `RoomKitchen`, `RoomBathroom`, `RoomSickroom`, `RoomPlayroom`, `RoomUtility`, alle 280×240 mit Möbeln und eigener Lampe im Bild; ihre Formlisten stehen in `ArtRooms.inc`), Symbole 32×32, Menü-Icons des Aktionsmenüs 144×144 (`MenuPlay` … `MenuBack`, `MenuSelect` = Eckklammern des Auswahlrahmens), übrige Icons 48×48, Vollbilder. Die Fenster (`WindowSun`, `WindowMoon`) sind mit 3 Phasen bei 2 Bildern/s animiert (Wolke, Sonnenglanz, funkelnde Sterne); die Lampe steht still. Alle
+(`ImageId`, `imageInfo()`): Zimmer (das Wohnzimmer `RoomBackground` und je Aktion ein eigenes: `RoomKitchen`, `RoomBathroom`, `RoomSickroom`, `RoomPlayroom`, `RoomUtility`, alle 280×240 mit Möbeln und eigener Lampe im Bild; ihre Formlisten stehen in `ArtRooms.inc`), Symbole 32×32, Menü-Icons 144×144 (`MenuPlay` … `MenuBack`, die Untermenüs `FoodFish`, `FoodOwlFish`, `FoodBone`, `FoodCake`, `AnswerYes`, `AnswerNo`; `MenuSelect` = Eckklammern des Auswahlrahmens), Tür 80×136 (`Door`, `DoorNote` mit Zettel, `DoorOpen`), Punkte des Sperrcodes 24×24 (`CodeDot`, `CodeDotEmpty`), übrige Icons 48×48, Vollbilder. Die Fenster (`WindowSun`, `WindowMoon`) sind mit 3 Phasen bei 2 Bildern/s animiert (Wolke, Sonnenglanz, funkelnde Sterne); die Lampe steht still. Alle
 werden **prozedural** gezeichnet (kurze Formlisten, keine Bitmaps im Flash); Flächen ohne
 Form bleiben durchsichtig. Die Vollbilder enthalten keinen Text, den legt das Spiel mit
 `text()` darüber.
@@ -142,7 +142,7 @@ zurück zu `Normal` und damit zum Laufen.
 | `Ascending` / `Angel` | Flug 3 Phasen / schwebt |
 
 - `stateFinished()`: einmaliger Zustand ist durch (letzte Phase bleibt stehen).
-- `setFood(Food::Fish | Bone | Cake)`: Futter für `Eating` und `Hungry`.
+- `setFood(Food::Fish | Bone | Cake | OwlFish)`: Futter für `Eating` und `Hungry`. Vögel haben den Napf neben sich, nicht vor dem Schnabel.
 - Ei (Stufe `Egg`): `Normal` = steht (Auswahl), `Lying` = wackelt, `Hatching` = schlüpft.
   Andere Zustände zeigen beim Ei das stehende Ei bzw. ihre Palette.
 - Verwandlung: `setState(Evolving)`, bei `stateFinished()` `setStage()` und `setState(Normal)`.

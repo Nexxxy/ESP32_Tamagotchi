@@ -8,7 +8,10 @@
 // Layout of the room on the 280 x 240 screen (drawing order = covering order):
 //
 //   room background    (0, 0): the home room or, while the pet is on an errand, the kitchen, bathroom, sickroom, playroom or utility room
-//                      (setRoom); lamp, window, sunlight, stars and heaps belong to the home room only
+//                      (setRoom); door, lamp, window, sunlight, stars and heaps belong to the home room only
+//   door  80 x 136     right half of the wall, (188, 24), behind the pet; open while the pet walks through it, with a note while the pet is
+//                      in day care (setDoorNote). The walk goes right and "back" to the door: the pet rises to the door's baseline, shrinks
+//                      one step if it would not fit and disappears behind the right jamb; the way back is the same in reverse.
 //   lamp  32 x 64      top center, (124, 0)
 //   window 64 x 64     left, upper half, (24, 56); stars inside at night
 //   (night: a dimming shade and the lamp glow lie over the room, the window is redrawn on top of the shade)
@@ -19,9 +22,14 @@
 // (y 0..63) reaches into its upper edge, but the pet fills the box from the bottom and only
 // covers the part it really needs.
 //
+//   lock code dots     3 x 24 x 24 on a plate, centre of the room (showMenu(Menu::Lock))
+//   info box           text on a box in the middle of the room (showInfoBox)
+//
 // Symbol of a refusal (showSymbol), room only, drawn after the pet:
 //   symbol 32 x 32     top right of the pet box, (236, 44); the pet fills the box from the bottom and does not reach it, lamp (x 124..155),
 //                      window, heaps and debug text are outside. The placeholder label (unused so far) may lie under it.
+//
+// Night: the room is shaded (see below), the menu screens, the status view and the egg selection are darkened and get a few stars.
 //
 // On top of both screens (drawn last):
 //   placeholder label  scale 2, top of the pet box, right of the lamp (x 160..271, y 44); only in the room
@@ -32,7 +40,7 @@
 //   egg                in a box (70, 36) 140 x 120, the largest integer scale that fits
 //   name               scale 2, centered below the egg (y 168)
 //
-// Action menu (same background as the egg selection):
+// Menus (action, food, day care question; same background as the egg selection; the question has a headline at y 10):
 //   icon 144 x 144     LUXEL menu icon on a blue plate, centered, (68, 32), with the corner brackets of MenuSelect on top
 //   "<" and ">"        as in the egg selection, vertically centered on the box (y 88)
 //   name               scale 2, centered below the box (y 184)
@@ -75,6 +83,38 @@ constexpr int kSunPatchAlpha = 56;
 // registers (panel HAL) are a second, independent knob.
 constexpr int kProfileMidtone = 0;       // -64..64
 constexpr int kProfileSaturation = 128;  // 0..255
+
+// Door of the home room. The inner opening is the leaf area of the art (grid 3..37 of 40 x 68, scaled by 2); what of the pet lies right of
+// it is behind the jamb. The pet stands with its feet on the box bottom (y 200) and walks up to the door's bottom edge.
+constexpr int kDoorW = 80;
+constexpr int kDoorH = 136;
+constexpr int kDoorX = 188;
+constexpr int kDoorY = 24;
+constexpr int kDoorInnerRight = kDoorX + 74;
+constexpr int kDoorOpeningH = 128;
+constexpr int kDoorCenterX = kDoorX + kDoorW / 2;
+
+// Lock code: three dots on a translucent plate.
+constexpr int kDotSize = 24;
+constexpr int kDotCount = 3;
+constexpr int kDotPitch = kDotSize + 8;
+constexpr int kDotPad = 6;
+constexpr int kDotPlateW = (kDotCount - 1) * kDotPitch + kDotSize + 2 * kDotPad;
+constexpr int kDotPlateH = kDotSize + 2 * kDotPad;
+constexpr int kDotPlateX = kWindowX + kWindowSize + (kDoorX - kWindowX - kWindowSize - kDotPlateW) / 2;  // between window and door
+constexpr int kDotPlateY = 100;
+
+// Info box: a line of text (scale 2) on a framed box.
+constexpr int kBoxTextScale = 2;
+constexpr int kBoxTextChars = 22;
+constexpr int kBoxTextBytes = kBoxTextChars * 4 + 1;
+constexpr int kInfoH = 36;
+constexpr int kInfoY = 100;
+constexpr int kInfoMaxW = kBoxTextChars * 6 * kBoxTextScale + 8;
+
+// Night on the screens that are no room: darker background and three stars.
+constexpr int kNightMenuDim = 120;
+constexpr int16_t kNightMenuStars[3][2] = {{20, 40}, {250, 34}, {24, 196}};
 
 constexpr int kStarSize = 8;
 constexpr int kMaxStars = 4;
@@ -135,6 +175,8 @@ constexpr int kMenuIconX = kMenuBoxX + (kMenuBoxSize - kMenuIconSize) / 2;
 constexpr int kMenuIconY = kMenuBoxY + (kMenuBoxSize - kMenuIconSize) / 2;
 constexpr int kMenuArrowY = kMenuBoxY + (kMenuBoxSize - 8 * kArrowScale) / 2;
 constexpr int kMenuNameY = kMenuBoxY + kMenuBoxSize + 8;
+constexpr int kMenuTitleY = 10;
+constexpr const char* kConfirmTitle = "Wirklich abgeben?";
 
 // Status view: four rows (icon, bar), the thermometer below them.
 constexpr int kStatRows = 4;
@@ -173,6 +215,14 @@ static_assert(rectVisible(kDebugX - kDebugPad, kDebugY - kDebugPad, kDebugMaxW, 
 static_assert(kDebugX - kDebugPad >= kPooX[1] + kPooSize && kDebugY - kDebugPad >= kBoxY + kBoxH, "debug text must not cover heaps or pet box");
 static_assert(rectVisible(kArrowLeftX, kArrowY, kArrowW, kArrowH) && rectVisible(kArrowRightX, kArrowY, kArrowW, kArrowH), "arrow in a display corner");
 static_assert(rectVisible(kEggBoxX, kEggBoxY, kEggBoxW, kEggBoxH), "egg box in a display corner");
+static_assert(rectVisible(kDoorX, kDoorY, kDoorW, kDoorH), "door in a display corner");
+static_assert(kDoorX >= kLampX + kLampW && kDoorY + kDoorH <= kBoxY + kBoxH, "door right of the lamp and above the floor line of the pet");
+static_assert(rectVisible(kDotPlateX, kDotPlateY, kDotPlateW, kDotPlateH), "lock dots in a display corner");
+static_assert(kDotPlateX >= kWindowX + kWindowSize && kDotPlateX + kDotPlateW <= kDoorX, "lock dots between window and door");
+static_assert(rectVisible((panel::kWidth - kInfoMaxW) / 2, kInfoY, kInfoMaxW, kInfoH), "info box in a display corner");
+static_assert(17 * 6 * kEggNameScale <= panel::kWidth && kMenuTitleY + 8 * kEggNameScale <= kMenuBoxY, "menu headline above the box");
+static_assert(rectVisible((panel::kWidth - 17 * 6 * kEggNameScale) / 2, kMenuTitleY, 17 * 6 * kEggNameScale, 8 * kEggNameScale),
+              "menu headline in a display corner");
 static_assert(rectVisible(kMenuBoxX, kMenuBoxY, kMenuBoxSize, kMenuBoxSize), "menu box in a display corner");
 static_assert(kMenuBoxX >= kArrowLeftX + kArrowW && kMenuBoxX + kMenuBoxSize <= kArrowRightX, "menu box must not cover the arrows");
 static_assert(kMenuBoxY + kMenuBoxSize <= kMenuNameY, "menu box must not cover the name");
@@ -196,16 +246,18 @@ static_assert(kThermoX >= kDebugX + kStatusDebugChars * 6 + 2 * kDebugPad && kTh
 // Longest wait between two ticks: the creature animation wants steps of at most 256 ms (luxel::Creature::update).
 constexpr uint32_t kMaxTickGapMs = 250;
 
-// Walks between the rooms: the pet leaves the screen at one edge and enters the next room at the other. The speed is what is asked of the
-// pet; a slow species or a baby stays below it. While it walks the picture is built every kTripTickMs.
+// Walks between the rooms: the pet leaves the screen at one edge and enters the next room at the other; through the door it goes to the
+// door and out of sight. The speed is what is asked of the pet; a slow species or a baby stays below it. While it walks the picture is built
+// every kTripTickMs.
 constexpr int kTripSpeedPx = 150;                // screen pixels per second
 constexpr uint32_t kTripTickMs = 50;
 constexpr int kDefaultAccelPx = 40;              // distance to speed up or to stop until the real one has been measured
-constexpr uint32_t kTripTimeoutMs = 12000;       // a walk that takes longer is cut short (the pet cannot walk, speed 0)
+constexpr uint32_t kTripTimeoutMs = kRoomWalkMaxMs;  // a walk that would take longer is cut short
 constexpr int kBrakeMarginPercent = 115;         // brake a little earlier than the measured way, the pet stops slightly later
 
-enum class View : uint8_t { Room, EggSelect, ActionMenu, Status };
-enum class Trip : uint8_t { None, Leave, Enter };  // walk between two rooms: out of the old one, then into the new one
+enum class View : uint8_t { Room, EggSelect, Ring, Status };  // Ring: action menu, food menu, day care question
+// Walk of the pet: out of the old room and into the new one (Leave, Enter), or out of the home through the door and back in again.
+enum class Trip : uint8_t { None, Leave, Enter, DoorOut, DoorIn };
 
 struct State {
     luxel::Scene scene;        // ~4 KB, therefore static and never on the stack
@@ -232,6 +284,13 @@ struct State {
     int tripOffset0 = 0;                       // ... at the start of the phase
     uint32_t tripGround0 = 0;                  // ground distance of the pet at the start of the phase (Creature::groundOffset)
     uint32_t tripMs = 0;                       // time since the start of the walk
+    bool doorAway = false;                     // setDoorNote(): the pet is to be out of the door
+    bool petOut = false;                       // ... and it is (a walk brings the two together)
+    Food food = Food::Meal;
+    int8_t lockDots = -1;                      // filled dots of the lock code, -1: not shown
+    bool hasInfo = false;
+    char info[kBoxTextBytes] = {};             // text of the info box
+    const char* menuTitle = nullptr;           // headline of the menu shown (string literal), nullptr: none
     bool lampOn = true;
     uint8_t poo = 0;           // heaps shown, 0..kMaxPooShown
     Sky sky = Sky::Day;
@@ -241,7 +300,7 @@ struct State {
     const char* label = nullptr;                // placeholder label in the room (string literal), nullptr: none
     luxel::Color labelBg = luxel::Color::Black;
     const char* eggName = "";                   // egg selection: name below the egg (string literal)
-    ImageId menuEntry = ImageId::MENU_PLAY;     // action menu: the entry shown
+    ImageId menuEntry = ImageId::MENU_PLAY;     // menus: the entry shown
     StatusView status = {};                     // status view: what is shown
     bool hasDebug = false;
     char debug[kDebugBytes] = {};               // debug text (UTF-8, at most kDebugMaxChars characters)
@@ -258,7 +317,7 @@ luxel::SpeciesId toLibrary(Species species) {
     return luxel::SpeciesId::Cat;
 }
 
-// The LUXEL picture of a symbol; false for None and for what LUXEL has no picture for (Cross: placeholder, see buildSymbol()).
+// The LUXEL picture of a symbol; false for None.
 bool symbolImage(Symbol symbol, luxel::ImageId& out) {
     switch (symbol) {
         case Symbol::Hunger: out = luxel::ImageId::SymHunger; return true;
@@ -274,25 +333,16 @@ bool symbolImage(Symbol symbol, luxel::ImageId& out) {
         case Symbol::Disease: out = luxel::ImageId::SymIllnessDeath; return true;
         case Symbol::Sick: out = luxel::ImageId::SymSick; return true;
         case Symbol::Zzz: out = luxel::ImageId::SymZzz; return true;
-        case Symbol::None:
-        case Symbol::Cross: break;
+        case Symbol::Cross: out = luxel::ImageId::SymCross; return true;
+        case Symbol::None: break;
     }
     return false;
 }
 
-// The symbol of a refusal on top of the room: the LUXEL picture, or for the cross a placeholder.
+// The symbol of a refusal on top of the room.
 void buildSymbol(State& s) {
-    using luxel::Color;
-    if (s.symbol == Symbol::None) return;
     luxel::ImageId lib;
-    if (symbolImage(s.symbol, lib)) {
-        s.scene.image(lib, kSymbolX, kSymbolY);
-        return;
-    }
-    // PLACEHOLDER: LUXEL has no cross yet (ordered from the graphics developer, docs/plan/todo.md): a red square with a big "X".
-    s.scene.rect(kSymbolX, kSymbolY, kSymbolSize, kSymbolSize, Color::White, Color::Red);
-    constexpr int kCrossScale = 3;
-    s.scene.text(kSymbolX + (kSymbolSize - 6 * kCrossScale) / 2, kSymbolY + (kSymbolSize - 8 * kCrossScale) / 2, "X", kCrossScale, Color::White);
+    if (symbolImage(s.symbol, lib)) s.scene.image(lib, kSymbolX, kSymbolY);
 }
 
 // The picture of a room.
@@ -330,6 +380,55 @@ Placement placementOf(const luxel::Creature& pet) {
     return p;
 }
 
+// The place of the pet on its way through the door, tripOffset pixels right of its place in the room: the further it has gone towards the
+// door, the higher it stands, and beyond half way it is drawn one step smaller if it would not fit the opening.
+struct DoorPlacement {
+    int x = 0, y = 0, scale = 0;
+    int left = 0;  // left edge of the pet on the screen
+};
+
+int doorScale(const Placement& p) {
+    const int fit = kDoorOpeningH / p.b.h;
+    const int scale = fit < p.scale ? fit : p.scale;
+    return scale > 1 ? scale : 1;
+}
+
+DoorPlacement doorPlacement(const Placement& p, int offset) {
+    constexpr int kPlaceX = kBoxX + kBoxW / 2;  // centre of the pet in the room
+    constexpr int kFloorY = kBoxY + kBoxH;
+    int depth = offset * 256 / (kDoorCenterX - kPlaceX);
+    depth = depth < 0 ? 0 : (depth > 256 ? 256 : depth);
+    DoorPlacement d;
+    d.scale = depth > 128 ? doorScale(p) : p.scale;
+    const int cx = kPlaceX + offset;
+    d.x = cx - (2 * p.b.x + p.b.w) * d.scale / 2;
+    d.y = kFloorY - (kFloorY - (kDoorY + kDoorH)) * depth / 256 - (p.b.y + p.b.h) * d.scale;
+    d.left = d.x + p.b.x * d.scale;
+    return d;
+}
+
+bool doorWalk(const State& s) { return s.trip == Trip::DoorOut || s.trip == Trip::DoorIn; }
+
+// The lock code dots over the room (hidden while the pet is still on its way out).
+void buildLock(State& s) {
+    using luxel::Color;
+    if (s.lockDots < 0 || doorWalk(s) || (s.doorAway && !s.petOut)) return;
+    s.scene.shade(kDotPlateX, kDotPlateY, kDotPlateW, kDotPlateH, Color::Black, 150);
+    for (int i = 0; i < kDotCount; ++i) {
+        s.scene.image(i < s.lockDots ? luxel::ImageId::CodeDot : luxel::ImageId::CodeDotEmpty, kDotPlateX + kDotPad + i * kDotPitch, kDotPlateY + kDotPad);
+    }
+}
+
+// The info box in the middle of the room.
+void buildInfo(State& s) {
+    using luxel::Color;
+    if (!s.hasInfo) return;
+    const int w = luxel::Scene::textWidth(s.info, kBoxTextScale);
+    const int boxW = w + 24 < kInfoMaxW ? w + 24 : kInfoMaxW;
+    s.scene.rect((panel::kWidth - boxW) / 2, kInfoY, boxW, kInfoH, Color::White, Color::DarkBlue);
+    s.scene.text((panel::kWidth - w) / 2, kInfoY + (kInfoH - 8 * kBoxTextScale) / 2, s.info, kBoxTextScale, Color::White);
+}
+
 // Describes the whole room anew (the scene compares it with the last picture itself).
 void buildRoom(State& s) {
     using luxel::Color;
@@ -337,7 +436,11 @@ void buildRoom(State& s) {
     s.scene.begin(Color::Black, s.nowMs);
     const bool home = s.room == Room::Home;
     s.scene.image(roomImage(s.room), 0, 0);
-    if (home) s.scene.image(s.lampOn ? ImageId::LampOn : ImageId::LampOff, kLampX, kLampY);
+    if (home) {
+        const ImageId door = doorWalk(s) ? ImageId::DoorOpen : (s.petOut && s.doorAway ? ImageId::DoorNote : ImageId::Door);
+        s.scene.image(door, kDoorX, kDoorY);
+        s.scene.image(s.lampOn ? ImageId::LampOn : ImageId::LampOff, kLampX, kLampY);
+    }
     const bool night = s.sky == Sky::Night;
     if (night) {
         // Night: the room is dimmed, the window (moon, stars) stays bright; the lamp, if on, throws a light pool. The other rooms
@@ -358,9 +461,15 @@ void buildRoom(State& s) {
     if (home) {
         for (int i = 0; i < s.poo; ++i) s.scene.image(ImageId::Poop, kPooX[i], kPooY);
     }
-    if (s.hasPet) {
+    if (s.hasPet && (s.trip != Trip::None || !s.petOut)) {
         if (s.trip == Trip::None) {
             s.scene.petInBox(s.pet, s.canvas, kBoxX, kBoxY, kBoxW, kBoxH);
+        } else if (doorWalk(s)) {
+            const Placement p = placementOf(s.pet);
+            if (p.scale > 0) {
+                const DoorPlacement d = doorPlacement(p, s.tripOffset);
+                if (d.left < kDoorInnerRight) s.scene.pet(s.pet, s.canvas, d.x, d.y, d.scale, Color::Black, kDoorInnerRight);
+            }
         } else {
             // On the way between two rooms: the same place and size, shifted sideways; nothing while the pet is off the screen.
             const Placement p = placementOf(s.pet);
@@ -375,6 +484,8 @@ void buildRoom(State& s) {
         const int w = luxel::Scene::textWidth(s.label, kLabelScale);
         s.scene.text(kLabelAreaX + (kLabelAreaW - w) / 2, kLabelY, s.label, kLabelScale, Color::White, s.labelBg);
     }
+    buildLock(s);
+    buildInfo(s);
     buildSymbol(s);
 }
 
@@ -391,7 +502,7 @@ void refreshEmitter(State& s) {
         s.fx.clear();
         return;
     }
-    const bool petShown = s.hasPet;
+    const bool petShown = s.hasPet && !s.petOut && !doorWalk(s);
     const luxel::PetState state = s.pet.state();
     if (petShown && state == luxel::PetState::Bathing) {
         s.fx.emit(ParticleKind::Bubble, kBoxX + 32, kBoxY + 60, kBoxW - 64, 90, 6);
@@ -443,7 +554,16 @@ constexpr OtherImage kOtherImages[] = {
     {ImageId::MENU_CLEAN, luxel::ImageId::MenuClean, "Sauber machen"},
     {ImageId::MENU_BATH, luxel::ImageId::MenuBathe, "Baden"},
     {ImageId::MENU_MEDICINE, luxel::ImageId::MenuMedicine, "Medizin"},
+    {ImageId::MENU_DAYCARE, luxel::ImageId::MenuCare, "Betreuung"},
     {ImageId::MENU_BACK, luxel::ImageId::MenuBack, "Zurück"},
+    // Food menu, day care question, lock code.
+    {ImageId::MENU_FOOD_FISH, luxel::ImageId::FoodFish, "Fisch"},
+    {ImageId::MENU_FOOD_FISH_OWL, luxel::ImageId::FoodOwlFish, "Fisch"},
+    {ImageId::MENU_FOOD_BONE, luxel::ImageId::FoodBone, "Knochen"},
+    {ImageId::MENU_FOOD_CAKE, luxel::ImageId::FoodCake, "Kuchen"},
+    {ImageId::MENU_CONFIRM_NO, luxel::ImageId::AnswerNo, "Nein"},
+    {ImageId::MENU_CONFIRM_YES, luxel::ImageId::AnswerYes, "Ja"},
+    {ImageId::MENU_LOCK_DOT, luxel::ImageId::CodeDot, nullptr},
 };
 constexpr int kOtherImageCount = static_cast<int>(sizeof(kOtherImages) / sizeof(kOtherImages[0]));
 static_assert(kOtherImageCount == kImageCount - kPetImageCount, "one row per picture that is no pet picture");
@@ -473,11 +593,20 @@ const char* eggNameOf(Species species) {
     return "";
 }
 
+// Background of the screens that are no room: dark blue, at night darker with a few stars.
+void beginScreen(State& s) {
+    using luxel::Color;
+    s.scene.begin(Color::DarkBlue, s.nowMs);
+    if (s.sky != Sky::Night) return;
+    s.scene.shade(0, 0, panel::kWidth, panel::kHeight, Color::Black, kNightMenuDim);
+    for (const auto& star : kNightMenuStars) s.scene.image(luxel::ImageId::Star, star[0], star[1]);
+}
+
 // Egg selection: solid background, the egg of the species in the middle, its name below, "<" and ">"
 // as a hint for the buttons L and R.
 void buildEggSelect(State& s) {
     using luxel::Color;
-    s.scene.begin(Color::DarkBlue, s.nowMs);
+    beginScreen(s);
     s.scene.text(kArrowLeftX, kArrowY, "<", kArrowScale, Color::White);
     s.scene.text(kArrowRightX, kArrowY, ">", kArrowScale, Color::White);
     s.scene.petInBox(s.pet, s.canvas, kEggBoxX, kEggBoxY, kEggBoxW, kEggBoxH);
@@ -485,10 +614,14 @@ void buildEggSelect(State& s) {
     s.scene.text((panel::kWidth - w) / 2, kEggNameY, s.eggName, kEggNameScale, Color::White);
 }
 
-// Action menu: same background as the egg selection, the entry (big icon on a plate, selection brackets) in the middle, its name below.
-void buildActionMenu(State& s) {
+// Menus: same background as the egg selection, the entry (big icon on a plate, selection brackets) in the middle, its name below.
+void buildRing(State& s) {
     using luxel::Color;
-    s.scene.begin(Color::DarkBlue, s.nowMs);
+    beginScreen(s);
+    if (s.menuTitle != nullptr) {
+        const int w = luxel::Scene::textWidth(s.menuTitle, kEggNameScale);
+        s.scene.text((panel::kWidth - w) / 2, kMenuTitleY, s.menuTitle, kEggNameScale, Color::White);
+    }
     s.scene.text(kArrowLeftX, kMenuArrowY, "<", kArrowScale, Color::White);
     s.scene.text(kArrowRightX, kMenuArrowY, ">", kArrowScale, Color::White);
     const OtherImage* entry = otherImageOf(s.menuEntry);
@@ -512,7 +645,7 @@ luxel::Color zoneColor(const StatusBar& bar) {
 // Status view: one row per value (icon left, bar with marks and percent label), the thermometer when sick.
 void buildStatus(State& s) {
     using luxel::Color;
-    s.scene.begin(Color::DarkBlue, s.nowMs);
+    beginScreen(s);
     const struct {
         ImageId icon;
         const StatusBar* bar;
@@ -546,7 +679,7 @@ void addDebugText(State& s) {
 void buildScene(State& s) {
     switch (s.view) {
         case View::EggSelect: buildEggSelect(s); break;
-        case View::ActionMenu: buildActionMenu(s); break;
+        case View::Ring: buildRing(s); break;
         case View::Status: buildStatus(s); break;
         case View::Room: buildRoom(s); break;
     }
@@ -611,6 +744,7 @@ Look lookOf(ImageId id) {
         case ImageState::Medicine: look.state = PetState::TakingPill; break;
         case ImageState::Refuse: look.state = PetState::HeadShake; break;
         case ImageState::Evolution: look.state = PetState::Evolving; break;
+        case ImageState::Happy: look.state = PetState::Happy; break;
     }
     return look;
 }
@@ -648,7 +782,14 @@ void applyLook(State& s, ImageId id) {
     s.pet.setStage(look.stage);
     if (s.pet.state() != look.state) s.pet.setState(look.state);
     refreshEmitter(s);
-    burstOnChange(s, before, look.state);
+    if (!s.petOut) burstOnChange(s, before, look.state);
+}
+
+// The food of the eating and hungry pictures: cake, or the meal of the species.
+luxel::Food foodOf(const State& s) {
+    if (s.food == Food::Cake) return luxel::Food::Cake;
+    if (s.species == Species::Dog) return luxel::Food::Bone;
+    return s.species == Species::Owl ? luxel::Food::OwlFish : luxel::Food::Fish;
 }
 
 // The pet stands in its room: facing and animation as asked for, and the picture it was asked to show.
@@ -683,6 +824,15 @@ void resetRoom(State& s) {
     s.trip = Trip::None;
     s.tripBraking = false;
     s.tripOffset = 0;
+    s.petOut = s.doorAway;
+}
+
+// Turns the pet in the walking direction (tripDir) and lets it walk. The speed is in grid pixels of the pet (a pixel of the 25 x 20 grid is
+// kDetail * scale screen pixels).
+void walk(State& s, const Placement& p) {
+    s.pet.setFacing(s.tripDir > 0 ? luxel::Facing::Right : luxel::Facing::Left);
+    s.pet.setMovementSpeed(static_cast<luxel::fx>(kTripSpeedPx * 256 / (luxel::PetCanvas::kDetail * p.scale)));
+    s.tripGround0 = static_cast<uint32_t>(s.pet.groundOffset());
 }
 
 void startLeave(State& s) {
@@ -698,10 +848,25 @@ void startLeave(State& s) {
     s.tripMs = 0;
     s.tripOffset = 0;
     s.tripOffset0 = 0;
-    s.pet.setFacing(s.tripDir > 0 ? luxel::Facing::Right : luxel::Facing::Left);
-    // The speed is in grid pixels of the pet (a pixel of the 25 x 20 grid is kDetail * scale screen pixels).
-    s.pet.setMovementSpeed(static_cast<luxel::fx>(kTripSpeedPx * 256 / (luxel::PetCanvas::kDetail * p.scale)));
-    s.tripGround0 = static_cast<uint32_t>(s.pet.groundOffset());
+    walk(s, p);
+}
+
+// Out of the door (to the right) or in again (to the left, starting hidden behind the jamb).
+void startDoor(State& s) {
+    const Placement p = placementOf(s.pet);
+    if (p.scale <= 0) {
+        s.petOut = s.doorAway;
+        return;
+    }
+    s.tripDir = s.doorAway ? 1 : -1;
+    s.trip = s.doorAway ? Trip::DoorOut : Trip::DoorIn;
+    s.tripBraking = false;
+    s.tripAccelPx = -1;
+    s.tripMs = 0;
+    s.tripOffset = s.doorAway ? 0 : kDoorInnerRight + p.b.w * doorScale(p) / 2 - (kBoxX + kBoxW / 2);
+    s.tripOffset0 = s.tripOffset;
+    walk(s, p);
+    refreshEmitter(s);
 }
 
 void startEnter(State& s, const Placement& p) {
@@ -715,12 +880,49 @@ void startEnter(State& s, const Placement& p) {
     refreshEmitter(s);
 }
 
+// On the way out of or into the home: the pet moves by the distance of this step (the size changes on the way).
+void advanceDoor(State& s, const Placement& p) {
+    const uint32_t ground = static_cast<uint32_t>(s.pet.groundOffset());
+    const int scale = doorPlacement(p, s.tripOffset).scale;
+    const int32_t step = static_cast<int32_t>(ground - s.tripGround0) * (luxel::PetCanvas::kDetail * scale) / 256;
+    if (step != 0) {
+        s.tripOffset += step;
+        s.tripGround0 = ground;
+    }
+    if (s.trip == Trip::DoorOut) {
+        if (doorPlacement(p, s.tripOffset).left >= kDoorInnerRight) {
+            s.petOut = true;
+            endWalk(s);
+        }
+        return;
+    }
+    // Way back: brake so that the pet comes to rest at its place.
+    if (s.tripAccelPx < 0 && static_cast<int64_t>(s.pet.movementSpeed()) * 100 >= static_cast<int64_t>(s.pet.animator().targetSpeed()) * 95) {
+        s.tripAccelPx = (s.tripOffset0 - s.tripOffset) * p.scale / doorScale(p);
+    }
+    const int accel = s.tripAccelPx >= 0 ? s.tripAccelPx : kDefaultAccelPx;
+    if (!s.tripBraking && s.tripOffset <= accel * kBrakeMarginPercent / 100) {
+        s.pet.setMovementSpeed(0);
+        s.tripBraking = true;
+    }
+    if (s.tripOffset < 0) s.tripOffset = 0;
+    if (s.tripBraking && s.pet.movementSpeed() == 0) {
+        s.petOut = false;
+        endWalk(s);
+    }
+}
+
 // Moves the pet along: its place follows the distance the legs have covered, so the paws do not slide.
 void advanceTrip(State& s, uint32_t dtMs) {
     const Placement p = placementOf(s.pet);
     s.tripMs += dtMs;
     if (p.scale <= 0 || s.tripMs > kTripTimeoutMs) {
+        if (doorWalk(s)) s.petOut = s.doorAway;
         snapRoom(s);
+        return;
+    }
+    if (doorWalk(s)) {
+        advanceDoor(s, p);
         return;
     }
     const int32_t covered = static_cast<int32_t>(static_cast<uint32_t>(s.pet.groundOffset()) - s.tripGround0);  // Q8.8 grid pixels, signed
@@ -745,6 +947,31 @@ void advanceTrip(State& s, uint32_t dtMs) {
     if (s.tripBraking && s.pet.movementSpeed() == 0) endWalk(s);
 }
 
+// Shows an entry of a menu (title: headline or nullptr).
+void openRing(State& s, ImageId entry, const char* title) {
+    s.view = View::Ring;
+    s.menuEntry = entry;
+    s.menuTitle = title;
+    s.lockDots = -1;
+    refreshEmitter(s);
+}
+
+// Copies at most maxChars characters (UTF-8 aware: a character starts at every byte that is not a continuation byte) into dst of size
+// bytes. Returns true if anything was copied.
+bool copyText(char* dst, int size, int maxChars, const char* utf8) {
+    int bytes = 0;
+    if (utf8 != nullptr) {
+        int chars = 0;
+        for (; utf8[bytes] != '\0'; ++bytes) {
+            if ((static_cast<uint8_t>(utf8[bytes]) & 0xC0) != 0x80 && ++chars > maxChars) break;
+        }
+        if (bytes > size - 1) bytes = size - 1;
+        for (int i = 0; i < bytes; ++i) dst[i] = utf8[i];
+    }
+    dst[bytes] = '\0';
+    return bytes > 0;
+}
+
 }  // namespace
 
 void init(luxel::SceneOutput& output) {
@@ -766,10 +993,18 @@ bool tick(uint32_t dtMs) {
     if (s.output == nullptr) return false;
     s.nowMs += dtMs;
     if (s.trip == Trip::None && s.room != s.destRoom) {  // setRoom(): the pet walks to the new room, if it can
-        if (canWalk(s)) {
+        if (canWalk(s) && !s.petOut) {
             startLeave(s);
         } else {
             snapRoom(s);
+        }
+    }
+    if (s.trip == Trip::None && s.petOut != s.doorAway) {  // setDoorNote(): through the door, in the home room
+        if (canWalk(s) && s.room == Room::Home) {
+            startDoor(s);
+        } else {
+            s.petOut = s.doorAway;
+            refreshEmitter(s);
         }
     }
     if (s.hasPet) s.pet.update(dtMs);
@@ -786,7 +1021,7 @@ uint32_t nextTickMs() {
     if (s.output == nullptr || s.changed) return 0;
     uint32_t ms = s.scene.nextChangeMs();
     if (ms > kMaxTickGapMs) ms = kMaxTickGapMs;
-    if ((s.trip != Trip::None || s.room != s.destRoom) && ms > kTripTickMs) ms = kTripTickMs;  // the pet moves across the screen
+    if (inTransit() && ms > kTripTickMs) ms = kTripTickMs;  // the pet moves across the screen
     return ms;
 }
 
@@ -801,6 +1036,7 @@ bool setPet(Species species, uint32_t seed) {
     s.species = species;
     s.seed = seed;
     s.hasPet = true;
+    s.pet.setFood(foodOf(s));
     resetRoom(s);
     refreshEmitter(s);
     return true;
@@ -860,13 +1096,38 @@ bool setRoom(Room room) {
 
 Room room() { return g_state.room; }
 
-bool inTransit() { return g_state.trip != Trip::None || g_state.room != g_state.destRoom; }
+bool inTransit() { return g_state.trip != Trip::None || g_state.room != g_state.destRoom || g_state.petOut != g_state.doorAway; }
+
+void finishWalk() {
+    State& s = g_state;
+    if (!inTransit()) return;
+    s.changed = true;
+    s.petOut = s.doorAway;
+    snapRoom(s);
+}
+
+bool setFood(Food food) {
+    State& s = g_state;
+    s.changed = true;
+    s.food = food;
+    s.pet.setFood(foodOf(s));
+    return true;
+}
+
+bool petImageDone() {
+    const State& s = g_state;
+    if (!s.hasPet || !s.hasImage || s.trip != Trip::None) return false;
+    const Look look = lookOf(s.lastImage);
+    if (luxel::stateDef(look.state).loop) return true;
+    return s.pet.state() == look.state && s.pet.stateFinished();
+}
 
 bool showEgg(Species species, EggPhase phase) {
     g_state.changed = true;
     State& s = g_state;
     if (phase != EggPhase::Select || !s.hasPet || s.species != species) return false;
     s.view = View::EggSelect;
+    s.lockDots = -1;
     s.label = nullptr;
     s.eggName = eggNameOf(species);
     resetRoom(s);
@@ -881,6 +1142,7 @@ bool showPetImage(ImageId id) {
     State& s = g_state;
     if (!isPetImage(id) || !s.hasPet || toSpecies(imageSpecies(id)) != s.species) return false;
     s.view = View::Room;
+    s.lockDots = -1;
     s.lastImage = id;
     s.hasImage = true;
     if (s.trip == Trip::None) {
@@ -894,11 +1156,8 @@ bool showPetImage(ImageId id) {
 bool showActionMenu(ImageId entry) {
     g_state.changed = true;
     State& s = g_state;
-    const OtherImage* row = otherImageOf(entry);
-    if (row == nullptr || imageKind(entry) != ImageKind::Menu) return false;
-    s.view = View::ActionMenu;
-    refreshEmitter(s);
-    s.menuEntry = entry;
+    if (entry < ImageId::MENU_PLAY || entry > ImageId::MENU_BACK) return false;
+    openRing(s, entry, nullptr);
     return true;
 }
 
@@ -906,6 +1165,7 @@ bool showStatus(const StatusView& view) {
     g_state.changed = true;
     State& s = g_state;
     s.view = View::Status;
+    s.lockDots = -1;
     refreshEmitter(s);
     s.status = view;
     return true;
@@ -922,33 +1182,63 @@ bool showScreen(Screen screen) {
     g_state.changed = true;
     if (screen != Screen::Room) return false;  // New, ComingSoon, Reset: not supported yet
     g_state.view = View::Room;
+    g_state.lockDots = -1;
     refreshEmitter(g_state);
     return true;
 }
 
-// Copies at most kDebugMaxChars characters (UTF-8 aware: a character starts at every byte that is not a continuation byte).
 bool showText(const char* utf8) {
     g_state.changed = true;
-    State& s = g_state;
-    int bytes = 0;
-    if (utf8 != nullptr) {
-        int chars = 0;
-        for (; utf8[bytes] != '\0'; ++bytes) {
-            if ((static_cast<uint8_t>(utf8[bytes]) & 0xC0) != 0x80 && ++chars > kDebugMaxChars) break;
-        }
-        if (bytes > kDebugBytes - 1) bytes = kDebugBytes - 1;
-        for (int i = 0; i < bytes; ++i) s.debug[i] = utf8[i];
-    }
-    s.debug[bytes] = '\0';
-    s.hasDebug = bytes > 0;
+    g_state.hasDebug = copyText(g_state.debug, kDebugBytes, kDebugMaxChars, utf8);
     return true;
+}
+
+bool showInfoBox(const char* utf8) {
+    g_state.changed = true;
+    g_state.hasInfo = copyText(g_state.info, kBoxTextBytes, kBoxTextChars, utf8);
+    return true;
+}
+
+bool setDoorNote(bool shown) {
+    State& s = g_state;
+    s.changed = true;
+    s.doorAway = shown;
+    if (!shown) s.lockDots = -1;
+    if (!s.hasPet) s.petOut = shown;  // nobody to walk
+    return true;
+}
+
+bool showMenu(Menu menu, uint8_t cursor) {
+    State& s = g_state;
+    s.changed = true;
+    switch (menu) {
+        case Menu::Food: {
+            if (cursor > 2) return false;
+            const ImageId meal = s.species == Species::Dog   ? ImageId::MENU_FOOD_BONE
+                                 : s.species == Species::Owl ? ImageId::MENU_FOOD_FISH_OWL
+                                                             : ImageId::MENU_FOOD_FISH;
+            openRing(s, cursor == 0 ? meal : (cursor == 1 ? ImageId::MENU_FOOD_CAKE : ImageId::MENU_BACK), nullptr);
+            return true;
+        }
+        case Menu::Confirm:
+            if (cursor > 1) return false;
+            openRing(s, cursor == 0 ? ImageId::MENU_CONFIRM_NO : ImageId::MENU_CONFIRM_YES, kConfirmTitle);
+            return true;
+        case Menu::Lock:
+            if (cursor > kDotCount) return false;
+            s.view = View::Room;
+            s.lockDots = static_cast<int8_t>(cursor);
+            refreshEmitter(s);
+            return true;
+        case Menu::None:
+        case Menu::Difficulty: break;
+    }
+    return false;
 }
 
 // ---- Not supported by the library yet ------------------------------------------------------
 
 bool setStage(Stage) { return false; }
 bool showAngel(Species, AngelPhase) { return false; }
-bool setDoorNote(bool) { return false; }
-bool showMenu(Menu, uint8_t) { return false; }
 
 }  // namespace visu

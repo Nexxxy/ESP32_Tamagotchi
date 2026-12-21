@@ -139,8 +139,10 @@ const char* const kFoodFish1[] = {"b.bb.", ".bbkb", "b.bb."};
 const char* const kFoodFish2[] = {"b...bbbb..", "bb.bbbbbb.", ".bbbbbbkbb", ".bbbbbbbbb", "bb.bbbbbb.", "b...bbbb.."};
 const char* const kFoodBone1[] = {"w...w", "wwwww", "w...w"};
 const char* const kFoodBone2[] = {".w......w.", "ww......ww", "wwwwwwwwww", "wwwwwwwwww", "ww......ww", ".w......w."};
-const char* const kFoodCake1[] = {"..r..", "wwwww", "nnnnn"};
-const char* const kFoodCake2[] = {"....rr....", "....rr....", "wwwwwwwwww", "wwwwwwwwww", "nnnnnnnnnn", ".nnnnnnnn."};
+const char* const kFoodCake1[] = {"..r..", "wwwww", "yyyyy"};
+const char* const kFoodCake2[] = {"....rr....", "....rr....", "wwwwwwwwww", "yyyyyyyyyy", "wwwwwwwwww", ".yyyyyyyy."};
+const char* const kFoodOwlFish1[] = {"y.yy.", ".yyky", "y.yy."};
+const char* const kFoodOwlFish2[] = {"k...kkkk..", "kyk.kyyyyk", ".kyyyyykyk", ".kyyyyyyyk", "kyk.kyyyyk", "k...kkkk.."};
 const char* const kBowl1[] = {"rrrrrr", ".rrrr."};
 const char* const kBowl2[] = {"rrrrrrrrrrrr", "rrrrrrrrrrrr", ".rrrrrrrrrr.", "..rrrrrrrr.."};
 const char* const kThought1[] = {".wwwwwww.", "w.......w", "w.......w", "w.......w", ".wwwwwww."};
@@ -167,6 +169,7 @@ const Sprite kHalo = LUXEL_SPRITE(kHalo1, kHalo2);
 const Sprite kFoodFish = LUXEL_SPRITE(kFoodFish1, kFoodFish2);
 const Sprite kFoodBone = LUXEL_SPRITE(kFoodBone1, kFoodBone2);
 const Sprite kFoodCake = LUXEL_SPRITE(kFoodCake1, kFoodCake2);
+const Sprite kFoodOwlFish = LUXEL_SPRITE(kFoodOwlFish1, kFoodOwlFish2);
 const Sprite kBowl = LUXEL_SPRITE(kBowl1, kBowl2);
 const Sprite kThought = LUXEL_SPRITE(kThought1, kThought2);
 const Sprite kWing = LUXEL_SPRITE(kWing1, kWing2);
@@ -175,6 +178,7 @@ const Sprite kStinkB = LUXEL_SPRITE(kStinkB1, kStinkB2);
 const Sprite kFly = LUXEL_SPRITE(kFly1, kFly2);
 
 const Sprite& foodSprite(Food f) {
+    if (f == Food::OwlFish) return kFoodOwlFish;
     return f == Food::Bone ? kFoodBone : (f == Food::Cake ? kFoodCake : kFoodFish);
 }
 
@@ -556,7 +560,8 @@ void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
             break;
         }
         case PetState::Eating: {
-            const int bx = pvMin(mx - 1, LW - 6);
+            // A bird faces the front: its bowl stands beside it, or the belly would hide the food.
+            const int bx = pvMin(bird ? hx + rx - 1 : mx - 1, LW - 6);
             putAll(bx, ground - 2, kBowl);
             // Second phase: a part has been eaten (the classic food has 3 rows, then 2).
             put(bx, ground - 5 + ph, foodSprite(food_), ph ? 2 : 3);

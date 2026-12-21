@@ -100,7 +100,7 @@ Anzeige ([[spec_visu]]).
   gleichen Werten tut es nichts) und startet die Animation neu, damit das neue
   Tier mit seiner eigenen Gehgeschwindigkeit läuft.
 - **Nicht unterstützt:** Was `visu` noch nicht an LUXEL anbindet (`setStage`,
-  `showAngel`, Türzettel, die weiteren Menüs `showMenu`, Screens außer
+  `showAngel`, das Menü `Difficulty`, Screens außer
   `Room`, die Tierzustände außer `Idle` und `Walking` über `setPetState`), ist ein Stub: Der
   Aufruf liefert `false` und ändert nichts. Sobald es dazukommt, ändert sich nur
   `visu.cpp`. Die Regel, dass es außerhalb von LUXEL keinen Zeichencode gibt, steht
@@ -133,6 +133,8 @@ Anzeige ([[spec_visu]]).
 - **Aktionsmenü (`showActionMenu`):** gleicher Aufbau wie die Ei-Auswahl (Dunkelblau, „<“ und
   „>“ an den Seiten, Name darunter). Die Menü-Icons von LUXEL sind 144 px groß (`Scene::image` zeichnet Bilder in ihrer eigenen Größe):
   `visu` legt sie auf eine blaue Platte gleicher Größe und darüber die Eckklammern `MenuSelect`; die Pfeile stehen mittig am Icon.
+  Futter-Menü und Rückfrage (`showMenu`) haben denselben Aufbau, die Rückfrage mit der Frage als Überschrift. Nachts dunkelt `beginScreen`
+  alle Bildschirme ohne Zimmer ab und setzt ein paar Sterne.
 - **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
   Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
@@ -142,9 +144,7 @@ Anzeige ([[spec_visu]]).
   kennt den Kern nicht.
 - **Symbol (`showSymbol`):** ein Symbol von 32 × 32 Pixeln oben rechts im Tier-Kasten des
   Zimmers (der Grund einer Ablehnung); `buildRoom` zeichnet es nach dem Tier (das Tier füllt den
-  Kasten von unten und erreicht die Ecke nicht). Die Symbole zeichnet LUXEL (`Sym…`); für
-  `Symbol::Cross` (jede Aktion im Ei), das LUXEL noch nicht hat, baut `visu.cpp` einen
-  Platzhalter aus einem roten Rechteck und einem „X“ ([[todo#Bestellungen]]). Der Typ
+  Kasten von unten und erreicht die Ecke nicht). Die Symbole zeichnet LUXEL (`Sym…`). Der Typ
   `visu::Symbol` liegt in `src/visu/symbol.h`, damit plattformneutraler Code
   (`src/core/ui/refusal.h`) die Symbole benennen kann, ohne LUXEL einzubinden. Das Symbol
   gehört zum Zimmer: Die anderen Ansichten zeigen es nicht, und es bleibt, bis
@@ -167,20 +167,25 @@ Tier zuletzt). Die Lage ist als `constexpr` im Code festgelegt und über
 | Fenster (animiert: Wolke, Sonnenglanz, Sterne) | `WindowSun` am Tag, `WindowMoon` in der Nacht | links in der oberen Hälfte, (24, 56), 64 × 64 |
 | Sterne | `Star`, bis zu 4, nur in der Nacht | im Fenster, je Scheibe ein fester Versatz |
 | Häufchen | `Poop`, 0 bis 2 | unten links, (8, 192) und (56, 192), je 40 × 40 |
+| Tür | `Door`, `DoorOpen` oder `DoorNote` | rechts hinter dem Tier, (188, 24), 80 × 136 |
+| Punkte des Sperrcodes | `CodeDot` / `CodeDotEmpty` auf einer abgedunkelten Platte | zwischen Fenster und Tür, Platte (88, 100), 100 × 36; nur mit `showMenu(Menu::Lock, …)` |
+| Box | Rechteck und Text | waagerecht mittig; nur mit `showInfoBox` |
 | Tier | `petInBox` | Kasten (96, 40), 176 × 160 (zwei Drittel der Bildhöhe), rechts von Fenster und Häufchen |
-| Symbol | `Sym…` (LUXEL) bzw. Platzhalter | oben rechts im Tier-Kasten, (236, 44), 32 × 32; nur, solange ein Symbol gesetzt ist |
+| Symbol | `Sym…` | oben rechts im Tier-Kasten, (236, 44), 32 × 32; nur, solange ein Symbol gesetzt ist |
 
 Der Kasten überlappt weder Fenster (x 24 bis 87) noch Häufchen (x 8 bis 95);
-nur die Lampe (y 0 bis 63) reicht in seine Oberkante. Das Tier füllt den Kasten
+die Lampe (y 0 bis 63) reicht in seine Oberkante, die Tür steht hinter dem Tier. Das Tier füllt den Kasten
 von unten und überdeckt nur, was es braucht. Das Element-Limit von LUXEL
 (`Scene::kMaxItems`, `dropped()` zählt Überläufe) wird vom Zimmer bei Weitem
 nicht erreicht.
 
 ## Zimmer und Wege
 
-Das Spiel kann das Tier für eine Aktion in ein eigenes Zimmer schicken (`setRoom`, [[spec_visu]]): Spielzimmer, Küche, Wohnzimmer, Abstellraum (Putzen), Bad, Krankenzimmer. Jedes Zimmer ist ein eigenes LUXEL-Bild (`RoomBackground` ist das Wohnzimmer), dessen Möbel in der Formliste stehen; es kostet kein RAM und im Flash nur die Formliste. Lampe, Fenster, Sonnenfleck, Sterne, Staub und Häufchen zeichnet `buildRoom` nur im Wohnzimmer, die anderen Zimmer haben die Lampe im Bild, und die Nacht legt über jedes Zimmer dieselbe Abdunklung.
+Das Spiel kann das Tier für eine Aktion in ein eigenes Zimmer schicken (`setRoom`, [[spec_visu]]): Spielzimmer, Küche, Wohnzimmer, Abstellraum (Putzen), Bad, Krankenzimmer. Jedes Zimmer ist ein eigenes LUXEL-Bild (`RoomBackground` ist das Wohnzimmer), dessen Möbel in der Formliste stehen; es kostet kein RAM und im Flash nur die Formliste. Lampe, Fenster, Sonnenfleck, Sterne, Staub, Häufchen und Tür zeichnet `buildRoom` nur im Wohnzimmer, die anderen Zimmer haben die Lampe im Bild, und die Nacht legt über jedes Zimmer dieselbe Abdunklung.
 
-Der Weg von Zimmer zu Zimmer ist eine kleine Ablaufsteuerung in `visu.cpp` (`Trip`: `Leave`, `Enter`), die `tick` weiterschiebt, ohne dass das Spiel sie sieht: Das Tier geht mit seinem Gang aus dem Zimmer hinaus (nach rechts, wenn das neue Zimmer in der Reihenfolge des Enums `Room` weiter hinten liegt, sonst nach links), das Bild wechselt, wenn es ganz hinaus ist, und es kommt vom anderen Rand herein, bremst und bleibt an seinem Platz stehen. Sein Ort folgt der Strecke, die die Beine zurückgelegt haben (`Creature::groundOffset`), die Pfoten rutschen also nicht. Während des Wegs ist das Tier im Zustand „geht“; das mit `showPetImage` gesetzte Bild merkt sich `visu` und übernimmt es bei der Ankunft. Der Takt ist auf `kTripTickMs` begrenzt; der Raumwechsel ist ein einzelnes Vollbild, solange das Tier außerhalb des Bildschirms ist.
+Der Weg von Zimmer zu Zimmer ist eine kleine Ablaufsteuerung in `visu.cpp` (`Trip`: `Leave`, `Enter`, für die Tür `DoorOut`, `DoorIn`), die `tick` weiterschiebt, ohne dass das Spiel sie sieht: Das Tier geht mit seinem Gang aus dem Zimmer hinaus (nach rechts, wenn das neue Zimmer in der Reihenfolge des Enums `Room` weiter hinten liegt, sonst nach links), das Bild wechselt, wenn es ganz hinaus ist, und es kommt vom anderen Rand herein, bremst und bleibt an seinem Platz stehen. Sein Ort folgt der Strecke, die die Beine zurückgelegt haben (`Creature::groundOffset`), die Pfoten rutschen also nicht. Während des Wegs ist das Tier im Zustand „geht“; das mit `showPetImage` gesetzte Bild merkt sich `visu` und übernimmt es bei der Ankunft. Der Takt ist auf `kTripTickMs` begrenzt; der Raumwechsel ist ein einzelnes Vollbild, solange das Tier außerhalb des Bildschirms ist. Dauert ein Weg länger als `kRoomWalkMaxMs`, steht das Tier sofort am Ziel; `finishWalk` tut dasselbe auf Wunsch.
+
+**Weg durch die Tür (Tagesbetreuung):** `setDoorNote` merkt sich, ob das Tier weg ist; `tick` startet im Wohnzimmer den Weg, sobald das Bild davon abweicht (aus einem anderen Zimmer geht das Tier zuerst heim). Hinaus läuft das Tier nach rechts, steigt dabei vom Boden auf die Höhe der Türschwelle, wird ab der halben Tiefe kleiner, falls es höher als die Öffnung ist, und wird am Türrahmen abgeschnitten (`Scene::pet`, `clipRight`); herein läuft es umgekehrt und bremst. Während des Wegs steht die Tür offen, danach hängt der Zettel bzw. ist sie zu.
 
 ## Takt
 

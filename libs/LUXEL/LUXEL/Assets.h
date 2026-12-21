@@ -59,8 +59,9 @@ uint16_t artColor565(uint8_t index);
     X(Star, "Stern", 8, 8, 1, 0)                    \
     X(LampOn, "An", 32, 64, 1, 0)                   \
     X(LampOff, "Aus", 32, 64, 1, 0)                 \
-    X(Door, "Tür", 48, 96, 1, 0)                   \
-    X(DoorNote, "Zettel", 48, 96, 1, 0)             \
+    X(Door, "Tür", 80, 136, 1, 0)                   \
+    X(DoorNote, "Zettel", 80, 136, 1, 0)            \
+    X(DoorOpen, "Offen", 80, 136, 1, 0)             \
     X(Poop, "Haufen", 40, 40, 2, 2)                 \
     X(Stink, "Gestank", 40, 24, 2, 2)               \
     X(Flies, "Fliegen", 40, 24, 2, 2)               \
@@ -68,7 +69,7 @@ uint16_t artColor565(uint8_t index);
     X(SymBored, "Lang", 32, 32, 1, 0)               \
     X(SymDirty, "Dreck", 32, 32, 1, 0)              \
     X(SymFull, "Voll", 32, 32, 1, 0)                \
-    X(SymTired, "Müde", 32, 32, 1, 0)              \
+    X(SymTired, "Müde", 32, 32, 1, 0)               \
     X(SymWeak, "Matt", 32, 32, 1, 0)                \
     X(SymAlreadyClean, "Saub", 32, 32, 1, 0)        \
     X(SymNoPoop, "Kein", 32, 32, 1, 0)              \
@@ -77,29 +78,31 @@ uint16_t artColor565(uint8_t index);
     X(SymIllnessDeath, "Ursa", 32, 32, 1, 0)        \
     X(SymSick, "Krank", 32, 32, 1, 0)               \
     X(SymZzz, "Zzz", 32, 32, 2, 2)                  \
+    X(SymCross, "Kreuz", 32, 32, 1, 0)              \
     X(MenuPlay, "Spielen", 144, 144, 1, 0)          \
-    X(MenuFeed, "Füttern", 144, 144, 1, 0)         \
+    X(MenuFeed, "Füttern", 144, 144, 1, 0)          \
     X(MenuClean, "Putzen", 144, 144, 1, 0)          \
     X(MenuBathe, "Baden", 144, 144, 1, 0)           \
     X(MenuMedicine, "Medizin", 144, 144, 1, 0)      \
-    X(MenuCare, "Pflege", 144, 144, 1, 0)           \
-    X(MenuBack, "Zurück", 144, 144, 1, 0)          \
+    X(MenuCare, "Betreuung", 144, 144, 1, 0)        \
+    X(MenuBack, "Zurück", 144, 144, 1, 0)           \
     X(MenuSelect, "Wahl", 144, 144, 1, 0)           \
-    X(FoodFish, "Fisch", 48, 48, 1, 0)              \
-    X(FoodOwlFish, "E-Fisch", 48, 48, 1, 0)         \
-    X(FoodBone, "Knochen", 48, 48, 1, 0)            \
-    X(FoodCake, "Kuchen", 48, 48, 1, 0)             \
+    X(FoodFish, "Fisch", 144, 144, 1, 0)            \
+    X(FoodOwlFish, "E-Fisch", 144, 144, 1, 0)       \
+    X(FoodBone, "Knochen", 144, 144, 1, 0)          \
+    X(FoodCake, "Kuchen", 144, 144, 1, 0)           \
     X(StatHp, "HP", 48, 48, 1, 0)                   \
     X(StatSatiety, "Satt", 48, 48, 1, 0)            \
     X(StatFitness, "Fitness", 48, 48, 1, 0)         \
-    X(StatFun, "Spaß", 48, 48, 1, 0)               \
+    X(StatFun, "Spaß", 48, 48, 1, 0)                \
     X(StatHygiene, "Hygiene", 48, 48, 1, 0)         \
     X(LevelNormal, "Normal", 48, 48, 1, 0)          \
     X(LevelHard, "Schwer", 48, 48, 1, 0)            \
     X(LevelUltra, "Ultra", 48, 48, 1, 0)            \
-    X(AnswerYes, "Ja", 48, 48, 1, 0)                \
-    X(AnswerNo, "Nein", 48, 48, 1, 0)               \
-    X(CodeDot, "o", 16, 16, 1, 0)                   \
+    X(AnswerYes, "Ja", 144, 144, 1, 0)              \
+    X(AnswerNo, "Nein", 144, 144, 1, 0)             \
+    X(CodeDot, "o", 24, 24, 1, 0)                   \
+    X(CodeDotEmpty, ".", 24, 24, 1, 0)              \
     X(ScreenTitle, "Neu (Titelbild)", 280, 240, 1, 0)\
     X(ScreenComingSoon, "Coming soon", 280, 240, 1, 0)\
     X(ScreenReset, "Reset", 280, 240, 1, 0)

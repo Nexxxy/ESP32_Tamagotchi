@@ -177,7 +177,7 @@ visu::ImageId menuImage(MenuItem item) {
         case MenuItem::Clean: return visu::ImageId::MENU_CLEAN;
         case MenuItem::Bath: return visu::ImageId::MENU_BATH;
         case MenuItem::Medicine: return visu::ImageId::MENU_MEDICINE;
-        case MenuItem::Daycare: return visu::ImageId::MENU_BACK;  // placeholder until visu has MENU_DAYCARE (ordered from the graphics developer)
+        case MenuItem::Daycare: return visu::ImageId::MENU_DAYCARE;
         case MenuItem::Back: return visu::ImageId::MENU_BACK;
     }
     return visu::ImageId::MENU_BACK;

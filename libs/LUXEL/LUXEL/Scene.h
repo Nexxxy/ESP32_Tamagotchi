@@ -63,6 +63,7 @@ public:
     static constexpr int kMaxItems = 64;
     static constexpr int kTextBytes = 768;
     static constexpr int kMaxDirty = 8;
+    static constexpr int kNoClip = 32767;
 
     explicit Scene(int width = 280, int height = 240);
 
@@ -94,7 +95,8 @@ public:
     // Creature: renders it into canvas and draws the buffer with factor scale, top-left
     // corner (x, y). canvas must stay valid until draw() and be separate for each creature.
     // shadow: color of the ground shadow (blended over the floor, softer at the rim), None = none.
-    void pet(Creature& c, PetCanvas& canvas, int x, int y, int scale, Color shadow = Color::Black);
+    // clipRight: screen pixels from this x on are not drawn (the creature passes a door jamb), in steps of whole canvas pixels.
+    void pet(Creature& c, PetCanvas& canvas, int x, int y, int scale, Color shadow = Color::Black, int clipRight = kNoClip);
     // Like pet(), with the largest integer factor at which the creature (getBounds())
     // fits into the box; horizontally centered, flush with the bottom. Accessories (Zzz etc.)
     // may extend beyond the box.

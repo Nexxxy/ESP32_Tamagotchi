@@ -43,7 +43,7 @@ enum class PetState : uint8_t {
 };
 
 // Food (Eating: in the bowl, Hungry: in the thought bubble).
-enum class Food : uint8_t { Fish = 0, Bone, Cake, Count };
+enum class Food : uint8_t { Fish = 0, Bone, Cake, OwlFish, Count };  // OwlFish: the owl's own (yellow) fish
 
 struct StateDef {
     uint8_t phases;

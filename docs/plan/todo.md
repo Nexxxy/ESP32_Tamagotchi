@@ -52,21 +52,12 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-- offen — Ablehnungs-Symbol „Kreuz“ (geht nicht, z. B. jede Aktion im Ei) im Stil und in der Größe der übrigen Symbole (`SymFull`, `SymNoPoop` …, 32 × 32), für `visu::showSymbol` neben dem Kopfschütteln (`PET_REFUSE`); bis dahin ein Platzhalter aus LUXEL-Elementen in `src/visu` (Game-Core-Loop PoC 4).
-- offen — Meldung „Bild fertig“ für Schlupf und Entwicklung (`PET_HATCHING`, `PET_EVOLVING`): `visu::petImageDone()` oder eine Dauer je Bild-ID; danach entfallen die aus LUXEL abgeschriebenen Dauern `kHatchMs`/`kEvolutionMs` in `src/core/pet/pet.h` (Zimmer je Aktion, AD8).
-- offen — eigenes Bild für Spielen im `Playroom` (z. B. ein `HAPPY`); bis dahin folgt das Bild bei Spielen und Sauber machen dem normalen Vorrang (Zimmer je Aktion, AD3).
-- offen — `visu::kRoomWalkMaxMs` (4500 ms) wird nicht eingehalten: langsame Arten und Babys laufen länger, `visu` bricht einen Weg erst nach 12 s ab (`kTripTimeoutMs`); entweder durchsetzen oder die Doku in [[spec_visu]] anpassen. Das Spiel hängt nicht davon ab (wartet auf die Ankunft).
-- offen — alte Branches auf origin aufräumen: `feature/luxel_todos`, `feature/pet_detail` und `feature/status_icons_owl` sind vollständig in `main` enthalten und können gelöscht werden; das entscheidet das Grafik-Team.
-- offen — Futter-Menü `showMenu(Menu::Food, cursor)`: Ring Mahlzeit, Kuchen, Zurück (Cursor 0, 1, 2); Mahlzeit nach Art `MENU_FOOD_FISH` (Katze), `MENU_FOOD_FISH_OWL`, `MENU_FOOD_BONE` (Hund), dazu `MENU_FOOD_CAKE`, `MENU_BACK`; bis dahin zeigt die Firmware `MENU_FEED` mit dem Knotennamen als Debug-Zeile (PoC 5).
-- offen — Rückfrage `showMenu(Menu::Confirm, cursor)`: „Wirklich abgeben?“ mit `MENU_CONFIRM_NO` (0) und `MENU_CONFIRM_YES` (1) (PoC 5).
-- offen — Sperrcode `showMenu(Menu::Lock, n)`: drei Punkte (`MENU_LOCK_DOT`), n gefüllt (0..3); bis dahin Debug-Zeile `DAYCARE n/3` (PoC 5).
-- offen — `MENU_DAYCARE` als siebtes Menü-Bild im Aktionsmenü (Name „Betreuung“, zwischen `MENU_MEDICINE` und `MENU_BACK`); die static_asserts in `src/visu/image_id.h` und die Tests in `tools/fw` binden heute sechs Menü-Bilder, bis dahin zeigt die Firmware `MENU_BACK` (PoC 5).
-- offen — Betreuungs-Szene `setDoorNote(true)`: Zimmer ohne Tier, Häufchen bleiben liegen, Zettel an der Tür (`ROOM_DOOR_NOTE`); die Nacht dimmt wie sonst (PoC 5).
-- offen — Restzeit-Box (neue Funktion): zentrierte Box mit Text („Restzeit: 09:12“), ein- und ausblendbar, 5 s nach falschem oder zu frühem Sperrcode; bis dahin Debug-Zeile (PoC 5).
-- offen — Weg durch die Tür (neue Funktion): hinaus bei der Abgabe, herein beim Abholen, mit Ankunftsmeldung wie `inTransit()`; PoC 5 ist erst mit dieser Lieferung fertig (Task T8).
-- offen — Futter-Sprite vor dem fressenden Tier (Fisch, Eulen-Fisch, Knochen, Kuchen); die Schnittstelle muss sagen können, welches Futter (PoC 5).
-- offen, nur bei Bedarf — Nacht auch in den Menü-Screens (heute nur im Zimmer).
-- offen, nur bei Bedarf — Sprung nach `Home` bei Display aus: heute bleibt ein Weg bei Display aus stehen und läuft danach weiter; ein sofortiger Sprung bräuchte eine neue Funktion in `visu`.
+- geliefert (2026-12-21) — Meldung „Bild fertig“ `visu::petImageDone()`. Offen im Core: in `frameTick` nutzen; danach entfallen `kHatchMs`/`kEvolutionMs` (`src/core/pet/pet.h`).
+- geliefert (2026-12-21) — Bild für Spielen: Bild-Zustand `HAPPY` (`<ART>_<STUFE>_HAPPY`). Offen im Core: `pet::Overlay::Play` darauf abbilden (`src/core/pet`).
+- geliefert (2026-12-21) — Restzeit-Box `visu::showInfoBox(text)`. Offen im Core: in `applyState` statt der Debug-Zeile rufen, `nullptr`, sobald sie weg soll.
+- geliefert (2026-12-21) — Futter beim Fressen: die Mahlzeit nach Art ist im Spiel. Offen im Core: `visu::setFood(visu::Food::Cake)` beim Kuchen, sonst `Meal`.
+- geliefert (2026-12-21) — Sofortiger Sprung ans Ziel bei Display aus: `visu::finishWalk()`. Offen im Core: in `enterSleep` rufen.
+- geliefert (2026-12-21) — Weg durch die Tür: läuft im Spiel über `setDoorNote`, `inTransit()` meldet ihn. Offen im Core (Task T8): Tasten während des Wegs ohne Wirkung, Tests.
 
 ## Bugs
 
@@ -106,6 +97,7 @@ _(leer)_
 
 ## Aufräumen
 
+- `[Aufräumen]` Alte Branches auf origin löschen (Core-Entwickler): `feature/luxel_todos`, `feature/pet_detail` und `feature/status_icons_owl` sind vollständig in `main` enthalten.
 - `[Aufräumen]` `src/app.cpp` ruft noch IDF direkt (esp_timer für die Scheduler-Zeit, Heap-Abfragen und Linker-Symbole in `reportMemory`); nach `src/hal/system` verschieben, z. B. `sys::uptimeUs()` und `sys::heapInfo()` (Fragerunde V, V4 in [[decisions]]).
 
 

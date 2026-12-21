@@ -77,8 +77,7 @@ constexpr uint8_t kConfirmItemCount = 2;
 // The length of the lock code (L, R, M).
 constexpr uint8_t kCodeLength = 3;
 
-// The picture of a menu entry (MENU_PLAY .. MENU_BACK of visu/image_id.h). Daycare shows MENU_BACK until visu has a
-// MENU_DAYCARE (ordered from the graphics developer).
+// The picture of a menu entry (MENU_PLAY .. MENU_BACK of visu/image_id.h).
 visu::ImageId menuImage(MenuItem item);
 
 // What one handle() call changed.

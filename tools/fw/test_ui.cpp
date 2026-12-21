@@ -406,15 +406,14 @@ void uiCases() {
         check(ui::menuImage(ui::MenuItem::Bath) == visu::ImageId::MENU_BATH, "Bath");
         check(ui::menuImage(ui::MenuItem::Medicine) == visu::ImageId::MENU_MEDICINE, "Medicine");
         check(ui::menuImage(ui::MenuItem::Back) == visu::ImageId::MENU_BACK, "Back");
-        check(ui::menuImage(ui::MenuItem::Daycare) == visu::ImageId::MENU_BACK, "Daycare shows MENU_BACK until visu has MENU_DAYCARE");
+        check(ui::menuImage(ui::MenuItem::Daycare) == visu::ImageId::MENU_DAYCARE, "Daycare");
         for (uint8_t i = 0; i < ui::kMenuItemCount; ++i) {
             const visu::ImageId id = ui::menuImage(static_cast<ui::MenuItem>(i));
             check(visu::imageKind(id) == visu::ImageKind::Menu, "kind Menu for entry " + std::to_string(i));
             if (static_cast<ui::MenuItem>(i) == ui::MenuItem::Daycare || static_cast<ui::MenuItem>(i) == ui::MenuItem::Back) continue;
             check(static_cast<unsigned>(id) == static_cast<unsigned>(visu::ImageId::MENU_PLAY) + i, "contiguous for entry " + std::to_string(i));
         }
-        // MENU_DAYCARE is still missing (order to the graphics team): the entries Play .. Medicine have their pictures, Daycare shows MENU_BACK
-        check(ui::kMenuItemCount == visu::kMenuImageCount + 1, "one entry more than menu pictures (MENU_DAYCARE missing)");
+        check(ui::kMenuItemCount == visu::kMenuImageCount, "one menu picture per entry");
     });
 
     runCase("ui: IdleTimeout leads to DISPLAY_OFF from every screen and menu position", [] {

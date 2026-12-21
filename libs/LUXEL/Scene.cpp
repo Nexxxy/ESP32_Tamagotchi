@@ -183,7 +183,7 @@ void Scene::imagePhase(ImageId id, int x, int y, int phase) {
     }
 }
 
-void Scene::pet(Creature& c, PetCanvas& canvas, int x, int y, int scale, Color shadow) {
+void Scene::pet(Creature& c, PetCanvas& canvas, int x, int y, int scale, Color shadow, int clipRight) {
     if (scale < 1) return;
     c.render(canvas);
     wake(c.nextChangeMs());
@@ -200,9 +200,12 @@ void Scene::pet(Creature& c, PetCanvas& canvas, int x, int y, int scale, Color s
         }
     }
     if (x1 < x0) return;
-    if (Item* it = add(Kind::Pet, x + x0 * scale, y + y0 * scale, (x1 - x0 + 1) * scale, (y1 - y0 + 1) * scale)) {
+    const int w = pvMin((x1 - x0 + 1) * scale, clipRight - (x + x0 * scale));
+    if (w <= 0) return;
+    if (Item* it = add(Kind::Pet, x + x0 * scale, y + y0 * scale, w, (y1 - y0 + 1) * scale)) {
         it->a = static_cast<uint8_t>(shadow);
         it->v0 = i16(scale);
+        it->v1 = i16(pvMin(clipRight, static_cast<int>(kNoClip)));
         it->canvas = &canvas;
         it->ox = i16(x);
         it->oy = i16(y);
@@ -410,6 +413,7 @@ void Scene::drawPet(const Item& it, Strip& s) const {
         const int y = it.oy + j * scale;
         if (y >= s.y + s.h || y + scale <= s.y) continue;
         for (int i = 0; i < W; ++i) {
+            if (it.ox + (i + 1) * scale > it.v1) break;  // behind the clip edge
             const uint8_t v = cv.pixels[j * W + i];
             if (v == 0) {
                 if (!aa) continue;

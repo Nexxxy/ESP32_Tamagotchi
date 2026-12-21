@@ -3,16 +3,17 @@
 // model into an ID, src/core/ui names the menu pictures) and visu (visu.cpp splits the ID into LUXEL
 // calls). No LUXEL dependency, platform neutral, no heap.
 //
-// Pet pictures: per species (cat, dog, owl) there are 64 pictures, 192 in total:
+// Pet pictures: per species (cat, dog, owl) there are 69 pictures, 207 in total:
 //   <ART>_EGG                       the egg (no stage)
 //   <ART>_EGG_HATCH                 the egg hatching (animation; no stage)
-//   <ART>_<STAGE>_<STATE>           5 stages x 12 living states = 60
+//   <ART>_<STAGE>_<STATE>           5 stages x 13 living states = 65
 //   <ART>_GHOST, <ART>_ANGEL        the two endings (no stage)
 // Examples: CAT_EGG, CAT_EGG_HATCH, CAT_BABY_NORMAL, DOG_ADULT_SICK, OWL_GHOST.
 //
 // Other pictures (after the three species blocks; not tied to a species): the stat icons of the
-// status view (ICON_STAT_*), the sick symbol (ICON_SICK) and the entries of the action menu
-// (MENU_*). They have the kinds Icon and Menu; isPetImage() tells them from the pet pictures.
+// status view (ICON_STAT_*), the sick symbol (ICON_SICK), the entries of the action menu
+// (MENU_PLAY .. MENU_BACK) and the pictures of the other menus (MENU_FOOD_*, MENU_CONFIRM_*, MENU_LOCK_DOT).
+// They have the kinds Icon and Menu; isPetImage() tells them from the pet pictures.
 //
 // The enum and the name table are generated from one X-macro list (VISU_IMAGE_LIST), so the
 // IDs, their names and the composition below cannot drift apart. The order inside one species
@@ -30,7 +31,7 @@ namespace visu {
 #define VISU_IMAGE_LIVING(X, ART, STAGE)                                                                                   \
     X(ART##_##STAGE##_NORMAL) X(ART##_##STAGE##_TIRED) X(ART##_##STAGE##_HUNGRY) X(ART##_##STAGE##_SICK)                    \
     X(ART##_##STAGE##_BORED) X(ART##_##STAGE##_DIRTY) X(ART##_##STAGE##_SLEEPING) X(ART##_##STAGE##_EATING)                 \
-    X(ART##_##STAGE##_BATH) X(ART##_##STAGE##_MEDICINE) X(ART##_##STAGE##_REFUSE) X(ART##_##STAGE##_EVOLUTION)
+    X(ART##_##STAGE##_BATH) X(ART##_##STAGE##_MEDICINE) X(ART##_##STAGE##_REFUSE) X(ART##_##STAGE##_EVOLUTION) X(ART##_##STAGE##_HAPPY)
 
 #define VISU_IMAGE_SPECIES(X, ART)                                                                                         \
     X(ART##_EGG) X(ART##_EGG_HATCH)                                                                                        \
@@ -38,10 +39,12 @@ namespace visu {
     VISU_IMAGE_LIVING(X, ART, ADULT) VISU_IMAGE_LIVING(X, ART, GRAND)                                                      \
     X(ART##_GHOST) X(ART##_ANGEL)
 
-// The pictures that are no pet pictures: icons first, then the menu entries (in menu order).
+// The pictures that are no pet pictures: icons first, then the action menu entries (in menu order), then the pictures of the food menu (meal
+// by species, cake), the day care question and the lock code (their "back" is MENU_BACK).
 #define VISU_IMAGE_OTHER(X)                                                                                                \
     X(ICON_STAT_HP) X(ICON_STAT_SATIETY) X(ICON_STAT_FITNESS) X(ICON_STAT_FUN) X(ICON_SICK)                                \
-    X(MENU_PLAY) X(MENU_FEED) X(MENU_CLEAN) X(MENU_BATH) X(MENU_MEDICINE) X(MENU_BACK)
+    X(MENU_PLAY) X(MENU_FEED) X(MENU_CLEAN) X(MENU_BATH) X(MENU_MEDICINE) X(MENU_DAYCARE) X(MENU_BACK)          \
+    X(MENU_FOOD_FISH) X(MENU_FOOD_FISH_OWL) X(MENU_FOOD_BONE) X(MENU_FOOD_CAKE) X(MENU_CONFIRM_NO) X(MENU_CONFIRM_YES) X(MENU_LOCK_DOT)
 
 #define VISU_IMAGE_LIST(X) VISU_IMAGE_SPECIES(X, CAT) VISU_IMAGE_SPECIES(X, DOG) VISU_IMAGE_SPECIES(X, OWL) VISU_IMAGE_OTHER(X)
 
@@ -54,17 +57,18 @@ enum class ImageId : uint8_t { VISU_IMAGE_LIST(VISU_IMAGE_ENUMERATOR) Count };
 enum class ImageSpecies : uint8_t { Cat, Dog, Owl };
 enum class ImageStage : uint8_t { Baby, Child, Teen, Adult, Grand };
 // The living states, in picture order.
-enum class ImageState : uint8_t { Normal, Tired, Hungry, Sick, Bored, Dirty, Sleeping, Eating, Bath, Medicine, Refuse, Evolution };
+enum class ImageState : uint8_t { Normal, Tired, Hungry, Sick, Bored, Dirty, Sleeping, Eating, Bath, Medicine, Refuse, Evolution, Happy };
 // What kind of picture an ID is. Egg .. Angel are pet pictures, Icon and Menu are not.
 enum class ImageKind : uint8_t { Egg, EggHatch, Living, Ghost, Angel, Icon, Menu };
 
 constexpr uint8_t kImageSpeciesCount = 3;
 constexpr uint8_t kImageStageCount = 5;
-constexpr uint8_t kImageStateCount = 12;
-constexpr uint8_t kImagesPerSpecies = 2 + kImageStageCount * kImageStateCount + 2;  // 64
-constexpr uint16_t kPetImageCount = kImageSpeciesCount * kImagesPerSpecies;         // 192: the pet pictures come first
+constexpr uint8_t kImageStateCount = 13;
+constexpr uint8_t kImagesPerSpecies = 2 + kImageStageCount * kImageStateCount + 2;  // 69
+constexpr uint16_t kPetImageCount = kImageSpeciesCount * kImagesPerSpecies;         // 207: the pet pictures come first
 constexpr uint16_t kImageCount = static_cast<uint16_t>(ImageId::Count);             // all pictures, pet and others
-constexpr uint8_t kMenuImageCount = 6;                                              // MENU_PLAY .. MENU_BACK
+constexpr uint8_t kMenuImageCount = 7;                                              // MENU_PLAY .. MENU_BACK
+constexpr uint8_t kSubMenuImageCount = 7;                                           // MENU_FOOD_FISH .. MENU_LOCK_DOT
 
 // ---- Composing ------------------------------------------------------------------------------
 

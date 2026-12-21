@@ -72,6 +72,9 @@ struct StatusView {
     bool sick;
 };
 
+// What the pet eats (setFood). The meal depends on the species (cat: fish, dog: bone, owl: its own fish).
+enum class Food : uint8_t { Meal, Cake };
+
 constexpr uint8_t kMaxPoo = 3;
 
 // ---- Frame ---------------------------------------------------------------------------------
@@ -101,6 +104,14 @@ bool setPet(Species species, uint32_t seed);
 bool setStage(Stage stage);
 bool setPetState(PetState state);
 bool setFacing(Facing facing);
+
+// The food in the bowl of the eating picture (and in the thought bubble of the hungry pet). Stays until it is changed; Meal at the start.
+bool setFood(Food food);
+
+// false while a one-time animation of the picture last shown with showPetImage() is still running (egg hatching, evolution, head shake,
+// medicine) or has not started because the pet is still walking; true once it has run through, and for all looping pictures. Advances
+// only with tick(). Without a pet or before the first showPetImage(): false.
+bool petImageDone();
 
 // Egg selection screen (the whole screen, not the room): the egg of the species in the middle,
 // its name below ("Kätzchen-Ei", "Hunde-Ei", "Eulen-Ei"), "<" and ">" at the sides as a hint for
@@ -135,20 +146,25 @@ bool setSky(Sky sky, uint16_t stars);  // stars: one per angel, visible at night
 bool setRoom(Room room);
 // The room that is drawn now (during a walk the room the pet leaves, or, after the change, the room it enters).
 Room room();
-// true while the pet walks between two rooms (setRoom() was called and the pet has not arrived yet).
+// true while the pet walks between two rooms or through the door (setRoom() / setDoorNote() was called and the pet has not arrived yet).
 bool inTransit();
-// Upper bound of one walk from room to room (leaving and entering together) for a pet of any species and stage, in milliseconds.
+// Every pending walk (rooms and door) is over at once: the pet is where it was sent. For a display that goes off and draws no frames.
+void finishWalk();
+// Upper bound of one walk (from room to room: leaving and entering together; or through the door) for a pet of any species and stage, in
+// milliseconds of tick() time. A walk that would take longer is cut short: the pet is at its goal at once.
 constexpr uint32_t kRoomWalkMaxMs = 4500;
 bool setLamp(bool on);
 bool setPoo(uint8_t count);            // 0..kMaxPoo heaps; the room has space for 2: more shows 2 and returns false
-bool setDoorNote(bool shown);          // note on the door (pet is in day care)
+// The pet is in day care (true) or back (false). The home room then has no pet, a note hangs on the door, heaps stay. The change is a walk
+// through the door (inTransit()): out on true, in again on false. Without a pet that can walk (egg, ghost, ...) it changes at once.
+bool setDoorNote(bool shown);
 
 // ---- Overlays and screens ------------------------------------------------------------------
 
 // Action menu (the whole screen, laid out like the egg selection): the icon of the entry big in the middle
 // (with the selection brackets), its name below ("Spielen", "Füttern", "Sauber machen", "Baden", "Medizin",
-// "Zurück"), "<" and ">" at the sides. entry: MENU_PLAY .. MENU_BACK of image_id.h (any other ID: false, nothing
-// changes). The room comes back with showPetImage() or showScreen(Screen::Room).
+// "Betreuung", "Zurück"), "<" and ">" at the sides. entry: MENU_PLAY .. MENU_BACK of image_id.h (any other ID: false, nothing
+// changes). The room comes back with showPetImage() or showScreen(Screen::Room). At night the menu and status screens are darker.
 bool showActionMenu(ImageId entry);
 
 // Status view (the whole screen): per row the stat icon (ICON_STAT_*), a bar with up to two marks and the
@@ -160,8 +176,17 @@ bool showStatus(const StatusView& view);
 // Symbol (32 x 32) in the top right corner of the pet box of the room (a refusal: the reason); Symbol::None removes it. It belongs to
 // the room: the other screens do not show it, and it stays until it is removed. Always shown (true).
 bool showSymbol(Symbol symbol);
-bool showMenu(Menu menu, uint8_t cursor);       // cursor: selected entry; Menu::Lock: filled dots
+// The other menus; false (nothing changes) for a cursor out of range and for Menu::None and Menu::Difficulty.
+//   Menu::Food     whole screen like the action menu, cursor 0 the meal of the pet's species, 1 cake, 2 back.
+//   Menu::Confirm  whole screen with the question "Wirklich abgeben?", cursor 0 no, 1 yes.
+//   Menu::Lock     three dots over the room, cursor = filled ones (0..3); hidden while the pet still walks out of the door. Call it after
+//                  showPetImage(): every other show...() removes the dots.
+bool showMenu(Menu menu, uint8_t cursor);
 bool showScreen(Screen screen);                 // Screen::Room: back to the room (like showPetImage()); the others: false
+
+// A box with a short text in the middle of the room (at most 22 characters, e.g. "Restzeit: 09:12"); nullptr or "" removes it. It stays
+// until it is changed and is not shown on the other screens.
+bool showInfoBox(const char* utf8);
 
 // Debug text: one small line (scale 1, white on black) at a fixed place at the bottom, right of
 // the heaps and below the pet box, in the room and on the other screens. At most 24 characters

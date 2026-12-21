@@ -6,7 +6,7 @@ namespace visu {
 namespace {
 
 // Layout inside one species block (the order the X-macro list generates):
-//   0 egg, 1 hatch, 2 .. 61 living (stage * 12 + state), 62 ghost, 63 angel.
+//   0 egg, 1 hatch, 2 .. 66 living (stage * 13 + state), 67 ghost, 68 angel.
 constexpr uint8_t kEggOffset = 0;
 constexpr uint8_t kEggHatchOffset = 1;
 constexpr uint8_t kLivingOffset = 2;
@@ -17,15 +17,15 @@ constexpr uint8_t raw(ImageId id) { return static_cast<uint8_t>(id); }
 
 // Spot checks that the generated enum matches the layout above.
 static_assert(kImageCount < 255, "ImageId is a uint8_t: Count must stay below 255 (else widen the type)");
-static_assert(kPetImageCount == 192, "3 species x 64 pictures");
-static_assert(kImageCount == kPetImageCount + 11, "5 icons and 6 menu entries after the pet pictures");
+static_assert(kPetImageCount == 207, "3 species x 69 pictures");
+static_assert(kImageCount == kPetImageCount + 5 + kMenuImageCount + kSubMenuImageCount, "5 icons and the menu pictures after the pet pictures");
 static_assert(raw(ImageId::CAT_EGG) == kEggOffset, "egg first");
 static_assert(raw(ImageId::CAT_EGG_HATCH) == kEggHatchOffset, "hatch right after the egg");
 static_assert(raw(ImageId::CAT_BABY_NORMAL) == kLivingOffset, "living starts after the hatch");
-static_assert(raw(ImageId::CAT_BABY_EVOLUTION) == kLivingOffset + kImageStateCount - 1, "12 states per stage");
+static_assert(raw(ImageId::CAT_BABY_HAPPY) == kLivingOffset + kImageStateCount - 1, "13 states per stage");
 static_assert(raw(ImageId::CAT_CHILD_NORMAL) == kLivingOffset + kImageStateCount, "stage-major order");
 static_assert(raw(ImageId::CAT_ADULT_SICK) == kLivingOffset + 3 * kImageStateCount + static_cast<uint8_t>(ImageState::Sick), "state order");
-static_assert(raw(ImageId::CAT_GRAND_EVOLUTION) == kGhostOffset - 1, "living ends before the ghost");
+static_assert(raw(ImageId::CAT_GRAND_HAPPY) == kGhostOffset - 1, "living ends before the ghost");
 static_assert(raw(ImageId::CAT_GHOST) == kGhostOffset, "ghost");
 static_assert(raw(ImageId::CAT_ANGEL) == kAngelOffset, "angel last in the block");
 static_assert(raw(ImageId::DOG_EGG) == kImagesPerSpecies, "second species block");
@@ -39,8 +39,9 @@ static_assert(raw(ImageId::ICON_STAT_SATIETY) == kPetImageCount + 1 && raw(Image
                   raw(ImageId::ICON_STAT_FUN) == kPetImageCount + 3 && raw(ImageId::ICON_SICK) == kPetImageCount + 4,
               "icon order");
 static_assert(raw(ImageId::MENU_PLAY) == kPetImageCount + 5, "menu entries after the icons");
-static_assert(raw(ImageId::MENU_BACK) == raw(ImageId::MENU_PLAY) + kMenuImageCount - 1, "6 menu entries");
-static_assert(raw(ImageId::MENU_BACK) == kImageCount - 1, "last picture");
+static_assert(raw(ImageId::MENU_BACK) == raw(ImageId::MENU_PLAY) + kMenuImageCount - 1, "7 menu entries");
+static_assert(raw(ImageId::MENU_FOOD_FISH) == raw(ImageId::MENU_BACK) + 1, "the other menu pictures follow the action menu");
+static_assert(raw(ImageId::MENU_LOCK_DOT) == kImageCount - 1, "last picture");
 
 #define VISU_IMAGE_NAME(name) #name,
 const char* const kNames[kImageCount] = {VISU_IMAGE_LIST(VISU_IMAGE_NAME)};

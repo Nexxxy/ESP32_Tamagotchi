@@ -301,12 +301,12 @@ werden mit der Schnittstelle festgelegt.
   springt vom Schlaf direkt in die Betreuung). Nach dem Abholen ist das Tier
   wach, schläft nachts bei Lampe aus aber im nächsten Minuten-Schritt wieder
   ein.
-- `visu` hat für alle neuen Anzeigen nur Stubs; `MENU_DAYCARE` fehlt in
-  `src/visu/image_id.h` (static_asserts dort und Tests in `tools/fw` binden
-  „sechs Menü-Bilder“).
+- `visu` liefert alle Anzeigen der Bestellungen ([[spec_visu]]),
+  `MENU_DAYCARE` ist im Menü; T8 ist damit frei. Die noch offenen Aufrufe im
+  Core stehen in [[todo]] (Bestellungen › Grafik-Entwickler).
 - Nacht in `visu`: dunkelblauer Schleier über dem Zimmer (stärker bei Lampe
-  aus), Mond und Sterne im Fenster von `Home`, Lichtkegel der Lampe; nicht in
-  den Menü-Screens. Die Firmware schaltet Tag und Nacht nach der Spieluhr
+  aus), Mond und Sterne im Fenster von `Home`, Lichtkegel der Lampe; die
+  Screens ohne Zimmer sind nachts abgedunkelt. Die Firmware schaltet Tag und Nacht nach der Spieluhr
   (07:00–18:00 Tag), gibt immer 0 Sterne; die Lampe geht um 08:00 von selbst an.
 - T1/T3 umgesetzt: `alive()` = nicht tot und nicht `over_`; der Minuten-Schritt
   setzt `over_` erst ab `total`, wenn das Tier nicht in der Betreuung ist —
