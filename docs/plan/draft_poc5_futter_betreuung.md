@@ -334,7 +334,11 @@ werden mit der Schnittstelle festgelegt.
   Gerät bestätigt: Wecken aus Display aus über eine serielle Zeile führt in
   die Szene mit Code 0.
 - T8/T9 umgesetzt (Lieferung 4bbbd28 angeschlossen), PC-Tests, PC-Skripte und
-  `test-poc4/5.ps1 -SimOnly` grün; Gerätelauf offen. Neu in `gameplay`:
+  `test-poc4/5.ps1` am PC und am Gerät grün (Replay gleich dem Simulator,
+  keine Warnungen, kein Wächter). Der Türweg dauert am Gerät nur gut 1 s:
+  `test-poc5.ps1` schickt den Druck im Weg darum direkt hinter der
+  auslösenden Taste (`Send-Key -FollowKey`); `-SimOnly` sendet nichts und
+  deckt solches Timing nicht ab. Neu in `gameplay`:
   `waitingForImage()`, `imageDone()`, `eatingCake()`, Wächter
   `kImageGuardMs` (10 s, Warnung). Schlupf am PC rund 2,05–2,09 s über
   `petImageDone()`; am Gerät hängt die Dauer an der Bildrate. Neue

@@ -133,7 +133,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:Dbgmon = Join-Path $PSScriptRoot 'dbgmon.ps1'
-$script:DbgmonKnownVersion = '0.6.3'   # the version of the debugMonitor this script was written against (handshake --known)
+$script:DbgmonKnownVersion = '0.6.4'   # the version of the debugMonitor this script was written against (handshake --known)
 $script:Dry = [bool]$SimOnly            # no board, no debugMonitor: the helpers below send and wait for nothing
 $script:Cursor = [int64]0       # id of the last consumed line: waits start after it
 $script:StartId = [int64]0      # id of the start mark
@@ -478,9 +478,18 @@ function Assert-NoLineAfter {
 
 # One virtual press (">M", ">R", ">L"): waits for its "ui:" line (exact text) and returns the line. The firmware counts every press
 # as a look at the pet before the screen machine sees it: the replay gets "act blick".
+#   FollowKey  a second press that is sent at once after this one, without waiting for a line in between (the walk of the pet through the
+#              door lasts only a little over a second: a wait of dbgmon takes a few hundred ms each). The board reads the serial lines
+#              one after the other, so the second press arrives during the walk that the first one started. The waits then run in
+#              the order of the log from the first press on; the second press is checked with Test-IgnoredKey -Sent.
 function Send-Key {
-    param([string]$Key, [string]$UiLine)
+    param([string]$Key, [string]$UiLine, [string]$FollowKey = '')
     Send-Board ('>' + $Key)
+    if ($FollowKey -ne '') {
+        $script:PairStartId = $script:Cursor   # the line of the first press: the replies of both presses come after it
+        Send-Board ('>' + $FollowKey)
+        $script:Cursor = $script:PairStartId   # the waits start after the first press, they must not skip its lines
+    }
     $line = Wait-Line (Get-ExactRegex $UiLine) $StepTimeoutS
     Add-Replay 'act blick'
     return $line
@@ -489,13 +498,22 @@ function Send-Key {
 # A press that the screen machine ignores (during a result picture): the debug line "ui: <key> ignored in RESULT" follows it and
 # no "ui:" line of a change of the screen. The reply "> ok" of the command is the sync. With -DoorWalk the press comes while the pet
 # walks through the door: the app ignores it before the machine ("ui: <key> ignored (door walk)"), the press is still a look.
+# With -Sent the press was already sent by Send-Key (-FollowKey): only its lines are checked, the replies "> ok" of both presses
+# must be in the log after the first one.
 function Test-IgnoredKey {
-    param([string]$Key, [switch]$DoorWalk)
-    Send-Board ('>' + $Key)
-    Wait-Line '^> ok$' $StepTimeoutS | Out-Null
+    param([string]$Key, [switch]$DoorWalk, [switch]$Sent)
+    if (-not $Sent) {
+        Send-Board ('>' + $Key)
+        Wait-Line '^> ok$' $StepTimeoutS | Out-Null
+    }
     Add-Replay 'act blick'
     $what = if ($DoorWalk) { 'ignored (door walk)' } else { 'ignored in RESULT' }
     $ignored = Wait-Line (Get-ExactRegex ('ui: ' + $Key + ' ' + $what)) $StepTimeoutS
+    if ($Sent -and -not $script:Dry) {
+        # the reply of the second press comes before its "ignored" line, the one of the first press before that: both are in the log now
+        $replies = @(Get-LinesAfter $script:PairStartId '^> ok$')
+        if ($replies.Count -lt 2) { throw ('the two presses: {0} replies "> ok" after the first one, expected 2' -f $replies.Count) }
+    }
     Start-Sleep -Milliseconds 400
     Assert-NoLineAfter ('button {0} during a result picture or the walk through the door' -f $Key) $ignored '^ui: .* -> '   # a change of the screen
 }
@@ -538,14 +556,15 @@ function Open-DaycareQuestion {
 
 # The question to Yes: R moves to Yes, M hands over. The action follows in the log ("game: act=daycare_in ...").
 function Answer-DaycareYes {
+    param([string]$FollowKey = '')   # a press sent at once after the M (during the walk through the door, see Send-Key)
     Send-Key 'R' 'ui: R -> MENU_CONFIRM_YES' | Out-Null
-    return (Send-Key 'M' 'ui: M -> MENU_CONFIRM_YES -> ROOM')
+    return (Send-Key 'M' 'ui: M -> MENU_CONFIRM_YES -> ROOM' $FollowKey)
 }
 
 # The lock code L, R, M (or a wrong one): Keys are the presses, the last one gives the line of the complete code or of the wrong
 # press. Returns the line of the last press. Wrong: the first wrong press ends it ("code=0/3 wrong").
 function Send-Code {
-    param([string[]]$Keys, [switch]$Wrong)
+    param([string[]]$Keys, [switch]$Wrong, [string]$FollowKey = '')   # FollowKey: a press sent at once after the last one (not with -Wrong)
     $step = 0
     $line = $null
     for ($i = 0; $i -lt $Keys.Count; $i++) {
@@ -554,7 +573,7 @@ function Send-Code {
         if ($last -and $Wrong) {
             $line = Send-Key $k ('ui: {0} -> DAYCARE code=0/3 wrong' -f $k)
         } elseif ($last -and -not $Wrong) {
-            $line = Send-Key $k ('ui: {0} -> DAYCARE code=3/3 pickup' -f $k)
+            $line = Send-Key $k ('ui: {0} -> DAYCARE code=3/3 pickup' -f $k) $FollowKey
         } else {
             $step++
             $line = Send-Key $k ('ui: {0} -> DAYCARE code={1}/3' -f $k, $step)
@@ -962,10 +981,12 @@ try {
         $no = Send-Key 'M' 'ui: M -> MENU_DAYCARE'
         Assert-NoLineAfter 'the question answered with No' $no '^game: (act=daycare|daycare=)'
         Send-Key 'M' 'ui: M -> MENU_CONFIRM_NO' | Out-Null
-        Answer-DaycareYes | Out-Null
+        # the L follows the M at once (sent without a wait in between): it comes while the pet walks out through the door and does not
+        # count for the lock code
+        Answer-DaycareYes -FollowKey 'L' | Out-Null
         Add-Replay 'act abgabe'
         Test-DaycareStart 'buttons' | Out-Null
-        Test-IgnoredKey 'L' -DoorWalk   # the pet walks out through the door: the press does not count for the lock code
+        Test-IgnoredKey 'L' -DoorWalk -Sent
         Wait-DoorWalkEnd 'DAYCARE' 1
         Test-Checkpoint 'handed over' '^> ok min=\d+ stufe=1 modus=3 '
     }
@@ -1003,10 +1024,12 @@ try {
     }
     Invoke-Step 'after the minimum duration ("time warp 61"): the code picks up: "game: daycare=out by=buttons", the pet stands in the room' {
         Send-Command 'time warp 61' | Out-Null
-        Send-Code @('L', 'R', 'M') | Out-Null
+        # the second M follows the last press of the code at once: it comes while the pet walks in through the door and does not open
+        # the action menu
+        Send-Code @('L', 'R', 'M') -FollowKey 'M' | Out-Null
         Add-Replay 'act abholen'
         Test-DaycareEnd 'buttons' | Out-Null
-        Test-IgnoredKey 'M' -DoorWalk   # the pet walks in through the door: M does not open the action menu
+        Test-IgnoredKey 'M' -DoorWalk -Sent
         Wait-DoorWalkEnd 'ROOM' 0
         Test-Checkpoint 'picked up' '^> ok min=\d+ stufe=1 modus=0 '
     }

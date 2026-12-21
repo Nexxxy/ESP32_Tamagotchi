@@ -330,7 +330,8 @@ expect log ui: M -> MENU_CONFIRM_YES -> ROOM within 1s
 expect log game: act=daycare_in done woke=0 -> PET_NORMAL within 1s
 expect log game: daycare=in by=buttons within 1s
 expect log ui: daycare in -> DAYCARE within 1s
-# the pet walks out through the door: a press does nothing (the lock code does not count what cannot be seen yet)
+# the pet walks out through the door: a press does nothing (the lock code does not count what cannot be seen yet). The press follows
+# the hand-over at once (the expects above take no virtual time), so it lands in the walk, as test-poc5.ps1 sends it on the device
 press L
 expect log ui: L ignored \(door walk\) within 1s
 expect nolog ui: L -> DAYCARE code
@@ -404,7 +405,7 @@ expect log ui: M -> DAYCARE code=3/3 pickup within 1s
 expect log game: act=daycare_out done woke=0 -> PET_NORMAL within 1s
 expect log game: daycare=out by=buttons within 1s
 expect log ui: daycare out -> ROOM within 1s
-# the pet walks in through the door: M does not open the action menu
+# the pet walks in through the door: M does not open the action menu (the press follows the pick-up at once, see above)
 press M
 expect log ui: M ignored \(door walk\) within 1s
 expect log alive \S+ screen=ROOM pet=\w+ min=\d+ .* daycare=0 within 2s
