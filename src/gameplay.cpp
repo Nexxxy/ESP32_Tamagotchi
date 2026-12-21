@@ -25,6 +25,8 @@ constexpr int32_t kMinPerDay = 1440;
 // world_time when APP_GAME_START_CLOCK is -1.
 constexpr int32_t kFallbackStartClock = 900;
 constexpr uint32_t kMaxTimerMs = 0xFFFFFFFEu;  // sched::kNever is 0xFFFFFFFF
+// A hatching or an evolution ends when visu says its picture is done (imageDone()); if the app never says so, this guard ends it.
+constexpr uint32_t kImageGuardMs = 10000;
 
 uint64_t nowUs() { return platform::nowUs(); }
 
@@ -66,6 +68,7 @@ sched::Handle g_overlayTimer = sched::kInvalidHandle;
 bool g_running = false;                      // a life runs (the pet exists and the life has begun)
 pet::Overlay g_overlay = pet::Overlay::None;
 bool g_waitingForArrival = false;            // a result overlay is set but its time has not started: the pet is on its way to the room
+bool g_eatingCake = false;                   // the running Eating overlay comes from the action Cake (not Feed)
 pet::Room g_room = pet::Room::Home;          // current_room as last logged and reported
 bool g_resultShown = false;                  // a result picture runs and the app knows it (act() reported picture = true)
 visu::Symbol g_symbol = visu::Symbol::None;  // the symbol of the refusal whose result picture runs
@@ -235,8 +238,8 @@ bool isResultOverlay(pet::Overlay overlay) {
 
 uint32_t overlayMs(pet::Overlay overlay) {
     switch (overlay) {
-        case pet::Overlay::Hatching: return pet::kHatchMs;
-        case pet::Overlay::Evolution: return pet::kEvolutionMs;
+        case pet::Overlay::Hatching:
+        case pet::Overlay::Evolution: return kImageGuardMs;
         case pet::Overlay::Eating:
         case pet::Overlay::Bath:
         case pet::Overlay::Medicine:
@@ -259,10 +262,12 @@ void startOverlayTimer() {
     g_overlayTimer = g_sched->after(ms, &onOverlay, nullptr, opt);
 }
 
-// A hatching or an evolution starts its time at once (the pet does not walk then, visu changes the room at once); the result of an
-// action waits for the arrival of the pet in its room (no timer until petArrived()).
+// A hatching or an evolution starts its guard time at once (the pet does not walk then, visu changes the room at once; it ends when
+// visu says the picture is done, see imageDone()); the result of an action waits for the arrival of the pet in its room (no timer
+// until petArrived()).
 void startOverlay(pet::Overlay overlay) {
     g_overlay = overlay;
+    g_eatingCake = false;
     if (isResultOverlay(overlay)) {
         g_sched->cancel(g_overlayTimer);  // a result that replaces a running one starts waiting again
         g_overlayTimer = sched::kInvalidHandle;
@@ -278,6 +283,7 @@ void stopOverlay() {
     g_overlayTimer = sched::kInvalidHandle;
     g_overlay = pet::Overlay::None;
     g_waitingForArrival = false;
+    g_eatingCake = false;
 }
 
 // ---- day care ----
@@ -430,7 +436,11 @@ void onMinute(void*) {
 
 void onOverlay(void*) {
     g_overlayTimer = sched::kInvalidHandle;  // one-shot: freed after this callback
+    if (g_overlay == pet::Overlay::Hatching || g_overlay == pet::Overlay::Evolution) {
+        Log::warn << "game: picture " << petImageName() << " not reported done within " << ul(kImageGuardMs) << " ms, overlay ended" << Log::endd;
+    }
     g_overlay = pet::Overlay::None;
+    g_eatingCake = false;
     refresh();
 }
 
@@ -492,6 +502,7 @@ ActOutcome act(tama::console::Action action) {
     // A running hatching or evolution is not replaced by a result picture (the other way round it is, see refresh()).
     if (overlay != pet::Overlay::None && (g_overlay == pet::Overlay::None || isResultOverlay(g_overlay))) {
         startOverlay(overlay);
+        g_eatingCake = overlay == pet::Overlay::Eating && action == Action::Cake;
         g_resultShown = true;
         g_symbol = symbol;
         out.picture = true;
@@ -581,6 +592,16 @@ void petArrived() {
     g_waitingForArrival = false;
     startOverlayTimer();
     Log::info << "game: arrived current_room=" << roomName(currentRoom()) << Log::endd;
+}
+
+bool eatingCake() { return g_running && g_overlay == pet::Overlay::Eating && g_eatingCake; }
+
+bool waitingForImage() { return g_running && (g_overlay == pet::Overlay::Hatching || g_overlay == pet::Overlay::Evolution); }
+
+void imageDone() {
+    if (!waitingForImage()) return;
+    stopOverlay();
+    refresh();
 }
 
 void stopLife() {

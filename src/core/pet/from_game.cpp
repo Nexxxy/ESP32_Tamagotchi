@@ -47,11 +47,12 @@ Look lookOf(const tama::game::Pet& core, Overlay overlay) {
     if (core.stage() == 0) return {Stage::Egg, State::Egg};
     // 5. evolution
     if (overlay == Overlay::Evolution) return {stage, State::Evolution};
-    // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened); Play and Clean
-    // have none (only their room, see roomOf()): they fall through to the normal priority
+    // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened); Clean has
+    // none (only its room, see roomOf()): it falls through to the normal priority
     if (overlay == Overlay::Eating) return {stage, State::Eating};
     if (overlay == Overlay::Bath) return {stage, State::Bath};
     if (overlay == Overlay::Medicine) return {stage, State::Medicine};
+    if (overlay == Overlay::Play) return {stage, State::Happy};
     if (overlay == Overlay::Refuse) return {stage, State::Refuse};
     // 6. sleeping
     if (core.mode() == kNightSleep || core.mode() == kNap) return {stage, State::Sleeping};

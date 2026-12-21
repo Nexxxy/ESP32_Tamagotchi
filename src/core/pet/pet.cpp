@@ -18,6 +18,7 @@ visu::ImageState imageStateOf(State state) {
         case State::Medicine: return visu::ImageState::Medicine;
         case State::Refuse: return visu::ImageState::Refuse;
         case State::Evolution: return visu::ImageState::Evolution;
+        case State::Happy: return visu::ImageState::Happy;
         default: return visu::ImageState::Normal;  // Normal (egg, hatch and the endings never get here)
     }
 }
@@ -52,6 +53,7 @@ const char* stateName(State state) {
         case State::Tired: return "PET_TIRED";
         case State::Refuse: return "PET_REFUSE";
         case State::EggHatch: return "PET_EGG_HATCH";
+        case State::Happy: return "PET_HAPPY";
     }
     return "?";
 }

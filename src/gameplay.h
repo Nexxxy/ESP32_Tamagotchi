@@ -15,13 +15,19 @@
 // Timers of this module (both one-shot, wakes = false, so only a waking timer or a wake source ends the light sleep):
 //   "gameminute"  at the next whole game minute of the game clock (not with speed 0, no life or after its end): advances the
 //                 core by the minutes that are due and shows the result; plans itself anew.
-//   "overlay"     real time kHatchMs / kEvolutionMs right after a stage change (not while the pet is in day care); after an action of
-//                 the buttons (the result: feeding, cake, bathing, medicine, playing, cleaning, or a refusal, or the remaining day
-//                 care time box) kResultMs / kRefuseMs, but only from the moment the pet has
+//   "overlay"     right after a stage change (not while the pet is in day care) the hatching or evolution picture runs until visu says
+//                 it is done (see "Hatching and evolution" below); the timer is only a guard of 10 s (a warning in the log). After an
+//                 action of the buttons (the result: feeding, cake, bathing, medicine, playing, cleaning, or a refusal, or the remaining
+//                 day care time box) kResultMs / kRefuseMs, but only from the moment the pet has
 //                 arrived in the room of the action (see below), not from the action. At its end the picture goes back to the state
 //                 of the core and the pet goes home. A hatching or an evolution replaces a running result (the app is told:
 //                 Hooks::resultEnded()); an action does not replace a running hatching or evolution (it takes effect, but shows no
 //                 result). A change of the day care mode (hand-over, return) ends a running result as well.
+//
+// Hatching and evolution: the picture ends when visu reports it finished (visu::petImageDone() after showing it), not after a fixed
+// time. waitingForImage() says one runs; the app calls imageDone() when visu says so, or at once when nothing can show it (no frames,
+// display off, the room is not on the screen: menu, status, egg selection). Cake and feeding both use the overlay Eating: eatingCake()
+// tells the app which one runs (the cake in the bowl).
 //
 // Rooms: while a result runs the pet is in the room of the action, current_room (currentRoom(): Playroom for playing, Kitchen
 // for feeding and cake, Utility for cleaning, Bathroom for bathing, Sickroom for medicine; Home for everything else, also for a
@@ -169,6 +175,17 @@ bool waitingForArrival();
 // starts (kResultMs, a refusal kRefuseMs) and "game: arrived current_room=<room>" is logged. Without a result waiting it does nothing,
 // so repeated calls are harmless.
 void petArrived();
+
+// A hatching or an evolution picture runs and waits for visu (or for the guard of 10 s).
+bool waitingForImage();
+
+// The app tells the game that the picture of the hatching or the evolution is done (visu::petImageDone(), or no frame can show it): the
+// overlay ends like a result: the picture goes to the state of the core. Without a hatching or an evolution it does nothing, so repeated
+// calls are harmless.
+void imageDone();
+
+// The running result is the eating picture of the action Cake (the bowl holds the cake); false for feeding, any other result and none.
+bool eatingCake();
 
 // The player looked at the pet (every press of a button, real or virtual, also one that has no effect on the screen; the press that
 // woke the display, after catchUp()): Console::act(Look). Logs "game: look" at debug level when it counted; a refusal (egg, no game

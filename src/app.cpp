@@ -54,6 +54,12 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // gameplay::act(); a result picture (eating, bath, medicine, refusal with the symbol of the reason) puts the machine on the screen
 // Result (Event::ResultShown) until gameplay tells the app that it is over (Hooks::resultEnded -> Event::ResultDone); the buttons do
 // nothing then. Every press of a button (also an ignored one) is a look at the pet (gameplay::look()).
+// The walk through the door (hand-over: the pet leaves, pick-up or maximum duration: it comes back) takes the buttons too: while
+// visu::inTransit() after visu::setDoorNote(), a press of L, M, R or the hold L+R does not reach the machine (it counts as a look only,
+// "ui: <button> ignored (door walk)" on debug level), so no step of the lock code is counted before its dots can be seen. Walks between
+// the rooms do not take the buttons.
+// A hatching or an evolution ends when visu says the picture is done (visu::petImageDone() after showPetImage() of that picture,
+// checked after every frame step), at once when no frame can show it (no display, display off, the room is not on the screen).
 //
 // Timers (all wake = false except "timesync" of src/timekeeping; only waking timers count for the sleep time of
 // the light sleep, so in the sleep nothing but the buttons, the serial port and "timesync" wakes the device; awake,
@@ -64,9 +70,9 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   "idle"     one-shot, kIdleTimeoutMs after the last press or serial line: Event::IdleTimeout -> screen DisplayOff
 //   "gameminute"  one-shot (src/gameplay), at the next whole game minute: advances the core, plans itself anew. Runs also
 //              in menu and status view; not in the sleep (the catch-up does it after the wake); none at speed 0
-//   "overlay"  one-shot (src/gameplay), 2.1 s after a stage change (hatching, evolution); the result of an action (eating, bath,
-//              medicine, playing, cleaning: 5 s, refusal: 2 s) starts its time only when the pet has arrived in the room of the
-//              action (see "Rooms"): the picture ends and the pet goes home
+//   "overlay"  one-shot (src/gameplay), guard of 10 s for a hatching or an evolution (they end when visu says the picture is done,
+//              see above); the result of an action (eating, bath, medicine, playing, cleaning: 5 s, refusal: 2 s) starts its time
+//              only when the pet has arrived in the room of the action (see "Rooms"): the picture ends and the pet goes home
 //   "frame"    one-shot that re-arms itself after every step with visu::nextTickMs() (only with a display and not while the
 //              display is off): advances the picture by the real elapsed time; kickFrame() sets it to 0 after every change
 //              of what visu shows (set.../show.../invalidate), so the next step comes at once
@@ -86,7 +92,8 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   ui: daycare in -> DAYCARE                the game reported the hand-over (also "daycare out -> ROOM"); "game: daycare=in by=buttons"
 //   ui: L -> DAYCARE code=1/3                a step of the lock code (the complete code "code=3/3 pickup", a wrong press "code=0/3 wrong");
 //                                            a wrong code or the code before the minimum duration shows the remaining time box: a result
-//                                            "game: daycare info=wrong_code return_in=09:12" (debug line "Restzeit: 09:12"), 5 s
+//                                            "game: daycare info=wrong_code return_in=09:12" (box "Restzeit: 09:12" of visu), 5 s
+//   ui: L ignored (door walk)                a press while the pet walks through the door (debug line, no effect on the lock code)
 //   ui: R -> ROOM                            R in the room: the lamp, "game: act=light_toggle done ..."
 //   game: life start species=cat seed=1 clock=10:00 speed=1    (by=console when a console command started the life)
 //   game: pet=CAT_BABY_HUNGRY (PET_HUNGRY) min=412 clock=16:52  the picture of the pet changed (src/gameplay)
@@ -168,9 +175,25 @@ unsigned long g_aliveCount = 0;
 bool g_debugRoomSet = false;                 // the command "room" overrides current_room of the game
 pet::Room g_debugRoom = pet::Room::Home;
 bool g_pooPending = false;                   // the heaps changed but visu has not been told yet (see flushPoo())
+visu::Food g_food = visu::Food::Meal;        // the food last handed to visu (visu starts with Meal); setFood() marks everything as changed
+visu::ImageId g_shownImage = visu::ImageId::CAT_EGG;  // the picture of the pet last handed to visu::showPetImage() ...
+bool g_shownImageValid = false;              // ... and whether there is one
+bool g_doorWalk = false;                     // the pet walks through the door (visu::setDoorNote() with frames): the buttons do nothing
 
 // Frames run: visu is bound to the display and the display is on (the timer "frame" runs). Without frames nothing can wait for a tick.
 bool framesRunning() { return g_visu.on && g_ui.screen() != ui::Screen::DisplayOff; }
+
+// The room (with the pet) is on the screen: the screens room, result and day care. The other screens do not show the picture of the pet.
+bool roomOnScreen() {
+    const ui::Screen screen = g_ui.screen();
+    return screen == ui::Screen::Room || screen == ui::Screen::Result || screen == ui::Screen::Daycare;
+}
+
+// The walk through the door is on (see g_doorWalk); it cannot be without frames.
+bool doorWalkActive() {
+    if (g_doorWalk && !framesRunning()) g_doorWalk = false;
+    return g_doorWalk;
+}
 
 // Something visu shows has changed (set.../show.../invalidate): the next frame step is due at once, not after the wait that
 // visu::nextTickMs() gave. Only while the frame timer runs (display on); 0 ms fires in the next run().
@@ -225,12 +248,19 @@ void flushPoo() {
     Log::debug << "game: poo to visu=" << heaps << " shown_room=" << gameplay::roomName(static_cast<pet::Room>(visu::room())) << Log::endd;
 }
 
+// A hatching or an evolution waits for visu to say its picture is done (frameTick()). When no frame can show the picture (no display,
+// display off, a screen without the room: menu, status view, egg selection) it is done at once, so it cannot hang.
+void settleImage() {
+    if (gameplay::waitingForImage() && !(framesRunning() && roomOnScreen())) gameplay::imageDone();
+}
+
 // A result waits for the pet to arrive in its room, which visu reports with its frames (frameTick()). Without frames (no display, display
 // off) or with the command "room" nothing walks: the pet counts as arrived at once, so a result cannot hang. Also hands over heaps that no
-// longer have to wait. Call after every change of what is shown.
+// longer have to wait, and settles a hatching or an evolution that nothing can show (settleImage()). Call after every change of what is shown.
 void settleArrival() {
     if (gameplay::waitingForArrival() && (!framesRunning() || g_debugRoomSet)) gameplay::petArrived();
     flushPoo();
+    settleImage();
 }
 
 // Seeds of the three individuals (the same as in the former room demo).
@@ -290,10 +320,13 @@ void syncDoorNote() {
     const bool want = g_ui.inDaycare();
     if (want == g_doorNote) return;
     g_doorNote = want;
-    visu::setDoorNote(want);  // not delivered by visu yet (false): the pet stays visible in the room until then
+    visu::setDoorNote(want);
+    g_doorWalk = framesRunning() && visu::inTransit();  // the pet walks through the door: the buttons do nothing until it has arrived
 }
 
-// The room with the pet in its picture and the symbol of a refusal: the screens room, result and day care. Debug text: the picture name.
+// The room with the pet in its picture, the symbol of a refusal and the box "remaining time": the screens room, result and day care.
+// The food in the bowl follows the running result (cake or the meal of the species); visu is told only when it changes, as every call
+// marks the whole picture as changed. The box is removed here, too, so the day care scene loses it as well. Debug text: the picture name.
 void showRoomPicture() {
     const pet::Species species = g_pet.species();
     const visu::ImageId id = pet::imageId(g_pet);
@@ -302,17 +335,39 @@ void showRoomPicture() {
     logComputeTime("visu::setPet", c0);
     visu::setRoom(toVisu(wantedRoom()));  // the room of the action while its result runs, else Home; visu walks the pet there
     visu::setFacing(visu::Facing::Right);
+    const visu::Food food = gameplay::eatingCake() ? visu::Food::Cake : visu::Food::Meal;
+    if (food != g_food) {
+        g_food = food;
+        visu::setFood(food);
+        Log::debug << "game: food=" << (food == visu::Food::Cake ? "cake" : "meal") << Log::endd;
+    }
     if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
+    g_shownImage = id;
+    g_shownImageValid = true;
     visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal, None removes it
+    if (gameplay::daycareInfoShown()) {
+        char text[8];
+        gameplay::daycareReturnText(text, sizeof(text));
+        char line[24];
+        std::snprintf(line, sizeof(line), "Restzeit: %s", text);
+        visu::showInfoBox(line);
+    } else {
+        visu::showInfoBox(nullptr);
+    }
     visu::showText(visu::imageName(id));
+}
+
+// Menu of visu (food menu, day care question, lock code); false is not expected (every valid cursor is shown): a warning.
+void showMenuOf(visu::Menu menu, uint8_t cursor) {
+    if (visu::showMenu(menu, cursor)) return;
+    Log::warn << "game: showMenu " << static_cast<unsigned>(menu) << " cursor " << static_cast<unsigned>(cursor) << " refused" << Log::endd;
 }
 
 // Hands the state of the machine to visu: the egg screen of the selected egg, the action menu entry, the food menu, the day care
 // question, the status view or the room with the picture of the pet in current_room (nothing while the display is off). In the menu
 // and the status view the room is not touched: a walk goes on there (visu advances it in every view). The food menu, the day care
-// question and the lock code ask visu::showMenu() first; as long as it has none (false), a placeholder of the existing pictures stands
-// there with the node name as debug text. Debug text: the screen name or the picture name. Called after every change of the machine
-// and of the pet (the status view is live).
+// question and the lock code are menus of visu (visu::showMenu()). Debug text: the screen name or the picture name. Called after every
+// change of the machine and of the pet (the status view is live).
 void applyState() {
     if (!g_visu.on) return;
     if (g_ui.screen() == ui::Screen::DisplayOff) return;
@@ -337,35 +392,21 @@ void applyState() {
             visu::showText(g_ui.screenName());
             return;
         case ui::Screen::FoodMenu:  // cursor: Meal 0, Cake 1, Back 2
-            if (!visu::showMenu(visu::Menu::Food, static_cast<uint8_t>(g_ui.foodItem()))) visu::showActionMenu(visu::ImageId::MENU_FEED);
+            showMenuOf(visu::Menu::Food, static_cast<uint8_t>(g_ui.foodItem()));
             visu::showText(g_ui.screenName());
             return;
         case ui::Screen::Confirm:  // cursor: No 0, Yes 1
-            if (!visu::showMenu(visu::Menu::Confirm, static_cast<uint8_t>(g_ui.confirmItem()))) visu::showActionMenu(visu::ImageId::MENU_BACK);
+            showMenuOf(visu::Menu::Confirm, static_cast<uint8_t>(g_ui.confirmItem()));
             visu::showText(g_ui.screenName());
             return;
-        case ui::Screen::Daycare: {  // the room without the pet (door note) with the lock: the filled dots are the steps of the code
+        case ui::Screen::Daycare:  // the room without the pet (door note) with the lock: the filled dots are the steps of the code
             showRoomPicture();
-            if (visu::showMenu(visu::Menu::Lock, g_ui.codeProgress())) {
-                visu::showText(g_ui.screenName());
-            } else {  // placeholder: the pet stays visible, the progress is a debug line
-                char text[16];
-                std::snprintf(text, sizeof(text), "DAYCARE %u/%u", static_cast<unsigned>(g_ui.codeProgress()),
-                              static_cast<unsigned>(ui::kCodeLength));
-                visu::showText(text);
-            }
+            showMenuOf(visu::Menu::Lock, g_ui.codeProgress());  // after showPetImage(): every other show...() removes the dots
+            visu::showText(g_ui.screenName());
             return;
-        }
         case ui::Screen::Room:
         case ui::Screen::Result:  // the result picture is the room with the pet in its result state and the symbol
             showRoomPicture();
-            if (gameplay::daycareInfoShown()) {  // placeholder of the box "remaining time" (not delivered by visu yet)
-                char text[8];
-                gameplay::daycareReturnText(text, sizeof(text));
-                char line[24];
-                std::snprintf(line, sizeof(line), "Restzeit: %s", text);
-                visu::showText(line);
-            }
             return;
     }
 }
@@ -500,6 +541,13 @@ void frameTick(void*) {
     if (gameplay::waitingForArrival() && (g_debugRoomSet || (!visu::inTransit() && visu::room() == toVisu(gameplay::currentRoom())))) {
         gameplay::petArrived();
     }
+    // The walk through the door is over: the buttons work again.
+    if (g_doorWalk && !visu::inTransit()) g_doorWalk = false;
+    // A hatching or an evolution ends when visu says the picture of the pet now is done (or at once when this screen cannot show it).
+    if (gameplay::waitingForImage()) {
+        const bool shown = g_shownImageValid && g_shownImage == pet::imageId(g_pet) && visu::petImageDone();
+        if (shown || !roomOnScreen()) gameplay::imageDone();
+    }
     if (g_backlightPending) {
         // First frame after the wake (the whole picture was rendered and queued): the backlight on once it has been sent.
         g_backlightPending = false;
@@ -558,8 +606,12 @@ void enterSleep() {
     g_wakeCheckTimer = sched::kInvalidHandle;
     g_backlightPending = false;  // a sleep before the first frame: the display sleeps with the backlight off anyway
     stopFrameTimer();
-    // No frames from here on: a walk stands still, so the pet counts as arrived (a running result goes on) and the heaps go to visu.
+    // No frames from here on: a walk stands still, so every pending walk is over (visu), the pet counts as arrived (a running result goes
+    // on), a running hatching or evolution is done, the buttons are free again and the heaps go to visu.
+    if (g_visu.on) visu::finishWalk();
+    g_doorWalk = false;
     gameplay::petArrived();
+    settleImage();
     flushPoo();
     Log::info << "power: sleep (idle " << APP_IDLE_TIMEOUT_S << " s)" << Log::endd;
     g_sleepStartUs = timeNowUs();
@@ -608,8 +660,17 @@ void showInfoBox(gameplay::DaycareInfoReason reason) {
 // look, machine.
 void handleEvent(ui::Event event, bool isPress) {
     const bool wakesDisplay = event == ui::Event::L || event == ui::Event::M || event == ui::Event::R || event == ui::Event::Wake;
-    if (wakesDisplay && g_ui.screen() == ui::Screen::DisplayOff) gameplay::catchUp((timeNowUs() - g_sleepStartUs) / 1000);
+    if (wakesDisplay && g_ui.screen() == ui::Screen::DisplayOff) {
+        gameplay::catchUp((timeNowUs() - g_sleepStartUs) / 1000);
+        settleImage();  // a stage change of the catch-up: nothing showed it, the display was off
+    }
     if (isPress) gameplay::look();
+    // The pet walks through the door: the press is a look, but the machine does not get it (the lock code counts what can be seen).
+    const bool isButton = event == ui::Event::L || event == ui::Event::M || event == ui::Event::R || event == ui::Event::HoldLR;
+    if (isPress && isButton && doorWalkActive()) {
+        Log::debug << "ui: " << eventName(event) << " ignored (door walk)" << Log::endd;
+        return;
+    }
     const ui::Result result = g_ui.handle(event);
     if (!result.any()) {
         Log::debug << "ui: " << eventName(event) << " ignored in " << g_ui.screenName() << Log::endd;
@@ -727,6 +788,9 @@ void gameStart() {
     if (g_display.ready()) {
         g_visu.on = true;
         visu::init(g_display);
+        g_food = visu::Food::Meal;  // visu starts with the meal
+        g_shownImageValid = false;
+        g_doorWalk = false;
         visu::setLamp(true);
         visu::setPoo(0);
         visu::setFacing(visu::Facing::Right);

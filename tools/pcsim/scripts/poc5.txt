@@ -7,7 +7,8 @@
 # seven entries; the meal of the cat; the cake (done in the Kitchen; refused: too weak and too full at once -> "cake_weak" (the weakness
 # counts first), only too full -> "full", only too weak -> "cake_weak"; it wakes a sleeping pet); the day care question (No -> back to the
 # action menu on Daycare, Yes -> hand-over); the day care scene: a wrong code and a right code before the minimum duration show the box
-# "remaining time" for 5 s (the buttons do nothing, then back to the scene; the debug line says the time: "game: daycare info=... return_in=");
+# "remaining time" for 5 s (the buttons do nothing, then back to the scene; the log line says the time: "game: daycare info=... return_in=");
+# the buttons do nothing while the pet walks through the door either, out or in ("ui: <button> ignored (door walk)");
 # the display off in the scene (the waking press does not count, the code starts again at 0); the pick-up after the minimum duration;
 # hand-over and pick-up by the console (by=console), the end after the maximum duration (by=max); the end of the life in the day care
 # (the angel comes only after the return).
@@ -15,9 +16,8 @@
 # lamp on, the lamp off, the sleeping pet and the lamp on again; feeding in the Kitchen at night; the hand-over of a sleeping pet (no
 # waking: woke=0) with a screenshot of the scene at night; the pick-up at night after the minimum duration (the pet is awake, with the lamp
 # off it sleeps again at the next game minute); the maximum duration over the night up to the morning ("game: window -> day").
-# Walks and results as in poc4.txt: the walks have no fixed length ("within 15s"). The placeholders of visu (no pictures yet for the food
-# menu, the question, the lock and the door note) show the nearest menu picture and the node name as text; the pet stays visible in the
-# scene. Screenshots go to the --out folder (default _build/pcsim/shots, not in the repo).
+# Walks and results as in poc4.txt: the walks have no fixed length ("within 15s"). Screenshots go to the --out folder (default
+# _build/pcsim/shots, not in the repo).
 # The log is searched as a whole: a line of an earlier scene satisfies an "expect log" at once. Where a scene must be told from an
 # earlier one, the pattern carries the game minute or a value that only this scene has (the alive line also names the screen: "screen=
 # MENU_FOOD_CAKE"; "return_in=" of the day care differs by the game minutes since the hand-over). The game clock stands still ("time
@@ -330,7 +330,12 @@ expect log ui: M -> MENU_CONFIRM_YES -> ROOM within 1s
 expect log game: act=daycare_in done woke=0 -> PET_NORMAL within 1s
 expect log game: daycare=in by=buttons within 1s
 expect log ui: daycare in -> DAYCARE within 1s
+# the pet walks out through the door: a press does nothing (the lock code does not count what cannot be seen yet)
+press L
+expect log ui: L ignored \(door walk\) within 1s
+expect nolog ui: L -> DAYCARE code
 expect log alive \S+ screen=DAYCARE pet=CAT_BABY_NORMAL min=\d+ .* daycare=1 within 2s
+expect log alive \S+ screen=DAYCARE pet=CAT_BABY_NORMAL min=\d+ .*in_transit=0 .* daycare=1 within 8s
 wait 300ms
 shot poc5_daycare.bmp
 
@@ -399,6 +404,9 @@ expect log ui: M -> DAYCARE code=3/3 pickup within 1s
 expect log game: act=daycare_out done woke=0 -> PET_NORMAL within 1s
 expect log game: daycare=out by=buttons within 1s
 expect log ui: daycare out -> ROOM within 1s
+# the pet walks in through the door: M does not open the action menu
+press M
+expect log ui: M ignored \(door walk\) within 1s
 expect log alive \S+ screen=ROOM pet=\w+ min=\d+ .* daycare=0 within 2s
 wait 1s
 
@@ -592,7 +600,8 @@ wait 300ms
 press M
 expect log game: act=daycare_in done woke=0 within 1s
 expect nolog game: act=daycare_in done woke=1
-expect log alive \S+ screen=DAYCARE pet=\w+ min=25 .* daycare=1 within 2s
+# (the pet walks out through the door first: the buttons do nothing until it has arrived)
+expect log alive \S+ screen=DAYCARE pet=\w+ min=25 .*in_transit=0 .* daycare=1 within 8s
 cmd get modus
 expect log > ok modus=3 within 1s
 wait 300ms
@@ -605,7 +614,8 @@ wait 300ms
 press R
 wait 300ms
 press M
-expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=86 clock=21:56 .* daycare=0 within 2s
+# (the pet walks in through the door: the next press waits until it has arrived)
+expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=86 clock=21:56 .*in_transit=0 .* daycare=0 within 8s
 wait 300ms
 shot poc5_night_home_after_pickup.bmp
 cmd time warp 1

@@ -20,9 +20,11 @@
     h/app_config.h (APP_GAME_START_CLOCK 10:00, APP_GAME_SEED 1; both must be fixed values, the simulator replay needs them); later
     lives start by the console ("start seed=1 stufe=normal uhr=<hh:mm>") or from the egg selection.
 
-    What is not shown on the display yet (visu has no pictures for the food menu, the day care question, the lock and the door
-    note): the firmware shows the nearest menu picture and the node name as text; the log lines of the screen machine are what the
-    test checks ("ui: M -> MENU_FOOD_CAKE -> ROOM", "ui: L -> DAYCARE code=1/3", ...). In the day care the pet stays visible.
+    The log lines of the screen machine are what the test checks ("ui: M -> MENU_FOOD_CAKE -> ROOM", "ui: L -> DAYCARE code=1/3",
+    ...); what the display shows (food menu, question, lock, door note, box "remaining time") is for the eye (-NightPauseS).
+    The pet walks through the door at the hand-over and at the pick-up (a few seconds); the buttons do nothing then ("ui: <key>
+    ignored (door walk)"), so the test waits for the end of the walk (the alive line with in_transit=0) before it sends the lock
+    code or opens a menu.
 
     Steps (each prints OK or FEHLER with its duration):
       0  handshake (monitor reachable, board own and connected), mark "test poc5 start"
@@ -38,8 +40,9 @@
       6  the day care question (No: back to the action menu on Daycare; Yes: hand-over), the scene: a wrong code (L, L) and the
          right code before the minimum duration show the box "remaining time" for 5 s ("game: daycare info=<reason> return_in=<hh:mm>",
          "ui: result -> RESULT", the buttons do nothing, "ui: result end -> DAYCARE"); the first press already wrong; the display
-         off in the scene (a started code is forgotten, the waking line does not count: L, R, M after it is a whole code); the
-         pick-up after the minimum duration ("game: daycare=out by=buttons")
+         off in the scene (a started code is forgotten, the waking line does not count: L, R, M after it is a whole code); a press
+         while the pet walks out through the door ("ui: L ignored (door walk)", no step of the code) and while it walks in again
+         after the pick-up (no action menu); the pick-up after the minimum duration ("game: daycare=out by=buttons")
       7  hand-over and pick-up by the console ("by=console"); the end after the maximum duration ("by=max")
       8  the end of the life in the day care: a new life is handed over again and again (600 minutes each, "by=max") up to the
          planned end (minute 24483); in the day care the pet lives on (no angel), the pick-up ends the day care, the next game minute
@@ -85,7 +88,7 @@
 .PARAMETER OverlayToleranceMs
     Allowed deviation of the board time stamps from the length of a result (2000 ms refusal, 5000 ms eating and the box "remaining
     time", measured from the line "game: arrived current_room=<room>" to "ui: result end -> ...") and of the hatching picture
-    (2100 ms). Default 600.
+    (about 2100 ms: the animation of the picture decides, visu::petImageDone()). Default 600.
 
 .PARAMETER WalkTimeoutS
     Seconds to wait for the walk of the pet to a room (until "game: arrived current_room=<room>") and for the walk home after a
@@ -484,15 +487,24 @@ function Send-Key {
 }
 
 # A press that the screen machine ignores (during a result picture): the debug line "ui: <key> ignored in RESULT" follows it and
-# no "ui:" line of a change of the screen. The reply "> ok" of the command is the sync.
+# no "ui:" line of a change of the screen. The reply "> ok" of the command is the sync. With -DoorWalk the press comes while the pet
+# walks through the door: the app ignores it before the machine ("ui: <key> ignored (door walk)"), the press is still a look.
 function Test-IgnoredKey {
-    param([string]$Key)
+    param([string]$Key, [switch]$DoorWalk)
     Send-Board ('>' + $Key)
     Wait-Line '^> ok$' $StepTimeoutS | Out-Null
     Add-Replay 'act blick'
-    $ignored = Wait-Line (Get-ExactRegex ('ui: ' + $Key + ' ignored in RESULT')) $StepTimeoutS
+    $what = if ($DoorWalk) { 'ignored (door walk)' } else { 'ignored in RESULT' }
+    $ignored = Wait-Line (Get-ExactRegex ('ui: ' + $Key + ' ' + $what)) $StepTimeoutS
     Start-Sleep -Milliseconds 400
-    Assert-NoLineAfter ('button {0} during a result picture' -f $Key) $ignored '^ui: .* -> '   # a change of the screen
+    Assert-NoLineAfter ('button {0} during a result picture or the walk through the door' -f $Key) $ignored '^ui: .* -> '   # a change of the screen
+}
+
+# The walk of the pet through the door is over (the alive line says in_transit=0): the buttons work again. Screen: the screen name of
+# the alive line (DAYCARE after the hand-over, ROOM after the pick-up), Daycare: 1 or 0 as in its last field.
+function Wait-DoorWalkEnd {
+    param([string]$Screen, [int]$Daycare)
+    Wait-Line ('^alive #\d+ screen={0} .* in_transit=0 .* daycare={1}( |$)' -f $Screen, $Daycare) ($WalkTimeoutS + 3) | Out-Null
 }
 
 # The L+R grip of 5 s ("ui: L+R 5s -> EGG_CAT (reset)": the end of a life, the egg selection again). The reply "> ok" comes at
@@ -695,8 +707,8 @@ function Invoke-NightPause {
     Write-Host '          >>> pause over' -ForegroundColor Magenta
 }
 
-# The three buttons of the hatching: the pet of the species hatches ("game: pet=<S>_EGG_HATCH ... min=3"), 2.1 s later the baby
-# stands there. Species: CAT, DOG, OWL; Clock "hh:mm" of the game minute 3.
+# The three buttons of the hatching: the pet of the species hatches ("game: pet=<S>_EGG_HATCH ... min=3"), about 2.1 s later (the animation
+# is done: visu::petImageDone()) the baby stands there. Species: CAT, DOG, OWL; Clock "hh:mm" of the game minute 3.
 function Test-Hatching {
     param([string]$Species, [string]$Clock)
     $hatch = Wait-Line ('^game: pet={0}_EGG_HATCH \(PET_EGG_HATCH\) min=3 clock={1}$' -f $Species, $Clock) $StepTimeoutS
@@ -953,8 +965,9 @@ try {
         Answer-DaycareYes | Out-Null
         Add-Replay 'act abgabe'
         Test-DaycareStart 'buttons' | Out-Null
+        Test-IgnoredKey 'L' -DoorWalk   # the pet walks out through the door: the press does not count for the lock code
+        Wait-DoorWalkEnd 'DAYCARE' 1
         Test-Checkpoint 'handed over' '^> ok min=\d+ stufe=1 modus=3 '
-        Wait-Line '^alive #\d+ screen=DAYCARE .* daycare=1( |$)' 3 | Out-Null
     }
     Invoke-Step 'the scene: a wrong code (L, L: the first wrong press counts at once): the box "remaining time" 10:00, 5 s, buttons do nothing' {
         Send-Code @('L', 'L') -Wrong | Out-Null
@@ -993,6 +1006,8 @@ try {
         Send-Code @('L', 'R', 'M') | Out-Null
         Add-Replay 'act abholen'
         Test-DaycareEnd 'buttons' | Out-Null
+        Test-IgnoredKey 'M' -DoorWalk   # the pet walks in through the door: M does not open the action menu
+        Wait-DoorWalkEnd 'ROOM' 0
         Test-Checkpoint 'picked up' '^> ok min=\d+ stufe=1 modus=0 '
     }
 
@@ -1040,7 +1055,7 @@ try {
         Test-DaycareStart 'console' -FromConsole | Out-Null
         $r = Send-Command 'time warp 480'
         Assert-Match '"time warp 480"' $r '^> ok stop=ziel lief=480 min=24484 stufe=5 modus=3 '
-        Wait-Line '^alive #\d+ screen=DAYCARE pet=\S+ min=24484 .* daycare=1( |$)' 3 | Out-Null
+        Wait-Line '^alive #\d+ screen=DAYCARE pet=\S+ min=24484 .* in_transit=0 .* daycare=1( |$)' ($WalkTimeoutS + 3) | Out-Null   # the walk out is over
         Assert-NoLineAfter 'the angel before the return' $script:LifeLine '^game: pet=CAT_ANGEL'
         Test-Checkpoint 'planned end passed in the day care' '^> ok min=24484 stufe=5 modus=3 .* tot=0 '
     }
@@ -1099,15 +1114,17 @@ try {
         Answer-DaycareYes | Out-Null
         Add-Replay 'act abgabe'
         Test-DaycareStart 'buttons' | Out-Null
+        Wait-DoorWalkEnd 'DAYCARE' 1
         Assert-NoLineAfter 'the hand-over of a sleeping pet' $sleep '^game: act=daycare_in done woke=1'
         Test-Checkpoint 'handed over asleep' '^> ok min=25 stufe=1 modus=3 '
-        Invoke-NightPause '3' 'the day care scene at night (room dimmed; the pet stays visible until visu shows the empty room with the door note)'
+        Invoke-NightPause '3' 'the day care scene at night (room dimmed, empty, the note on the door, the three dots of the lock)'
     }
     Invoke-Step 'the pick-up at night after the minimum duration: the pet is awake; the lamp is off: it sleeps again at the next game minute' {
         Send-Command 'time warp 61' | Out-Null
         Send-Code @('L', 'R', 'M') | Out-Null
         Add-Replay 'act abholen'
         Test-DaycareEnd 'buttons' | Out-Null
+        Wait-DoorWalkEnd 'ROOM' 0
         Test-Checkpoint 'picked up at night' '^> ok min=86 stufe=1 modus=0 '
         Send-Command 'time warp 1' | Out-Null
         Wait-Line '^game: pet=CAT_BABY_SLEEPING \(PET_SLEEPING\) min=87 clock=21:57$' $StepTimeoutS | Out-Null

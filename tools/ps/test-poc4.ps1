@@ -45,20 +45,20 @@
          R (the lamp) is refused the same way
       3  the egg after the first game minute: feeding refused (egg, cross), the lamp at noon goes off and on again with R
          ("game: act=light_toggle done ...", "game: lamp=off|on"; the lamp is a state of the room, no result picture)
-      4  hatching ("time warp 3"): CAT_EGG_HATCH, then CAT_BABY_NORMAL 2.1 s later; no "game: look" so far (the presses in the
+      4  hatching ("time warp 3"): CAT_EGG_HATCH, then CAT_BABY_NORMAL when its animation is done (about 2.1 s); no "game: look" so far (the presses in the
          egg were no looks); checkpoint against the simulator
       5  refusals with symbols: feeding when full (full), playing with low fitness (tired), cleaning without a heap (no heap),
          bathing a clean pet (clean), medicine for a healthy pet (no symbol); each shows PET_REFUSE for 2 s (from the arrival in
          Home), a button during the picture does nothing, then the room; playing without a refusal: the pet walks to the Playroom
          ("game: current_room=playroom"), a button during the walk does nothing, 5 s from "game: arrived current_room=playroom",
-         PET_NORMAL stays (no picture of its own), then the pet walks home
+         PET_HAPPY (the pet plays), then the pet walks home
       6  hungry (satiety 40), feeding: the walk to the Kitchen, PET_EATING 5 s from the arrival, a button during it does nothing,
          afterwards the room WITHOUT the hungry picture (the picture follows the current values); the lamp at noon off and on
          again with R (no picture)
       7  "time warp 70": a heap lies; the values are set to 100; cleaning takes the heap away: the pet walks to the Utility room
          ("game: act=clean_all done ...", "game: poo=0", "game: current_room=utility"), the heap is still drawn while the pet
          leaves (debug line "game: poo to visu=0 shown_room=utility": visu is told only when Home is no longer drawn), 5 s from
-         the arrival, PET_NORMAL stays
+         the arrival, PET_NORMAL stays (cleaning has no picture of its own)
       8  bathing a dirty pet: the walk to the Bathroom, PET_BATH 5 s; medicine for a sick pet: the walk to the Sickroom,
          PET_MEDICINE 5 s, given again at once it is refused (the medicine still works: the clock)
       8b a sleeping pet (nap: a meal, "time warp 80" for a heap, fitness 20, "time warp 2"): cleaning takes the heap away and WAKES
@@ -95,7 +95,7 @@
 .PARAMETER OverlayToleranceMs
     Allowed deviation of the board time stamps from the length of a result (2000 ms refusal, 5000 ms eating, bath, medicine,
     playing and cleaning, measured from the line "game: arrived current_room=<room>" to "ui: result end -> ROOM") and of the
-    hatching picture (2100 ms). Default 600.
+    hatching picture (about 2100 ms: the animation of the picture decides, visu::petImageDone()). Default 600.
 
 .PARAMETER WalkTimeoutS
     Seconds to wait for the walk of the pet to a room (until "game: arrived current_room=<room>") and for the walk home after a
@@ -726,7 +726,7 @@ try {
     }
 
     # 4. hatching
-    Invoke-Step 'hatching: "time warp 3" -> CAT_EGG_HATCH, 2.1 s later CAT_BABY_NORMAL' {
+    Invoke-Step 'hatching: "time warp 3" -> CAT_EGG_HATCH, about 2.1 s later (the animation is done) CAT_BABY_NORMAL' {
         Send-Command 'time warp 3' | Out-Null
         $hatch = Wait-Line '^game: pet=CAT_EGG_HATCH \(PET_EGG_HATCH\) min=3 clock=10:03$' $StepTimeoutS
         $baby = Wait-Line '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$' 4
@@ -742,10 +742,10 @@ try {
         Send-Command 'set satt 100' | Out-Null
         Test-Refusal 1 'full' 'full' 'act fuettern' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=3 clock=10:03$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$' 'R'
     }
-    Invoke-Step 'playing: walk to the Playroom, PET_NORMAL stays, 5 s from the arrival, a button does nothing; low fitness: refused (tired)' {
+    Invoke-Step 'playing: walk to the Playroom, PET_HAPPY, 5 s from the arrival, a button does nothing; low fitness: refused (tired)' {
         Select-MenuItem 0 | Out-Null
         Add-Replay 'act spielen 1'
-        Test-ResultPicture 'game: act=play done woke=0 -> PET_NORMAL' '' '' 5000 'M' 'playroom'
+        Test-ResultPicture 'game: act=play done woke=0 -> PET_HAPPY' '^game: pet=CAT_BABY_HAPPY \(PET_HAPPY\) min=3 clock=10:03$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$' 5000 'M' 'playroom'
         Send-Command 'set fit 10' | Out-Null
         Test-Refusal 0 'play_fitness' 'tired' 'act spielen 1' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=3 clock=10:03$' '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 clock=10:03$'
         Send-Command 'set fit 100' | Out-Null

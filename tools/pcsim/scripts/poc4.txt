@@ -118,25 +118,25 @@ wait 2.2s
 expect log game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=4 within 1s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=4 within 1.5s
 
-# --- playing: the pet walks to the Playroom (current_room), the result runs 5 s from its arrival (the pet looks as its state says: normal,
-# no picture of its own), the buttons do nothing; then the pet walks home on the room screen. Refused for low fitness (symbol: tired): the
+# --- playing: the pet walks to the Playroom (current_room), the result runs 5 s from its arrival (the pet plays: PET_HAPPY),
+# the buttons do nothing; then the pet walks home on the room screen. Refused for low fitness (symbol: tired): the
 # head shake in Home, no walk ---
 cmd time warp 1
 press M
 wait 300ms
 press M
-expect log game: act=play done woke=0 -> PET_NORMAL within 1s
+expect log game: act=play done woke=0 -> PET_HAPPY within 1s
 expect log game: current_room=playroom within 1s
 expect log ui: result -> RESULT within 1s
 # on its way: the time of the result has not started
 expect nolog game: arrived current_room=playroom
 press L
 expect log ui: L ignored in RESULT within 1s
-expect log alive \S+ screen=RESULT pet=CAT_BABY_NORMAL min=5 .*fit=80 .*current_room=playroom shown_room=home in_transit=1 within 2s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_HAPPY min=5 .*fit=80 .*current_room=playroom shown_room=home in_transit=1 within 2s
 expect log game: arrived current_room=playroom within 15s
 wait 300ms
 shot poc4_play.bmp
-expect log alive \S+ screen=RESULT pet=CAT_BABY_NORMAL min=5 .*fit=80 .*current_room=playroom shown_room=playroom in_transit=0 within 2s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_HAPPY min=5 .*fit=80 .*current_room=playroom shown_room=playroom in_transit=0 within 2s
 # 5 s after the arrival the result is over: the room screen, the pet walks home (current_room=home), then it stands in Home
 expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=5 .*fit=80 .*current_room=home within 7s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=5 .*fit=80 .*current_room=home shown_room=home in_transit=0 within 15s

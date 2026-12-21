@@ -333,6 +333,19 @@ werden mit der Schnittstelle festgelegt.
   PC-Skript sind schwach (die Zeile kann auch ohne Spielminute kommen). Am
   Gerät bestätigt: Wecken aus Display aus über eine serielle Zeile führt in
   die Szene mit Code 0.
+- T8/T9 umgesetzt (Lieferung 4bbbd28 angeschlossen), PC-Tests, PC-Skripte und
+  `test-poc4/5.ps1 -SimOnly` grün; Gerätelauf offen. Neu in `gameplay`:
+  `waitingForImage()`, `imageDone()`, `eatingCake()`, Wächter
+  `kImageGuardMs` (10 s, Warnung). Schlupf am PC rund 2,05–2,09 s über
+  `petImageDone()`; am Gerät hängt die Dauer an der Bildrate. Neue
+  Debug-Zeilen `ui: <Taste> ignored (door walk)`, `game: food=cake|meal`.
+  Skripte müssen nach `daycare in/out` auf `in_transit=0` warten, bevor die
+  nächste Taste zählt (`poc5.txt`, `Wait-DoorWalkEnd` in `test-poc5.ps1`);
+  `rooms.txt` wartet nach dem Spielen 8 s statt 8,5 s. Für den Abschluss:
+  Doku nennt noch 2,1 s bzw. `kHatchMs`/`kEvolutionMs` (auch „T 2.1s“ in
+  `tools/html-helper/poc3/4/5_state_machine.md`), `PET_HAPPY` beim Spielen
+  ist neu, die Restzeit-Box ist eine visu-Box; `test-poc3.ps1` erwartet
+  weiter 2100 ms ± 600 ms (passt).
 - Konzept-Abgleich (Hauptsession, nach den Antworten AE1–AE8):
   - Passt: Futter-Menü (Ring, Start auf der Mahlzeit, Zurück auf „Füttern“,
     Eulen-Fisch je Art), Aktionsmenü mit sieben Einträgen, Rückfrage,
@@ -407,7 +420,7 @@ Stehen auf Wunsch des Nutzers schon in [[todo]] (Bestellungen › Grafik-Entwick
 ## Tasks
 
 Erst nach dem Go des Nutzers. Reihenfolge: T1 → T2 → T3 → T4 → T5 → T6 → T7;
-T8 erst nach der Lieferung von `visu`. Nach jedem Task: `.\bz.ps1 build //...`
+T8 und T9 nach der Lieferung von `visu` (4bbbd28, Go des Nutzers da). Nach jedem Task: `.\bz.ps1 build //...`
 und die Tests des Tasks; Code englisch, Zeilen bis 150 Zeichen, nichts in
 `src/visu` und `libs/LUXEL`.
 
@@ -542,8 +555,46 @@ und die Tests des Tasks; Code englisch, Zeilen bis 150 Zeichen, nichts in
   `poc4.txt`, `rooms.txt`, `poc5.txt` und `test-poc4.ps1 -SimOnly`,
   `test-poc5.ps1 -SimOnly` grün. Der Lauf am Gerät startet der Nutzer.
 
-### T8 Weg durch die Tür (nach der Lieferung von `visu`)
+### T8 Weg durch die Tür: Tasten gesperrt
 
-- Abgabe und Abholen mit dem Türweg, Ankunft abwarten wie bei den Zimmern,
-  Tasten während des Wegs ohne Wirkung; Tests und Skripte ergänzen. Bis dahin
-  bleibt der Task offen und PoC 5 unfertig.
+- **Dateien:** `src/app.cpp`; `tools/pcsim/scripts/poc5.txt`,
+  `tools/ps/test-poc5.ps1`.
+- **Verhalten:** Der Weg läuft schon (`setDoorNote`, `visu::inTransit()`).
+  Die App merkt sich einen Türweg, sobald `syncDoorNote()` den Zettel bei
+  laufenden Frames wechselt, und löscht die Marke, sobald `visu::inTransit()`
+  falsch ist (in `frameTick`), bei Display aus und ohne Frames. Während des
+  Türwegs (hinaus und herein) gehen L, M, R und L+R nicht in die Maschine:
+  der Druck zählt als Blick und startet die Ruhezeit neu, Log
+  `ui: <Taste> ignored (door walk)` auf Debug. Wege zwischen den Zimmern
+  bleiben, wie sie sind.
+- **Tests:** im PC-Skript und im Gerätetest ein Druck während des Hinausgehens
+  (Code bleibt 0/3, keine `ui: … code=`-Zeile) und während des Hereinkommens
+  (kein Aktionsmenü).
+
+### T9 Lieferung anschließen (Grafik 4bbbd28)
+
+- **Restzeit-Box:** `showRoomPicture()` ruft `visu::showInfoBox(text)`,
+  solange `gameplay::daycareInfoShown()`, sonst `showInfoBox(nullptr)`; die
+  Debug-Zeile „Restzeit“ in `applyState()` entfällt.
+- **Kuchen im Napf:** `gameplay` meldet, ob das laufende `Eating` ein Kuchen
+  ist; `showRoomPicture()` setzt vor `showPetImage()` `visu::setFood(Cake)`
+  bzw. `Meal`, nur bei einer Änderung (jeder Aufruf markiert in `visu` alles
+  als geändert).
+- **Bild fertig:** Schlupf und Entwicklung enden, wenn `visu::petImageDone()`
+  nach dem Zeigen ihres Bildes wahr ist (Muster wie `petArrived()`:
+  `waitingForImage()` / `imageDone()`); ohne Frames, bei Display aus und
+  solange das Zimmer nicht zu sehen ist (Menü, Status) sofort. Ein Wächter
+  (10 s, Warnung im Log) verhindert ein Hängen. `kHatchMs`/`kEvolutionMs`
+  entfallen, `tools/fw/test_pet.cpp` angepasst.
+- **Spielen:** `pet::State::Happy` (`PET_HAPPY`), `Overlay::Play` → `Happy`
+  in `lookOf` (Stufe 5b, eigenes Bild), `imageStateOf` → `ImageState::Happy`;
+  Tests und die Muster `act=play done … -> PET_NORMAL` in `poc4.txt`,
+  `rooms.txt`, `test-poc4.ps1` angepasst.
+- **Display aus:** `enterSleep()` ruft `visu::finishWalk()` (nur mit visu).
+- **Aufräumen:** `showMenu()` liefert für jeden gültigen Cursor true; die
+  Platzhalter-Zweige in `applyState()` und die Platzhalter-Kommentare
+  (`app.cpp`, `poc5.txt`, `test-poc5.ps1`) entfallen.
+- **Fertig, wenn:** `.\bz.ps1 build //...`, `bz run //tools/fw:test`,
+  `bz run //tools/sim:test`, die PC-Skripte `smoke`, `rooms`, `poc4`, `poc5`
+  und `test-poc4.ps1 -SimOnly`, `test-poc5.ps1 -SimOnly` grün. Der Lauf am
+  Gerät startet der Nutzer.

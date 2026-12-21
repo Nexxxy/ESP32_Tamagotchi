@@ -312,7 +312,7 @@ void lookofCases() {
         expectLook(look(life), Stage::Teen, State::Sick, "daycare, sick: sick (the rules for an awake pet apply)");
     });
 
-    runCase("lookOf: the result overlays (eating, bath, medicine, refusal) and their priority", [] {
+    runCase("lookOf: the result overlays (eating, bath, medicine, playing, refusal) and their priority", [] {
         struct Row {
             Overlay overlay;
             State state;
@@ -321,6 +321,7 @@ void lookofCases() {
         const Row rows[] = {{Overlay::Eating, State::Eating, "eating"},
                             {Overlay::Bath, State::Bath, "bath"},
                             {Overlay::Medicine, State::Medicine, "medicine"},
+                            {Overlay::Play, State::Happy, "playing"},
                             {Overlay::Refuse, State::Refuse, "refusal"}};
         // an awake, well pet
         Life life;
@@ -369,8 +370,8 @@ void lookofCases() {
         for (const Row& row : rows) expectLook(look(dead, row.overlay), Stage::Child, State::DeadGhost, std::string(row.name) + ": the ghost");
     });
 
-    runCase("lookOf: the overlays Play and Clean have no picture of their own (normal priority)", [] {
-        const Overlay quiet[] = {Overlay::Play, Overlay::Clean};
+    runCase("lookOf: the overlay Clean has no picture of its own (normal priority)", [] {
+        const Overlay quiet[] = {Overlay::Clean};
         // an awake, well pet: normal
         Life life;
         check(life.toDay(2), "daytime");
@@ -454,14 +455,14 @@ void lookofCases() {
     });
 
     runCase("lookOf: the pictures of the result states exist for every species and stage", [] {
-        const State states[] = {State::Eating, State::Bath, State::Medicine, State::Refuse};
-        const char* const names[] = {"EATING", "BATH", "MEDICINE", "REFUSE"};
+        const State states[] = {State::Eating, State::Bath, State::Medicine, State::Refuse, State::Happy};
+        const char* const names[] = {"EATING", "BATH", "MEDICINE", "REFUSE", "HAPPY"};
         const Stage stages[] = {Stage::Baby, Stage::Child, Stage::Teen, Stage::Adult, Stage::Grand};
         for (int sp = 0; sp < 3; ++sp) {
             pet::Pet p;
             p.start(static_cast<pet::Species>(sp));
             for (int st = 0; st < 5; ++st) {
-                for (int se = 0; se < 4; ++se) {
+                for (int se = 0; se < 5; ++se) {
                     p.set(stages[st], states[se]);
                     const std::string want = std::string(kSpeciesNames[sp]) + "_" + kStageNames[st] + "_" + names[se];
                     check(want == visu::imageName(pet::imageId(p)), "want " + want + ", got " + visu::imageName(pet::imageId(p)));

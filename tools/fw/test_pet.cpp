@@ -191,11 +191,12 @@ void petCases() {
         check(std::strcmp(pet::stateName(State::Hungry), "PET_HUNGRY") == 0, "PET_HUNGRY");
         check(std::strcmp(pet::stateName(State::Tired), "PET_TIRED") == 0, "PET_TIRED");
         check(std::strcmp(pet::stateName(State::Refuse), "PET_REFUSE") == 0, "PET_REFUSE");
+        check(std::strcmp(pet::stateName(State::Happy), "PET_HAPPY") == 0, "PET_HAPPY");
     });
 
-    runCase("pet: the animation lengths", [] {
-        check(pet::kHatchMs == 2100, "hatching 2100 ms (3 phases x 700 ms)");
-        check(pet::kEvolutionMs == 2100, "evolution 2100 ms (3 phases x 700 ms)");
+    runCase("pet: the lengths of the results (hatching and evolution have none: visu says when the picture is done)", [] {
+        check(pet::kResultMs == 5000, "result 5000 ms");
+        check(pet::kRefuseMs == 2000, "refusal 2000 ms");
     });
 
     runCase("pet: no pet at the start; set does nothing without a pet", [] {
@@ -264,13 +265,14 @@ void petCases() {
     runCase("pet: every living state and stage translates to the matching name", [] {
         using pet::State;
         const State states[] = {State::Normal, State::Tired, State::Hungry, State::Sick, State::Bored, State::Dirty,
-                                State::Sleeping, State::Eating, State::Bath, State::Medicine, State::Refuse, State::Evolution};
+                                State::Sleeping, State::Eating, State::Bath, State::Medicine, State::Refuse, State::Evolution,
+                                State::Happy};
         const pet::Stage stages[] = {pet::Stage::Baby, pet::Stage::Child, pet::Stage::Teen, pet::Stage::Adult, pet::Stage::Grand};
         for (int sp = 0; sp < 3; ++sp) {
             pet::Pet p;
             p.start(static_cast<pet::Species>(sp));
             for (int st = 0; st < 5; ++st) {
-                for (int se = 0; se < 12; ++se) {
+                for (int se = 0; se < 13; ++se) {
                     p.set(stages[st], states[se]);
                     const std::string want = std::string(kSpeciesNames[sp]) + "_" + kStageNames[st] + "_" + kStateNames[se];
                     check(want == visu::imageName(pet::imageId(p)), "want " + want + ", got " + visu::imageName(pet::imageId(p)));

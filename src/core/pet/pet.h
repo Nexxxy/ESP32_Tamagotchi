@@ -35,15 +35,15 @@ enum class State : uint8_t {
     Hungry,     // PET_HUNGRY
     Tired,      // PET_TIRED
     Refuse,     // PET_REFUSE
-    EggHatch    // PET_EGG_HATCH: the egg hatches (stage stays Egg)
+    EggHatch,   // PET_EGG_HATCH: the egg hatches (stage stays Egg)
+    Happy       // PET_HAPPY: the pet plays (result of the action Play)
 };
 
-// "PET_EGG", "PET_NORMAL", ..., "PET_DEAD_GHOST", "PET_DEAD_ANGEL", "PET_HUNGRY", "PET_TIRED", "PET_REFUSE", "PET_EGG_HATCH".
+// "PET_EGG", "PET_NORMAL", ..., "PET_DEAD_GHOST", "PET_DEAD_ANGEL", "PET_HUNGRY", "PET_TIRED", "PET_REFUSE", "PET_EGG_HATCH", "PET_HAPPY".
 const char* stateName(State state);
 
-// Length of the one-shot LUXEL animations that the app plays (real time) after a stage change.
-constexpr uint32_t kHatchMs = 2100;      // hatching: the LUXEL animation Hatching, 3 phases x 700 ms (libs/LUXEL/States.cpp)
-constexpr uint32_t kEvolutionMs = 2100;  // evolution: the LUXEL animation Evolving, 3 phases x 700 ms (libs/LUXEL/States.cpp)
+// The hatching and the evolution have no fixed length: they end when visu reports the picture as finished (visu::petImageDone(),
+// see src/gameplay.h: waitingForImage() / imageDone()).
 
 // Length of the result of an action (real time; the buttons do nothing while it is shown). It starts when the pet has arrived in the
 // room of the action (src/gameplay: petArrived()), the walk there does not count.
