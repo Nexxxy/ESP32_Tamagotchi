@@ -51,7 +51,12 @@ Display-HAL (sie implementiert `luxel::SceneOutput`) binden Header aus
   Text, Balken) fester Größe, ohne Heap. Der Aufrufer beschreibt bei jedem
   Bild die **ganze** Liste neu (`begin`, `image`, `petInBox` …); die Szene
   vergleicht sie selbst mit dem zuletzt gesendeten Bild und `draw` sendet nur
-  die geänderten Rechtecke, bei zu vielen das ganze Bild. Ein Element weiter
+  die geänderten Rechtecke. Steht das Tier am selben Platz, sind das nur die
+  Stellen seines Puffers, die sich geändert haben (die Szene hält dafür eine
+  Kopie), bei Partikeln die Rechtecke der einzelnen Teilchen. Rechtecke, die
+  sich überlappen oder nah beieinander liegen, werden zusammengefasst, bei zu
+  vielen die günstigsten zwei. Das hält die Zeichenzeit klein, denn
+  Lastspitzen lassen die Helligkeit des Displays schwanken. Ein Element weiter
   hinten in der Liste überdeckt die davor.
 - **`luxel::Creature`** ist das Tier: Art und Seed erzeugen ein Individuum
   (`generate`, gleiche Eingabe und gleiche Bibliotheksversion ergeben dasselbe
