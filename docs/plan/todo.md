@@ -55,7 +55,7 @@ _(leer)_
 
 ## Bugs
 
-- `[Bug]` Leichtes Flackern des ganzen Bildes im animierten Zimmer, im Menü nicht (Beobachtung des Nutzers am Gerät; `src/app.cpp`, `src/visu`, Display-HAL).
+- `[Bug]` Leichtes Flackern des ganzen Bildes im animierten Zimmer, im Menü nicht. Ursache: Die Rechenlast je Bild schwankt und mit ihr die Helligkeit (vermutlich gibt die 3,3-V-Versorgung nach, nicht gemessen). Vorschlag ans Grafik-Team, in LUXEL nur die geänderten Stellen zu zeichnen: Branch `feature/anti-flicker`, `proposals/anti-flicker/` (Messwerte und Patch); das mildert das Flackern, beseitigt es nicht. Reicht das nicht: festes Raster von 30 Bildern pro Sekunde in `src/app.cpp` prüfen (kostet mehr Strom), 3,3 V am Display messen.
 - `[Bug]` PC-Simulator: Bei dunklem Display weckt eine Konsolenzeile in virtueller Zeit nicht, am Gerät schon (`src/hal/pc/power_pc.cpp`); die Usecases wecken deshalb mit einer Taste.
 
 ## Ideen
