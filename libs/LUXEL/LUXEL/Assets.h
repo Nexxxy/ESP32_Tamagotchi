@@ -91,6 +91,16 @@ uint16_t artColor565(uint8_t index);
     X(FoodOwlFish, "E-Fisch", 144, 144, 1, 0)       \
     X(FoodBone, "Knochen", 144, 144, 1, 0)          \
     X(FoodCake, "Kuchen", 144, 144, 1, 0)           \
+    X(DiffEasy, "Leicht", 144, 144, 1, 0)           \
+    X(DiffEasySmall, "Leicht", 24, 24, 1, 0)        \
+    X(DiffNormal, "Normal", 144, 144, 1, 0)         \
+    X(DiffNormalSmall, "Normal", 24, 24, 1, 0)      \
+    X(DiffHard, "Schwer", 144, 144, 1, 0)           \
+    X(DiffHardSmall, "Schwer", 24, 24, 1, 0)        \
+    X(DiffUltra, "Ultra", 144, 144, 1, 0)           \
+    X(DiffUltraSmall, "Ultra", 24, 24, 1, 0)        \
+    X(KeyIdle, "Taste", 48, 48, 1, 0)               \
+    X(KeyHold, "Halten", 48, 48, 1, 0)              \
     X(StatHp, "HP", 48, 48, 1, 0)                   \
     X(StatSatiety, "Satt", 48, 48, 1, 0)            \
     X(StatFitness, "Fitness", 48, 48, 1, 0)         \

@@ -362,6 +362,12 @@ persistente Ereignis-Log (F6).
   Konzept, die beim Abschluss ins Konzept gehen: kein „Neu“ (AF9),
   Bestätigungs-Bild statt Piepton (AF11), Häufchen bis zur Grenze (AF7),
   Stufe Leicht (Vorgabe, AG1–AG6), Engel-Zähler später (AF13).
+- Grafik-Lieferung ist da und ersetzt alle Platzhalter, ohne Änderung am Core:
+  Grad-Medaillons mit 1–4 Punkten (Keimling, Pfote, Flamme, Krone; groß im Ring,
+  24 px rechts unten) und der Reset-Screen mit den Tasten L, M, R (die zu
+  haltenden leuchten), Hinweis, Balken (beim Warten auf M ohne Prozentzahl) und
+  Abbruch-Zeile. `visu::Screen::New` ist entfallen. Für [[spec_visu]] und
+  [[arch_visu]] beim Abschluss.
 
 ## Doku-Impact
 

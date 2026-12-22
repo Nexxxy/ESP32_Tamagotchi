@@ -51,8 +51,8 @@ enum class Sky : uint8_t { Day, Night };  // what the window of the room shows
 // The rooms of the home, in the order along which the pet walks (the same order as the action menu, with the home room between feeding and
 // cleaning): Playroom (Play), Kitchen (Feed), Home (the living room), Utility (Clean), Bathroom (Bath), Sickroom (Medicine).
 enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
-enum class Menu : uint8_t { None, Food, Difficulty, Confirm, Lock };  // further menus (not supported yet); the action menu is showActionMenu()
-enum class Screen : uint8_t { Room, New, ComingSoon, Reset };
+enum class Menu : uint8_t { None, Food, Difficulty, Confirm, Lock };  // further menus (showMenu()); the action menu is showActionMenu()
+enum class Screen : uint8_t { Room, ComingSoon, Reset };
 // The difficulty of the game (the symbol of setDifficulty() and the ring of showMenu(Menu::Difficulty)); the order is the ring order.
 enum class Difficulty : uint8_t { Easy, Normal, Hard, Ultra };
 // The phases of the reset screen (setResetProgress()): L+R is held, the question waits for M, M is held.
@@ -182,26 +182,25 @@ bool showStatus(const StatusView& view);
 bool showSymbol(Symbol symbol);
 // The other menus; false (nothing changes) for a cursor out of range and for Menu::None.
 //   Menu::Food     whole screen like the action menu, cursor 0 the meal of the pet's species, 1 cake, 2 back.
-//   Menu::Difficulty  whole screen like the action menu: the big symbol of the grade (DIFF_EASY .. DIFF_ULTRA of image_id.h, a placeholder of
-//                  one to four bars until the graphics developer delivers it) in the middle, its name below ("Leicht", "Normal", "Schwer",
-//                  "Ultra"), "<" and ">" at the sides; cursor 0 Easy, 1 Normal, 2 Hard, 3 Ultra, 4 back (MENU_BACK, "Zurück"; order as Difficulty).
+//   Menu::Difficulty  whole screen like the action menu: the big symbol of the grade (DIFF_EASY .. DIFF_ULTRA of image_id.h) in the middle,
+//                  its name below ("Leicht", "Normal", "Schwer", "Ultra"), "<" and ">" at the sides; cursor 0 Easy, 1 Normal, 2 Hard, 3 Ultra,
+//                  4 back (MENU_BACK, "Zurück"; order as Difficulty).
 //   Menu::Confirm  whole screen with the question "Wirklich abgeben?", cursor 0 no, 1 yes.
 //   Menu::Lock     three dots over the room, cursor = filled ones (0..3); hidden while the pet still walks out of the door. Call it after
 //                  showPetImage(): every other show...() removes the dots.
 bool showMenu(Menu menu, uint8_t cursor);
-// Screen::Room: back to the room (like showPetImage()). Screen::Reset: the whole screen of the reset: the question "Reset?" on top, a hint
-// line and a progress bar (placeholder until the graphics developer delivers the picture); what the bar and the hint show is set with
-// setResetProgress() (before the first call: phase HoldLR, 0 %). Leaves the room like the other screens (back with showPetImage() or
-// showScreen(Screen::Room)). Screen::New and Screen::ComingSoon: false, nothing changes.
+// Screen::Room: back to the room (like showPetImage()). Screen::Reset: the whole screen of the reset: the question "Reset?", the buttons L, M, R
+// with the ones to hold lit, a hint line and a progress bar; what they show is set with setResetProgress() (before the first call: phase
+// HoldLR, 0 %). Leaves the room like the other screens (back with showPetImage() or showScreen(Screen::Room)). Screen::ComingSoon: false,
+// nothing changes.
 bool showScreen(Screen screen);
-// The progress of the reset (shown while Screen::Reset is on; may be called before): phase = what the player is doing (the hint line:
-// L+R held, wait for M, M held), percent 0..100 = the bar (a larger value counts as 100). Cheap, but every call marks the picture as changed:
+// The progress of the reset (shown while Screen::Reset is on; may be called before): phase = what the player is doing (lit buttons and hint:
+// L+R held, wait for M, M held), percent 0..100 = the bar (a larger value counts as 100; while waiting it has no percent label). Cheap, but every call marks the picture as changed:
 // call it when the value changes noticeably, not on every tick.
 bool setResetProgress(ResetPhase phase, uint8_t percent);
 
-// The symbol of the difficulty grade (always shown, also for Normal): small (a placeholder of one to four bars until the graphics developer
-// delivers DIFF_* of image_id.h) at the bottom right of the egg selection and the status view; the other screens do not show it. It stays until it is
-// changed; Normal at the start. Always true.
+// The symbol of the difficulty grade (always shown, also for Normal): small (24 px) at the bottom right of the egg selection and the status
+// view; the other screens do not show it. It stays until it is changed; Normal at the start. Always true.
 bool setDifficulty(Difficulty difficulty);
 
 // A box with a short text in the middle of the room (at most 22 characters, e.g. "Restzeit: 09:12"); nullptr or "" removes it. It stays

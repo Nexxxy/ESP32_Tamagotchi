@@ -14,7 +14,7 @@
 // status view (ICON_STAT_*), the sick symbol (ICON_SICK), the entries of the action menu
 // (MENU_PLAY .. MENU_BACK) and the pictures of the other menus (MENU_FOOD_*, MENU_CONFIRM_*, MENU_LOCK_DOT), at the very end the four
 // difficulty symbols (DIFF_EASY .. DIFF_ULTRA: big in the difficulty ring, small in the corner of the egg selection and the status view;
-// placeholders in visu.cpp until the graphics developer delivers them).
+// LUXEL art, assigned in visu.cpp).
 // They have the kinds Icon and Menu; isPetImage() tells them from the pet pictures.
 //
 // The enum and the name table are generated from one X-macro list (VISU_IMAGE_LIST), so the

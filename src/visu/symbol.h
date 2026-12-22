@@ -6,7 +6,7 @@
 
 namespace visu {
 
-// Cross: refusal "egg" (LUXEL has no cross yet: drawn as a placeholder from scene elements).
+// Cross: refusal "egg".
 enum class Symbol : uint8_t { None, Hunger, Boredom, Dirt, Full, Tired, Weak, Clean, NoPoo, StillDay, Clock, Disease, Sick, Zzz, Cross };
 
 }  // namespace visu

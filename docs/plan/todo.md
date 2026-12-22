@@ -51,13 +51,7 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-Zu PoC 6 (Entwurf `draft_poc6_spielstand_start`). Der Core baut bis zur Lieferung Platzhalter aus LUXEL-Elementen in `src/visu`, die die Lieferung ersetzt.
-
-- `[Bestellung]` **Grad-Symbole** `DIFF_EASY`, `DIFF_NORMAL`, `DIFF_HARD`, `DIFF_ULTRA` (Namen vorläufig, in `src/visu/image_id.h`), je in zwei Größen: groß als Ring-Icon wie die Menü-Icons (144 px), klein für die Ecke. Status: bestellt (2026-12-21).
-- `[Bestellung]` **Grad-Ring** über `visu::showMenu(Menu::Difficulty, cursor)`: ganzer Screen wie das Aktionsmenü, fünf Einträge (Cursor 0–4) Leicht, Normal, Schwer, Ultra, Zurück (`MENU_BACK`), Name darunter, „<“ und „>“ an den Seiten. Status: bestellt (2026-12-21).
-- `[Bestellung]` **Kleines Grad-Symbol rechts unten** in der Ei-Auswahl und in der Status-Ansicht, immer (auch Normal); Vorschlag `visu::setDifficulty(Difficulty)`, wirkt auf beide Screens. Status: bestellt (2026-12-21).
-- `[Bestellung]` **Reset-Bestätigung** über `visu::showScreen(Screen::Reset)` mit Fortschrittsbalken für beide Halte-Phasen (L+R 6 s, dann M 6 s; dazwischen bis 10 s Warten auf M); Vorschlag `visu::setResetProgress(phase, percent)`. Status: bestellt (2026-12-21).
-- Hinweis an den Grafik-Entwickler: `Screen::New` wird nicht gebraucht; ohne Spielstand startet das Spiel mit der Ei-Auswahl.
+_(leer)_
 
 ## Bugs
 
