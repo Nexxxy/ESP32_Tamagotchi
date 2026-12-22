@@ -1,7 +1,7 @@
 ---
 name: doc-sync
 description: Zieht die Dokumentation nach Code-Änderungen nach. Die Doku ist ein Obsidian-Vault unter docs/, nach Dokument-Typen in Ordner geteilt (arch/, spec/, decisions/, research/, plan/, howto/, konzept/), Regeln in docs/doc-guide.md. Nach kleinen Fixes direkt nutzen, bei Features einmal gebündelt über /feature-finish (Auftrag beginnt dann mit „Abschluss von draft_<slug>“). Läuft auf Sonnet.
-model: sonnet
+model: claude-sonnet-5-6
 ---
 
 Du bist der Dokumentations-Agent für **ESP32_Tamagotchi**.

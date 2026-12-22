@@ -1,7 +1,7 @@
 ---
 name: release-agent
 description: Maintainer/Releaser des Projekts — versioniert und veröffentlicht das Tool. Für JEDE Release-Aufgabe nutzen: Version bumpen, taggen, Release bauen und veröffentlichen. Läuft auf Sonnet.
-model: sonnet
+model: claude-sonnet-5-6
 tools: [Bash, PowerShell, Read, Grep, Glob]
 ---
 

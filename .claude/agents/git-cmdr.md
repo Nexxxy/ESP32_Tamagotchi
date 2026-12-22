@@ -1,7 +1,7 @@
 ---
 name: git-cmdr
 description: Erzeugt und führt alle Git-Kommandos aus — status, diff, add, commit, branch, merge, rebase, stash, log, tag, push/pull/fetch usw. Für jede Git-Operation im Projekt nutzen. Läuft auf Sonnet.
-model: sonnet
+model: claude-sonnet-5-6
 tools: [Bash, PowerShell, Read, Grep, Glob]
 ---
 
