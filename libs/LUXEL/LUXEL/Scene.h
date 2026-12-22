@@ -10,8 +10,8 @@
  *   // wait: scene.nextChangeMs()
  *
  * Later elements cover earlier ones. The list is written completely for each frame;
- * the scene compares it with the last frame itself. Overlapping or touching rectangles
- * are merged; if there are more than kMaxDirty, the whole image is sent. No heap.
+ * the scene compares it with the last frame itself, of the creature and the particles only what differs. Rectangles are
+ * merged when they overlap or lie close together; above kMaxDirty the two that cost the least are merged. No heap.
  *
  * Besides the opaque elements there are translucent ones that are blended over what is below them:
  * shade() (a tinted rectangle, optionally fading), glow() (a soft light or shadow spot) and the particle
@@ -62,7 +62,7 @@ class Scene {
 public:
     static constexpr int kMaxItems = 64;
     static constexpr int kTextBytes = 768;
-    static constexpr int kMaxDirty = 8;
+    static constexpr int kMaxDirty = 32;
     static constexpr int kNoClip = 32767;
 
     explicit Scene(int width = 280, int height = 240);
@@ -148,6 +148,7 @@ private:
     struct Shown {
         uint32_t hash;
         SceneRect rect;
+        Kind kind;
     };
     struct Strip {
         uint16_t* p;
@@ -166,6 +167,9 @@ private:
     void drawGlow(const Item& it, Strip& s) const;
     void drawParticles(const Item& it, Strip& s) const;
     void addDirty(SceneRect r);
+    bool petMovedOnly(const Item& it) const;
+    void addPetChanges(const Item& it);
+    void rememberPet(const Item& it);
     void wake(uint32_t ms) { nextMs_ = ms < nextMs_ ? ms : nextMs_; }
     // Colour -> strip colour (profile applied, byte-swapped).
     uint16_t wire(Color c) const { return wireRgb(colorRgb(c)); }
@@ -175,6 +179,14 @@ private:
     Item items_[kMaxItems];
     Shown shown_[kMaxItems];
     SceneRect dirty_[kMaxDirty + 1];
+    // The pet and the particles as they were drawn last: only what differs is drawn again.
+    uint8_t petPixels_[PetCanvas::kPixels];
+    uint16_t petPalette_[PetCanvas::kPaletteSize];
+    Item petItem_{};
+    bool petValid_ = false;
+    SceneRect fxRects_[ParticleSystem::kMax];
+    int fxCount_ = 0;
+    bool fxValid_ = false;
     char text_[kTextBytes];
     uint32_t (*clock_)() = nullptr;
     SceneStats stats_;
