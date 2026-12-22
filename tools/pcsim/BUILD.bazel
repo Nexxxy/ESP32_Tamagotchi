@@ -3,14 +3,13 @@
 # (//src/platform:platform_pc), with the game core, //src/visu and LUXEL as on the device. Shows what the 280x240 display would show.
 # Not emulated: ESP32 CPU/SPI timing, RAM limits, light sleep (see main.cpp).
 #
-#   :tamasim      the simulator (window; --headless --script for scripted runs without a window)
+#   :tamasim      the simulator (window; --headless --script runs a usecase file without a window, format: script.h)
 #   :pixelcheck   proves that the picture of the simulator is the one of visu/LUXEL: renders a state directly through visu and compares it
 #                 with a screenshot of the simulator
 #
 #   bz run //tools/pcsim:tamasim
 #   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/smoke.txt
-#   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/poc4.txt    (PoC 4: care with the buttons)
-#   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/poc5.txt    (PoC 5: food menu, day care, night)
+#   bz run //tools/pcsim:tamasim '--' --headless --script tests/usecases/uc_rooms.txt   (all usecases: .\tools\ps\test.ps1)
 #   bz run //tools/pcsim:tamasim '--' --help
 #   bz run //tools/pcsim:pixelcheck '--' <screenshot.ppm> <egg|room> <frames>
 #
@@ -22,11 +21,16 @@ load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
 host_cc_binary(
     name = "tamasim",
     srcs = [
+        "capture.cpp",
+        "capture.h",
         "main.cpp",
         "script.cpp",
         "script.h",
         "shot.cpp",
         "shot.h",
+        "usecase.h",
+        "usecase_parse.cpp",
+        "usecase_run.cpp",
         "window.cpp",
         "window.h",
     ],

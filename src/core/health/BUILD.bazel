@@ -1,0 +1,12 @@
+# Health figures of one minute (health.h), namespace health: platform neutral, header only. Used by //src:app (the log line "health: ...")
+# and by the PC tests in //tools/fw.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "health",
+    hdrs = ["health.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+)

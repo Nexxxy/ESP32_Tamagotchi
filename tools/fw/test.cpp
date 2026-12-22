@@ -16,6 +16,7 @@
 //   test_gametime.cpp  game clock (src/core/gametime): real time x factor -> whole game minutes, pause, large values
 //   test_ui.cpp    ring menu and table-driven screen machine (src/core/ui): egg selection, room, status view,
 //                 action menu, display off and wake, reset; expectation matrix against the diagram
+//   test_health.cpp  minute summary (src/core/health): window of awake time, sleep, smallest free heap, frames
 // Exit code 0 = all green, 1 = at least one failure.
 
 #include <cstdio>
@@ -73,6 +74,7 @@ int main() {
     fwtest::lookofCases();
     fwtest::gametimeCases();
     fwtest::uiCases();
+    fwtest::healthCases();
 
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;

@@ -1,0 +1,38 @@
+usecase Display aus: nach der Ruhezeit schläft das Gerät, beim Wecken holt das Spiel die Minuten nach
+covers konzept_spiel_bedienung#Display aus
+
+# The idle time of the firmware is 20 s (APP_IDLE_TIMEOUT_S, the game will use 2 min). The wake is a press of M: in the simulator the
+# key wakes the device and is swallowed; on the board the press is a serial line, which wakes the device and is lost (the reader on the
+# device must not require an answer to it). Both ways the press does nothing else.
+# State points only before the game time runs: the minutes after the sleep depend on real time. The catch-up line is only checked for
+# being there: the simulator runs due minutes at the end of each wait of the script, so its own number can be 0; the game minute tells
+# that the time of the sleep counted (about 3 + 20 before the sleep, 10 more asleep).
+use baby
+state before_idle
+
+step Die Spielzeit läuft schnell, das Kind öffnet das Menü und legt das Gerät weg
+cmd time speed 60
+press M
+expect log ^ui: M -> MENU_PLAY
+
+step Nach 20 Sekunden Ruhe geht das Display aus
+expect nolog ^ui: idle -> DISPLAY_OFF for 16s
+expect log ^ui: idle -> DISPLAY_OFF within 8s
+expect log ^power: sleep \(idle 20 s\)
+
+step Etwas später drückt das Kind eine Taste: das Gerät wacht auf und rechnet die Minuten nach
+wait 10s
+press M
+expect log ^power: wake after \S+ s \((button|uart)\)
+expect log ^game: catch-up \S+ s, \d+ min ->
+expect log ^ui: wake -> ROOM
+
+step Der weckende Druck hat nichts ausgelöst, das Menü ist zu
+expect nolog ^ui: M -> for 2s
+
+step Erst der nächste Druck öffnet das Menü
+cmd time speed 0
+cmd get min
+expect log ^> ok min= where min >= 28
+press M
+expect log ^ui: M -> MENU_PLAY

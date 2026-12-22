@@ -1,0 +1,41 @@
+usecase	Alle Anweisungen
+covers	konzept_spiel_bedienung#Ablehnungen
+covers	konzept_spiel_bedienung#Reset
+only	sil
+step	Anfang
+press	M
+expect_log	^game: life start	1000
+cmd	time speed 0
+step	Eingaben
+press	L
+press	L+M
+press	L+M+R
+hold	L+R	5200
+hold	M	300
+hold	R	2000
+cmd	time warp 4
+cmd	>L+R 5s
+cmd_err	act nonsense
+wait	500
+wait	2000
+step	Prüfungen
+expect_log	^game: life start	2000
+expect_log	#evt \d+ aus	2000
+expect_log	^a b	15000
+expect_log	satt=	2000	satt	<=	50
+expect_log	off=	3000	off	>=	59
+expect_log	hp=	500	hp	==	77.5
+expect_log	not done within 10000 ms	2000
+expect_log	walks for the door	2000
+expect_log	^x y	2000
+expect_nolog	> err	0
+expect_nolog	^power: sleep	25000
+expect_nolog	waits for the next sync	0
+expect_count	2	^boot: ready
+expect_count	0	not reported done
+allow_log	^command: line too long
+state	after_1-x
+restart
+restart	500
+restart	90000
+shot	a.bmp

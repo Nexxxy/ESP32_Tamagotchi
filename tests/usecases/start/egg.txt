@@ -1,0 +1,4 @@
+# Start "egg": the cat egg is chosen with the button, the game clock stands (minutes only by "time warp").
+press M
+expect log ^game: life start species=cat seed=1
+cmd time speed 0

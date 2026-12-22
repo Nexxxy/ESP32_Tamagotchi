@@ -1,0 +1,55 @@
+usecase Betreuung in der Nacht: die Abgabe weckt nicht, abgeholt ist das Tier wach, am Morgen kommt es von selbst
+covers konzept_spiel_tag#Betreuung
+covers konzept_spiel_tag#Schlafen und Aufwachen
+
+use night
+
+step Das Licht ist aus, das Kätzchen schläft
+cmd time warp 1
+press R
+expect log ^game: lamp=off
+cmd time warp 8
+expect log ^game: pet=CAT_BABY_SLEEPING
+
+step Abgabe im Schlaf: sie weckt nicht
+press M
+press L
+press L
+press M
+press R
+# still asleep at the moment of the hand-over (opening the menu did not wake it)
+expect log ^alive \S+ screen=MENU_CONFIRM_YES pet=CAT_BABY_SLEEPING within 3s
+press M
+expect log ^game: act=daycare_in done woke=0
+expect nolog ^game: act=daycare_in done woke=1
+expect log ^alive \S+ screen=DAYCARE .*in_transit=0 .* daycare=1 within 12s
+state sleeping_handed_over
+
+step Abgeholt in der Nacht: das Tier ist wach
+cmd time warp 61
+press L
+press R
+press M
+expect log ^game: daycare=out by=buttons
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_(NORMAL|HUNGRY|DIRTY|BORED) .*in_transit=0 .* daycare=0 within 12s
+cmd get modus
+expect log ^> ok modus=0$
+
+step Bei dunkler Lampe schläft es gleich wieder ein
+cmd time warp 1
+expect log ^game: pet=CAT_BABY_SLEEPING
+expect nolog ^game: lamp=on
+state asleep_again
+
+step Über Nacht in der Betreuung: es wird hell, nach der Höchstdauer ist es wieder da
+cmd act abgabe
+expect log ^game: daycare=in by=console
+expect log ^alive \S+ screen=DAYCARE .*in_transit=0 .* daycare=1 within 12s
+cmd time warp 599
+expect log ^game: window -> day within 3s
+expect nolog ^game: daycare=out
+cmd time warp 1
+expect log ^game: daycare=out by=max
+expect log ^ui: daycare out -> ROOM
+expect log ^alive \S+ screen=ROOM .*in_transit=0 .* daycare=0 within 12s
+state back_in_the_morning

@@ -37,6 +37,7 @@ src/core/cmdline/   Zeilenleser und Wort-Zerleger für Befehle (plattformneutral
 src/core/game/      Spielkern: Regeln und Tier (plattformneutral, bitgleich zum Simulator)
 src/core/console/   Spiel-Konsole, Protokoll in PROTOCOL.md (plattformneutral, auch im Simulator)
 src/core/gametime/  Spieluhr: Echtzeit mal Faktor zu ganzen Spielminuten (plattformneutral)
+src/core/health/    Minuten-Zusammenfassung für die Log-Zeile health (plattformneutral, nur Header)
 src/core/pet/       Pet-Modell: Art, Stufe, Zustand, Übersetzer auf die Bild-ID, Abbildung Spielkern -> Bild (plattformneutral)
 src/core/ui/        Ring-Menü, Screen-Maschine als Tabelle und Abbildung einer Ablehnung auf ihr Symbol (plattformneutral)
 src/visu/           Schnittstelle zur Anzeige (plattformneutral), bindet libs/LUXEL ein
@@ -100,7 +101,7 @@ Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 Bauziele: `//src:app` (`cc_library`, `-std=gnu++17`) hängt an `//src/core/sched`,
 `//src/core/cmdline`, `//src/core/input`, `//src/core/pet`, `//src/core/pet:from_game`,
 `//src/core/ui`, `//src/core/game`, `//src/core/console`, `//src/core/gametime`,
-`//src/core/balance` (Standardwerte des Balancings), `//src/visu`, `//src/visu:image_id`,
+`//src/core/health`, `//src/core/balance` (Standardwerte des Balancings), `//src/visu`, `//src/visu:image_id`,
 `//src/hal`, `//src/platform:platform_esp32`, `//libs/WorldTime`,
 `//h:headers`, `@local_config//:config` (WLAN-Einstellung, [[arch_wlan#Einstellung WLAN ein oder aus]]),
 dem Arduino-Core und dem Logger;
@@ -142,15 +143,16 @@ Reihenfolge in `setup()`:
    ([[arch_spielablauf_speicher#Boot mit Spielstand]]); sonst gibt es noch kein Leben, das beginnt mit
    der Ei-Auswahl oder einem Konsolenbefehl `start`.
    **Befehle** (`commands::init`): Timer **„serial“** alle 50 ms ([[arch_firmware_konsole]]).
-7. **Timer „alive“**: zyklisch alle 1000 ms (weckt nicht aus dem Light Sleep), eine
-   Log-Zeile je Sekunde ([[arch_firmware_log]]).
+7. **Timer „alive“**: zyklisch alle 1000 ms (weckt nicht aus dem Light Sleep): Fenster
+   und vorgemerkten Stufenwechsel prüfen, die Zahlen der Zeile `health` sammeln und die
+   Sekundenzeile `alive` schreiben, wenn sie an ist ([[#Timer]], [[arch_firmware_log]]).
 8. **Tasten** (`buttons::init`) und Timer **„buttons“** alle 10 ms (weckt nicht,
    [[#Tasten]]); sie laufen unabhängig davon, ob das Display bereit ist.
 9. **Spielablauf** (`gameStart`): Ist das Display bereit, bindet er die Anzeige
    (`visu::init(g_display)`), zeigt den Screen der Maschine (Ei-Auswahl bzw. geladenes Zimmer) und legt den Timer **„frame“** an;
    sonst eine Warnung `game: display not ready, visualization not started`. Immer
    startet er die Ruhezeit (Timer **„idle“**, [[arch_spielablauf#Ruhezustand und Light Sleep]]) und
-   loggt `game: PoC 3 started, …` ([[arch_firmware_log]]); der Timer **„gameminute“** entsteht
+   loggt `game: started, …` ([[arch_firmware_log]]); der Timer **„gameminute“** entsteht
    erst mit dem Leben ([[arch_spielablauf#Spielablauf]]).
 10. **Boot fertig**: als letzte Zeile von `boot()` steht `boot: ready in <ms> ms`
     (Zeit seit dem Start in Millisekunden). Der Wortlaut ist ein fester Vertrag: Auf
@@ -211,7 +213,7 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `platform::nowUs`
 
 | Name | Art | Takt | Zweck |
 |---|---|---|---|
-| `alive` | zyklisch | 1000 ms | eine Log-Zeile je Sekunde |
+| `alive` | zyklisch | 1000 ms | Fenster (Tag/Nacht) und vorgemerkten Stufenwechsel prüfen; freien Heap für `health` abtasten; die Zeile `alive` schreiben, wenn sie an ist (nach dem Boot `APP_ALIVE_LOG`, Befehl `alive on\|off`) |
 | `buttons` | zyklisch | 10 ms | Tasten abfragen und entprellen, Druck und Halten als Ereignisse an die Screen-Maschine; jeder Druck und jedes Halten setzt „idle“ zurück ([[arch_spielablauf#Spielablauf]]) |
 | `gameminute` | einmalig, nach jedem Lauf neu gesetzt | bis zur nächsten vollen Spielminute der Spieluhr (`usToNextMinute`) | die fälligen Spielminuten im Kern rechnen und das Ergebnis zeigen ([[arch_spielablauf#Spielzeit]]); läuft auch in Menü und Status-Ansicht; entsteht mit dem Leben, entfällt bei Faktor 0, am Ende und beim Reset; weckt nicht |
 | `overlay` | einmalig | `kResultMs` (5000 ms) bzw. `kRefuseMs` (2000 ms) nach einer Aktion mit den Tasten (auch die Restzeit-Box der Betreuung), gerechnet ab der Ankunft des Tieres im Zimmer der Aktion (`gameplay::petArrived()`), nicht ab der Aktion; nach einem Stufenwechsel (Schlüpfen, Entwicklung) nur ein Wächter von `kImageGuardMs` (10 s, bei Ablauf eine Warnung), denn diese Bilder enden, sobald `visu` sie als fertig meldet | das Ergebnis bzw. die Animation Schlüpfen oder Entwicklung endet, das Bild folgt wieder dem Kern und das Tier geht nach `Home` ([[arch_spielablauf#Aktionen mit den Tasten]], [[arch_spielablauf#Schlüpfen und Entwicklung]]); weckt nicht |
@@ -222,6 +224,13 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `platform::nowUs`
 | `timesync` | einmalig, nach jedem Abgleich neu gesetzt | nächstes 02:00 `local_time` (`APP_TIME_SYNC_HOUR`/`_MINUTE`); ohne `world_time` `APP_TIME_SYNC_INTERVAL_S` (24 h) ab jetzt | Zeit abgleichen, ohne Abfrage der WLAN-Zugangsdaten ([[arch_worldtime#Termin des nächsten Abgleichs]]) |
 | `rtcpoll` | zyklisch | `APP_RTC_PROBE_INTERVAL_S` (60 s) | einen fehlenden RTC prüfen, bei Antwort sofort abgleichen |
 | `wakecheck` | einmalig, beim Wecken des Displays | 1000 ms | Diagnose: Pin-Pegel, Pad- und SPI-Register des Panels loggen ([[arch_display#Diagnose des dunklen Displays]]); weckt nicht |
+
+**Minuten-Zusammenfassung:** `health::MinuteStats` (`src/core/health`, plattformneutral, nur
+Header) zählt Bilder und längsten Bildtakt (im Timer „frame“) und den kleinsten freien Heap
+(im Timer „alive“). Nach 60 s **wacher** Zeit schreibt die App die Zeile `health: …`; im Light
+Sleep steht die Zeit (`pause` beim Einschlafen, `resume` beim Wecken), es gibt keine
+nachgeholten Zeilen. Der Befehl `health` schreibt das laufende Fenster sofort und beginnt ein
+neues.
 
 Nur `timesync` ist ein weckender Timer (`wakes`): Er weckt das Gerät aus dem Light
 Sleep, alle anderen nicht. Der Scheduler läuft auf `esp_time` (monoton), nicht auf der
@@ -254,16 +263,19 @@ als einfache Eingänge ohne Pull-up/-down und ohne Interrupt ein.
 - **Virtuelle Tasten:** Die Konsole kann Tasten drücken und halten ([[arch_firmware_konsole]]).
   `buttons::injectPress(mask)` und `buttons::injectHold(mask, ms)` füttern ein
   `input::VirtualButtons` (`src/core/input/virtual_buttons.h`); `buttons::poll` ODERt
-  die gemerkten Drücke in sein Ergebnis, `buttons::held()` die virtuell gehaltenen
-  Tasten in den Haltezustand. Ein virtuelles Halten dauert genau `ceil(ms / kPollMs)`
-  Abfragen und erzeugt keine Drücke. Die App sieht sie auf demselben Weg wie echte Tasten
-  und ist unverändert; ein virtueller Druck zählt sofort (kein Loslassen). Aufruf nur aus
-  dem Scheduler-Task, der auch `poll` ruft.
+  über `input::pollButtons` die echten und virtuellen Tasten zusammen, `buttons::held()`
+  ODERt die virtuell gehaltenen Tasten in den Haltezustand. Ein virtuelles Halten dauert genau
+  `ceil(ms / kPollMs)` Abfragen und gehört zum Griff wie eine echte Taste: Das Halten einer
+  einzelnen Taste zählt beim Loslassen als ein Druck, eine Kombination oder eine zweite Taste
+  nicht. Ein virtueller Druck ohne Dauer zählt sofort; während eine andere Taste gehalten wird,
+  ist er nur die zweite Taste jenes Griffs. Die App sieht alles auf demselben Weg wie echte
+  Tasten. Aufruf nur aus dem Scheduler-Task, der auch `poll` ruft.
 - **Weckender Druck:** Im Light Sleep wecken die drei Pins das Gerät
   ([[arch_spielablauf#Ruhezustand und Light Sleep]]). Der Druck, der geweckt hat, soll nur wecken:
-  `buttons::swallowPress()` (`SinglePress::swallow`) lässt `poll` keinen echten Druck melden,
-  bis alle echten Tasten wieder losgelassen sind, also auch nicht beim Loslassen der
-  weckenden Taste (virtuelle Drücke zählen weiter). Als Blick des Spielers zählt der
+  `buttons::swallowPress()` (`SinglePress::swallow`) lässt `poll` keinen Druck des laufenden
+  Griffs melden, bis alle Tasten wieder losgelassen sind, also auch nicht beim Loslassen der
+  weckenden Taste oder am Ende eines laufenden virtuellen Haltens (virtuelle Drücke ohne
+  Dauer zählen weiter). Als Blick des Spielers zählt der
   weckende Druck trotzdem ([[arch_spielablauf#Aktionen mit den Tasten]]).
 
 Entprellung, Einzeldruck beim Loslassen, Halte-Erkenner, virtuelle Tasten und der Tastenbefehl-Parser sind Teil der
@@ -291,17 +303,14 @@ Heap über den Betrieb stabil bleibt.
 Der Scheduler, die Entprellung, der Einzeldruck beim Loslassen, der Halte-Erkenner, die virtuellen Tasten samt
 Tastenbefehl-Parser, die Panel-Geometrie, der Zeilenleser der Konsole, der Kern der Zeit-Lib
 ([[spec_worldtime]]), die Bild-ID, das Pet-Modell, die Abbildung Spielkern → Bild (`lookOf`),
-die Spieluhr, Ring-Menü, Screen-Maschine und die Abbildung der Ablehnung auf ihr Symbol
-([[spec_state_machine]]) haben Fachtests in
+die Spieluhr, die Minuten-Zusammenfassung (`src/core/health`), Ring-Menü, Screen-Maschine und die
+Abbildung der Ablehnung auf ihr Symbol ([[spec_state_machine]]) haben Fachtests in
 `//tools/fw:test` (`bz run //tools/fw:test`, [[howto_build_flash#Fachtests ausführen]]); die
 Spiel-Konsole testet der Simulator (`//tools/sim:test`, [[arch_sim_konsole#Tests]]).
 `src/app.*`, `src/gameplay.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` (außer der Bild-ID)
 und `src/hal/*` (außer `panel.h`) sowie die ESP32-Adapter der Zeit-Lib sind nicht in Fachtests;
-sie prüft der Nutzer am Gerät, den Spielablauf samt Spielkern und Ruhezustand auch automatisch mit
-`tools/ps/test-poc3.ps1`, die Pflege mit den Tasten mit `tools/ps/test-poc4.ps1`, das Futter-Menü,
-die Betreuung und die Nacht mit `tools/ps/test-poc5.ps1` sowie Spielstand, Aus-Zeit, Grad und Reset mit
-`tools/ps/test-poc6.ps1` ([[howto_build_flash_spielablauf]]); ohne Board läuft derselbe Ablauf im
-PC-Simulator ([[howto_pcsim]], Skripte `tools/pcsim/scripts/poc4.txt` bis `poc6*.txt`). Das Wecken
+sie prüft der Nutzer am Gerät, den Spielablauf auch automatisch mit den Usecases im
+Simulator und am Board ([[spec_test]], [[howto_test]]). Das Wecken
 durch den Timer „timesync“ ist am Gerät noch nicht geprüft ([[todo]]).
 
 ## Teil-Notes

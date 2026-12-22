@@ -7,6 +7,7 @@
 #include "app_config.h"  // APP_SERIAL_BAUD (h/app_config.h)
 #include "src/commands.h"
 #include "src/core/balance/balance_gen.h"
+#include "src/core/health/health.h"
 #include "src/core/input/hold.h"
 #include "src/core/pet/pet.h"
 #include "src/core/ui/machine.h"
@@ -43,7 +44,7 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
     Log::info << "sim: " << what << " took " << ul(platform::cpuUs() - startCpuUs) << " us (PC time)" << Log::endd;
 }
 
-// ---- PoC 4: the game core on the device: egg selection, room, action menu with its actions, result picture, status view,
+// ---- The game core on the device: egg selection, room, action menu with its actions, result picture, status view,
 // display off and light sleep ----
 //
 // The screens are the machine ui::Machine on the pet model pet::Pet (src/core); the game is the core behind the serial
@@ -79,13 +80,15 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   "frame"    one-shot that re-arms itself after every step with visu::nextTickMs() (only with a display and not while the
 //              display is off): advances the picture by the real elapsed time; kickFrame() sets it to 0 after every change
 //              of what visu shows (set.../show.../invalidate), so the next step comes at once
-//   "alive"    one log line per second (also checks the window: day or night by the game clock while a life runs)
+//   "alive"    every second: checks the window (day or night by the game clock while a life runs) and a waiting stage change, samples
+//              the free heap for the health line (every minute, below) and writes the line "alive" (command "alive on|off",
+//              APP_ALIVE_LOG is the state after the boot)
 //   "serial"   the command line (src/commands); "rtcpoll"/"timesync": src/timekeeping
 // After every handle() with an effect: the state goes to visu and exactly one "ui:" log line is
 // written (an event without effect is a debug line).
 //
 // Log lines of the app:
-//   game: PoC 3 started, screen=EGG_CAT idle=20 s speed=1 start=10:00 seed=1    at the start (start=local, seed=hw: see app_config.h)
+//   game: started, screen=EGG_CAT idle=20 s speed=1 start=10:00 seed=1    at the start (start=local, seed=hw: see app_config.h)
 //   ui: M -> ROOM pet=CAT_EGG                the screen machine; the pet starts as an egg, src/gameplay logs
 //   ui: M -> MENU_FEED -> ROOM               M on a menu entry: the action follows, "game: act=feed done woke=0 -> PET_EATING" or
 //                                            "game: act=feed refused=full symbol=full" (formats: src/gameplay.h), then
@@ -114,6 +117,10 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   (the values from min= to current_room= only while a life runs; shown_room= is the room visu draws; daycare=1 while the pet is in
 //   day care, always the last field; further "game: poo=",
 //   "game: lamp=", "game: speed=", "game: current_room=<room>", "game: arrived current_room=<room>" from src/gameplay)
+//   health: span=60 s awake=60 s frames=540 max_frame_us=53012 min_heap=227792 screen=ROOM    once per minute of awake time, always on,
+//     and on the command "health" (src/core/health): frames sent and the longest frame step of that time, the smallest free heap of
+//     the samples taken once a second (0 in the simulator), the screen now. The time in the light sleep does not count as awake: the line
+//     after a sleep comes when 60 s of awake time are reached and its span is longer by the time slept; there are no caught-up lines.
 //
 // Rooms: while the result of an action runs, the pet is in the room of that action (current_room of src/gameplay: Playroom, Kitchen,
 // Utility, Bathroom, Sickroom, else Home; a refusal runs in the room of the refused action, too, except in the egg). applyState() hands
@@ -126,17 +133,17 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // The game time (src/gameplay) is real time x factor and runs on in light sleep (the esp_timer time does); the wake from the
 // sleep catches the core up (gameplay::catchUp()) before the wake event.
 //
-// Save data (PoC 6, src/gameplay.h): boot() loads a saved life after the time is known (gameplay::load(): the off time since the save
+// Save data (src/gameplay.h): boot() loads a saved life after the time is known (gameplay::load(): the off time since the save
 // is caught up with the rules of the off time) and puts the machine on it (ui::Machine::restore(), then gameplay::resume()): the game
 // goes on in the room or the day care scene, without a saved life it starts at the egg selection. The app saves when the display goes
 // off (enterSleep()); the other save points are in src/gameplay.cpp. The reset erases the save data (the difficulty chosen last stays).
 //
-// Difficulty (PoC 6): the hidden ring (screen DifficultyMenu: egg selection on the owl egg, Hold L+R 5 s) takes over a grade with M; the app
+// Difficulty: the hidden ring (screen DifficultyMenu: egg selection on the owl egg, Hold L+R 5 s) takes over a grade with M; the app
 // writes it to the storage (gameplay::setChosenLevel(), log "ui: difficulty <easy|normal|hard|ultra>") and every life started with the buttons
 // gets it. visu shows the grade as a small symbol in the egg selection (the chosen grade) and the status view (the grade of the running life).
 // The grade Easy has no day care: the action menu has six entries (ui::Machine::setDaycareOffered()).
 //
-// Reset (PoC 6): in the room with a pet (alive or at its end) Hold L+R for 6 s asks "Reset?" (screen ResetConfirm), then M held for 6 s
+// Reset: in the room with a pet (alive or at its end) Hold L+R for 6 s asks "Reset?" (screen ResetConfirm), then M held for 6 s
 // within 10 s resets: the life and the save data are gone, the egg selection comes (the grade stays). Every press, the timeout (10 s without
 // a hold of M), the idle time (the display goes off) or letting go too early give it up, nothing happens. While the question is asked the idle
 // timer is not stopped (it is longer than the 10 s and restarts with every hold); visu shows the progress bar from the first second of every hold.
@@ -213,6 +220,8 @@ struct Visu {
 
 Visu g_visu;
 unsigned long g_aliveCount = 0;
+bool g_aliveLog = APP_ALIVE_LOG != 0;       // the line "alive" is written (command "alive on|off")
+health::MinuteStats g_health;               // the figures of the line "health", paused while the display is off
 bool g_debugRoomSet = false;                 // the command "room" overrides current_room of the game
 pet::Room g_debugRoom = pet::Room::Home;
 bool g_pooPending = false;                   // the heaps changed but visu has not been told yet (see flushPoo())
@@ -660,7 +669,8 @@ void frameTick(void*) {
     const uint64_t c0 = platform::cpuUs();  // duration of the frame: real time (in the simulator the game time may run differently)
     const uint32_t dtMs = static_cast<uint32_t>((t0 - g_visu.lastFrameUs) / 1000);
     g_visu.lastFrameUs += static_cast<uint64_t>(dtMs) * 1000;  // keep the sub-millisecond rest
-    if (visu::tick(dtMs)) ++g_visu.frames;
+    const bool sent = visu::tick(dtMs);
+    if (sent) ++g_visu.frames;
     // The walk of the pet: the heaps go to visu once Home is no longer drawn, and a result whose time waits for the pet starts when the
     // pet has arrived in its room (visu is not on its way any more and draws the room the game wants; with the command "room" at once).
     flushPoo();
@@ -684,6 +694,7 @@ void frameTick(void*) {
     }
     const uint32_t us = static_cast<uint32_t>(platform::cpuUs() - c0);
     if (us > g_visu.frameMaxUs) g_visu.frameMaxUs = us;
+    g_health.frame(sent, us);
     // One-shot: the next step when visu needs it (a set.../show... call before that kicks the timer, see kickFrame()).
     g_sched.restart(g_frameTimer, visu::nextTickMs());
 }
@@ -744,6 +755,7 @@ void enterSleep() {
     gameplay::save("sleep");  // the game minutes stand still in the sleep (the catch-up after the wake runs them), so this is the last state
     Log::info << "power: sleep (idle " << APP_IDLE_TIMEOUT_S << " s)" << Log::endd;
     g_sleepStartUs = timeNowUs();
+    g_health.pause(g_sleepStartUs);
     g_display.sleep();
 }
 
@@ -751,6 +763,7 @@ void enterSleep() {
 // one), frames and idle time start. The backlight stays off until the first frame has been rendered and sent (frameTick()),
 // so no black screen and no picture being built strip by strip is visible; without visu there is no frame, it goes on at once.
 void leaveSleep() {
+    g_health.resume(timeNowUs());
     g_display.wake();
     startWakeCheck();
     if (g_visu.on) {
@@ -1059,7 +1072,7 @@ void gameStart() {
     char seed[12];
     gameplay::startClockText(start, sizeof(start));
     gameplay::seedText(seed, sizeof(seed));
-    Log::info << "game: PoC 3 started, screen=" << g_ui.screenName() << " idle=" << APP_IDLE_TIMEOUT_S << " s speed=" << ul(gameplay::speed())
+    Log::info << "game: started, screen=" << g_ui.screenName() << " idle=" << APP_IDLE_TIMEOUT_S << " s speed=" << ul(gameplay::speed())
               << " start=" << start << " seed=" << seed << Log::endd;
 }
 
@@ -1077,11 +1090,20 @@ const char* gameValues(char* out, size_t size) {
     return out;
 }
 
-// Once per second: one line with the alive counter, screen and pet picture, the values of the game (while a life runs), the
-// frame counters of the last second (then reset), the free heap and the time. Also checks the window (day or night).
-void aliveTick(void*) {
-    if (g_visu.on) updateSky();
-    releaseEvolutionIfDue();  // a pending change becomes due when the day comes (checked every second)
+void logHealth(const health::Summary& s) {
+    Log::info << "health: span=" << ul(s.spanS) << " s awake=" << ul(s.awakeS) << " s frames=" << ul(s.frames) << " max_frame_us="
+              << ul(s.maxFrameUs) << " min_heap=" << ul(s.minHeap) << " screen=" << g_ui.screenName() << Log::endd;
+}
+
+// The health figures: samples the free heap and writes the line of the minute when it is over (nothing while the display is off).
+void healthSample() {
+    health::Summary s;
+    if (g_health.sample(timeNowUs(), platform::freeHeap(), s)) logHealth(s);
+}
+
+// One line with the alive counter, screen and pet picture, the values of the game (while a life runs), the frame counters of the last
+// second, the free heap and the time.
+void writeAlive() {
     const unsigned long heap = ul(platform::freeHeap());
     timekeeping::TimeText t;
     timekeeping::describe(t);
@@ -1098,6 +1120,15 @@ void aliveTick(void*) {
               << " frames=" << ul(g_visu.frames) << " max_frame_us=" << ul(g_visu.frameMaxUs)
               << " heap=" << heap << " utc=" << t.utc << " local=" << t.local << " tq=" << t.quality
               << " daycare=" << (gameplay::inDaycare() ? 1 : 0) << Log::endd;
+}
+
+// Once per second: the window (day or night), a waiting stage change and the health figures, then the line "alive" (if it is on).
+void aliveTick(void*) {
+    if (g_visu.on) updateSky();
+    releaseEvolutionIfDue();  // a pending change becomes due when the day comes (checked every second)
+    healthSample();
+    if (g_aliveLog) writeAlive();
+    // The frame counters of the line are those of the last second, also while the line is off.
     g_visu.frames = 0;
     g_visu.frameMaxUs = 0;
 }
@@ -1135,6 +1166,13 @@ void redrawAll() {
 }
 
 void noteActivity() { resetIdle(); }
+
+void setAliveLog(bool on) { g_aliveLog = on; }
+
+void writeHealth() {
+    health::Summary s;
+    if (g_health.flush(timeNowUs(), platform::freeHeap(), s)) logHealth(s);
+}
 
 void setDebugRoom(pet::Room room) {
     g_debugRoomSet = true;
@@ -1187,6 +1225,7 @@ void boot() {
     sched::Options opt;
     opt.name = "alive";
     opt.wakes = false;
+    g_health.start(timeNowUs());
     g_sched.every(1000, &aliveTick, nullptr, opt);
 
     buttons::init();

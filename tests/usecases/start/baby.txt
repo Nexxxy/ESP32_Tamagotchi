@@ -1,0 +1,7 @@
+# Start "baby": a hatched kitten in Home, the game clock stands (game minute 3).
+press M
+expect log ^game: life start species=cat seed=1
+cmd time speed 0
+cmd time warp 4
+expect log ^game: pet=CAT_BABY_NORMAL within 10s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_NORMAL .*current_room=home shown_room=home in_transit=0 within 10s

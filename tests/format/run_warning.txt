@@ -1,0 +1,4 @@
+# The console cuts a line of more than 95 characters and warns: a warning in the log fails the usecase.
+usecase a warning in the log fails
+covers x
+cmd_err this_line_is_longer_than_the_console_takes_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx

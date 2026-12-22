@@ -158,8 +158,8 @@ Weitere Regeln des Kind-Modells:
 
 Die `Transport`-Schnittstelle ist so geschnitten, dass daneben eine serielle
 Schnittstelle (Gerät) dieselben Zeilen tragen kann; das Test-Kind spricht heute
-nur mit dem Simulator. Das Gerät vergleicht `tools/ps/test-poc3.ps1` mit
-`pflege_sim --console` ([[howto_build_flash_spielablauf]]).
+nur mit dem Simulator. Das Gerät wird mit dem PC-Simulator der Firmware verglichen: Die
+`state`-Punkte der Usecases müssen am Board bitgleich herauskommen ([[spec_test#Vergleich der state-Punkte]]).
 
 ### Spekulativer Lockstep
 

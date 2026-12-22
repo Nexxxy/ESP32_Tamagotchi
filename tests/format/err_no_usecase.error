@@ -1,0 +1,1 @@
+err_no_usecase.txt:2: a usecase file starts with "usecase <title>": expect log boot: ready

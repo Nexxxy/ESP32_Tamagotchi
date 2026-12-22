@@ -1,0 +1,136 @@
+usecase Grad Leicht: verstecktes Menü am Eulen-Ei, keine Betreuung, das Licht wirkt nicht
+covers konzept_spiel_bedienung#Schwierigkeitsgrad
+covers konzept_spiel_bedienung#Aktionsmenü
+covers konzept_spiel_tag#Schlaf auf Leicht
+
+step Am Katzen-Ei bleibt das Menü versteckt
+hold L+R 5.2s
+expect log ^ui: L\+R 5s ignored in EGG_CAT
+expect nolog -> DIFF_
+
+step Am Eulen-Ei öffnet es auf Normal; alle Einträge im Ring, Zurück ändert nichts
+press L
+expect log ^ui: L -> EGG_OWL
+hold L+R 5.2s
+expect log ^ui: L\+R 5s -> DIFF_NORMAL
+press L
+expect log ^ui: L -> DIFF_EASY
+press L
+expect log ^ui: L -> DIFF_BACK
+press R
+expect log ^ui: R -> DIFF_EASY
+press R
+expect log ^ui: R -> DIFF_NORMAL
+press R
+expect log ^ui: R -> DIFF_HARD
+press R
+expect log ^ui: R -> DIFF_ULTRA
+press R
+expect log ^ui: R -> DIFF_BACK
+press M
+expect log ^ui: M -> EGG_OWL
+expect nolog ^ui: difficulty
+
+step Leicht wählen, dann die Eule nehmen
+hold L+R 5.2s
+press L
+press M
+expect log ^ui: difficulty easy
+expect log ^game: level=4 chosen
+press M
+expect log ^game: life start species=owl
+cmd time speed 0
+cmd get schwierigkeit
+expect log ^> ok schwierigkeit=leicht
+cmd time warp 4
+expect log ^game: pet=OWL_BABY_NORMAL within 10s
+
+step Das Aktionsmenü hat sechs Einträge, ohne Betreuung
+press M
+expect log ^ui: M -> MENU_PLAY
+press R
+press R
+press R
+press R
+expect log ^ui: R -> MENU_MEDICINE
+press R
+expect log ^ui: R -> MENU_BACK
+press M
+expect log ^ui: M -> ROOM
+cmd_err act abgabe
+expect log ^> err act: abgabe: keine Betreuung auf Leicht
+state hatched
+
+step Abends bei brennender Lampe schläft das Tier trotzdem ein
+cmd set satt 100
+cmd set spass 100
+cmd set hyg 100
+cmd set fit 100
+cmd time warp 500
+expect log ^game: pet=OWL_BABY_SLEEPING
+expect nolog ^game: lamp=off
+cmd get licht
+expect log ^> ok licht=1
+state asleep_with_light
+
+step Der Grad bleibt für das Leben, auch über einen Neustart
+cmd save now
+restart
+expect log ^game: level=4 \(stored\)
+expect log ^game: load ok .*species=owl level=4
+cmd time speed 0
+
+# The entry "Betreuung" follows the grade of the running life, not the grade chosen in the menu (L twice from "Spielen": Daycare with
+# seven entries, Medicine with six), also for lives started by the console.
+step Ein Konsolen-Leben auf Normal hat die Betreuung, obwohl Leicht gewählt ist
+cmd start seed=1 stufe=normal uhr=10:00
+press M
+press L
+press L
+expect log ^ui: L -> MENU_DAYCARE
+press R
+press M
+
+step Auch wenn vorher gar kein Leben lief
+hold L+R 6.2s
+hold M 6.2s
+expect log ^ui: reset done
+cmd start seed=1 stufe=normal uhr=10:00
+press M
+press L
+press L
+expect log ^ui: L -> MENU_DAYCARE
+press R
+press M
+
+step Umgekehrt: Normal gewählt, das Konsolen-Leben auf Leicht hat keine Betreuung
+hold L+R 6.2s
+hold M 6.2s
+expect log ^ui: reset done
+press L
+hold L+R 5.2s
+press R
+expect log ^ui: R -> DIFF_NORMAL
+press M
+expect log ^ui: difficulty normal
+cmd start seed=1 stufe=leicht uhr=10:00
+press M
+press L
+press L
+expect log ^ui: L -> MENU_MEDICINE
+press R
+press M
+
+step Und bei laufendem Leben: erst Normal, dann wieder Leicht
+cmd start seed=1 stufe=normal uhr=11:00
+press M
+press L
+press L
+expect log ^ui: L -> MENU_DAYCARE
+press R
+press M
+cmd start seed=1 stufe=leicht uhr=12:00
+press M
+press L
+press L
+expect log ^ui: L -> MENU_MEDICINE

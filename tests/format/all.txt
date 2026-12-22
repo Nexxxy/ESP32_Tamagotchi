@@ -1,0 +1,42 @@
+# Format check, read by tamasim (--check) and by the runner of the device: every instruction and the edge cases. The expected
+# canonical form is all.expected. This file is never run.
+  # an indented comment
+usecase Alle Anweisungen # the title ends before the comment
+covers konzept_spiel_bedienung#Ablehnungen
+covers konzept_spiel_bedienung#Reset
+only sil # a comment behind an instruction
+
+use fmt_start
+step Eingaben
+press l
+press M+L
+press r+L+m
+hold L+R 5.2s
+hold M 300ms
+hold R 2
+cmd time warp 4
+cmd >L+R 5s
+cmd_err act nonsense
+wait 0.5s
+wait 2
+step Prüfungen
+expect log ^game: life start
+expect log #evt \d+ aus
+expect log ^a b within 15s
+expect log satt= where satt <= 50
+expect log off= where off >= 59 within 3s
+expect log hp= where hp == 77.5 within 500ms
+expect log not done within 10000 ms
+expect log walks for the door
+expect log ^x	y
+expect nolog > err
+expect nolog ^power: sleep for 25s
+expect nolog waits for the next sync
+expect count 2 ^boot: ready
+expect count 0 not reported done
+allow log ^command: line too long
+state after_1-x
+restart
+restart after 500ms
+restart after 90
+shot a.bmp

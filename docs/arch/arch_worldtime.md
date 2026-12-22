@@ -207,6 +207,6 @@ Log-Zeilen der Verdrahtung (NexLogMonitor):
 `ntp=` in der Abgleich-Zeile zeigt `not_tried` (kein NTP nötig), `no_network` (keine
 Verbindung zustande gekommen oder WLAN aus) oder das Ergebnis der NTP-Anfrage (`ok`,
 `timeout`, `error`). `rtc_written=yes` steht in der Abgleich-Zeile, wenn ein ungültiger
-RTC aus NTP gestellt wurde. Die Sekundenzeile `alive` trägt `utc=…`, `local=…` und `tq=<quality>`
+RTC aus NTP gestellt wurde. Die Sekundenzeile `alive` (an nach `alive on`) trägt `utc=…`, `local=…` und `tq=<quality>`
 ([[arch_firmware_log]]); `-` heißt: keine `world_time`. Die Konsolenbefehle `time`
 und `time ntp` stehen in [[spec_worldtime#Konsolenbefehle]].

@@ -25,7 +25,7 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `command: …` | Befehle der Firmware (Tasten, `reboot`, `panic`, `wake`; [[arch_firmware_konsole]]) |
 | `> ok …`, `> err …`, `#evt <min> <name> …` | die Antwortzeilen und Ereignisse der Spiel-Konsole, je eine Info-Zeile mit dem Wortlaut des Protokolls (`PROTOCOL.md`) |
 | `buttons: L=GPIO35 M=GPIO34 R=GPIO39 (poll 10 ms, pressed = LOW)` | einmal beim Start |
-| `game: PoC 3 started, screen=<screen> idle=<n> s speed=<f> start=<hh:mm\|local> seed=<n\|hw>` | einmal beim Start des Spielablaufs, mit Ruhezeit, Faktor und den Konstanten für Startuhrzeit und Seed; der Wortlaut „PoC 3“ ist fest (Boot-Zeile, auf die Skripte und Tests warten) und nennt nicht den Stand des Spielablaufs |
+| `game: started, screen=<screen> idle=<n> s speed=<f> start=<hh:mm\|local> seed=<n\|hw>` | einmal beim Start des Spielablaufs, mit Ruhezeit, Faktor und den Konstanten für Startuhrzeit und Seed |
 | `game: display not ready, visualization not started` (warn) | Display nicht bereit; der Spielablauf läuft ohne Anzeige |
 | `game: life start species=<cat\|dog\|owl> seed=<n> clock=<hh:mm> speed=<f>` (mit ` by=console` bei `start`/`reset`) | ein Leben beginnt |
 | `game: level=<n> (stored\|default)`, `game: level=<n> chosen` | beim Start gelesener bzw. im Grad-Ring gewählter Grad (0 Normal, 1 Schwer, 2 Ultra, 4 Leicht); Warnungen bei ungültigem oder nicht geschriebenem Wert |
@@ -59,6 +59,8 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `ui: <L\|M\|R\|L+R> ignored (door walk)` (debug) | ein Druck im Weg durch die Tür: zählt als Blick, erreicht die Maschine nicht |
 | `game: act=<aktion> done woke=<0\|1> -> <PET_…>` | eine Aktion mit den Tasten hat gewirkt; der Zustand ist das Bild, das folgt (Ergebnis-Bild oder was der Kern zeigt) |
 | `game: act=<aktion> refused=<grund> symbol=<symbol>[ woke=1]` | eine Aktion wurde abgelehnt, mit Grund und Symbol (`none`: nur Kopfschütteln oder kein Bild); `woke=1`: sie hat ein schlafendes Tier geweckt (auch eine abgelehnte Fütterung; die abgelehnte Reinigung weckt nicht und zeigt bei schlafendem Tier nichts, `symbol=none`). Aktionen: `look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake`; Gründe und Symbole: Kopfkommentar in `src/gameplay.h` |
+| `game: symbol=<symbol>` (debug) | das gezeigte Symbol einer Ablehnung hat gewechselt, ab der Ankunft des Tieres; `symbol=none`, wenn es geht |
+| `game: level erased (<Grund>)`, `game: level erase failed (<Grund>)` (warn) | der gespeicherte Grad wurde gelöscht (`save erase all`) |
 | `game: look` (debug) | ein Tastendruck hat als Blick gezählt (eine Zeile je Druck, nur auf Debug-Ebene) |
 | `ui: result -> RESULT`, `ui: result end -> ROOM` | das Ergebnis einer Aktion beginnt (Hinweg) bzw. ist vorbei (Heimweg) |
 | `ui: L+R 5s -> DIFF_<grad>` | der Grad-Ring öffnet (am Eulen-Ei) |
@@ -71,8 +73,12 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `power: sleep (idle <n> s)` | das Display geht aus, das Gerät schläft |
 | `power: wake after <s> s (button\|uart\|timer\|other)` | Wecken, mit der geschlafenen Zeit seit dem Einschlafen und der Ursache |
 | `power: … failed: <Fehler>`, `power: light sleep did not start: …` (warn) | ein IDF-Aufruf der Weckquellen bzw. der Schlaf selbst ist gescheitert |
-| `alive #<n> visu=off screen=<screen> pet=<ID\|-> [<Spielwerte>] heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality> daycare=<0\|1>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen) |
-| `alive #<n> screen=<screen> pet=<ID\|-> [<Spielwerte>] shown_room=<name> in_transit=<0\|1> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality> daycare=<0\|1>` | jede Sekunde, solange die Anzeige läuft |
+| `health: span=<s> s awake=<s> s frames=<n> max_frame_us=<µs> min_heap=<Byte> screen=<screen>` | je Minute wacher Zeit und auf den Befehl `health`, immer an: gesendete Bilder, längster Bildtakt und kleinster freier Heap der Sekunden-Proben (im Simulator 0) seit der letzten Zeile; `span` enthält die geschlafene Zeit, `awake` nicht |
+| `alive #<n> visu=off screen=<screen> pet=<ID\|-> [<Spielwerte>] heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality> daycare=<0\|1>` | jede Sekunde, solange die Anzeige nicht läuft (Display ausgefallen); nur wenn die Zeile an ist |
+| `alive #<n> screen=<screen> pet=<ID\|-> [<Spielwerte>] shown_room=<name> in_transit=<0\|1> frames=<n> max_frame_us=<µs> heap=<frei> utc=<UTC> local=<Ortszeit> tq=<quality> daycare=<0\|1>` | jede Sekunde, solange die Anzeige läuft; nur wenn die Zeile an ist |
+
+Die Zeile `alive` ist nach dem Boot aus (`APP_ALIVE_LOG`, `h/app_config.h`); der Befehl
+`alive on|off` schaltet sie bis zum Neustart ([[arch_firmware_konsole]]).
 
 `<Spielwerte>` stehen nur, solange ein Leben läuft: `min=<Spielminute> clock=<hh:mm>
 speed=<Faktor> hp=<n> satt=<n> fit=<n> spass=<n> hyg=<n> poo=<n> current_room=<name>`.

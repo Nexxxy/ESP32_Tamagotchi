@@ -1,0 +1,3 @@
+# a script without "usecase" (the former plain script) does not parse
+expect log boot: ready
+press M

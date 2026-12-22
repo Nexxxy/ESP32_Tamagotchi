@@ -1,4 +1,4 @@
-// Screen state machine of the UI (namespace ui), PoC 6: egg selection, difficulty ring, room, reset question, status view, action
+// Screen state machine of the UI (namespace ui): egg selection, difficulty ring, room, reset question, status view, action
 // menu, food menu, day care question, day care scene (lock code), result picture and display off. Platform neutral (no Arduino/IDF,
 // no heap, no exceptions); tested on the PC in //tools/fw:test.
 //

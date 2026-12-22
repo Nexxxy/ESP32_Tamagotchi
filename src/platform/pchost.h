@@ -80,6 +80,9 @@ void deliverLine(const char* line);
 // Color codes of the logger on stdout: on if stdout is a console that understands them (set by initOutput()).
 void initOutput();
 bool colorOutput();
+// Makes the logger write its color codes also to a stdout that is no console: the simulator reads the level of a line from them
+// (tools/pcsim/capture.h).
+void forceColorOutput();
 
 // ---- reset, restart, files ----
 

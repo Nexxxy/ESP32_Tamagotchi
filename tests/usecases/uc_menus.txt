@@ -1,0 +1,79 @@
+usecase Menüs: Aktionsmenü und Futter-Menü als Ringe, „Zurück“ und die Status-Ansicht
+covers konzept_spiel_bedienung#Aktionsmenü
+covers konzept_spiel_bedienung#Futter-Menü
+covers konzept_spiel_bedienung#Zimmer
+
+use baby
+step Das Kind öffnet das Aktionsmenü und blättert einmal rundherum nach rechts
+press M
+expect log ^ui: M -> MENU_PLAY
+press R
+expect log ^ui: R -> MENU_FEED
+press R
+expect log ^ui: R -> MENU_CLEAN
+press R
+expect log ^ui: R -> MENU_BATH
+press R
+expect log ^ui: R -> MENU_MEDICINE
+press R
+expect log ^ui: R -> MENU_DAYCARE
+press R
+expect log ^ui: R -> MENU_BACK
+press R
+expect log ^ui: R -> MENU_PLAY
+
+step Nach links geht es auf der anderen Seite weiter
+press L
+expect log ^ui: L -> MENU_BACK
+press L
+expect log ^ui: L -> MENU_DAYCARE
+press R
+expect log ^ui: R -> MENU_BACK
+press R
+expect log ^ui: R -> MENU_PLAY
+
+step Das Futter-Menü steht gleich auf der Mahlzeit: Mahlzeit, Kuchen, Zurück im Ring
+press R
+press M
+expect log ^ui: M -> MENU_FOOD_MEAL
+press R
+expect log ^ui: R -> MENU_FOOD_CAKE
+press R
+expect log ^ui: R -> MENU_FOOD_BACK
+press R
+expect log ^ui: R -> MENU_FOOD_MEAL
+press L
+expect log ^ui: L -> MENU_FOOD_BACK
+
+step „Zurück“ führt auf „Füttern“, ohne dass gefüttert wurde
+press M
+expect log ^ui: M -> MENU_FEED
+expect nolog ^game: act=
+
+step „Zurück“ im Aktionsmenü schließt es
+press L
+press L
+expect log ^ui: L -> MENU_BACK
+press M
+expect log ^ui: M -> ROOM
+expect nolog ^game: act=
+
+step Status ansehen, jede Taste führt zurück
+press L
+expect log ^ui: L -> STATUS
+press R
+expect log ^ui: R -> ROOM
+expect nolog ^game: lamp=
+state after_menus
+
+step Im Ei zählt kein Druck als Blick
+cmd start seed=1 stufe=normal uhr=10:00
+expect log ^game: life start species=cat
+press L
+expect log ^ui: L -> STATUS
+press R
+expect log ^ui: R -> ROOM
+
+# Every press after the hatching is exactly one look (8 + 4 + 6 + 1 + 3 + 2 in the steps above, all of them in the menus or the status);
+# the press M that takes the egg in the start file and the two presses on the new egg are none.
+expect count 24 ^game: look

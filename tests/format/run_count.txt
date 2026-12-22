@@ -1,0 +1,5 @@
+usecase a wrong count over a restart fails
+covers x
+step Neustart
+restart
+expect count 1 ^boot: ready

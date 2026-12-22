@@ -1,4 +1,4 @@
-// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 6 screen machine (egg selection
+// Tests of the UI logic (src/core/ui): ring menu cursor and the screen machine (egg selection
 // ring, hidden difficulty ring on the owl egg, room with the lamp on R, status view, action menu ring (six entries on Easy), food menu,
 // day care question, day care scene with the lock code, result picture, display off and wake, the reset (L+R 6 s, then M 6 s), a life
 // started from outside, the day care mode reported from outside), checked against the state machine diagram
@@ -1077,7 +1077,7 @@ void uiCases() {
         check(r.m.screen() == Screen::Room && !r.m.inDaycare(), "a new life is not in day care");
     });
 
-    // ---- difficulty ring (PoC 6) ----
+    // ---- difficulty ring ----
 
     runCase("ui: difficulty ring opens only from the owl egg with Hold L+R, on the valid grade", [] {
         for (int egg = 0; egg < 3; ++egg) {
@@ -1206,7 +1206,7 @@ void uiCases() {
         check(r.m.menuItem() == ui::MenuItem::Back, "the seventh is Back");
     });
 
-    // ---- reset (PoC 6) ----
+    // ---- reset ----
 
     runCase("ui: reset question: only in the room with a pet; other screens ignore the hold", [] {
         {

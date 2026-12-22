@@ -1,0 +1,82 @@
+usecase Neues Leben: Ei wählen, schlüpfen, zum ersten Mal füttern, mit allen drei Arten
+covers konzept_spiel_bedienung#Start und Ei-Auswahl
+covers konzept_spiel_leben#Ei-Auswahl
+covers konzept_spiel_bedienung#Futter-Menü
+covers konzept_spiel_bedienung#Reset
+
+# Three lives from the egg selection; between them the reset with the buttons. The first life takes M on the egg that is shown.
+step Das Kind nimmt das Kätzchen-Ei
+press M
+expect log ^ui: M -> ROOM pet=CAT_EGG
+expect log ^game: life start species=cat
+cmd time speed 0
+
+step Das Kätzchen schlüpft
+cmd time warp 4
+expect log ^game: pet=CAT_BABY_NORMAL within 10s
+
+step Das Kind füttert die Mahlzeit, das Menü steht gleich darauf
+cmd set satt 50
+press M
+press R
+press M
+expect log ^ui: M -> MENU_FOOD_MEAL
+press M
+expect log ^game: act=feed done woke=0 -> PET_EATING
+expect log ^game: pet=CAT_BABY_EATING
+expect log ^game: arrived current_room=kitchen within 15s
+shot new_life_cat.bmp
+expect log ^ui: result end -> ROOM within 8s
+state cat_fed
+
+step Das Kind setzt zurück: L und R halten, dann M halten
+hold L+R 6.2s
+expect log ^ui: reset confirm
+hold M 6.2s
+expect log ^ui: M 6s -> EGG_CAT \(reset\)
+
+step Das Kind blättert nach rechts zum Hunde-Ei
+press R
+expect log ^ui: R -> EGG_DOG
+press M
+expect log ^game: life start species=dog
+cmd time warp 4
+expect log ^game: pet=DOG_BABY_NORMAL within 10s
+
+step Das Hundebaby bekommt seine Mahlzeit
+cmd set satt 50
+press M
+press R
+press M
+expect log ^ui: M -> MENU_FOOD_MEAL
+press M
+expect log ^game: pet=DOG_BABY_EATING
+expect log ^game: arrived current_room=kitchen within 15s
+shot new_life_dog.bmp
+expect log ^ui: result end -> ROOM within 8s
+state dog_fed
+
+step Noch ein Reset, dann blättert das Kind nach links zum Eulen-Ei
+hold L+R 6.2s
+expect log ^ui: reset confirm
+hold M 6.2s
+expect log ^ui: M 6s -> EGG_CAT \(reset\)
+press L
+expect log ^ui: L -> EGG_OWL
+press M
+expect log ^game: life start species=owl
+cmd time warp 4
+expect log ^game: pet=OWL_BABY_NORMAL within 10s
+
+step Die Eulenküken-Mahlzeit
+cmd set satt 50
+press M
+press R
+press M
+expect log ^ui: M -> MENU_FOOD_MEAL
+press M
+expect log ^game: pet=OWL_BABY_EATING
+expect log ^game: arrived current_room=kitchen within 15s
+shot new_life_owl.bmp
+expect log ^ui: result end -> ROOM within 8s
+state owl_fed

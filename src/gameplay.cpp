@@ -489,6 +489,7 @@ void refresh() {
     if (symbol != g_appliedSymbol) {
         g_appliedSymbol = symbol;
         changes |= kSymbol;
+        Log::debug << "game: symbol=" << symbolName(symbol) << Log::endd;
     }
 
     const pet::Room room = currentRoom();
@@ -779,6 +780,16 @@ bool eraseSave(const char* reason) {
         Log::info << "game: save erased (" << reason << ")" << Log::endd;
     } else {
         Log::warn << "game: save erase failed (" << reason << ")" << Log::endd;
+    }
+    return ok;
+}
+
+bool eraseStoredLevel(const char* reason) {
+    const bool ok = storage::erase(kStorageNs, kKeyLevel) == storage::Result::Ok;
+    if (ok) {
+        Log::info << "game: level erased (" << reason << ")" << Log::endd;
+    } else {
+        Log::warn << "game: level erase failed (" << reason << ")" << Log::endd;
     }
     return ok;
 }

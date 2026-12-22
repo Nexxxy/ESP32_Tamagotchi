@@ -1,0 +1,3 @@
+usecase a refused console command fails
+covers x
+cmd act nonsense

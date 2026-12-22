@@ -1,0 +1,8 @@
+usecase where compares the field of the line
+covers x
+press M
+cmd time speed 0
+cmd time warp 4
+cmd set satt 60
+expect log ^alive \S+ .*satt= where satt >= 59 within 3s
+expect log ^alive \S+ .*satt= where satt <= 10 within 3s

@@ -2,7 +2,7 @@
 // translator that turns them into the flat picture ID of visu. Platform neutral (no Arduino/IDF,
 // no heap, no exceptions); tested on the PC in //tools/fw:test.
 //
-// PoC 3: the pet has no values, no rules and no time. It only holds what the screen shows: the species
+// The pet of this model has no values, no rules and no time. It only holds what the screen shows: the species
 // the player picked and the stage and state that the game core (tama::game::Pet, src/core/game) maps to a
 // picture (pet/from_game.h, lookOf()). The app sets them with set() after every game minute; the screen
 // machine (src/core/ui) starts and resets the pet.

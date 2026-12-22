@@ -1,0 +1,57 @@
+usecase Wecken durch Pflege: Sauber machen und Kuchen wecken, ein abgelehntes Füttern weckt auch
+covers konzept_spiel_tag#Aktionen in der Nacht
+covers konzept_spiel_bedienung#Ablehnungen
+
+use baby
+step Ein Häufchen liegt, das müde Kätzchen schläft
+cmd set satt 40
+cmd act fuettern
+cmd time run 240 until haeufchen
+expect log ^game: poo=1
+cmd set satt 100
+cmd set fit 20
+cmd time run 20 until schlaf
+expect log ^game: pet=CAT_BABY_SLEEPING
+
+step Sauber machen wird ausgeführt und weckt
+press M
+press R
+press R
+press M
+expect log ^game: act=clean_all done woke=1
+expect log ^game: arrived current_room=utility within 15s
+expect log ^ui: result end -> ROOM within 8s
+state cleaned
+
+step Wieder eingeschlafen: auch der Kuchen weckt
+cmd set satt 50
+cmd set hp 100
+cmd set fit 20
+cmd time run 20 until schlaf
+expect log ^game: pet=CAT_BABY_SLEEPING
+press M
+press R
+press M
+press R
+press M
+expect log ^game: act=cake done woke=1 -> PET_EATING
+expect log ^game: arrived current_room=kitchen within 15s
+expect log ^ui: result end -> ROOM within 8s
+state cake
+
+step Satt und schlafend: Füttern weckt trotzdem, das Kätzchen schüttelt den Kopf
+cmd set satt 100
+cmd set fit 20
+cmd time run 20 until schlaf
+expect log ^game: pet=CAT_BABY_SLEEPING
+press M
+press R
+press M
+press M
+expect log ^game: act=feed refused=full symbol=full woke=1
+expect log ^game: arrived current_room=kitchen within 15s
+expect log ^game: symbol=full
+expect log ^ui: result end -> ROOM within 5s
+cmd get modus
+expect log ^> ok modus=0$
+state refused_awake

@@ -242,6 +242,7 @@ void initOutput() {
 }
 
 bool colorOutput() { return g_color; }
+void forceColorOutput() { g_color = true; }
 
 // ---- reset, restart, files ----
 

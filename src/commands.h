@@ -17,6 +17,12 @@
 //                 ("> ok room=<name|auto> current_room=<room> shown=<room> in_transit=<0|1>")
 //   save now|erase  the save data of the game (src/gameplay.h): write the running life now, or delete the stored one (the life goes on,
 //                 the next boot starts at the egg selection); reply "> ok save now" / "> ok save erase"
+//   save erase all  like "save erase", and deletes the stored grade (the difficulty chosen last, key "level"), so the next start logs
+//                 "game: level=0 (default)" and "game: load none"; the running program keeps its grade. Reply "> ok save erase all"
+//   health        writes the line "health: ..." of the running window at once and starts a new window (src/app.cpp). Reply "> ok health"
+//   alive on|off  writes the line "alive #n ..." once a second or not, until the restart (after the boot: APP_ALIVE_LOG, h/app_config.h).
+//                 Reply "> ok alive on" / "> ok alive off"; else "> err alive: Aufruf alive on | off". The line "health: ..." once a
+//                 minute is not affected (src/app.cpp)
 //   reboot        esp_restart() (software reset), for the proof of concept: does the system time survive? Saves the game first
 //                 ("game: save reboot"), so the time since the last save point is not counted as off time
 //   panic         deliberate abort() (panic reset), same purpose

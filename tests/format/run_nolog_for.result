@@ -1,0 +1,3 @@
+exit 1
+contains a log line matches that must not: power: sleep
+contains run_nolog_for.txt\t5\t

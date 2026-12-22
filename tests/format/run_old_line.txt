@@ -1,0 +1,8 @@
+usecase a line before the last input does not count
+covers x
+step Ei wählen
+press M
+expect log ^game: life start
+step Die Zeile ist vor der letzten Eingabe
+cmd time speed 0
+expect log ^game: life start

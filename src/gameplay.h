@@ -1,4 +1,4 @@
-// The game on the device (namespace gameplay), PoC 5: owns the game core behind the serial console
+// The game on the device (namespace gameplay): owns the game core behind the serial console
 // (tama::console::Console), the game clock (gametime::GameClock), the one-shot overlays (hatching, evolution and the result
 // pictures of the buttons' actions) and what the screen needs from the core (picture of the pet, lamp, heaps, status values,
 // the symbol of a refusal, time of day for the window).
@@ -51,6 +51,7 @@
 // Log lines (formats in src/gameplay.cpp): "game: life start ...","game: pet=<picture> (<state>) min=.. clock=..",
 // "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", "game: current_room=<room>" when current_room changes,
 // "game: arrived current_room=<room>" when the pet has arrived (rooms: playroom kitchen home utility bathroom sickroom),
+//   game: symbol=full                                 (debug) the shown symbol of a refusal changed, from the arrival on; none when it goes
 //   game: daycare=in by=buttons                       the pet went into day care / came back (by=buttons|console|max)
 //   game: daycare info=wrong_code return_in=09:12     the remaining time box starts (info=wrong_code|too_short; time to the return, hh:mm)
 // and one line per action of the buttons:
@@ -125,7 +126,7 @@ void startLife();
 // life. The save data are erased ("game: save erased (reset)"); the chosen level (below) stays.
 void stopLife();
 
-// ---- difficulty (PoC 6) ----
+// ---- difficulty ----
 //
 // The level that every life started with the buttons gets (startLife() makes the console use it): the one chosen last in the hidden difficulty
 // ring (ui::DifficultyMenu), in the storage (namespace "game", key "level", one byte, game::validLevel) so that it survives the reset and the
@@ -139,7 +140,7 @@ bool setChosenLevel(int level);
 // The level of the running life, without a life the chosen one (for the small symbol of the screens).
 int level();
 
-// ---- save data (PoC 6) ----
+// ---- save data ----
 //
 // The running life is kept in the storage (src/hal/storage.h, namespace "game", key "save": tama::console::SaveData with the time stamp
 // world_time UTC in seconds, 0 = unknown). Save points (log line "game: save <reason>" at debug level, a warning when it fails):
@@ -159,6 +160,9 @@ int level();
 bool save(const char* reason);
 // Deletes the save data from the storage (the running life goes on). False when the storage failed.
 bool eraseSave(const char* reason);
+// Deletes the stored grade (the key "level") from the storage, log line "game: level erased (<reason>)": the next start takes the default
+// ("game: level=0 (default)"). The chosen grade of the running program stays. False when the storage failed.
+bool eraseStoredLevel(const char* reason);
 
 enum class LoadStatus : uint8_t {
     None,      // no save data (or the storage does not work): the game starts at the egg selection

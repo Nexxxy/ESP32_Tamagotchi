@@ -13,8 +13,9 @@ namespace app {
 // Once from setup(): serial port, logger (boot marker), memory report, display (cleared to
 // black), time (src/timekeeping: first sync, then the timer "timesync" once a day), serial
 // commands (src/commands, timer "serial"), buttons (timer "buttons", polled every 10 ms),
-// timers: "alive" (one log line per second with screen, pet picture, the values of the game, frame counters, UTC/local
-// time and its quality), and right away PoC 3 of the game: the game core on the device (src/gameplay: the console
+// timers: "alive" (every second; one log line with screen, pet picture, the values of the game, frame counters, UTC/local
+// time and its quality, unless switched off with "alive off"; once a minute of awake time the line "health: ..."), and right away
+// the game: the game core on the device (src/gameplay: the console
 // tama::console::Console owns the life, gametime::GameClock turns real time x factor into game minutes; serial lines go
 // to the console first), the screens (screen machine src/core/ui on the pet model src/core/pet; shown through src/visu
 // with the timer "frame", skipped with a warning if the display failed): buttons L/R choose the egg, M takes it and
@@ -44,6 +45,14 @@ void redrawAll();
 
 // A serial line arrived: a person is active, the idle time starts anew (no effect while the display is off).
 void noteActivity();
+
+// Command "alive on|off": switches the writing of the line "alive" (once a second) until the restart; after the boot it is APP_ALIVE_LOG
+// (h/app_config.h). Everything else that happens once a second goes on.
+void setAliveLog(bool on);
+
+// Command "health": writes the line "health: ..." of the running window at once (same format, span and awake = the time so far) and starts a
+// new window.
+void writeHealth();
 
 // Debug (command "room"): shows the pet in this room instead of current_room of the game until clearDebugRoom() (a result of the game
 // waits for no walk then: its time starts at once). Shows the state again at once.

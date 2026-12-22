@@ -47,10 +47,7 @@ uint8_t poll() {
         if (g_debounce[i].pressed()) heldReal |= mask(static_cast<Button>(i));
         if (low || g_debounce[i].pressed()) anyDown = true;
     }
-    uint8_t pressed = g_single.update(heldReal, anyDown);  // a single press counts when the button is released
-    pressed |= g_virtual.takePresses();
-    g_virtualHeld = g_virtual.step();
-    return pressed;
+    return input::pollButtons(g_single, g_virtual, heldReal, anyDown, g_virtualHeld);  // a single press counts on release
 }
 
 uint8_t held() {

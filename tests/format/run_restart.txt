@@ -1,0 +1,14 @@
+usecase restart: lines are counted across it, states after "restart after" are not comparable
+covers x
+press M
+cmd time speed 0
+cmd time warp 4
+wait 3s
+state before
+cmd save now
+restart after 3600s
+expect log ^game: load ok off=(59|60) min
+cmd time speed 0
+state after
+expect count 2 ^boot: ready
+expect count 1 ^game: load none

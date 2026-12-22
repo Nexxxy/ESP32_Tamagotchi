@@ -1,49 +1,54 @@
-# Smoke test of the simulator (headless, virtual time):
+usecase Smoke-Test des Simulators: Ei-Auswahl, Zimmer, Konsole, Schlaf und Wecken, mit Screenshots
+covers konzept_spiel_bedienung#Start und Ei-Auswahl
+covers konzept_spiel_bedienung#Display aus
+
+# A small example of the usecase format with screenshots (tools/pcsim/script.h); test.ps1 runs it with the usecases of tests/usecases.
 #   bz run //tools/pcsim:tamasim '--' --headless --script tools/pcsim/scripts/smoke.txt [--out <folder for the screenshots>]
-# Boot, egg selection with the buttons, the room, the reset by L+R held, a console command, the display-off sleep and the wake.
-# Exit code 0 = every expect held.
+# Simulator only: on the board a virtual button cannot wake the sleeping device.
+only sil
 
-expect log boot: ready
-expect log game: PoC 3 started
-expect nolog failed|rejected|no timer left
-
+step Start in der Ei-Auswahl
 wait 1s
 shot start.ppm
 shot start.bmp
 
+step Ei wählen mit den Tasten
 press R
-expect log ui: R -> EGG_DOG within 1s
+expect log ^ui: R -> EGG_DOG
 press L
-expect log ui: L -> EGG_CAT within 1s
+expect log ^ui: L -> EGG_CAT
 press M
-expect log ui: M -> ROOM pet= within 1s
+expect log ^ui: M -> ROOM pet=
 wait 1s
 shot room.ppm
 shot room.bmp
 
-# L+R held (a grip with two keys gives no single press (F10), so neither L nor R shows the status view; the reset itself only works
-# at the end of the pet, so it is ignored here). The debounced hold must reach 5 s, so a little more than 5 s of key-down time.
+# A grip with two keys gives no single press (F10), so neither L nor R shows the status view; the difficulty ring opens only from the egg
+# selection and the reset needs 6 s, so the hold is ignored here. The debounced hold must reach 5 s, so a little more key-down time.
+step L und R gehalten
 hold L+R 5.2s
-expect log ui: L\+R 5s ignored in ROOM within 1s
-expect nolog ui: [LR] -> STATUS
+expect log ^ui: L\+R 5s ignored in ROOM
+expect nolog ^ui: [LR] -> STATUS
 
-# a console line goes through the same command handling as the serial port
+step Eine Konsolenzeile geht denselben Weg wie die serielle Schnittstelle
 cmd help
-expect log time speed \[n\] within 1s
+expect log time speed \[n\]
 cmd >L
-expect log command: press L within 1s
-expect log ui: L -> STATUS within 1s
+expect log ^command: press L
+expect log ^ui: L -> STATUS
 wait 1s
 shot status.bmp
 press R
-expect log ui: R -> ROOM within 1s
+expect log ^ui: R -> ROOM
 
 # idle time (APP_IDLE_TIMEOUT_S = 20 s): display off and light sleep, a press wakes
+step Display aus und mit einer Taste wecken
 wait 21s
-expect log power: sleep
+expect log ^power: sleep
 shot sleep.bmp
 press M
-expect log power: wake after .* \(button\) within 1s
+expect log ^power: wake after .* \(button\)
 wait 1s
 shot wake.bmp
-expect nolog failed|rejected|no timer left
+
+expect count 0 failed|rejected|no timer left

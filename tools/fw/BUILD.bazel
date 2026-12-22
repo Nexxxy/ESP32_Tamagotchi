@@ -13,13 +13,14 @@ load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
 # clock), button debouncer, hold detector and virtual buttons (test_input.cpp), WorldTime lib core
 # (test_worldtime.cpp, fake sources), command line reader (test_cmdline.cpp), picture ID and pet
 # model (test_pet.cpp), mapping of the game core to the picture state (test_lookof.cpp), game clock
-# (test_gametime.cpp) and UI ring menu and the table-driven screen machine (test_ui.cpp).
+# (test_gametime.cpp), UI ring menu and the table-driven screen machine (test_ui.cpp) and the minute summary (test_health.cpp).
 host_cc_binary(
     name = "test",
     srcs = [
         "test.cpp",
         "test_cmdline.cpp",
         "test_gametime.cpp",
+        "test_health.cpp",
         "test_input.cpp",
         "test_lookof.cpp",
         "test_panel.cpp",
@@ -37,6 +38,7 @@ host_cc_binary(
         "//src/core/console",
         "//src/core/game",
         "//src/core/gametime",
+        "//src/core/health",
         "//src/core/input",
         "//src/core/pet",
         "//src/core/pet:from_game",

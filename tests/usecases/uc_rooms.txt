@@ -1,0 +1,145 @@
+usecase Zimmer: das Tier läuft zwischen allen sechs Zimmern, auch unterbrochen und nachts
+covers konzept_spiel_bedienung#Zimmer
+covers konzept_spiel_bedienung#Ergebnis und Ausgang
+
+# The console command "room <name>" (debug) overrides current_room of the game until "room auto", so no care actions are needed to send
+# the pet around. The reply of "room" shows the state at that moment (room=<set> current_room=<game> shown=<drawn> in_transit=<0|1>): right
+# after the command the pet is still in the old room and on its way. The arrival shows in the "alive" line (shown_room, in_transit=0); a
+# walk has no fixed length (a few seconds): "within 15s".
+
+step Um 17:30 schlüpft ein Kätzchen und steht daheim
+cmd time speed 0
+cmd start seed=1 stufe=normal uhr=17:30
+expect log ^game: life start species=cat seed=1 clock=17:30 speed=0 by=console
+cmd time warp 4
+expect log ^game: pet=CAT_EGG_HATCH \(PET_EGG_HATCH\) min=3
+expect log ^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 within 10s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_NORMAL .*current_room=home shown_room=home in_transit=0 within 10s
+cmd room
+expect log ok room=auto current_room=home shown=home in_transit=0
+expect nolog ^game: current_room=
+cmd_err room cellar
+expect log err room: Aufruf room
+cmd_err room home now
+expect log err room: Aufruf room
+
+step Spielzimmer und Küche (links von daheim) und zurück
+cmd room playroom
+expect log ok room=playroom current_room=home shown=home in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=playroom in_transit=0 within 15s
+shot rooms_playroom.bmp
+cmd room home
+expect log ok room=home current_room=home shown=playroom in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+cmd room kitchen
+expect log ok room=kitchen current_room=home shown=home in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=kitchen in_transit=0 within 15s
+shot rooms_kitchen.bmp
+cmd room home
+expect log ok room=home current_room=home shown=kitchen in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+
+step Wirtschaftsraum, Bad und Krankenzimmer (rechts von daheim) und zurück
+cmd room utility
+expect log ok room=utility current_room=home shown=home in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=utility in_transit=0 within 15s
+shot rooms_utility.bmp
+cmd room home
+expect log ok room=home current_room=home shown=utility in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+cmd room bathroom
+expect log ok room=bathroom current_room=home shown=home in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=bathroom in_transit=0 within 15s
+shot rooms_bathroom.bmp
+cmd room home
+expect log ok room=home current_room=home shown=bathroom in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+cmd room sickroom
+expect log ok room=sickroom current_room=home shown=home in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=sickroom in_transit=0 within 15s
+shot rooms_sickroom.bmp
+
+step Von Zimmer zu Zimmer: ganz nach links, ganz nach rechts, dann zum Nachbarn
+cmd room playroom
+expect log ok room=playroom current_room=home shown=sickroom in_transit=1
+expect log ^alive \S+ screen=ROOM .*shown_room=playroom in_transit=0 within 15s
+cmd room sickroom
+expect log ok room=sickroom current_room=home shown=playroom in_transit=1
+expect log ^alive \S+ screen=ROOM .*shown_room=sickroom in_transit=0 within 15s
+cmd room bathroom
+expect log ok room=bathroom current_room=home shown=sickroom in_transit=1
+expect log ^alive \S+ screen=ROOM .*shown_room=bathroom in_transit=0 within 15s
+cmd room utility
+expect log ok room=utility current_room=home shown=bathroom in_transit=1
+expect log ^alive \S+ screen=ROOM .*shown_room=utility in_transit=0 within 15s
+
+step Unterbrochener Weg: ein neues Ziel gilt nach der Ankunft, das letzte zählt
+cmd room kitchen
+expect log ok room=kitchen current_room=home shown=utility in_transit=1
+wait 1s
+cmd room sickroom
+expect log ok room=sickroom current_room=home shown=\w+ in_transit=1
+expect log ^alive \S+ screen=ROOM .*shown_room=sickroom in_transit=0 within 25s
+cmd room playroom
+wait 1s
+cmd room home
+expect log ^alive \S+ screen=ROOM .*shown_room=home in_transit=0 within 25s
+
+step Ein Ergebnis läuft im gesetzten Zimmer und beginnt sofort, „room auto“ schickt das Tier heim
+cmd room kitchen
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=kitchen in_transit=0 within 15s
+press M
+press M
+expect log ^game: act=play done woke=\d -> PET_HAPPY
+expect log ^game: current_room=playroom
+expect log ^game: arrived current_room=playroom
+expect log ^alive \S+ screen=RESULT pet=CAT_BABY_HAPPY .*current_room=playroom shown_room=kitchen in_transit=0
+shot rooms_result_in_set_room.bmp
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_NORMAL .*current_room=home shown_room=kitchen in_transit=0 within 10s
+cmd room auto
+expect log ok room=auto current_room=home shown=kitchen in_transit=1
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+
+step Abgelehnt, während das Tier heimläuft: es kehrt zum Zimmer der Aktion um
+cmd set satt 100
+cmd room sickroom
+expect log ^alive \S+ screen=ROOM .*shown_room=sickroom in_transit=0 within 15s
+# the walk home from the Sickroom takes long enough for the four presses (Feed is the second entry, M opens the food menu, M feeds)
+cmd room auto
+press M
+press R
+press M
+press M
+expect log ^game: act=feed refused=full symbol=full
+expect log ^alive \S+ screen=RESULT pet=CAT_BABY_REFUSE .*current_room=kitchen shown_room=\w+ in_transit=1
+expect log ^alive \S+ screen=RESULT pet=CAT_BABY_REFUSE .*current_room=kitchen shown_room=kitchen in_transit=0 within 15s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_NORMAL .*current_room=home shown_room=\w+ within 5s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_NORMAL .*current_room=home shown_room=home in_transit=0 within 15s
+
+step Nachts sind alle Zimmer abgedunkelt
+cmd time warp 30
+expect log ^game: window -> night within 3s
+cmd room playroom
+expect log ^alive \S+ screen=ROOM .*shown_room=playroom in_transit=0 within 15s
+shot rooms_night_playroom.bmp
+cmd room kitchen
+expect log ^alive \S+ screen=ROOM .*shown_room=kitchen in_transit=0 within 15s
+shot rooms_night_kitchen.bmp
+cmd room utility
+expect log ^alive \S+ screen=ROOM .*shown_room=utility in_transit=0 within 15s
+shot rooms_night_utility.bmp
+cmd room bathroom
+expect log ^alive \S+ screen=ROOM .*shown_room=bathroom in_transit=0 within 15s
+shot rooms_night_bathroom.bmp
+cmd room sickroom
+expect log ^alive \S+ screen=ROOM .*shown_room=sickroom in_transit=0 within 15s
+shot rooms_night_sickroom.bmp
+cmd room home
+expect log ^alive \S+ screen=ROOM .*shown_room=home in_transit=0 within 15s
+shot rooms_night_home.bmp
+
+step Zurück zum Spiel
+cmd room auto
+expect log ok room=auto current_room=home shown=home in_transit=0
+
+expect count 0 failed|rejected|no timer left

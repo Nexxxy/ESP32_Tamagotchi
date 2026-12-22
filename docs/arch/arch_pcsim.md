@@ -23,7 +23,9 @@ Bild stimmen, nicht, ob die Hardware sich gleich verhält ([[#Was nicht nachgebi
 ```text
 tools/pcsim/main.cpp      Programm: Optionen, Hauptschleife, Konsole (stdin), Fenster oder Headless
 tools/pcsim/window.*      Fenster (Win32 GDI): Bild mit ganzzahligem Faktor und runden Ecken des Panels, Tasten
-tools/pcsim/script.*      Skript-Läufer (--script)
+tools/pcsim/script.*      Formatbeschreibung (Kopf von script.h) und Text-Helfer
+tools/pcsim/usecase*      Leser (usecase_parse.cpp) und Läufer (usecase_run.cpp) der Usecase-Dateien (--script)
+tools/pcsim/capture.*     fängt stdout ab, um das Level jeder Log-Zeile zu lesen
 tools/pcsim/shot.*        Screenshots (PPM, BMP)
 tools/pcsim/pixelcheck.cpp  Bildvergleich
 src/app.*, commands.*, timekeeping.*   unverändert die Firmware-Verdrahtung (//src:app_pc)
@@ -72,7 +74,7 @@ Dadurch binden `app.cpp`, `commands.cpp`, `gameplay.cpp` und `timekeeping.cpp` w
   Logger NexLogMonitor als `NexLogMonitor_host` **ohne Änderung**: Kern-Dateien und
   `LogOut_ESP32.cpp` werden mit `__ESP32__` übersetzt, nur die Arduino-freien Teile
   (kein `LogOut_ArduinoRS232`). `Serial` schreibt nach stdout und reicht jede Zeile
-  an `pchost::deliverLine` (für `expect` im Skript).
+  an `pchost::deliverLine` (für `expect` im Usecase).
 
 ## PC-Hardware-Schicht (`src/hal/pc`)
 
@@ -82,7 +84,7 @@ plattformneutral, [[arch_display]]), Ziel `//src/hal:hal_pc`:
 | Datei | Verhalten |
 |---|---|
 | `display_pc.*` | `display::Display` schreibt die RGB565-Streifen (Bytes vertauscht, wie am SPI) in einen Bildpuffer 280×240; wie der ST7789 behält er das Bild bei `sleep()` |
-| `buttons_pc.cpp` | die „Pins“ sind die Tasten des Fensters bzw. des Skripts; Entprellung, Einzeldruck beim Loslassen (`input::SinglePress`), virtuelle Tasten der Konsole und Verschlucken des weckenden Drucks sind derselbe Code wie am Gerät |
+| `buttons_pc.cpp` | die „Pins“ sind die Tasten des Fensters bzw. des Usecases; Entprellung, Einzeldruck beim Loslassen (`input::SinglePress`), virtuelle Tasten der Konsole und Verschlucken des weckenden Drucks sind derselbe Code wie am Gerät |
 | `power_pc.cpp` | `idle` und `lightSleep` sind Wartezeiten, in denen Fenster, Konsole und Zeit bedient werden; Weckgrund Taste, Konsole (`Uart`) oder Timer |
 | `system_pc.cpp` | NVS als Textdatei `_build/pcsim/nvs.txt` (Ordner mit `--state-dir`), Boot-Zähler darin; Reset-Grund POWERON beim ersten Start, SW nach `reboot` (der Simulator startet sich neu) |
 | `storage_pc.cpp` | Blobs (Spielstand, gewählter Grad) im Speicher; mit `--save <datei>` zusätzlich in dieser Textdatei (`namespace/key=<hex>`), ein neuer Start findet sie |
@@ -104,11 +106,15 @@ Die Weltzeit der simulierten RTC beginnt bei `--utc` oder der PC-Uhr; das Zimmer
 der Ortszeit Europe/Berlin wie am Gerät. Die Aus-Zeit eines Spielstands (`--save`) ist die Differenz
 zweier Weltzeiten; ein späteres `--utc` simuliert eine Pause.
 
-## Skripte und Screenshots
+## Usecases und Screenshots
 
-`--script` führt Tasten, Konsolenzeilen, Wartezeiten, Screenshots und Prüfungen
-(`expect log`, `expect nolog` auf die geloggten Zeilen) in simulierter Zeit aus;
-Exit-Code 0, wenn alle Prüfungen hielten. Format: [[howto_pcsim#Skripte]]. Screenshots
+`--script` führt eine Usecase-Datei in simulierter Zeit aus: Tasten, Konsolenzeilen,
+Wartezeiten, Screenshots und Prüfungen der geloggten Zeilen ([[spec_test]]); Exit-Code 0,
+wenn alle Prüfungen hielten, `--check` nur liest, `--report` schreibt das Ergebnis. Warnungen
+und Fehler erkennt der Läufer am Level der Zeile: Der Logger nennt es nur als Farbcode, deshalb
+läuft stdout durch `capture.*` und der Simulator erzwingt Farbcodes
+(`pchost::forceColorOutput`). Für `restart` startet das Programm sich selbst neu und übergibt
+dem nächsten Teil den Stand der Prüfung. Screenshots
 sind der rohe 280×240-Bildpuffer (PPM oder BMP, ohne Skalierung und ohne Eckenmaske).
 
 ### Bildvergleich

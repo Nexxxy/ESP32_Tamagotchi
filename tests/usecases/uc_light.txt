@@ -1,0 +1,29 @@
+usecase Licht: am Tag aus und an ohne Ergebnis-Bild, auch im Ei
+covers konzept_spiel_tag#Das Licht
+covers konzept_spiel_bedienung#Zimmer
+
+use egg
+step Das Kind schaltet im Ei das Licht aus und wieder an
+cmd time warp 1
+press R
+expect log ^game: lamp=off
+expect log ^game: act=light_toggle done woke=0 -> PET_EGG
+expect nolog ^ui: result -> RESULT for 2s
+press R
+expect log ^game: lamp=on
+expect nolog ^ui: result -> RESULT for 2s
+state egg_light
+
+step Das Kätzchen ist geschlüpft: mittags aus, es bleibt wach, dann wieder an
+cmd time warp 3
+expect log ^game: pet=CAT_BABY_NORMAL within 10s
+press R
+expect log ^game: lamp=off
+expect log ^game: act=light_toggle done woke=0 -> PET_NORMAL
+expect nolog ^ui: result -> RESULT for 2s
+cmd time warp 10
+expect nolog ^game: pet=CAT_BABY_SLEEPING for 1s
+press R
+expect log ^game: lamp=on
+expect nolog ^ui: result -> RESULT for 2s
+state day_light

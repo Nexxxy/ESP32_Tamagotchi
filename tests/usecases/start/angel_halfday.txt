@@ -1,0 +1,7 @@
+# Start "angel_halfday": twelve game hours of a well cared for pet (the care itself is stood in by console values).
+cmd set hp 100
+cmd set satt 100
+cmd set fit 100
+cmd set spass 100
+cmd set hyg 100
+cmd time warp 12h

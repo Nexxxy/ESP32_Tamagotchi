@@ -1,0 +1,5 @@
+usecase nolog fails within its time span (the display goes off after 20 s)
+covers x
+press M
+expect nolog ^power: sleep
+expect nolog ^power: sleep for 25s

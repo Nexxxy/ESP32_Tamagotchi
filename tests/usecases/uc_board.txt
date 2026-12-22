@@ -1,0 +1,51 @@
+usecase Board kurz: was der Simulator nicht prüfen kann, in einem Ablauf
+covers konzept_spiel_bedienung#Display aus
+covers konzept_spiel_tag#Wenn das Gerät aus ist
+
+# The development run on the board ("test.ps1 -Hil" runs only this usecase). Target: about one minute with start and clean-up, so keep it
+# short: no waiting that another step could use, and the sleep only once, at the end. Behaviour belongs into the other usecases.
+
+step Ei nehmen und schlüpfen
+press M
+expect log ^game: life start species=cat seed=1
+cmd time speed 0
+cmd time warp 4
+expect log ^game: pet=CAT_BABY_NORMAL within 10s
+
+step Füttern: das Tier läuft in die Küche, unterwegs und dort Bildzeit und Speicher prüfen
+cmd set satt 40
+press M
+press R
+press M
+press M
+expect log ^game: act=feed done
+expect log ^game: arrived current_room=kitchen within 15s
+state fed
+cmd health
+# LIMIT: longest frame step in us (same limit as uc_health)
+expect log ^health: .* where max_frame_us <= 149999
+# LIMIT: smallest free heap in bytes, at least 220000; the simulator has no heap figure and reports 0
+expect log ^health: .* min_heap=(0|2[2-9]\d{4}|[3-9]\d{5}|\d{7,}) screen=
+expect log ^ui: result end -> ROOM within 8s
+
+step Kurzes Halten von L und R: die Anzeige kommt und geht
+hold L+R 1.5s
+expect log ^ui: reset hold
+expect log ^ui: reset cancelled released
+
+step Strom weg: derselbe Stand aus dem Flash
+restart
+expect log ^game: load ok .*species=cat
+cmd time speed 0
+state restarted
+
+step Nach 20 Sekunden schläft das Gerät, eine Taste weckt es
+expect log ^ui: idle -> DISPLAY_OFF within 23s
+expect log ^power: sleep \(idle 20 s\)
+press M
+expect log ^power: wake after \S+ s \((button|uart)\)
+expect log ^ui: wake -> ROOM
+# the first frames after the wake; min_heap as above
+cmd health
+expect log ^health: .* where max_frame_us <= 149999
+expect log ^health: .* min_heap=(0|2[2-9]\d{4}|[3-9]\d{5}|\d{7,}) screen=

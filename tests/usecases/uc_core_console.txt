@@ -1,0 +1,81 @@
+usecase Kern-Konsole: ein ganzes Leben per Befehl rechnet auf Simulator und Gerät bitgleich
+covers konzept_spiel#Zeit und Rhythmus
+
+# A fixed list of console commands. The state points are compared bit for bit between the simulator and the board; every
+# command must be answered. "state" leaves the number format at "dez", so it is set again before the next exact answers.
+use egg
+step Ein neues Leben mit festem Seed, Schlupf
+cmd fmt exakt
+cmd start seed=1 stufe=normal uhr=10:00
+cmd time warp 40
+cmd get
+cmd time
+cmd time warp 3h
+cmd act spielen
+cmd get
+state after_play
+
+step Spielen, Füttern und Häufchen
+cmd fmt exakt
+cmd time warp 2h
+cmd act fuettern
+cmd time warp 30
+cmd get
+cmd time warp 2h
+cmd get
+state after_feeding
+
+step Baden, Nickerchen und Krankheit
+cmd fmt exakt
+cmd act baden
+cmd time warp 4h
+cmd get
+state after_bath
+
+step Nachtschlaf bei Licht aus, Wecken und Zeitlauf
+cmd fmt exakt
+cmd time warp 3h
+cmd act licht_aus
+cmd time warp 6h
+cmd get
+cmd time
+cmd act wecken
+cmd act licht_an
+cmd time run 20
+state after_night
+
+step Ohne Pflege bis zum Ende
+cmd fmt exakt
+cmd time warp 1d
+cmd get
+expect log ^> ok .*tot=1
+cmd_err act blick
+cmd_err time warp 1
+cmd_err get nope
+cmd fmt dez
+state end
+
+# Firmware commands. No state points from here on: with a running game time the minutes depend on real time.
+step Die Hilfe nennt am Ende die Befehle der Firmware
+cmd help
+expect log ^time speed \[n\]
+expect log ^>L >M >R
+expect log ^#end
+
+step Ein unbekannter Befehl wird abgelehnt, ohne den Text zu wiederholen
+cmd_err xyzzy geheim123
+expect log ^> err command: unbekannt \(15 Zeichen\)$
+expect nolog geheim123
+cmd_err time speed 1441
+expect log ^> err time: speed 0-1440
+cmd_err time speed schnell
+expect log ^> err time: speed 0-1440
+
+step Mit Faktor 60 läuft je Sekunde eine Spielminute
+cmd start seed=1 stufe=normal uhr=10:00
+cmd time speed 60
+wait 10s
+cmd get min
+expect log ^> ok min= where min >= 8
+expect log ^> ok min= where min <= 22
+cmd time speed 0

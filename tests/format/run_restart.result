@@ -1,0 +1,5 @@
+exit 0
+contains result\tok
+contains state\tbefore\t1\t> ok min=3
+contains state\tafter\t0\t> ok
+contains comparable\t0

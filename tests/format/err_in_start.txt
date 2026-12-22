@@ -1,0 +1,3 @@
+usecase error inside a start file
+covers x
+use bad_start

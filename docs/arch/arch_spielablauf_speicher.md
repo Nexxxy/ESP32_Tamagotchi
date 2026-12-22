@@ -43,7 +43,7 @@ nichts geschrieben.
 | `reboot` | vor dem Befehl `reboot` |
 
 Gelöscht wird der Spielstand beim Reset am Gerät, mit `save erase` und wenn er beim Laden
-verworfen wird; `level` bleibt.
+verworfen wird; `level` bleibt dabei, nur `save erase all` löscht auch den Grad.
 
 ## Boot mit Spielstand
 

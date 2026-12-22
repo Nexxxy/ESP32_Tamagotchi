@@ -46,7 +46,8 @@ Die App speist sie ein, gleich ob die Tasten, ein Konsolenbefehl `act abgabe`/`a
 Wechsel ausgelöst haben ([[arch_spielablauf#Futter-Menü und Betreuung]]).
 
 Ein **Druck** (`L`, `M`, `R`) zählt beim Loslassen der Taste, nicht beim Drücken
-([[#Halte-Erkenner]]); virtuelle Tasten sind ein sofortiger Druck.
+([[#Halte-Erkenner]]); ein virtueller Druck ohne Dauer zählt sofort, ein virtuelles Halten wie ein echtes
+([[#Virtuelle Tasten]]).
 
 **Bedingungen** der Zeilen, gegen das Tier zum Zeitpunkt des Ereignisses:
 *lebt* (es gibt ein Tier, nicht am Ende), *am Ende* (Geist oder Engel), *hat Tier*
@@ -211,8 +212,8 @@ Beim Greifen von L und R entstehen kein `L` und kein `R`. `HoldLR` hat im Zimmer
 
 Die serielle Konsole drückt und hält Tasten über denselben Weg wie die echten
 (`buttons::injectPress`/`injectHold`, [[arch_firmware#Tasten]]); die Screen-Maschine
-und der Halte-Erkenner sehen keinen Unterschied; ein virtueller Druck zählt sofort (es gibt
-kein Loslassen). Die Befehle haben die Schreibweise der
+und der Halte-Erkenner sehen keinen Unterschied; ein virtueller Druck ohne Dauer zählt sofort
+(es gibt kein Loslassen). Die Befehle haben die Schreibweise der
 Auslöser im [[spec_tasten_diagramm|Tasten-Diagramm]] mit einem führenden `>`
 (Parser `input::parseButtonCommand`, `src/core/input/virtual_buttons.h`):
 
@@ -228,9 +229,11 @@ Auslöser im [[spec_tasten_diagramm|Tasten-Diagramm]] mit einem führenden `>`
 - **Schreibweise:** Tasten ohne Groß-/Kleinschreibung, Reihenfolge egal (`>R+L` ist `>L+R`);
   eine wiederholte oder unbekannte Taste ist ein Fehler. Kein Leerzeichen zwischen `>` und den
   Tasten; die Dauer ist das zweite Wort.
-- **Halten:** dauert genau `ceil(ms / Abfrageperiode)` Abfragen und erzeugt **keine** Drücke
-  (anders als das Greifen echter Tasten, [[#Halte-Erkenner]]). Ein neues Halten ersetzt ein
-  laufendes.
+- **Halten:** dauert genau `ceil(ms / Abfrageperiode)` Abfragen und gehört zum Griff wie eine
+  echte Taste: Das Halten **einer** Taste zählt beim Loslassen als ein Druck, das einer
+  Kombination oder mit einer zweiten (echten oder virtuellen) Taste nicht
+  ([[#Halte-Erkenner]]). Der weckende Griff zählt auch virtuell nicht (`swallowPress`). Ein
+  neues Halten ersetzt ein laufendes.
 - **Fehler:** ungültige Eingabe antwortet `> err button: Aufruf >L | >M | >R | >L+R 5s`.
 - **Konsolenbefehle `B_L`, `B_M`, `B_R`, `B_LR [ms]` und `btn <L|M|R|LR> [ms]`:** gleicher
   Weg; bis 500 ms ein Druck, länger ein Halten ([[arch_firmware_konsole]]).

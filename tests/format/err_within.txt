@@ -1,0 +1,3 @@
+usecase bad time
+covers x
+expect log ^boot within 5sec

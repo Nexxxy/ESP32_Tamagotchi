@@ -11,8 +11,9 @@
 // src/core/input/hold.h).
 //
 // Virtual buttons: the serial console (src/commands.cpp, ">R", ">L+R 5s") injects presses and holds with
-// injectPress()/injectHold(). poll() ORs them into its result and held() into the hold state, so the app
-// sees them like the real buttons (src/core/input/virtual_buttons.h); a virtual press counts at once (no release).
+// injectPress()/injectHold(). poll() joins them with the real ones and held() ORs them into the hold state, so the app
+// sees them like the real buttons (src/core/input/virtual_buttons.h): a virtual press counts at once, a virtual hold of
+// one button counts as a press when it ends.
 //
 // Light sleep (src/hal/power): the three pins wake the device while it sleeps (GPIO wakeup, LOW level); the timer
 // "buttons" does not wake the device (its polls pile up and run once after the wake). swallowPress() keeps the waking press from counting as a button,
@@ -35,8 +36,8 @@ constexpr uint8_t mask(Button b) { return static_cast<uint8_t>(1u << static_cast
 void init();
 
 // Samples all buttons once. Returns a bit mask (mask(Button)) of the single presses counted since the last call: real
-// buttons released now after a grip of that one button (any length), and presses injected by injectPress(). Call every
-// kPollMs.
+// buttons released now after a grip of that one button (any length; a virtual hold counts like a real grip), and presses
+// injected by injectPress(). Call every kPollMs.
 uint8_t poll();
 
 // Debounced hold state of all buttons as a bit mask (mask(Button)): a bit is set while the button is
@@ -44,13 +45,14 @@ uint8_t poll();
 uint8_t held();
 
 // The press that woke the device from light sleep must only wake it. After a wake by a button, call this: poll()
-// then reports no real press (virtual presses still count) until all real buttons are up again, so neither the press
-// that is still down (and not yet debounced) nor its release counts. If no button is down at the next poll() it has no effect.
+// then reports no press of the grip going on (virtual presses still count) until all buttons are up again, so neither the press
+// that is still down (and not yet debounced) nor its release counts; a virtual hold in progress is dropped the same way.
+// If no button is down at the next poll() it has no effect.
 void swallowPress();
 
 // Virtual buttons (serial console). injectPress(): the buttons in the mask count as pressed in the next poll().
-// injectHold(): the buttons in the mask count as held for ms (ceil(ms / kPollMs) polls); a virtual hold gives no
-// press events. Call from the scheduler task only (the same one that calls poll()).
+// injectHold(): the buttons in the mask count as held for ms (ceil(ms / kPollMs) polls); the end of a hold of one button
+// counts as its press. Call from the scheduler task only (the same one that calls poll()).
 void injectPress(uint8_t buttonMask);
 void injectHold(uint8_t buttonMask, uint32_t ms);
 

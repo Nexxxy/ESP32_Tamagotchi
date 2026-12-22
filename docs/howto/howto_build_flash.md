@@ -49,7 +49,8 @@ Braucht den MSYS2-GCC ([[howto_setup]]), aber kein Board.
    Screen-Maschine ([[spec_state_machine]]).
 
 Die Tests gehören nicht zum Test-Kommando `.\bz.ps1 build //...`; das baut sie nur mit.
-Den Simulator prüft `bz run //tools/sim:test` ([[howto_pflege_sim]]).
+Den Simulator prüft `bz run //tools/sim:test` ([[howto_pflege_sim]]). Beides zusammen mit den
+Usecases läuft über `.\tools\ps\test.ps1` ([[howto_test]]).
 
 ### Images prüfen
 
@@ -96,8 +97,8 @@ Monitor zu Ende.
    debugMonitor sind das die Live-Zeilen des Projekts (der Port bleibt beim
    debugMonitor, `--port` und `--baud` haben keine Wirkung); sonst die serielle
    Ausgabe über miniterm (115200 Baud, Port aus `ESP_PORT`, oder `'--' --port COM5`).
-2. Erwartet: einmal pro Sekunde eine Log-Zeile `alive #<Zähler> …`; beim Start
-   davor der Boot-Marker `#NEXLOG BOOT reason=… project=<id>`, der Speicherbericht,
+2. Erwartet: je Minute wacher Zeit eine Log-Zeile `health: …` (die Sekundenzeile
+   `alive #<Zähler> …` kommt nur nach dem Befehl `alive on`); beim Start der Boot-Marker `#NEXLOG BOOT reason=… project=<id>`, der Speicherbericht,
    die Zeilen des Displays und der Tasten (Aufbau der Zeilen:
    [[arch_firmware_log]]; den Spielablauf am Display prüfen:
    [[howto_build_flash_spielablauf]]).
@@ -155,5 +156,5 @@ Monitor zu Ende.
 
 ## Teil-Notes
 
-- [[howto_build_flash_spielablauf]] — Spielablauf am Gerät prüfen: Tasten und Zimmer per Befehl, automatische Tests
+- [[howto_build_flash_spielablauf]] — Spielablauf am Gerät prüfen: Tasten und Zimmer per Befehl
 - [[howto_build_flash_geraet]] — Zeit und RTC, WLAN, debugMonitor, Port

@@ -55,7 +55,8 @@ _(leer)_
 
 ## Bugs
 
-_(leer)_
+- `[Bug]` Leichtes Flackern des ganzen Bildes im animierten Zimmer, im Menü nicht (Beobachtung des Nutzers am Gerät; `src/app.cpp`, `src/visu`, Display-HAL).
+- `[Bug]` PC-Simulator: Bei dunklem Display weckt eine Konsolenzeile in virtueller Zeit nicht, am Gerät schon (`src/hal/pc/power_pc.cpp`); die Usecases wecken deshalb mit einer Taste.
 
 ## Ideen
 

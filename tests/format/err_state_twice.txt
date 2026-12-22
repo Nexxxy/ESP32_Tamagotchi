@@ -1,0 +1,4 @@
+usecase state name twice
+covers x
+state a
+state a
