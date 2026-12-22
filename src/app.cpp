@@ -116,8 +116,9 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   "game: lamp=", "game: speed=", "game: current_room=<room>", "game: arrived current_room=<room>" from src/gameplay)
 //
 // Rooms: while the result of an action runs, the pet is in the room of that action (current_room of src/gameplay: Playroom, Kitchen,
-// Utility, Bathroom, Sickroom, else Home). applyState() hands current_room to visu::setRoom() (screens room and result), visu walks the
-// pet there and back (also while the menu or the status view is shown). A result starts its time when the pet has arrived: frameTick()
+// Utility, Bathroom, Sickroom, else Home; a refusal runs in the room of the refused action, too, except in the egg). applyState() hands
+// current_room to visu::setRoom() (screens room and result), visu walks the pet there and back (also while the menu or the status view is
+// shown). A result starts its time when the pet has arrived: frameTick()
 // reports it after visu::tick() (gameplay::petArrived()) as soon as visu is not in transit and draws current_room; without frames (no
 // display, display off) or with the command "room" at once. The heaps lie in Home only: a change of them goes to visu when Home is no
 // longer drawn (while the pet is on its way to Utility), so they are seen when the pet leaves and gone when it comes back.
@@ -143,8 +144,9 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // "ui: reset cancelled <released|blocked|timeout|button|idle|life|daycare>"; "ui: reset progress <phase> <percent>%" at debug level.
 //
 // Pending stage change (AF14): a hatching or an evolution of the core is kept by gameplay until the player can see it; the app starts
-// its animation (releaseEvolutionIfDue(): display on, the screen room, bright = lamp on or day by the game clock) after every change
-// that can make it due (settleArrival(), the hook changed(), the timer "alive" for the day). Without a display it starts at once.
+// its animation (releaseEvolutionIfDue(): display on, the screen room, no walk through the door, bright = lamp on or day by the game
+// clock) after every change that can make it due (settleArrival(), the hook changed(), the end of the door walk, the timer "alive" for
+// the day). Without a display it starts at once.
 //
 // Display off: IdleTimeout -> screen DisplayOff -> "frame" and "idle" stop, display.sleep(), and run() sleeps in a loop
 // (power::lightSleep() until a waking timer is due). A wake by a button or the serial port: catch-up, the machine goes to
@@ -332,13 +334,14 @@ visu::Sky skyNow() {
 const char* skyName(visu::Sky sky) { return sky == visu::Sky::Day ? "day" : "night"; }
 
 // A stage change that the game keeps (gameplay::evolutionPending(): hatching or evolution) starts its animation once the player can see
-// it: the display is on, the room is on the screen (the screen room, not a menu, a result or the day care scene) and it is bright (the
-// lamp is on, or it is day by the game clock). Without a display nothing can be seen: it starts at once (settleImage() ends it). A sleeping
-// pet does not matter: the animation runs, the pet is asleep again after it. Call after every change that can make it due.
+// it: the display is on, the room is on the screen (the screen room, not a menu, a result, the day care scene or the reset screen), the pet is not on its way
+// through the door (back from day care) and it is bright (the lamp is on, or it is day by the game clock). Without a display nothing can be
+// seen: it starts at once (settleImage() ends it). A sleeping pet does not matter: the animation runs, the pet is asleep again after it. Call
+// after every change that can make it due.
 void releaseEvolutionIfDue() {
     if (!gameplay::evolutionPending()) return;
     if (g_visu.on) {
-        if (!framesRunning() || g_ui.screen() != ui::Screen::Room) return;
+        if (!framesRunning() || g_ui.screen() != ui::Screen::Room || g_resetOverlay || doorWalkActive()) return;
         if (!gameplay::lampOn() && skyNow() != visu::Sky::Day) return;
     }
     gameplay::releaseEvolution();
@@ -400,7 +403,7 @@ void showRoomPicture() {
     if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
     g_shownImage = id;
     g_shownImageValid = true;
-    visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal, None removes it
+    visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal (from the arrival in its room on), None removes it
     if (gameplay::daycareInfoShown()) {
         char text[8];
         gameplay::daycareReturnText(text, sizeof(text));
@@ -665,12 +668,14 @@ void frameTick(void*) {
         gameplay::petArrived();
     }
     // The walk through the door is over: the buttons work again.
-    if (g_doorWalk && !visu::inTransit()) g_doorWalk = false;
+    const bool doorWalkEnded = g_doorWalk && !visu::inTransit();
+    if (doorWalkEnded) g_doorWalk = false;
     // A hatching or an evolution ends when visu says the picture of the pet now is done (or at once when this screen cannot show it).
     if (gameplay::waitingForImage()) {
         const bool shown = g_shownImageValid && g_shownImage == pet::imageId(g_pet) && visu::petImageDone();
         if (shown || !roomOnScreen()) gameplay::imageDone();
     }
+    if (doorWalkEnded) releaseEvolutionIfDue();  // a stage change during day care waited for the pet to be back in the room
     if (g_backlightPending) {
         // First frame after the wake (the whole picture was rendered and queued): the backlight on once it has been sent.
         g_backlightPending = false;

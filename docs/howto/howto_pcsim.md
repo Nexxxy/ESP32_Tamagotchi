@@ -23,8 +23,9 @@ MSYS2-GCC aus [[howto_setup]]. Die vollständige Optionsliste steht im Kopf von
 ## Feinheit der Tiere wählen
 
 Wie fein die Tiere gezeichnet werden, stellt die Bazel-Einstellung `pet_detail` ein
-(1 grob wie ursprünglich, 2 Standard, 3 am feinsten; [[arch_visu]]). Sie steht **vor**
-dem `'--'`, Optionen des Simulators dahinter:
+(1 bis 6: 1 grob wie ursprünglich, 2 Standard, 6 am feinsten; [[arch_visu]]). Sie steht **vor**
+dem `'--'`, Optionen des Simulators dahinter. `.\sim_start.ps1` fragt die Stufe ab (Enter = 3, oder
+`-Detail <n>`) und startet das Fenster damit:
 
 ```powershell
 bz run //tools/pcsim:tamasim --//libs/LUXEL:pet_detail=1
@@ -47,8 +48,9 @@ Pixel; `pixelcheck` vergleicht immer mit dem Bild, das zum selben Wert gebaut wu
 | F12 | Screenshot in den `--out`-Ordner |
 | Zeilen im Konsolenfenster | wie am seriellen Anschluss: `>R`, `>L+R 5s`, `time`, `room kitchen`, `help` … |
 
-`--no-console` schaltet das Lesen von stdin ab. Das Zurücksetzen des Tieres braucht
-L und R etwa 5 s gehalten (Konsole: `>L+R 5s`).
+`--no-console` schaltet das Lesen von stdin ab. Das Zurücksetzen des Tieres braucht L und R
+6 s gehalten und danach M 6 s (Konsole: `>L+R 6.2s`, dann `>M 6.2s`). L+R 5 s auf dem
+Eulen-Ei öffnet den Grad-Ring.
 
 ## Optionen
 
@@ -63,9 +65,15 @@ L und R etwa 5 s gehalten (Konsole: `>L+R 5s`).
 | `--run SEK` | nach SEK Sekunden simulierter Zeit enden |
 | `--out ORDNER` | Ordner für relative Screenshot-Namen (Standard `_build/pcsim/shots`) |
 | `--state-dir ORDNER` | Ordner des nachgebildeten NVS (Standard `_build/pcsim`) |
+| `--save DATEI` | Datei des Spielstands (relative Namen ab Repo-Ordner): Ein neuer Start mit derselben Datei setzt das Leben fort; ohne die Option liegt der Stand nur im Speicher |
+
+Die Aus-Zeit ist die Weltzeit (`--utc`, sonst die PC-Uhr) beim Start minus die beim Speichern:
+Ein späteres `--utc` simuliert die Pause, ebenso der Konsolenbefehl `time off`
+([[arch_firmware_konsole]]).
 
 Den Boot-Zähler und damit den Reset-Grund hält `_build/pcsim/nvs.txt`; Datei löschen
-(oder anderen `--state-dir` nehmen) für einen frischen Start.
+(oder anderen `--state-dir` nehmen) für einen frischen Start. Den Spielstand hält nur die
+Datei aus `--save`.
 
 ## Skripte
 
@@ -77,7 +85,7 @@ Zeiten sind Zahlen mit `s` oder `ms` (`2s`, `0.5s`, `300ms`; ohne Einheit Sekund
 |---|---|
 | `wait <Zeit>` | simulierte Zeit vergehen lassen |
 | `press <Tasten>` | Tasten antippen (150 ms): `L`, `M`, `R` oder `L+R` |
-| `hold <Tasten> <Zeit>` | Tasten halten (Zurücksetzen: `5.2s`) |
+| `hold <Tasten> <Zeit>` | Tasten halten (Zurücksetzen: `hold L+R 6.2s`, dann `hold M 6.2s`) |
 | `cmd <Zeile>` | Zeile auf der Konsole, wie seriell getippt |
 | `shot <Datei>` | Screenshot (`.bmp` oder `.ppm`) |
 | `expect log <Regex> [within <Zeit>]` | im bisherigen Log muss eine Zeile passen, mit `within` darf sie noch kommen |
@@ -85,7 +93,7 @@ Zeiten sind Zahlen mit `s` oder `ms` (`2s`, `0.5s`, `300ms`; ohne Einheit Sekund
 
 Vorlagen: `tools/pcsim/scripts/smoke.txt` (Start, Ei-Auswahl, Zimmer, Zurücksetzen,
 Konsolenbefehl, Display-aus-Schlaf und Wecken) und `tools/pcsim/scripts/poc4.txt` (Pflege mit
-den Tasten: Einzeldruck beim Loslassen, Ablehnungen mit Symbol, Ergebnisse samt Weg in das Zimmer
+den Tasten: Einzeldruck beim Loslassen, Ablehnungen mit Symbol im Zimmer der Aktion, Ergebnisse samt Weg in das Zimmer
 der Aktion, Licht im Ei und am Mittag, schlafendes Tier, Blick je Druck; Kopf des Skripts nennt die
 Szenen). `tools/pcsim/scripts/poc5.txt` (Futter-Menü, Kuchen und Betreuung mit Sperrcode, Restzeit-Box,
 Weg durch die Tür ohne wirksame Tasten, Höchstdauer, Lebensende in der Betreuung und die Nacht ab 20:30
@@ -95,6 +103,21 @@ mit Screenshots von Lampe an und aus, schlafendem Tier und Betreuungs-Szene; Auf
 Zimmer (`Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`): jedes Zimmer von `Home`
 aus und zurück, Wege von Zimmer zu Zimmer, ein unterbrochener Weg, die Nacht, ein Ergebnis des
 Spiels bei gesetztem Zimmer und die Rückkehr mit `room auto`.
+`tools/pcsim/scripts/poc6_ui.txt` (Grad-Ring und Reset, ohne Spielstand-Datei) und drei Skript-Paare,
+deren zweiter Teil den Spielstand des ersten findet (gleiche `--save`-Datei, späteres `--utc`):
+`poc6.txt` und `poc6_load.txt` (Leben auf „Leicht“, vorgemerkter Stufenwechsel, Aus-Zeit),
+`poc6_evo.txt` und `poc6_evo_load.txt` (eine gezeigte Entwicklung bleibt über den Neustart gezeigt) sowie
+`poc6_evo_daycare.txt` und `poc6_evo_daycare_load.txt` (Entwicklung in der Betreuung, Animation nach dem Abholen).
+Vor Teil 1 die Datei löschen:
+
+```powershell
+Remove-Item _build/pcsim/poc6.save -ErrorAction SilentlyContinue
+bz run //tools/pcsim:tamasim '--' --headless --utc "2026-03-02 09:00:00" --save _build/pcsim/poc6.save --script tools/pcsim/scripts/poc6.txt
+bz run //tools/pcsim:tamasim '--' --headless --utc "2026-03-02 12:00:00" --save _build/pcsim/poc6.save --script tools/pcsim/scripts/poc6_load.txt
+```
+
+Die beiden anderen Paare laufen ebenso mit `_build/pcsim/poc6_evo.save` bzw.
+`_build/pcsim/poc6_evo_daycare.save`, `09:00` und `09:10`.
 
 Beim Schreiben von Skripten:
 

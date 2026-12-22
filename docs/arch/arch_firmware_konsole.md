@@ -33,7 +33,8 @@ Info-Zeile ins Log; die Ereignisse sind am Gerät von Anfang an an.
   `reset`, `get`, `set`, `act <aktion>` (Pflege über die Konsole, derselbe Weg wie die Tasten
   (`Console::act`), wirkt auf Werte und Bild),
   `time` (Spielzeit der Konsole), `time run <dauer>`, `time warp <dauer>` (Spielminuten ohne
-  Wartezeit; `esp_time` und `world_time` bleiben unberührt), `fmt`, `evt`, `state`, `info`,
+  Wartezeit; `esp_time` und `world_time` bleiben unberührt), `time off <dauer>` (Aus-Zeit nachstellen,
+  [[arch_spielablauf_speicher#Boot mit Spielstand]]), `fmt`, `evt`, `state`, `info`,
   `help`. Verglichen wird mit Groß- und Kleinschreibung.
 - **Befehle der Firmware** (`FirmwareHost`, nur am Gerät; `help` hängt sie an den Block der
   Konsole):
@@ -45,7 +46,8 @@ Info-Zeile ins Log; die Ereignisse sind am Gerät von Anfang an an.
 | `time speed [n]` | Spielgeschwindigkeit 0 bis 1440 (0 hält die Spielzeit an, 1 ist Echtzeit); ohne `n` wird sie angezeigt; Antwort `> ok speed=<n>`, Log `game: speed=<n>` ([[arch_spielablauf#Spielzeit]]) |
 | `room [playroom\|kitchen\|home\|utility\|bathroom\|sickroom\|auto]` | Debug: zeigt das Tier in einem Zimmer, unabhängig vom Spiel (Wege zwischen den Zimmern testen). Das gesetzte Zimmer überdeckt `current_room` bis `room auto`; ein Ergebnis des Spiels wartet dann auf keinen Weg. Antwort `> ok room=<name\|auto> current_room=<Spiel> shown=<gezeichnet> in_transit=<0\|1>`; ohne Argument nur die Antwort |
 | `disp [bl 0\|1 \| fill w\|k\|r\|g\|b \| reinit \| oe \| spi]` | Display-Diagnose ([[arch_display#Diagnose des dunklen Displays]]). Ohne Argument: Pins, Pad-Register und SPI3-Zustand als `disp: …`-Zeilen, Antwort `disp ready=<0\|1> asleep=<0\|1>`. `bl 0\|1`: Licht aus/an, mit den Pin-Pegeln. `fill w\|k\|r\|g\|b`: ganze Fläche weiß, schwarz, rot, grün, blau durch den rohen Streifen-Pfad (ohne LUXEL). `reinit`: Hardware-Reset, Neuaufbau, schwarz, Licht an, danach das ganze Bild neu. `oe`: Licht-Pad wieder als gewöhnlicher Ausgang. `spi`: SCK/MOSI-Pads zurück auf die Register nach `init()`, Antwort `disp spi changed=<n>`. `fill` und `reinit` brauchen ein waches Display; der Befehl weckt nichts über das hinaus, was jede serielle Zeile weckt |
-| `reboot` | Software-Reset (`esp_restart`) nach dem Leeren der seriellen Ausgabe |
+| `save now \| erase` | Spielstand jetzt schreiben bzw. löschen (das laufende Leben geht weiter; `erase`: der nächste Boot beginnt bei der Ei-Auswahl); Antwort `> ok save now` / `> ok save erase`, sonst `> err save: …` |
+| `reboot` | speichert den Spielstand, dann Software-Reset (`esp_restart`) nach dem Leeren der seriellen Ausgabe |
 | `panic` | absichtlicher Absturz (`abort()`), mit Warnung im Log |
 | `>L`, `>M`, `>R` | virtueller Tastendruck (`command: press R`), derselbe Weg wie eine echte Taste ([[arch_firmware#Tasten]]) |
 | `>L+R 5s`, `>M 6s` | virtuelles Halten (`command: hold L+R 5000 ms`); Syntax: [[spec_state_machine_screens#Virtuelle Tasten]] |

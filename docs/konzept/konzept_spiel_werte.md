@@ -277,7 +277,8 @@ damit das Tier nicht an der Grenze ständig zwischen krank und gesund wechselt.
 Alle Raten und Beträge sind einstellbar, damit sich das Spiel ohne neue Regeln
 nachjustieren lässt. Die Tabelle ordnet jedem Wert und jeder Regel die
 Parameter zu, in denen die Zahlen stehen; `<stufe>` ist baby, kind, jugend,
-erwachsen oder alt, `<grad>` ist normal, schwer oder ultra.
+erwachsen oder alt, `<grad>` ist normal, schwer oder ultra. Leicht rechnet mit
+den Faktoren von Normal.
 
 | Wert / Regel | Parameter |
 |---|---|
@@ -303,6 +304,7 @@ erwachsen oder alt, `<grad>` ist normal, schwer oder ultra.
 | Zufallskrankheit | `hp.krankheit_intervall`, `hp.krankheit_chance` (mal `alter.<stufe>.krankheit`, mal `schwierigkeit.<grad>.krankheit`), `hp.krankheit_verlust` |
 | Heil-Buff (Medizin) | `hp.medizin_dauer`, `hp.medizin_hp` |
 | Schwierigkeitsstufen | `schwierigkeit.<grad>.abbau`, `schwierigkeit.<grad>.hp_verlust`, `schwierigkeit.<grad>.krankheit`; Kuchen-HP, Wecken, Aktionswirkungen und HP-Erholung bleiben gleich; s. [[konzept_spiel#Anspruch und Schwierigkeit]] |
+| HP-Sicherung auf Leicht | Boden `schwierigkeit.leicht.hp_boden`; entfällt nach `schwierigkeit.leicht.tage_ohne_pflege` ohne Pflege, solange alle vier Werte höchstens `schwierigkeit.leicht.werte_unter` sind |
 | Stufen-Faktoren | `alter.<stufe>.hunger`, `.spieltrieb`, `.krankheit`, `.portion`, `.haeufchen_alle`, `.hygiene`; s. [[konzept_spiel_leben#Stufen]] |
 | Startwerte nach dem Schlüpfen | `start.hp`, `start.satt`, `start.fitness`, `start.spass`, `start.hygiene` |
 | Ei bis zum Schlüpfen | `alter.ei_min`, `alter.ei_max` |
@@ -312,9 +314,9 @@ erwachsen oder alt, `<grad>` ist normal, schwer oder ultra.
 | Licht ein- und ausschalten | jederzeit, ohne Parameter (Zustand des Zimmers); nur der simulierte Spieler schaltet abends ab `schlaf.licht_aus_ab` bis Taghell `schlaf.taghell_ab` aus |
 | Einschlafen nach Licht aus | `schlaf.einschlafen`, nur in der Schonzeit |
 | Aufwachen | `schlaf.aufwachen_fitness`, `schlaf.aufwachen_licht` (Licht oder Tageslicht) |
-| Geweckt (Füttern, Kuchen, Baden, Spielen, Medizin, auch abgelehnt; Sauber machen und Licht nie) | `schlaf.wecken_kosten`, `schlaf.wecken_spass`, `schlaf.wieder_einschlafen_aus`, `schlaf.wieder_einschlafen_an`; s. [[konzept_spiel_tag#Aktionen in der Nacht]] |
+| Geweckt (Füttern, Kuchen, Baden, Spielen, Medizin, auch abgelehnt; Sauber machen nur ausgeführt; Licht nie) | `schlaf.wecken_kosten`, `schlaf.wecken_spass`, `schlaf.wieder_einschlafen_aus`, `schlaf.wieder_einschlafen_an`; s. [[konzept_spiel_tag#Aktionen in der Nacht]] |
 | Schonzeit im Nachtschlaf | `schlaf.schonzeit_ab`, `schlaf.schonzeit_bis`; Abbau `schlaf.schonzeit_abbau`, Spaß `schlaf.schonzeit_spass_modus` und `schlaf.schonzeit_spass`; Häufchen `schlaf.schonzeit_haeufchen`, `schlaf.haeufchen_nacht_max`; Fitness `schlaf.fitness_nacht`; HP sinkt nie |
 | Nickerchen | `schlaf.nickerchen_unter`, `schlaf.nickerchen_ruhe`, `schlaf.nickerchen_bis`, `schlaf.fitness_nickerchen` |
 | Betreuung | `betreuung.min_dauer`, `betreuung.max_dauer`, `betreuung.abbau`, Untergrenzen `betreuung.satt_min`, `betreuung.fitness_min`, `betreuung.spass_min`; Modus `betreuung.modus` (das Konzept beschreibt „sinkt langsam“) |
 | Aus-Zeit (Gerät aus) | Firmware, kein Parameter: Satt und Spaß sinken höchstens bis 20; nach dem Einschalten 30 min Schonfrist ohne HP-Verlust |
-| Reset | Bedienung, kein Parameter: nur im Zimmer, L + R 6 s halten, Piepton, dann M 6 s halten (Details **[offen]**) |
+| Reset | Bedienung, kein Parameter: L + R 6 s halten, Rückfrage, dann M 6 s halten; s. [[konzept_spiel_bedienung#Reset]] |

@@ -133,6 +133,7 @@ wait 300ms
 press M
 expect log ui: M -> MENU_CONFIRM_YES -> ROOM within 1s
 expect log game: act=daycare_in refused=egg symbol=cross within 1s
+expect log game: arrived current_room=home within 1s
 expect nolog game: daycare=in
 wait 2.5s
 cmd time warp 3
@@ -244,9 +245,11 @@ press M
 expect log game: act=cake refused=cake_weak symbol=weak within 1s
 expect nolog game: act=cake refused=full
 expect log game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=7 within 1s
+# a refused cake takes place in the Kitchen: head shake 2 s from the arrival, then the pet walks home (the wait covers both)
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=7 .*current_room=kitchen shown_room=kitchen in_transit=0 within 15s
 wait 300ms
 shot poc5_cake_refuse_weak_and_full.bmp
-wait 2.5s
+wait 8s
 
 # --- the cake, refused: only too full (HP 100, satiety 100) ---
 cmd time warp 1
@@ -262,9 +265,10 @@ wait 300ms
 press M
 expect log game: act=cake refused=full symbol=full within 1s
 expect log game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=8 within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=8 .*current_room=kitchen shown_room=kitchen in_transit=0 within 15s
 wait 300ms
 shot poc5_cake_refuse_full.bmp
-wait 2.5s
+wait 8s
 
 # --- the cake, refused: only too weak (HP 50, satiety 50) ---
 cmd time warp 1
@@ -281,9 +285,10 @@ wait 300ms
 press M
 expect log game: act=cake refused=cake_weak symbol=weak within 1s
 expect log game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=9 within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=9 .*current_room=kitchen shown_room=kitchen in_transit=0 within 15s
 wait 300ms
 shot poc5_cake_refuse_weak.bmp
-wait 2.5s
+wait 8s
 expect nolog game: act=cake done woke=1
 
 # --- the cake wakes a sleeping pet (a nap): the awake pet walks to the Kitchen and eats (the waking costs 5 fitness and 3 fun) ---

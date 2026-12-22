@@ -90,7 +90,7 @@ keine OTA-Aufteilung:
 
 | Name | Typ / Subtyp | Offset | Größe | Zweck |
 |---|---|---|---|---|
-| `nvs` | `data` / `nvs` | `0x9000` | `0x5000` (20 KB) | Spielstand und Einstellungen; belegt sind die WLAN-Zugangsdaten (Namespace `wlan`, [[arch_wlan#Zugangsdaten]]) und der Boot-Zähler (Namespace `system`, [[arch_firmware#System-Modul]]) |
+| `nvs` | `data` / `nvs` | `0x9000` | `0x5000` (20 KB) | Spielstand und Einstellungen; belegt sind die WLAN-Zugangsdaten (Namespace `wlan`, [[arch_wlan#Zugangsdaten]]), der Boot-Zähler (Namespace `system`, [[arch_firmware#System-Modul]]) sowie Spielstand und gewählter Grad (Namespace `game`, [[arch_spielablauf_speicher#Spielstand]]) |
 | `factory` | `app` / `factory` | `0x10000` | `0x3A0000` (3712 KB) | die einzige App |
 | `log` | `data` / `0x40` | `0x3B0000` | `0x40000` (256 KB) | Rohpartition für den Ereignis-Ring (Vorhaben „Firmware-Architektur“ in [[todo]]), noch ungenutzt |
 | `coredump` | `data` / `coredump` | `0x3F0000` | `0x10000` (64 KB) | Coredump im Flash |

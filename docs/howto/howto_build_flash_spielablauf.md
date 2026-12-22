@@ -53,8 +53,9 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      wechselt (`Playroom`, `Kitchen`, `Utility`, `Bathroom`, `Sickroom`), das Tier kommt herein. Ab
      der Ankunft zeigt das Zimmer etwa 5 s das Ergebnis (Fressen, Baden, Medizin und Spielen mit ihrem
      Bild, Sauber machen mit dem normalen Zustand); danach läuft das Tier nach `Home`
-     zurück. Eine Ablehnung bleibt in `Home` und zeigt etwa 2 s das Kopfschütteln mit dem Symbol des
-     Grundes. Während des Ergebnisses, auch auf dem Hinweg, tun die Tasten nichts; auf dem Heimweg
+     zurück. Eine Ablehnung schickt das Tier ebenso in das Zimmer der Aktion und zeigt dort ab der Ankunft
+     etwa 2 s das Kopfschütteln mit dem Symbol des Grundes; danach läuft es nach `Home`. Im Ei sowie bei
+     Licht und Betreuung bleibt die Ablehnung in `Home`. Während des Ergebnisses, auch auf dem Hinweg, tun die Tasten nichts; auf dem Heimweg
      wirken sie. Beim Sauber machen liegen die Häufchen noch, wenn das Tier hinausgeht, und sind
      weg, wenn es zurückkommt ([[arch_spielablauf#Aktionen mit den Tasten]]). Ohne Aktion schickt
      der Debug-Befehl `room <name>` das Tier in ein Zimmer ([[#Zimmer und Display per Befehl prüfen]]).
@@ -70,13 +71,23 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      tut sonst nichts), ebenso eine Zeile über die serielle Schnittstelle (`wake`); danach
      zeigt das Display das Zimmer mit dem inzwischen weitergelaufenen Tier (die Spielminuten
      des Schlafs sind nachgerechnet, Log `game: catch-up …`).
-   - Am Ende (Geist oder Engel) führt L und R zusammen 5 s gehalten zurück zur Ei-Auswahl.
+   - Reset (im Zimmer mit Tier, auch am Ende als Geist oder Engel): L und R zusammen 6 s halten (ab 1 s zeigt der
+     Screen den Fortschritt), dann innerhalb von 10 s M 6 s halten; danach steht wieder die Ei-Auswahl. Ein kurzer
+     Druck oder das Ablaufen der 10 s gibt die Rückfrage auf.
+   - Grad: Auf dem Eulen-Ei öffnet L und R zusammen 5 s gehalten den Grad-Ring (L und R blättern, M übernimmt den
+     Grad oder verlässt den Ring über „Zurück“). Das Symbol des Grades steht unten rechts in Ei-Auswahl und
+     Status-Ansicht. Auf „Leicht“ hat das Aktionsmenü sechs Einträge, ohne Betreuung.
+   - Spielstand: Ein Neustart setzt das laufende Leben fort, die Aus-Zeit wird nachgerechnet. Für einen frischen
+     Start `save erase` senden und das Board zurücksetzen (nicht `reboot`, das schreibt das Leben wieder;
+     [[arch_spielablauf_speicher]]).
+   - Schlüpfen und Entwicklung warten, bis das Zimmer sichtbar und hell ist (Lampe oder Tag).
    - Jeder Druck mit Wirkung und jeder Schritt schreibt genau eine Zeile `ui: …` bzw.
      `game: …` ins Log; bleibt sie aus, stimmt die Zuordnung der Pins nicht
      ([[arch_hardware#Pinbelegung]]). Die Status-Icons sind LUXEL-Platzhalter.
 5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
    `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|alive" --last 50`. Erwartet:
-   beim Start `game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>`,
+   beim Start `game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>` samt den
+   Zeilen `game: level=…` und `game: load …` zum Spielstand ([[arch_firmware_log]]),
    nach jedem Druck bzw. Ereignis des Kerns eine `ui: …`- bzw. `game: …`-Zeile und jede Sekunde
    `alive #<n> screen=… pet=… min=… clock=… speed=… hp=… satt=… fit=… spass=… hyg=… poo=…
    current_room=… shown_room=… in_transit=… frames=… max_frame_us=… heap=…` (die Spielwerte, solange
@@ -97,7 +108,8 @@ Der Nutzer sendet sie über ein Terminal oder `dbgmon send` ([[arch_firmware_kon
 
 - Druck: `.\tools\ps\dbgmon.ps1 send ">R"` (ebenso `">L"`, `">M"`); das Zeichen `>`
   in Anführungszeichen setzen, sonst deutet es die Shell als Umleitung.
-- Halten: `.\tools\ps\dbgmon.ps1 send ">L+R 5s"` (Reset im Geist-Zustand), `">M 6s"`.
+- Halten: `.\tools\ps\dbgmon.ps1 send ">L+R 5.2s"` (Grad-Ring auf dem Eulen-Ei), `">L+R 6.2s"`
+  (Rückfrage zum Reset), `">M 6.2s"` (Reset bestätigen).
 - Im Log antworten `command: press R` bzw. `command: hold L+R 5000 ms` und danach die
   `ui:`-Zeile; ein Syntaxfehler antwortet `> err button: Aufruf …`.
 - Schläft das Gerät, weckt eine Zeile über die serielle Schnittstelle: `.\tools\ps\dbgmon.ps1
@@ -134,7 +146,9 @@ mit den Konstanten aus `h/app_config.h` (Startuhrzeit 10:00, Seed 1).
 Geprüft wird, in dieser Reihenfolge (jeder Schritt druckt OK oder FEHLER):
 
 1. Handshake mit dem debugMonitor, Marke `test poc3 start`.
-2. `wake` (ein schlafendes Board verschluckt die erste Zeile), dann Neustart (`reboot`, Startzeile
+2. `wake` (ein schlafendes Board verschluckt die erste Zeile), dann `save erase` und Reset des Boards
+   durch den debugMonitor (ein `reboot` würde das laufende Leben wieder speichern); der Grad muss `Normal`
+   sein (`game: level=0 (default|stored)`, `game: load none`, Startzeile
    `game: PoC 3 started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>`).
 3. Einmal durch alle Eier (`>R` dreimal), das Kätzchen-Ei wählen (`>M`: `ui: M -> ROOM pet=CAT_EGG`,
    `game: life start species=cat seed=1 clock=10:00 speed=1`).
@@ -155,8 +169,8 @@ Geprüft wird, in dieser Reihenfolge (jeder Schritt druckt OK oder FEHLER):
    weiterlaufen (Vergleich mit der Uhr des Rechners).
 9. Echtzeit-Minuten und Nachberechnung gegen den Simulator: derselbe Verlauf plus `time warp <n>`
    im Simulator muss denselben `get`-Stand ergeben wie das Board nach dem Wecken.
-10. Ende: `time warp 7d` ohne Pflege → `game: pet=CAT_GHOST (PET_DEAD_GHOST)`; Reset (`>L+R 5s`:
-    `ui: L+R 5s -> EGG_CAT (reset)`), wieder einmal durch alle Eier.
+10. Ende: `time warp 7d` ohne Pflege → `game: pet=CAT_GHOST (PET_DEAD_GHOST)`; Reset (`>L+R 6s`:
+    `ui: reset confirm`, `>M 6s`: `ui: M 6s -> EGG_CAT (reset)`), wieder einmal durch alle Eier.
 11. `time speed 1` stellt den Faktor 1 wieder her (auch nach einem Abbruch des Laufs, mit
     `wake` davor); keine Warnungen oder Fehler des Boards seit dem Start (die `> err`-Antworten
     sind Info-Zeilen).
@@ -167,12 +181,12 @@ eine Antwortzeile bekommt. Der Test dauert einige Minuten.
 
 | Parameter | Bedeutung |
 |---|---|
-| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen (Ruhezeit, Startuhrzeit und Seed stehen dann nicht im Log: `-IdleS`, `-ExpectClock`, `-ExpectSeed`) |
+| `-NoReboot` | `save erase` und Reset des Boards überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen (Ruhezeit, Startuhrzeit und Seed stehen dann nicht im Log: `-IdleS`, `-ExpectClock`, `-ExpectSeed`) |
 | `-IdleS` | Ruhezeit der Firmware in Sekunden, nur mit `-NoReboot` (Standard 20) |
 | `-ExpectClock` | Startuhrzeit der Firmware (`APP_GAME_START_CLOCK`), nur mit `-NoReboot` (Standard `10:00`) |
 | `-ExpectSeed` | Seed der Firmware (`APP_GAME_SEED`), nur mit `-NoReboot` (Standard `1`) |
 | `-SleepWaitS` | Sekunden, die das Gerät vor dem Wecken schläft (Standard 30) |
-| `-BootTimeoutS` | Wartezeit auf die Startzeile nach dem Neustart (Standard 20 s) |
+| `-BootTimeoutS` | Wartezeit auf die Startzeilen nach dem Reset des Boards (Standard 20 s) |
 | `-StepTimeoutS` | Wartezeit auf die Antwort eines Befehls (Standard 3 s) |
 | `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge des Schlüpf-Bildes (Standard 600) |
 | `-IdleToleranceMs` | erlaubte Abweichung von Ruhezeit und Haltezeit (Standard 500) |
@@ -187,8 +201,8 @@ debugMonitor nicht erreichbar oder Board nicht `own`/verbunden (es wurde nichts 
 
 `.\tools\ps\test-poc4.ps1` pflegt das Tier mit den (virtuellen) Tasten `>M`, `>R`, `>L` und prüft
 Ergebnisse samt Zimmer (jede Aktion geht ins richtige Zimmer, das Ergebnis läuft ab der Ankunft,
-Ablehnungen bleiben in `Home`, die Häufchen verschwinden erst, wenn `Home` nicht mehr gezeichnet
-wird), Ablehnungen mit Symbol, Licht (jederzeit schaltbar), ein schlafendes Tier (eine ausgeführte
+auch eine Ablehnung, im Ei und beim Licht bleibt sie in `Home`; die Häufchen verschwinden erst, wenn `Home`
+nicht mehr gezeichnet wird), Ablehnungen mit Symbol, Licht (jederzeit schaltbar), ein schlafendes Tier (eine ausgeführte
 Reinigung weckt und geht nach `Utility`, ohne Häufchen bleibt sie stumm und weckt nicht, eine
 abgelehnte Fütterung weckt, `woke=1`) und den Spielkern am Log des Boards (nur über den
 Wrapper `tools/ps/dbgmon.ps1`, kein COM-Port). Es **sendet ans Board**, deshalb startet es der
@@ -212,8 +226,8 @@ Fachtests in `//tools/fw:test`.
 
 | Parameter | Bedeutung |
 |---|---|
-| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
-| `-BootTimeoutS` | Wartezeit auf die Startzeile nach dem Neustart (Standard 20 s) |
+| `-NoReboot` | `save erase` und Reset des Boards überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
+| `-BootTimeoutS` | Wartezeit auf die Startzeilen nach dem Reset des Boards (Standard 20 s) |
 | `-StepTimeoutS` | Wartezeit auf die Antwort eines Befehls (Standard 3 s) |
 | `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge eines Ergebnisses bzw. des Schlüpf-Bildes (Standard 600) |
 | `-WalkTimeoutS` | Sekunden, die das Skript auf den Weg des Tieres in ein Zimmer oder heim wartet (Standard 15) |
@@ -232,7 +246,7 @@ Wrapper `tools/ps/dbgmon.ps1`, Spielzeit steht, Minuten per `time warp`, Verglei
 PoC 4. Geprüft wird in Schritten, jeder druckt OK oder FEHLER:
 
 - Das Futter-Menü: die Mahlzeit je Art (Eule, Hund, Kätzchen), „Zurück“, die sieben Einträge des Aktionsmenüs.
-- Der Kuchen: ausgeführt in der `Kitchen`; abgelehnt wegen zu geringer HP (`cake_weak`, geht vor), wegen
+- Der Kuchen: ausgeführt in der `Kitchen`, auch abgelehnt dort; abgelehnt wegen zu geringer HP (`cake_weak`, geht vor), wegen
   „satt“ (`full`) und beides zugleich; er weckt ein schlafendes Tier.
 - Die Betreuung: die Rückfrage („Nein“, „Ja“), die Abgabe im Ei (abgelehnt), der Sperrcode (richtig nach der
   Mindestdauer holt ab; falscher Druck und richtiger Code davor zeigen die Restzeit-Box 5 s), Display aus in der
@@ -250,8 +264,8 @@ am Gerät nur kurz: Der Test schickt den Druck im Weg darum direkt hinter der au
 
 | Parameter | Bedeutung |
 |---|---|
-| `-NoReboot` | Neustart überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
-| `-BootTimeoutS`, `-StepTimeoutS` | Wartezeit auf die Startzeile bzw. auf die Antwort eines Befehls (Standard 20 s bzw. 3 s) |
+| `-NoReboot` | `save erase` und Reset des Boards überspringen; die Firmware muss dann auf der Ei-Auswahl `EGG_CAT` ohne Tier stehen |
+| `-BootTimeoutS`, `-StepTimeoutS` | Wartezeit auf die Startzeilen bzw. auf die Antwort eines Befehls (Standard 20 s bzw. 3 s) |
 | `-OverlayToleranceMs` | erlaubte Abweichung der Zeitstempel von der Länge eines Ergebnisses bzw. des Schlüpf-Bildes (Standard 600) |
 | `-WalkTimeoutS` | Sekunden, die das Skript auf den Weg des Tieres wartet (Standard 15) |
 | `-NightPauseS` | Pause an den drei Stellen der Nacht zum Hinsehen, in Sekunden (Standard 0: keine Pause) |
@@ -262,3 +276,43 @@ am Gerät nur kurz: Der Test schickt den Druck im Weg darum direkt hinter der au
 Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen, 2 = debugMonitor nicht erreichbar oder Board nicht
 `own`/verbunden (es wurde nichts gesendet). Ohne Board läuft dieselbe Szene im PC-Simulator
 (`tools/pcsim/scripts/poc5.txt`, [[howto_pcsim]]).
+
+## Automatischer Test von Spielstand, Grad und Reset (Test PoC 6)
+
+`.\tools\ps\test-poc6.ps1` prüft mit virtuellen Tasten und Konsolenbefehlen (nur über den Wrapper
+`tools/ps/dbgmon.ps1`, kein COM-Port) und **sendet ans Board** (`send`, `reset`, `mark`), deshalb startet es der
+Nutzer. Voraussetzungen wie beim Test PoC 4; `APP_GAME_START_CLOCK` und `APP_GAME_SEED` in
+`h/app_config.h` müssen feste Werte sein. Der Test dauert etwa 5 Minuten, davon die echte Aus-Zeit (`-OffWaitS`).
+Er beginnt mit `save erase` und Reset des Boards durch den debugMonitor und endet ohne Spielstand mit dem
+Grad `Normal` (das erwarten die Tests PoC 4 und PoC 5). Die Spielzeit steht; nach jedem Boot läuft sie mit
+Faktor 1, der Test sendet dann sofort `time speed 0`. Geprüft wird in Schritten:
+
+- Sauberer Start (`game: load none`, Ei-Auswahl).
+- Grad-Ring: auf dem Kätzchen-Ei passiert nichts, auf dem Eulen-Ei öffnet `>L+R 5.2s` ihn; alle fünf Einträge,
+  „Zurück“ ändert nichts, `Leicht` wird übernommen (`ui: difficulty easy`, `game: level=4 chosen`).
+- Leben auf `Leicht`: Speichern beim Lebensstart, Aktionsmenü mit sechs Einträgen, `act abgabe` abgelehnt.
+- Neustart (`reboot`): derselbe Stand, Bit für Bit, ohne Aus-Zeit.
+- Echte Aus-Zeit: `save now`, Display aus, warten, Reset des Boards; nachgerechnet werden 2 bis 3 Minuten.
+- `time off 3h`: Ereignis `aus`, Spielminute und HP bleiben, Sättigung, Spaß und Hygiene sinken.
+- Vorgemerkter Stufenwechsel: in der Status-Ansicht vorgemerkt, beim Zurückkehren ins Zimmer genau einmal
+  gezeigt; ebenso über einen Neustart hinweg.
+- Reset: Rückfrage mit einem kurzen Druck aufgegeben, dann durchgeführt; der Grad bleibt, `Normal` wird wieder
+  gewählt, nach `reboot` kommt `game: load none`.
+- Keine Warnungen oder Fehler des Boards seit dem Start.
+
+An Prüfpunkten wird der Zustand des Boards (`get`) Bit für Bit mit `pflege_sim --console` verglichen, das
+denselben Verlauf nachspielt. Ohne Board (`-SimOnly`) läuft die Simulator-Hälfte; danach startet der PC-Simulator
+zweimal mit `tools/pcsim/scripts/poc6.txt` und `poc6_load.txt`, damit der zweite Start den Spielstand des ersten
+findet ([[howto_pcsim]]).
+
+| Parameter | Bedeutung |
+|---|---|
+| `-BootTimeoutS` | Wartezeit auf die Startzeilen nach `reboot` bzw. Reset des Boards (Standard 20 s) |
+| `-StepTimeoutS` | Wartezeit auf die Antwort eines Befehls (Standard 3 s) |
+| `-OffWaitS` | Sekunden, die das Board vor dem Reset in Ruhe bleibt (echte Aus-Zeit; Standard 160, `0` überspringt den Schritt) |
+| `-SimExe` | der Simulator; Standard: `bazel-bin\tools\sim\pflege_sim.exe`, das Skript baut ihn |
+| `-SimOnly` | nur die Simulator-Hälfte (s. o.) |
+| `-TraceFile` | hängt je gesendetem Befehl und je erwarteter Log-Zeile eine Zeile an |
+
+Exit-Code: 0 = bestanden, 1 = ein Schritt fehlgeschlagen, 2 = debugMonitor nicht erreichbar oder Board nicht
+`own`/verbunden.

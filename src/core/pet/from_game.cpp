@@ -18,7 +18,8 @@ Stage stageOf(int coreStage) {
 
 }  // namespace
 
-Room roomOf(Overlay overlay) {
+Room roomOf(Overlay overlay, Overlay refused) {
+    if (overlay == Overlay::Refuse) overlay = refused == Overlay::Refuse ? Overlay::None : refused;  // the room of the refused action
     switch (overlay) {
         case Overlay::Eating: return Room::Kitchen;
         case Overlay::Bath: return Room::Bathroom;

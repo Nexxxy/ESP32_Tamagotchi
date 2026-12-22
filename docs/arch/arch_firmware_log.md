@@ -28,6 +28,12 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `game: PoC 3 started, screen=<screen> idle=<n> s speed=<f> start=<hh:mm\|local> seed=<n\|hw>` | einmal beim Start des Spielablaufs, mit Ruhezeit, Faktor und den Konstanten für Startuhrzeit und Seed; der Wortlaut „PoC 3“ ist fest (Boot-Zeile, auf die Skripte und Tests warten) und nennt nicht den Stand des Spielablaufs |
 | `game: display not ready, visualization not started` (warn) | Display nicht bereit; der Spielablauf läuft ohne Anzeige |
 | `game: life start species=<cat\|dog\|owl> seed=<n> clock=<hh:mm> speed=<f>` (mit ` by=console` bei `start`/`reset`) | ein Leben beginnt |
+| `game: level=<n> (stored\|default)`, `game: level=<n> chosen` | beim Start gelesener bzw. im Grad-Ring gewählter Grad (0 Normal, 1 Schwer, 2 Ultra, 4 Leicht); Warnungen bei ungültigem oder nicht geschriebenem Wert |
+| `game: save <Grund> min=<m> stamp=<UTC>` (debug), `game: save failed (<Grund>)` (warn) | der Spielstand wurde geschrieben ([[arch_spielablauf_speicher#Spielstand]]) |
+| `game: save erased (<Grund>)`, `game: save erase failed (<Grund>)` (warn) | Spielstand gelöscht (`reset`, `command save`, `rejected`) |
+| `game: load none`, `game: load ok off=<n> min (run <n>) species=… level=… stage=… min=… clock=…[ ended][ daycare]`, `game: load rejected <Grund>` (warn) | Laden beim Boot; dazu Warnungen, wenn die Aus-Dauer unbekannt ist |
+| `game: resume pet=<ID> (<PET_…>) speed=<f>` | das geladene Leben läuft weiter |
+| `game: evolution pending stage=<n> shown=<alt>`, `game: evolution start (hatching\|evolution) stage=<n>`, `game: evolution pending dropped (end of life)` | vorgemerkter Stufenwechsel |
 | `game: pet=<ID> (<PET_…>) min=<m> clock=<hh:mm>` | das Bild des Tieres hat sich geändert (Stufe oder Zustand), mit Spielminute und Uhrzeit des Spiels |
 | `game: lamp=on\|off min=<m>` | das Licht des Kerns hat gewechselt |
 | `game: poo=<n> min=<m>` | die Zahl der liegenden Häufchen hat sich geändert |
@@ -55,7 +61,11 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `game: act=<aktion> refused=<grund> symbol=<symbol>[ woke=1]` | eine Aktion wurde abgelehnt, mit Grund und Symbol (`none`: nur Kopfschütteln oder kein Bild); `woke=1`: sie hat ein schlafendes Tier geweckt (auch eine abgelehnte Fütterung; die abgelehnte Reinigung weckt nicht und zeigt bei schlafendem Tier nichts, `symbol=none`). Aktionen: `look feed cake play bath clean clean_all medicine light_off light_on light_toggle daycare_in daycare_out wake`; Gründe und Symbole: Kopfkommentar in `src/gameplay.h` |
 | `game: look` (debug) | ein Tastendruck hat als Blick gezählt (eine Zeile je Druck, nur auf Debug-Ebene) |
 | `ui: result -> RESULT`, `ui: result end -> ROOM` | das Ergebnis einer Aktion beginnt (Hinweg) bzw. ist vorbei (Heimweg) |
-| `ui: L+R 5s -> <screen> (reset)` | Reset aus dem Geist (oder Engel) zurück zur Ei-Auswahl |
+| `ui: L+R 5s -> DIFF_<grad>` | der Grad-Ring öffnet (am Eulen-Ei) |
+| `ui: difficulty <easy\|normal\|hard\|ultra>` | im Grad-Ring gewählt |
+| `ui: reset hold`, `ui: reset confirm`, `ui: M 6s -> EGG_CAT (reset)`, `ui: reset done` | Reset: Halten (ab 1 s), Frage, ausgeführt |
+| `ui: reset cancelled <released\|blocked\|timeout\|button\|idle\|life\|daycare>` | die Reset-Frage bzw. das Halten ist abgebrochen |
+| `ui: reset progress <phase> <n>%` (debug) | Fortschritt ging an `visu` |
 | `ui: idle -> DISPLAY_OFF`, `ui: wake -> <screen>` | Ruhezeit abgelaufen; Wecken |
 | `ui: <Ereignis> ignored in <screen>` (debug) | ein Ereignis ohne Wirkung |
 | `power: sleep (idle <n> s)` | das Display geht aus, das Gerät schläft |
@@ -71,7 +81,8 @@ speed=<Faktor> hp=<n> satt=<n> fit=<n> spass=<n> hyg=<n> poo=<n> current_room=<n
 
 `<screen>` ist `EGG_CAT`, `EGG_DOG`, `EGG_OWL`, `ROOM`, `STATUS`, `RESULT`, `DAYCARE`, `MENU_PLAY` bis
 `MENU_BACK` (Aktionsmenü), `MENU_FOOD_MEAL`, `MENU_FOOD_CAKE`, `MENU_FOOD_BACK` (Futter-Menü),
-`MENU_CONFIRM_NO`, `MENU_CONFIRM_YES` (Rückfrage) oder `DISPLAY_OFF`, `<ID>` der Name der
+`MENU_CONFIRM_NO`, `MENU_CONFIRM_YES` (Rückfrage), `DIFF_EASY` bis `DIFF_ULTRA` und `DIFF_BACK` (Grad-Ring),
+`RESET_CONFIRM` oder `DISPLAY_OFF`, `<ID>` der Name der
 Bild-ID (`CAT_BABY_NORMAL`, [[spec_state_machine#Bild-ID und Übersetzer]]); ohne Tier
 steht `-`. In der Sekundenzeile zählt `frames` die Takte der letzten Sekunde, in
 denen `visu::tick` Pixel gesendet hat, und `max_frame_us` ist der längste Takt

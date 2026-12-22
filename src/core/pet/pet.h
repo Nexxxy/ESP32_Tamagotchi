@@ -48,7 +48,7 @@ const char* stateName(State state);
 // Length of the result of an action (real time; the buttons do nothing while it is shown). It starts when the pet has arrived in the
 // room of the action (src/gameplay: petArrived()), the walk there does not count.
 constexpr uint32_t kResultMs = 5000;  // feeding, bathing, medicine, playing, cleaning (the game decides; the animations loop endlessly)
-constexpr uint32_t kRefuseMs = 2000;  // refusal: head shake with the symbol of the reason (in Home)
+constexpr uint32_t kRefuseMs = 2000;  // refusal: head shake with the symbol of the reason (in the room of the action)
 
 class Pet {
 public:

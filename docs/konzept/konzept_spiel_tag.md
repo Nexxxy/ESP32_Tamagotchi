@@ -56,6 +56,8 @@ Spieler sie ausschaltet.
 
 ## Schlafen und Aufwachen
 
+Auf Leicht gilt statt der Lampe die Uhr ([[#Schlaf auf Leicht]]).
+
 - **Einschlafen:** Ist das Licht aus und es ist Nacht, schläft das Tier nach
   wenigen Minuten ein (`schlaf.einschlafen`). Das geht nur in der Schonzeit; wer
   das Licht erst nach deren Ende ausmacht, lässt das Tier nicht mehr
@@ -64,9 +66,9 @@ Spieler sie ausschaltet.
   nachts nicht ein, es bleibt wach.
 - **Kurz nachschauen weckt nicht:** Schaltet der Spieler das Licht an, während
   das Tier schläft, wacht es nicht sofort auf; es schläft sichtbar weiter, und
-  das Kind ist beruhigt. So kann man nachsehen, ob es noch schläft, und auch
-  eine Pille anbieten, ohne es zu wecken, solange das Licht nicht länger als
-  `schlaf.aufwachen_licht` Minuten brennt.
+  das Kind ist beruhigt. So kann man nachsehen, ob es noch schläft, solange das
+  Licht nicht länger als `schlaf.aufwachen_licht` Minuten brennt. Eine Pille
+  weckt es dagegen wie jede Pflege ([[#Aktionen in der Nacht]]).
 - **Aufwachen:** Das Tier wacht auf, wenn es fit ist (Fitness über
   `schlaf.aufwachen_fitness`) und das Licht länger als `schlaf.aufwachen_licht`
   Minuten an ist, ab dem Taghell also auch durch das Tageslicht.
@@ -78,6 +80,14 @@ kann es einen **Kontroll-Blick** machen: Licht an, schauen, Licht wieder aus.
 Das weckt das Tier nicht und ändert keine Werte, solange das Licht nicht länger
 als `schlaf.aufwachen_licht` Minuten brennt; das Kind ist beruhigt, das Tier
 schläft weiter.
+
+### Schlaf auf Leicht
+
+Auf dem Grad Leicht ist das Licht Deko: Das Kind darf es schalten, es hat aber
+keine Wirkung auf das Tier. Es schläft in der Schonzeit
+`schlaf.einschlafen` Minuten nach ihrem Beginn ein und wacht mit dem Taghell auf,
+wenn es ausgeschlafen ist. Weil die unruhige Nacht nur durch ein vergessenes
+Licht entsteht, gibt es sie auf Leicht nicht.
 
 ### Aktionen in der Nacht
 
@@ -186,7 +196,8 @@ Für Schule und andere lange Abwesenheiten gibt der Spieler das Tier in die
 Betreuung, z. B. zu einer Tagesmutter oder zur Oma. Das Zimmer ist dann leer,
 an der Tür hängt ein Zettel. Später holt der Spieler das Tier wieder ab; dafür
 braucht es einen Sperrcode, damit es nicht aus Versehen geschieht
-([[konzept_spiel_bedienung#Betreuung und Sperrcode]]).
+([[konzept_spiel_bedienung#Betreuung und Sperrcode]]). Auf Leicht gibt es keine
+Betreuung, das Tier ist immer da.
 
 - **Grenzen:** Die Abgabe geht jederzeit, das Tier weigert sich nie; das Kind
   muss morgens zur Schule oder auf einen Geburtstag können. Nur ein Ei gibt man
@@ -240,8 +251,13 @@ braucht vor der Schule Medizin ([[research_spiel_balancing#^9-39]]).
 
 ## Wenn das Gerät aus ist
 
-Beim Einschalten rechnet das Spiel die vergangene Zeit nach, mit festen
-Schutzregeln (Firmware, ohne Parameter in `params.json`):
+Das laufende Leben ist gespeichert und geht beim Einschalten weiter. Gespeichert
+wird beim Start des Lebens, nach jeder Aktion, bevor das Display ausgeht, bei
+Entwicklung und am Lebensende. Jeder Neustart zählt wie ein Einschalten: Das
+Spiel rechnet die Zeit seit dem letzten Speichern nach, in echten Minuten und
+mit festen Schutzregeln (Firmware, ohne Parameter in `params.json`). Kennt das
+Gerät die Uhrzeit nicht, zählt die Aus-Zeit als null: Das Tier wird für eine
+fehlende Uhr nie bestraft.
 
 - **Kein Ende, keine HP-Änderung:** Solange das Gerät aus ist, bleibt HP
   unverändert; eine Zufallskrankheit wird nicht gewürfelt.
@@ -249,10 +265,15 @@ Schutzregeln (Firmware, ohne Parameter in `params.json`):
   Laufzeit.
 - **Keine Müdigkeit:** Die Fitness sinkt nicht. Sonst wollte das Tier nach
   dem Einschalten nur schlafen, und der Spieler könnte sich nicht um es
-  kümmern.
+  kümmern. Hat es beim Ausschalten geschlafen, erholt sich die Fitness in den
+  Nachtstunden wie im Nachtschlaf (`schlaf.fitness_nacht`).
+- **Wach am Tag:** Die Lampe geht auch in der Aus-Zeit um `schlaf.taghell_ab`
+  an. Wer außerhalb der Schonzeit einschaltet, findet ein waches Tier; in der
+  Schonzeit schläft es weiter.
 - **Bedürfnisse wachsen:** Satt, Hygiene und Spaß sinken weiter. Das Tier
-  kann beim Einschalten hungrig sein, ein Häufchen gemacht haben oder
-  sich langweilen. Satt und Spaß sinken in der Aus-Zeit aber höchstens bis 20:
+  kann beim Einschalten hungrig sein oder sich langweilen. Die Häufchen-Uhr
+  läuft mit ihren normalen Regeln weiter, bis zur Grenze
+  `hygiene.haeufchen_max`. Satt und Spaß sinken in der Aus-Zeit aber höchstens bis 20:
   Ein leerer Akku soll das Tier nicht töten.
 - **Schonfrist:** Nach dem Einschalten kostet kein Mangel 30 Minuten lang HP;
   danach kostet jeder Mangel wieder HP.

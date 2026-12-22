@@ -32,8 +32,10 @@ enum class Overlay : uint8_t {
 enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
 
 // current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play -> Playroom, Clean -> Utility; every
-// other overlay (none, hatching, evolution, refusal, day care info) -> Home.
-Room roomOf(Overlay overlay);
+// other overlay (none, hatching, evolution, day care info) -> Home. A refusal (Refuse) takes place in the room of the refused action:
+// refused is the overlay that action would have had (Eating, Bath, ...), None (an action without a room) -> Home.
+// refused is ignored for every other overlay.
+Room roomOf(Overlay overlay, Overlay refused = Overlay::None);
 
 // Stage and state of the picture.
 struct Look {

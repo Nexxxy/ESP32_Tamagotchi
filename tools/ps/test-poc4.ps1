@@ -12,7 +12,8 @@
 
     The game clock stands still (factor 0) from the start of the life, every game minute is by command ("time warp"): the
     numbers do not depend on the real time. The results run in real time: the pet walks to the room of the action (playing:
-    Playroom, feeding: Kitchen, cleaning: Utility, bathing: Bathroom, medicine: Sickroom; a refusal stays in Home), the result
+    Playroom, feeding: Kitchen, cleaning: Utility, bathing: Bathroom, medicine: Sickroom; a refused action takes place in the
+    same room, in the egg and for the lamp it stays in Home), the result
     (5 s, a refusal 2 s) starts when the pet has arrived there ("game: arrived current_room=<room>"), then the pet walks home.
     The walk has no fixed length (a few seconds, visu decides): the script waits up to -WalkTimeoutS for it and measures the
     result from the arrival line.
@@ -48,8 +49,9 @@
       4  hatching ("time warp 3"): CAT_EGG_HATCH, then CAT_BABY_NORMAL when its animation is done (about 2.1 s); no "game: look" so far (the presses in the
          egg were no looks); checkpoint against the simulator
       5  refusals with symbols: feeding when full (full), playing with low fitness (tired), cleaning without a heap (no heap),
-         bathing a clean pet (clean), medicine for a healthy pet (no symbol); each shows PET_REFUSE for 2 s (from the arrival in
-         Home), a button during the picture does nothing, then the room; playing without a refusal: the pet walks to the Playroom
+         bathing a clean pet (clean), medicine for a healthy pet (no symbol); each walks to the room of the action and shows
+         PET_REFUSE there for 2 s (from the arrival), a button during the picture does nothing, then the pet walks home; playing
+         without a refusal: the pet walks to the Playroom
          ("game: current_room=playroom"), a button during the walk does nothing, 5 s from "game: arrived current_room=playroom",
          PET_HAPPY (the pet plays), then the pet walks home
       6  hungry (satiety 40), feeding: the walk to the Kitchen, PET_EATING 5 s from the arrival, a button during it does nothing,
@@ -551,8 +553,8 @@ function Select-MenuItem {
 #   ActLine    exact text of the "game: act=..." line
 #   PetStart   regex of the "game: pet=..." line that shows the picture ('' if the pet shows none: the egg, playing, cleaning)
 #   PetEnd     regex of the "game: pet=..." line when the picture is over ('' if there is none)
-#   Room       current_room of the result: playroom, kitchen, utility, bathroom, sickroom; home for a refusal (it stays in Home,
-#              but waits for the arrival when the pet is still walking home)
+#   Room       current_room of the result: playroom, kitchen, utility, bathroom, sickroom (a refusal: the room of the refused
+#              action); home for a refusal in the egg or of the lamp (it waits for the arrival when the pet is still walking home)
 function Test-ResultPicture {
     param([string]$ActLine, [string]$PetStart, [string]$PetEnd, [int]$PictureMs, [string]$IgnoredKey = '', [string]$Room = 'home')
     $script:ActLine = Wait-Line (Get-ExactRegex $ActLine) $StepTimeoutS
@@ -561,7 +563,7 @@ function Test-ResultPicture {
     Wait-Line (Get-ExactRegex 'ui: result -> RESULT') $StepTimeoutS | Out-Null
     $arrivedRegex = Get-ExactRegex ('game: arrived current_room=' + $Room)
     if ($Room -eq 'home') {
-        # a refusal: the arrival is at once, or after the walk home when the pet is still on its way
+        # a result in Home: the arrival is at once, or after the walk home when the pet is still on its way
         $arrived = Wait-Line $arrivedRegex ($StepTimeoutS + $WalkTimeoutS)
         if ($IgnoredKey -ne '') { Test-IgnoredKey $IgnoredKey }
     } else {
@@ -578,7 +580,8 @@ function Test-ResultPicture {
     }
 }
 
-# An action with a refusal: menu entry (or R, Index -1), the refusal line, the picture of 2 s.
+# An action with a refusal: menu entry (or R, Index -1), the refusal line, the picture of 2 s in the room of the action (Home for
+# the lamp and in the egg: reasons no_minute, egg).
 function Test-Refusal {
     param([int]$Index, [string]$Reason, [string]$Symbol, [string]$SimAct, [string]$PetStart, [string]$PetEnd, [string]$IgnoredKey = '')
     if ($Index -ge 0) {
@@ -589,7 +592,11 @@ function Test-Refusal {
         $action = 'light_toggle'
     }
     Add-Replay $SimAct
-    Test-ResultPicture ('game: act={0} refused={1} symbol={2}' -f $action, $Reason, $Symbol) $PetStart $PetEnd 2000 $IgnoredKey
+    $room = 'home'
+    if ($Index -ge 0 -and $Reason -notin @('no_minute', 'egg')) {
+        $room = @('playroom', 'kitchen', 'utility', 'bathroom', 'sickroom')[$Index]
+    }
+    Test-ResultPicture ('game: act={0} refused={1} symbol={2}' -f $action, $Reason, $Symbol) $PetStart $PetEnd 2000 $IgnoredKey $room
 }
 
 # R in the room: the lamp is a state of the room and switches at any time (no refusal, no result picture). LampState: the state
@@ -882,7 +889,7 @@ try {
         Select-MenuItem 1 | Out-Null
         Add-Replay 'act fuettern'
         Test-ResultPicture 'game: act=feed refused=full symbol=full woke=1' '^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=\d+ clock=\d\d:\d\d$' `
-            '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=\d+ clock=\d\d:\d\d$' 2000
+            '^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=\d+ clock=\d\d:\d\d$' 2000 '' 'kitchen'
         Test-Checkpoint 'woken by a refusal' '^> ok min=\d+ stufe=1 modus=0 '
     }
 

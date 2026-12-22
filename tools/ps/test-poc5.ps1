@@ -604,8 +604,8 @@ function Send-Code {
 #   ActLine    exact text of the "game: act=..." line
 #   PetStart   regex of the "game: pet=..." line that shows the picture ('' if the pet shows none: the egg, playing, cleaning)
 #   PetEnd     regex of the "game: pet=..." line when the picture is over ('' if there is none)
-#   Room       current_room of the result: kitchen for a meal or a cake; home for a refusal (it stays in Home, but waits for the
-#              arrival when the pet is still walking home)
+#   Room       current_room of the result: kitchen for a meal or a cake, also when refused; home for a refusal in the egg (it waits
+#              for the arrival when the pet is still walking home)
 function Test-ResultPicture {
     param([string]$ActLine, [string]$PetStart, [string]$PetEnd, [int]$PictureMs, [string]$IgnoredKey = '', [string]$Room = 'home')
     $script:ActLine = Wait-Line (Get-ExactRegex $ActLine) $StepTimeoutS
@@ -614,7 +614,7 @@ function Test-ResultPicture {
     Wait-Line (Get-ExactRegex 'ui: result -> RESULT') $StepTimeoutS | Out-Null
     $arrivedRegex = Get-ExactRegex ('game: arrived current_room=' + $Room)
     if ($Room -eq 'home') {
-        # a refusal: the arrival is at once, or after the walk home when the pet is still on its way
+        # a result in Home: the arrival is at once, or after the walk home when the pet is still on its way
         $arrived = Wait-Line $arrivedRegex ($StepTimeoutS + $WalkTimeoutS)
         if ($IgnoredKey -ne '') { Test-IgnoredKey $IgnoredKey }
     } else {
@@ -631,15 +631,15 @@ function Test-ResultPicture {
     }
 }
 
-# A refused cake: the food menu (cake), the refusal line, the picture of 2 s (head shake in Home). Min: the game minute of the
-# picture line.
+# A refused cake: the food menu (cake), the refusal line, the picture of 2 s (head shake in the Kitchen). Min: the game minute of
+# the picture line.
 function Test-CakeRefusal {
     param([string]$Reason, [string]$Symbol, [int]$Min)
     Select-Food 'CAKE' | Out-Null
     Add-Replay 'act kuchen'
     Test-ResultPicture ('game: act=cake refused={0} symbol={1}' -f $Reason, $Symbol) `
         ('^game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min={0} clock=\d\d:\d\d$' -f $Min) `
-        ('^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min={0} clock=\d\d:\d\d$' -f $Min) 2000
+        ('^game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min={0} clock=\d\d:\d\d$' -f $Min) 2000 '' 'kitchen'
 }
 
 # The box "remaining time" of the day care scene (a result of 5 s in Home, the debug line says the time): the info line with the

@@ -276,7 +276,7 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
   ergeben keine Antwort (Befehlsdateien lassen sich kommentieren).
 - **Antwort:** jeder andere Befehl ergibt genau eine letzte Zeile, `> ok` mit
   Feldern `name=wert` oder `> err <befehl>: <meldung>`. Davor können
-  Ereignisse `#evt <spielminute> <name> [wert]` (bei `evt on`, in `time run`)
+  Ereignisse `#evt <spielminute> <name> [wert]` (bei `evt on`, in `time run` und `time off`)
   und Blöcke `#begin <name>` … `#end` (`help`, `state`) stehen. Leser
   überspringen andere Zeilen.
 - **Zahlen:** `fmt dez` (Standard) für Menschen, `fmt exakt` als Hex-Gleitkomma
@@ -295,7 +295,9 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
   Baden, Spielen und Medizin wecken ein schlafendes Tier auch bei Ablehnung, dann
   meldet die Antwort `geweckt=1`; eine ausgeführte Reinigung weckt ebenfalls, eine abgelehnte
   (kein Häufchen) nicht), `time` (`time run <dauer> [until …] [draw <ab>]`,
-  `time warp <dauer>`), `evt on|off` und `evt unter <wert> <schwelle>`. Die
+  `time warp <dauer>`, `time off <dauer>`: das Gerät war aus, die Uhr läuft, die Spielminute
+  steht), `evt on|off` und `evt unter <wert> <schwelle>`. `start` nimmt `stufe=leicht|normal|schwer|ultra`
+  (bzw. 0 bis 2); Leicht gibt es nur beim Namen, `act abgabe` ist dort abgelehnt. Die
   Tasten `B_L`, `B_M`, `B_R`, `B_LR` und `btn` kennt die Konsole, im SIL
   antwortet sie „im SIL nicht verfügbar“ (kein Menü-Modell); ein Gastgeber mit
   `Host::button` führt sie aus. Unbekannte Befehle gehen an `Host::command`.

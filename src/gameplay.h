@@ -31,9 +31,12 @@
 //
 // Rooms: while a result runs the pet is in the room of the action, current_room (currentRoom(): Playroom for playing, Kitchen
 // for feeding and cake, Utility for cleaning, Bathroom for bathing, Sickroom for medicine; Home for everything else, also for a
-// refusal, a hatching, an evolution and the day care info). A result starts "waiting for arrival" (waitingForArrival(), no timer);
-// the app tells the game when the pet has arrived (petArrived(): visu has finished the walk, or at once when no frames run); then
-// the timer starts.
+// hatching, an evolution and the day care info). A refusal takes place in the room of the refused action (head shake and symbol there,
+// then home); it stays in Home for the lamp and for the day care hand-over and pick-up. An egg does not walk: while the picture shows
+// the egg (also while a hatching is pending) every result, executed or refused, stays in Home. A refusal without a picture (a refused
+// cleaning of a sleeping pet) starts no walk. A result starts "waiting for
+// arrival" (waitingForArrival(), no timer); the app tells the game when the pet has arrived (petArrived(): visu has finished the walk,
+// or at once when no frames run); then the timer starts.
 //
 // Day care: the game remembers whether the pet is in day care (inDaycare(): the core is in the mode day care and its life goes on)
 // and compares it with the core after every game minute step (advance: also the catch-up, "time warp", "time run": by=max), after an
@@ -145,6 +148,7 @@ int level();
 //   "command"      after the console commands act, set and time run|warp|off
 //   "life start"   a life begins (by the buttons, "life start (console)" by a console command start/reset)
 //   "stage"        every stage change of the core (also while the picture still waits, see "Evolution pending")
+//   "evolution"    a waiting stage change is released (releaseEvolution(); not when the "stage" save of the same change follows anyway)
 //   "end"          the life is over (ghost, angel)
 //   "reboot"       the command reboot
 // Only the life is saved; the time speed is not (it is 1 after every boot), and neither are balancing values changed with "set".
@@ -188,10 +192,12 @@ void resume();
 // the picture stays on the old stage (the egg until the first hatching) while the rules of the core go on. The app calls
 // releaseEvolution() when the player can see it: the display is on, the room is on the screen and it is bright (lamp on, or day by the
 // game clock). The animation (overlay Hatching or Evolution, ends like before: imageDone()) then runs exactly once. The flag is in the
-// save data, so it survives a restart. A sleeping pet is not woken by it (it runs, the pet is asleep again after it). Not while the pet
-// is in day care (it comes out in the new stage after the pick-up, then the animation runs); dropped at the end of the life.
+// save data, so it survives a restart. A sleeping pet is not woken by it (it runs, the pet is asleep again after it). A change during day
+// care is kept too, but not released while the pet is away: it comes back in the old stage, and the app releases the animation once the pet
+// has walked in through the door. Dropped at the end of the life.
 bool evolutionPending();
-// Starts the pending animation ("game: evolution start (hatching|evolution) stage=<n>"). False (nothing done) when none is pending, the
+// Starts the pending animation ("game: evolution start (hatching|evolution) stage=<n>") and saves the life without the pending flag (save
+// point "evolution"), so the animation does not run again after a restart. False (nothing done) when none is pending, the
 // pet is in day care or a result or the animation is running.
 bool releaseEvolution();
 
@@ -210,10 +216,11 @@ struct ActOutcome {
 // One care action of the player with the buttons (menu entry or R in the room): Console::act() with the skill 1 (playing counts as
 // fully succeeded), then the picture follows (refresh) and the timers are planned anew. Starts the result for feeding, bathing, medicine,
 // playing, cleaning (all heaps, Action::CleanAll) and every refusal that has a reason the buttons can reach (not for the lamp, which
-// shows none); the symbol of a refusal comes with it. The result waits for the arrival of the pet in its room (petArrived()). An executed
-// cleaning wakes a sleeping pet and shows its result (the pet is awake then). A refusal that left a sleeping pet asleep (cleaning without
-// a heap) shows nothing; one that woke it (feed, cake, bath, play, medicine) shows the head shake as usual. The lamp (R) is always done
-// or refused only when it is on/off already (not reachable with the toggle). One log line (see above). Without a life it does nothing.
+// shows none); the symbol of a refusal shows from the arrival of the pet (resultSymbol()). The result waits for the arrival of the pet in
+// its room (petArrived()). An executed cleaning wakes a sleeping pet and shows its result (the pet is awake then). A refusal that left a
+// sleeping pet asleep (cleaning without a heap) shows nothing; one that woke it (feed, cake, bath, play, medicine) shows the head shake as
+// usual. The lamp (R) is always done or refused only when it is on/off already (not reachable with the toggle). One log line (see above).
+// Without a life it does nothing.
 ActOutcome act(tama::console::Action action);
 
 // The pet is in day care (the game's remembered state, see "Day care" above): the core is in the day care mode and the life goes on.
@@ -235,7 +242,8 @@ bool daycareInfoShown();
 // "hh:mm": game time until the pet comes back by itself (the maximum duration; 0 outside the day care). size: at least 8.
 void daycareReturnText(char* out, size_t size);
 
-// The room the pet is in (current_room): the room of the running result (pet::roomOf(overlay)), else Home. Changes with the start and
+// The room the pet is in (current_room): the room of the running result (pet::roomOf(overlay)), else and while the picture shows the egg
+// Home. Changes with the start and
 // the end of a result (Hooks::changed(kRoom) and the log line "game: current_room=<room>").
 pet::Room currentRoom();
 
@@ -248,8 +256,8 @@ bool roomFromName(const char* name, pet::Room& room);
 bool waitingForArrival();
 
 // The app tells the game that the pet has arrived in current_room (after the walk, or at once when no frames run): the time of the result
-// starts (kResultMs, a refusal kRefuseMs) and "game: arrived current_room=<room>" is logged. Without a result waiting it does nothing,
-// so repeated calls are harmless.
+// starts (kResultMs, a refusal kRefuseMs), "game: arrived current_room=<room>" is logged and the symbol of a refusal shows
+// (Hooks::changed(kSymbol), called from inside this function). Without a result waiting it does nothing, so repeated calls are harmless.
 void petArrived();
 
 // A hatching or an evolution picture runs and waits for visu (or for the guard of 10 s).
@@ -268,7 +276,8 @@ bool eatingCake();
 // minute yet, dead) is ignored without a log line.
 void look();
 
-// The symbol of the refusal whose result picture runs, None otherwise.
+// The symbol of the refusal whose result picture runs, from the arrival of the pet in its room on (None while it is still on its way,
+// see petArrived()), None otherwise.
 visu::Symbol resultSymbol();
 
 // Game speed factor (0..1440, 0 = paused). setSpeed() limits to 1440, replans the minute timer and logs "game: speed=<n>".

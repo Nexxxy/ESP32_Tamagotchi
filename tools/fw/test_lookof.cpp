@@ -447,6 +447,20 @@ void lookofCases() {
         for (const Row& row : rows) {
             check(pet::roomOf(row.overlay) == row.room, std::string("roomOf(") + row.name + ")");
         }
+        // a refusal takes place in the room of the refused action; without one (or with an overlay without a room) in Home
+        const Row refusals[] = {{Overlay::Eating, pet::Room::Kitchen, "eating"},     {Overlay::Bath, pet::Room::Bathroom, "bath"},
+                                {Overlay::Medicine, pet::Room::Sickroom, "medicine"}, {Overlay::Play, pet::Room::Playroom, "play"},
+                                {Overlay::Clean, pet::Room::Utility, "clean"},        {Overlay::None, pet::Room::Home, "none"},
+                                {Overlay::DaycareInfo, pet::Room::Home, "daycare info"}, {Overlay::Hatching, pet::Room::Home, "hatching"},
+                                {Overlay::Evolution, pet::Room::Home, "evolution"},   {Overlay::Refuse, pet::Room::Home, "refusal"}};
+        for (const Row& row : refusals) {
+            check(pet::roomOf(Overlay::Refuse, row.overlay) == row.room, std::string("roomOf(refusal of ") + row.name + ")");
+        }
+        // the refused action is only read for a refusal
+        for (const Row& row : rows) {
+            if (row.overlay == Overlay::Refuse) continue;
+            check(pet::roomOf(row.overlay, Overlay::Bath) == row.room, std::string("roomOf(") + row.name + ") ignores the refused action");
+        }
         // the order of visu::Room (the app maps by value and checks it with static_asserts in src/app.cpp)
         check(static_cast<int>(pet::Room::Playroom) == 0 && static_cast<int>(pet::Room::Kitchen) == 1 && static_cast<int>(pet::Room::Home) == 2 &&
                   static_cast<int>(pet::Room::Utility) == 3 && static_cast<int>(pet::Room::Bathroom) == 4 &&

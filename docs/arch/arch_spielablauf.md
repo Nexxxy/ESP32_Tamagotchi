@@ -8,7 +8,8 @@ status: aktuell
 
 Wie das Spiel am Gerät abläuft: die Screens (Ei wählen, Zimmer, Menü, Status), die
 Spielzeit (Spieluhr und Minuten des Spielkerns), die Anzeige und der Ruhezustand mit
-Light Sleep samt der Nachberechnung beim Wecken. Ist-Stand, datumsfrei. Das
+Light Sleep samt der Nachberechnung beim Wecken; Spielstand, Aus-Zeit, Grad und Reset stehen in
+[[arch_spielablauf_speicher]]. Ist-Stand, datumsfrei. Das
 Modulgerüst der Firmware (Schichten, Start, Hauptschleife, Timer, Tasten, Konsole, Log-Zeilen)
 steht in [[arch_firmware]]; die Zustandsmaschine in [[spec_state_machine]], das
 Display in [[arch_display]], die Visualisierung in [[arch_visu]]. Die Prüfung am Gerät
@@ -19,11 +20,11 @@ steht in [[howto_build_flash_spielablauf]], das Warum in [[decisions]].
 Die Firmware spielt das Spiel am Gerät: Ei wählen, das Ei schlüpft im Zimmer, das Tier lebt
 nach den echten Regeln des Spielkerns (Werte sinken, Schlaf, Häufchen, Krankheit, Geist
 oder Engel), dazu Aktionsmenü mit Futter-Menü und Betreuung, Status-Ansicht, Display aus mit
-Light Sleep und Reset.
+Light Sleep, Grad-Ring und Reset.
 Gepflegt wird das Tier mit den drei Tasten ([[#Aktionen mit den Tasten]]) oder über die
-Konsole (`act …`, [[arch_firmware_konsole]]); beide gehen über denselben Weg. Es gibt
-keinen Spielstand: Nach einem Neustart
-beginnt das Spiel bei der Ei-Auswahl. Zustände, Ereignisse und Verhalten stehen in
+Konsole (`act …`, [[arch_firmware_konsole]]); beide gehen über denselben Weg. Nach einem Neustart
+geht das gespeicherte Leben weiter ([[arch_spielablauf_speicher]]), ohne Spielstand beginnt das Spiel
+bei der Ei-Auswahl. Zustände, Ereignisse und Verhalten stehen in
 [[spec_state_machine]]. Zwei Dateien verdrahten:
 
 - `src/app.cpp` hält die Screens: ein `pet::Pet` (das Bild des Tieres) und darauf eine
@@ -31,8 +32,8 @@ beginnt das Spiel bei der Ei-Auswahl. Zustände, Ereignisse und Verhalten stehen
   `Result` mit Wirkung (`any()`) schreibt es genau eine `ui:`-Zeile und zeigt den Zustand über
   `visu`; ein Ereignis ohne Wirkung ist eine Debug-Zeile. Es enthält keine Spiellogik.
 - `src/gameplay.cpp` (Namespace `gameplay`) besitzt das Spiel: die Spiel-Konsole mit dem
-  Spielkern (Balancing: die Standardwerte, Schwierigkeit Normal bis zum nächsten
-  `start stufe=…`), die Spieluhr und die Overlays. Es setzt nach jeder Spielminute und jeder
+  Spielkern (Balancing: die Standardwerte, Grad wie gewählt bzw. geladen), die Spieluhr, die
+  Overlays und den Spielstand. Es setzt nach jeder Spielminute und jeder
   Aktions-Wirkung das Bild des Tieres aus dem Kern (`pet::lookOf`,
   [[spec_state_machine#Vom Spielkern zum Bild]]) und meldet der App über `gameplay::Hooks`, was
   sich geändert hat (Bild, Lampe, Häufchen, Status-Werte, Symbol, Wechsel der Betreuung, Ende eines Ergebnis-Bildes). Ein Leben beginnt mit M auf der
@@ -43,7 +44,8 @@ beginnt das Spiel bei der Ei-Auswahl. Zustände, Ereignisse und Verhalten stehen
 | Quelle | Ereignis |
 |---|---|
 | Timer „buttons“ (10 ms): Einzeldruck, gezählt beim Loslassen | `L`, `M`, `R` (bei mehreren gleichzeitig in dieser Reihenfolge) |
-| Timer „buttons“: `HoldDetector(L \| R, 5000 ms)` über `buttons::held()` | `HoldLR` |
+| Timer „buttons“: `HoldDetector` über `buttons::held()`: L+R 5000 ms, L+R 6000 ms, M 6000 ms (nur in der Reset-Frage) | `HoldLR`, `HoldLRLong`, `HoldM` |
+| Timer „resetask“ (10 s nach der Reset-Frage, außer M wird gehalten) | `ResetTimeout` |
 | `gameplay::Hooks::resultEnded` (das Ergebnis-Bild ist vorbei) | `ResultDone` |
 | `gameplay::Hooks::changed` mit `kDaycareChange` (das Tier ist in die Betreuung gegangen bzw. zurück, `gameplay::inDaycare()`) | `DaycareStarted` bzw. `DaycareEnded` |
 | Timer „idle“ (`APP_IDLE_TIMEOUT_S` nach dem letzten Druck oder der letzten seriellen Zeile) | `IdleTimeout` |
@@ -83,7 +85,8 @@ Overlay.
 `Console::act` prüft wie `act` die Ablehnung (`Refusal`): kein Leben, noch keine Spielminute, tot,
 Ei (jede Aktion außer dem Licht), danach die Regeln der Aktion. Eine Ablehnung, die die Tasten
 erreichen können, zeigt `PET_REFUSE` (Kopfschütteln) mit dem Symbol des Grundes
-(`ui::refusalView`, `src/core/ui/refusal.h`); jede andere (kein Leben, tot, Häufchen-Index,
+(`ui::refusalView`, `src/core/ui/refusal.h`) im Zimmer der abgelehnten Aktion (`gameplay` merkt sich
+dafür deren Overlay; [[#Zimmer des Tieres]]); jede andere (kein Leben, tot, Häufchen-Index,
 Licht schon an/aus, Betreuung außer den zwei Fällen in [[#Futter-Menü und Betreuung]]) ist mit den
 drei Tasten nicht erreichbar und wird nur geloggt.
 Das Licht ist ein Zustand des Zimmers: `Pet::canLightOff()` gilt, solange die Lampe an ist, zu jeder
@@ -125,7 +128,8 @@ ohne Wirkung, auch auf dem Hinweg); läuft der Timer ab, meldet `gameplay` es ü
 entwickelt es sich während des Ergebnisses, ersetzt die Animation es (`refresh` meldet dessen Ende);
 eine Aktion während Schlupf oder Entwicklung wirkt im Kern, zeigt aber kein Ergebnis und kein
 Symbol. Auch der Tod und jeder Wechsel der Betreuung beenden das Ergebnis. Das Symbol (`gameplay::resultSymbol()`) geht mit dem
-Ergebnis: `visu::showSymbol` setzt es beim Start und entfernt es beim Ende.
+Ergebnis: `visu::showSymbol` setzt es mit der Ankunft im Zimmer (vorher liefert `resultSymbol()` `None`) und
+entfernt es beim Ende.
 
 **Licht.** R schaltet die Lampe jederzeit um, auch im Ei und bei schlafendem Tier (ohne Wecken, ohne
 Ergebnis-Bild); die Konsole erlaubt dafür `act licht`/`licht_aus`/`licht_an` im Ei. Vor der ersten
@@ -195,27 +199,29 @@ die Tasten nicht. `enterSleep()` ruft `visu::finishWalk()`: Das Tier steht im Sc
 
 ### Schlüpfen und Entwicklung
 
-Das Overlay `Hatching` bzw. `Evolution` hat keine feste Dauer: Es endet, wenn `visu` sein Bild als fertig
+Ein Stufenwechsel wird vorgemerkt und erst gezeigt, wenn das Zimmer zu sehen und hell ist
+([[arch_spielablauf_speicher#Vorgemerkter Stufenwechsel]]). Das Overlay `Hatching` bzw. `Evolution` hat dann keine feste Dauer: Es endet, wenn `visu` sein Bild als fertig
 meldet. Im Timer „frame“ prüft die App nach `visu::tick()`, ob das zuletzt mit `showPetImage` gezeigte Bild das
 des Tieres ist und `visu::petImageDone()` gilt (Muster wie bei der Ankunft); dann ruft sie
 `gameplay::imageDone()`, das Overlay endet und das Bild folgt dem Kern. `gameplay::waitingForImage()` sagt,
 dass eine Animation läuft. Wo nichts sie zeigen kann (keine Frames, Display aus, das Zimmer ist nicht zu sehen:
-Menü, Status-Ansicht, Ei-Auswahl), endet sie sofort (`settleImage()`); das gilt auch für einen Stufenwechsel
-der Nachberechnung beim Wecken. Der Timer „overlay“ ist hier nur ein Wächter (`kImageGuardMs`, 10 s): Meldet
+Menü, Status-Ansicht, Ei-Auswahl), endet sie sofort (`settleImage()`). Der Timer „overlay“ ist hier nur ein Wächter (`kImageGuardMs`, 10 s): Meldet
 `visu` das Bild nie als fertig, endet das Overlay mit der Warnung `game: picture … not reported done within
 10000 ms, overlay ended`.
 
 ### Zimmer des Tieres
 
 `current_room` (`gameplay::currentRoom()`, Typ `pet::Room`) ist das Zimmer, in dem das Tier gerade
-ist: `pet::roomOf(Overlay)` bildet das Overlay auf das Zimmer ab (Tabelle oben, sonst `Home`).
+ist: `pet::roomOf(Overlay, Overlay refused)` bildet das Overlay auf das Zimmer ab (Tabelle oben,
+bei `Refuse` das Zimmer der abgelehnten Aktion, sonst `Home`; solange das Bild das Ei zeigt, immer `Home`).
 `pet::Room` hat dieselben Namen und dieselbe Reihenfolge wie `visu::Room`; `src/app.cpp` prüft das
 mit einem `static_assert` und übersetzt in `toVisu()`. Ändert sich `current_room`, meldet
 `gameplay` die Änderung `kRoom`.
 
 - **Start:** Ein Ergebnis beginnt im Zustand „wartet auf Ankunft“ (`gameplay::waitingForArrival()`), der
-  Timer läuft noch nicht. Schlüpfen und Entwicklung zeigen keinen Weg und starten sofort. Die Ablehnung bleibt
-  in `Home`, wartet aber ebenfalls auf die Ankunft, falls das Tier gerade heimläuft.
+  Timer läuft noch nicht. Schlüpfen und Entwicklung zeigen keinen Weg und starten sofort. Eine Ablehnung geht
+  in das Zimmer der Aktion wie ein Erfolg; Symbol und Zeit beginnen mit der Ankunft. Eine stumme Ablehnung
+  startet nichts.
 - **Weg:** `applyState()` ruft `visu::setRoom(current_room)` nach `setPet()` für die Screens `Room`,
   `Result` und `Daycare`; `visu` lässt das Tier hinaus- und hereingehen ([[spec_visu#Zimmer]]). Im Menü und in
   der Status-Ansicht fasst die App das Zimmer nicht an, `visu` schiebt den Weg dort unsichtbar weiter.
@@ -246,11 +252,12 @@ plus die Spielminuten (so rechnet der Kern); im Zeitraffer laufen Schonzeit
 und Schlaf mit, bei Faktor 1 entspricht sie der Wanduhr. Startuhrzeit und Seed
 legen `APP_GAME_START_CLOCK` und `APP_GAME_SEED` fest (`h/app_config.h`); bei -1 gilt die
 `local_time` des Augenblicks (ohne gültige Weltzeit 15:00, der Standard von
-`simulation.start_uhrzeit`) bzw. `esp_random()`. Der Konsolenbefehl `start seed=… uhr=…`
+`simulation.start_uhrzeit`) bzw. `esp_random()`. Nach einer Aus-Zeit kommt ein Uhr-Versatz dazu
+([[arch_spielablauf_speicher#Boot mit Spielstand]]). Der Konsolenbefehl `start seed=… uhr=…`
 beginnt ein Leben mit anderen Angaben; die Spieluhr beginnt dann von vorn.
 
-Die Minuten rechnet **ein** Weg: dieselbe Kernfunktion (`Console::advance`) wie `time run` und
-`time warp`. Der Timer „gameminute“ (einmalig, `wakes = false`) steht auf der nächsten vollen
+Die Minuten rechnet **ein** Weg: derselbe Minutenschritt (`Console::catchUp(…, powered=true)`) wie
+`time run` und `time warp`. Der Timer „gameminute“ (einmalig, `wakes = false`) steht auf der nächsten vollen
 Spielminute (`usToNextMinute`, aufgerundet), rechnet die fälligen Minuten, setzt das Bild und
 plant sich neu; bei Faktor 0, ohne Leben und nach dem Ende des Lebens ist er nicht gesetzt.
 Im Light Sleep läuft er nicht; beim Wecken rechnet `gameplay::catchUp` alle versäumten
@@ -262,9 +269,9 @@ Kern vor; die Spieluhr, `esp_time` und `world_time` bleiben unberührt.
 Symbol mit dem zuletzt gezeigten Stand und meldet Änderungen der App. Die Mängel-Bilder
 (hungrig, müde, schmutzig, gelangweilt) kommen aus den aktuellen Werten (`deficitNow`), nicht
 aus dem letzten Minuten-Schritt: Nach dem Füttern zeigt das Zimmer sofort den neuen Stand.
-Ein Stufenwechsel des Kerns startet
-das Overlay Schlüpfen (Stufe 0 → 1) bzw. Entwicklung ([[#Schlüpfen und Entwicklung]]); danach
-folgt das Bild wieder dem Kern. Die Animation verdeckt einen Mangel bis zu ihrem Ende. Es gibt keine
+Ein Stufenwechsel des Kerns wird vorgemerkt
+und startet das Overlay Schlüpfen (Stufe 0 → 1) bzw. Entwicklung, sobald es zu sehen ist
+([[#Schlüpfen und Entwicklung]]); danach folgt das Bild wieder dem Kern. Die Animation verdeckt einen Mangel bis zu ihrem Ende. Es gibt keine
 Zeile je Spielminute: geloggt wird, was sich ändert ([[arch_firmware_log]]).
 
 ### Anzeige
@@ -272,14 +279,16 @@ Zeile je Spielminute: geloggt wird, was sich ändert ([[arch_firmware_log]]).
 `showState` zeigt den Zustand der Screen-Maschine (nur mit Display, nicht bei
 ausgeschaltetem Display):
 
-- Ei-Auswahl: `visu::setPet` mit der Art unter dem Cursor und `showEgg(Art, Select)`.
-- Aktionsmenü: `visu::showActionMenu(ui::menuImage(Eintrag))` (sieben Einträge, mit „Betreuung“ vor „Zurück“).
+- Ei-Auswahl: `visu::setPet` mit der Art unter dem Cursor, `setDifficulty` (gewählter Grad) und `showEgg(Art, Select)`.
+- Grad-Ring: `visu::showMenu(Menu::Difficulty, Cursor)`; Reset-Frage: `showScreen(Reset)` und
+  `setResetProgress`.
+- Aktionsmenü: `visu::showActionMenu(ui::menuImage(Eintrag))` (sieben Einträge, mit „Betreuung“ vor „Zurück“; auf Leicht ohne „Betreuung“).
 - Futter-Menü und Rückfrage: `visu::showMenu(Menu::Food, Cursor)` (0 Mahlzeit, 1 Kuchen, 2 Zurück) bzw.
   `showMenu(Menu::Confirm, Cursor)` (0 Nein, 1 Ja); liefert `visu` für einen gültigen Cursor `false`, loggt die
   App eine Warnung (`game: showMenu … refused`).
 - Betreuungs-Szene (Screen `Daycare`): das Zimmer mit dem Zettel und den Punkten des Sperrcodes
   ([[#Futter-Menü und Betreuung]]); `setDoorNote` folgt dem Zustand der Maschine (`inDaycare()`) und wird nur bei einer Änderung gesetzt.
-- Status-Ansicht: `visu::showStatus(StatusView)`. Die Werte (HP, Satt, Fitness, Spaß) liefert
+- Status-Ansicht: `setDifficulty` (Grad des laufenden Lebens) und `visu::showStatus(StatusView)`. Die Werte (HP, Satt, Fitness, Spaß) liefert
   der Spielkern (`gameplay::status()`, auf ganze Zahlen 0 bis 100 gerundet), die Marken an den
   Zonengrenzen kommen aus den Standardwerten des Balancings (`tama::defaultBalance()`,
   `static_assert`s prüfen sie); das Thermometer erscheint, solange der Kern das Tier krank
@@ -316,7 +325,7 @@ ihn) geht das Gerät schlafen. Jeder echte oder virtuelle Druck, jedes Halten un
 serielle Zeile setzt den Timer „idle“ neu.
 
 **Einschlafen:** Der Timer „idle“ gibt der Screen-Maschine `IdleTimeout`; sie geht nach
-`DisplayOff`. Die App hält die Timer „idle“ und „frame“ an, loggt `power: sleep (idle <n> s)`
+`DisplayOff`. Die App hält die Timer „idle“ und „frame“ an, speichert den Spielstand, loggt `power: sleep (idle <n> s)`
 und schaltet das Panel ab (`display::Display::sleep()`, [[arch_display#Schlaf]]).
 Solange der Screen `DisplayOff` ist, ruft `app::run()` nach den fälligen Timern
 `sleepStep()` statt `power::idle`: `power::lightSleep(g_sched.nextWakeMs(true))`. Die
@@ -356,7 +365,7 @@ rechnet die Schlafzeit dazu); an ihr misst die App die geschlafene Zeit.
   startet „frame“ und „idle“ und zeigt den Zustand; das erste fertige Bild schaltet das Licht ein
   ([[arch_display#Schlaf]]). Ohne `visu` gibt es kein Bild, dann geht das Licht sofort an.
   Ein Weg des Tieres ist beim Einschlafen beendet ([[#Zimmer des Tieres]]); ein Stufenwechsel der
-  Nachberechnung zeigt seine Animation nicht ([[#Schlüpfen und Entwicklung]]).
+  Nachberechnung wird vorgemerkt ([[#Schlüpfen und Entwicklung]]).
 
 Der Druck, der geweckt hat, tut sonst nichts (`swallowPress` schluckt auch sein Loslassen),
 zählt aber als Blick ([[#Aktionen mit den Tasten]]); ein offenes Menü ist nach dem Wecken

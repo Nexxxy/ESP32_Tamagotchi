@@ -149,6 +149,13 @@ setzt `bootId` beim Start auf `sys::bootId()` ([[arch_firmware#System-Modul]]): 
 im NVS, der von Boot zu Boot wächst und nie 0 ist; nur wenn das NVS nicht funktioniert,
 dient eine Zufallszahl (nie 0) als Ersatz, mit Warnung im Log.
 
+## Aus-Dauer des Spiels
+
+Der Spielstand trägt als Zeitstempel die `world_time` (UTC-Sekunden, 0 = unbekannt) des
+Speicherns. Beim Boot bildet `gameplay::load()` daraus und aus `timekeeping::clock().now()` die
+Aus-Dauer in ganzen Minuten; ohne Zeit oder bei zurückgelaufener Uhr zählt sie als 0
+([[arch_spielablauf_speicher#Boot mit Spielstand]]). Deshalb läuft `timekeeping::init` vor dem Laden.
+
 ## Zone und local_time
 
 `local_time` rechnet eine eigene Umsetzung einer POSIX-TZ-Regel (`Zone.h`), nicht

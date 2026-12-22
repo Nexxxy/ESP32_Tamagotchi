@@ -8,7 +8,8 @@
 # room: always switchable), a sleeping pet (an executed cleaning wakes it and shows its result, a refused one does not wake it and shows
 # nothing; a refused feeding wakes it). Playing, feeding, cleaning, bathing
 # and medicine send the pet to the Playroom, Kitchen, Utility, Bathroom and Sickroom: the result (5 s) starts when the pet has arrived
-# ("game: arrived current_room=..."), the walk takes a few seconds, afterwards the pet walks home; a refusal stays in Home. The walks
+# ("game: arrived current_room=..."), the walk takes a few seconds, afterwards the pet walks home. A refused action takes place in the
+# room of the action in the same way (head shake and symbol there, 2 s from the arrival); in the egg and for the lamp it stays in Home. The walks
 # have no fixed length, so the waits are generous ("within 15s"); the alive line tells the room (current_room= the game wants,
 # shown_room= visu draws, in_transit=1 while the pet walks). Screenshots (shot) go to the --out folder (default _build/pcsim/shots, not
 # in the repo).
@@ -77,6 +78,8 @@ press M
 expect log game: act=feed refused=egg symbol=cross within 1s
 wait 300ms
 shot poc4_cross_egg.bmp
+# an egg does not walk: no refusal so far has changed the room
+expect nolog game: current_room=
 wait 2.2s
 press R
 expect log game: lamp=off min=[01] within 1s
@@ -95,7 +98,9 @@ cmd time speed 0
 wait 3s
 expect log game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 within 1s
 
-# --- feeding refused: full (symbol: full belly); the buttons are ignored for the 2 s of the picture, then the room ---
+# --- feeding refused: full (symbol: full belly): the pet walks to the Kitchen, the head shake 2 s from its arrival (buttons ignored),
+# then the room screen and the walk home. After a refusal "wait" covers the 2 s and the walk home (an alive line of the pet at home
+# cannot be told from one before the press) ---
 cmd time warp 1
 cmd set satt 100
 press M
@@ -109,18 +114,21 @@ wait 300ms
 press M
 expect log game: act=feed refused=full symbol=full within 1s
 expect log game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=4 within 1s
-wait 300ms
-shot poc4_refuse_full.bmp
+expect log game: current_room=kitchen within 1s
 press R
 expect log ui: R ignored in RESULT within 1s
-expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=4 within 2s
-wait 2.2s
-expect log game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=4 within 1s
-expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=4 within 1.5s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=4 .*current_room=kitchen shown_room=home in_transit=1 within 2s
+expect log game: arrived current_room=kitchen within 15s
+wait 300ms
+shot poc4_refuse_full.bmp
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=4 .*current_room=kitchen shown_room=kitchen in_transit=0 within 2s
+expect log game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=4 within 4s
+expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=4 .*current_room=home within 1.5s
+wait 6s
 
 # --- playing: the pet walks to the Playroom (current_room), the result runs 5 s from its arrival (the pet plays: PET_HAPPY),
 # the buttons do nothing; then the pet walks home on the room screen. Refused for low fitness (symbol: tired): the
-# head shake in Home, no walk ---
+# same walk, the head shake in the Playroom ---
 cmd time warp 1
 press M
 wait 300ms
@@ -146,9 +154,10 @@ press M
 wait 300ms
 press M
 expect log game: act=play refused=play_fitness symbol=tired within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=6 .*current_room=playroom shown_room=playroom in_transit=0 within 15s
 wait 300ms
 shot poc4_refuse_tired.bmp
-wait 2.2s
+wait 8s
 cmd set fit 100
 
 # --- cleaning without a heap: refused (symbol: no heap) ---
@@ -161,9 +170,10 @@ press R
 wait 300ms
 press M
 expect log game: act=clean_all refused=no_poop symbol=no_poo within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=7 .*current_room=utility shown_room=utility in_transit=0 within 15s
 wait 300ms
 shot poc4_refuse_no_poo.bmp
-wait 2.2s
+wait 8s
 
 # --- bathing a clean pet: refused (symbol: already clean) ---
 cmd time warp 1
@@ -177,9 +187,10 @@ press R
 wait 300ms
 press M
 expect log game: act=bath refused=bath_clean symbol=clean within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=8 .*current_room=bathroom shown_room=bathroom in_transit=0 within 15s
 wait 300ms
 shot poc4_refuse_clean.bmp
-wait 2.2s
+wait 9s
 
 # --- medicine for a healthy pet: refused, no symbol (head shake only) ---
 cmd time warp 1
@@ -196,9 +207,10 @@ wait 300ms
 press M
 expect log game: act=medicine refused=medicine_not_sick symbol=none within 1s
 expect log game: pet=CAT_BABY_REFUSE \(PET_REFUSE\) min=9 within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=9 .*current_room=sickroom shown_room=sickroom in_transit=0 within 15s
 wait 300ms
 shot poc4_refuse_not_sick.bmp
-wait 2.2s
+wait 10s
 
 # --- hungry, then fed: the pet walks to the Kitchen, the eating picture 5 s from its arrival (buttons ignored), afterwards the room
 # without the hungry picture (B3) and the pet walks home ---
@@ -216,13 +228,12 @@ expect log game: act=feed done woke=0 -> PET_EATING within 1s
 expect log game: pet=CAT_BABY_EATING \(PET_EATING\) min=10 within 1s
 expect log game: current_room=kitchen within 1s
 expect nolog ui: M ignored in RESULT
-expect nolog game: arrived current_room=kitchen
 wait 1s
 shot poc4_eating_walk.bmp
 press M
 expect log ui: M ignored in RESULT within 1s
 expect log alive \S+ screen=RESULT pet=CAT_BABY_EATING min=10 .*current_room=kitchen shown_room=home in_transit=1 within 2s
-expect log game: arrived current_room=kitchen within 15s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_EATING min=10 .*current_room=kitchen shown_room=kitchen in_transit=0 within 15s
 wait 1s
 shot poc4_eating.bmp
 expect log alive \S+ screen=RESULT pet=CAT_BABY_EATING min=10 .*current_room=kitchen shown_room=kitchen in_transit=0 within 2s
@@ -267,15 +278,13 @@ expect log game: act=clean_all done woke=0 -> PET_NORMAL within 1s
 expect log game: poo=0 min=82 within 1s
 expect log game: current_room=utility within 1s
 expect log ui: result -> RESULT within 1s
-expect nolog game: arrived current_room=utility
 wait 300ms
 shot poc4_clean_leave.bmp
 # the heaps went to visu only when Home was no longer drawn (the boot line "poo to visu=0 shown_room=home" is the only other one)
 expect log game: poo to visu=0 shown_room=utility within 10s
-expect log game: arrived current_room=utility within 15s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_NORMAL min=82 .*poo=0 current_room=utility shown_room=utility in_transit=0 within 15s
 wait 300ms
 shot poc4_clean.bmp
-expect log alive \S+ screen=RESULT pet=CAT_BABY_NORMAL min=82 .*poo=0 current_room=utility shown_room=utility in_transit=0 within 2s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=82 .*poo=0 current_room=home within 7s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=82 .*poo=0 current_room=home shown_room=home in_transit=0 within 15s
 wait 300ms
@@ -297,10 +306,9 @@ press M
 expect log game: act=bath done woke=0 -> PET_BATH within 1s
 expect log game: pet=CAT_BABY_BATH \(PET_BATH\) min=83 within 1s
 expect log game: current_room=bathroom within 1s
-expect log game: arrived current_room=bathroom within 15s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_BATH min=83 .*current_room=bathroom shown_room=bathroom in_transit=0 within 15s
 wait 1s
 shot poc4_bath.bmp
-expect log alive \S+ screen=RESULT pet=CAT_BABY_BATH min=83 .*current_room=bathroom shown_room=bathroom in_transit=0 within 2s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=83 .*current_room=home within 7s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=83 .*current_room=home shown_room=home in_transit=0 within 15s
 
@@ -323,10 +331,9 @@ press M
 expect log game: act=medicine done woke=0 -> PET_MEDICINE within 1s
 expect log game: pet=CAT_BABY_MEDICINE \(PET_MEDICINE\) min=85 within 1s
 expect log game: current_room=sickroom within 1s
-expect log game: arrived current_room=sickroom within 15s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_MEDICINE min=85 .*current_room=sickroom shown_room=sickroom in_transit=0 within 15s
 wait 1s
 shot poc4_medicine.bmp
-expect log alive \S+ screen=RESULT pet=CAT_BABY_MEDICINE min=85 .*current_room=sickroom shown_room=sickroom in_transit=0 within 2s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_SICK min=85 .*current_room=home within 7s
 expect log alive \S+ screen=ROOM pet=CAT_BABY_SICK min=85 .*current_room=home shown_room=home in_transit=0 within 15s
 press M
@@ -341,13 +348,15 @@ press R
 wait 300ms
 press M
 expect log game: act=medicine refused=medicine_active symbol=clock within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=85 .*current_room=sickroom shown_room=sickroom in_transit=0 within 15s
 wait 300ms
 shot poc4_refuse_clock.bmp
-wait 2.2s
+wait 10s
 
 # --- a sleeping pet (nap): an executed cleaning wakes it (cost 5 fitness and 3 fun, once) and shows its result in the Utility room (the
 # pet is awake for it); a refused cleaning of a sleeping pet does not wake it and shows nothing (only the log line); a refused feeding
-# wakes it (feed, cake, bath, play and medicine do, done or refused): the awake pet shakes its head with the reason symbol ---
+# wakes it (feed, cake, bath, play and medicine do, done or refused): the awake pet walks to the room of the action and shakes its
+# head there with the reason symbol ---
 cmd set hp 100
 cmd set hyg 100
 cmd set spass 100
@@ -397,7 +406,8 @@ wait 1.2s
 expect nolog alive \S+ screen=RESULT pet=CAT_BABY_SLEEPING
 expect nolog game: act=clean_all refused=no_poop symbol=no_poo woke=1
 expect nolog game: act=clean_all refused=no_poop symbol=none woke=1
-expect log alive \S+ screen=ROOM pet=CAT_BABY_SLEEPING min=\d+ .*fit=20 within 1.5s
+# (fitness 19 or 20: the nap comes after a few minutes; the cost of waking would leave 14. "poo=0" tells it from the first nap)
+expect log alive \S+ screen=ROOM pet=CAT_BABY_SLEEPING min=\d+ .*fit=(19|20) .*poo=0 within 1.5s
 # feeding a full pet: refused, but the pet is woken, the awake pet shakes its head (the symbol: full belly)
 press M
 wait 300ms
@@ -407,12 +417,12 @@ press M
 wait 300ms
 press M
 expect log game: act=feed refused=full symbol=full woke=1 within 1s
-expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=\d+ within 1s
+expect log alive \S+ screen=RESULT pet=CAT_BABY_REFUSE min=\d+ .*fit=1[45] spass=9\d .*current_room=kitchen shown_room=kitchen in_transit=0 within 15s
 wait 300ms
 shot poc4_sleeping_woken_refuse_full.bmp
-wait 2.5s
-# awake now: the waking cost 5 fitness (20 -> 15) and 3 fun
-expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=\d+ .*fit=15 spass=9[0-7] .*current_room=home within 1.5s
+wait 8s
+# awake now: the waking cost 5 fitness (19..20 -> 14..15) and 3 fun
+expect log alive \S+ screen=ROOM pet=CAT_BABY_NORMAL min=\d+ .*fit=1[45] spass=9[0-7].*current_room=home shown_room=home in_transit=0 within 1.5s
 
 # --- the lamp in the egg: a new life at 21:00; R before the first game minute is refused, after it the lamp goes off and on again
 # (no result picture; the egg notices nothing) ---
@@ -430,4 +440,42 @@ expect log game: lamp=on min=\d+ within 1s
 wait 1.2s
 expect nolog alive \S+ screen=RESULT pet=CAT_EGG min=\d+ clock=21:
 expect log alive \S+ screen=ROOM pet=CAT_EGG min=\d+ clock=21:0\d speed=15 within 2s
+
+# --- a refusal while the hatching is pending: at night with the lamp off the egg hatches in the core, but the picture keeps the egg.
+# An egg does not walk: the refused feeding (full) stays in Home. The lamp on again releases the hatching ---
+cmd time speed 0
+cmd start seed=1 stufe=normal uhr=22:00
+expect log game: life start species=cat seed=1 clock=22:00 speed=0 by=console within 1s
+cmd time warp 1
+press R
+# (a press counts on its release, and "lamp=off min=0" is in the log already: wait before the clock goes on)
+wait 500ms
+cmd time warp 3
+cmd set satt 100
+expect log alive \S+ screen=ROOM pet=CAT_EGG min=3 clock=22:03 within 2s
+press M
+wait 300ms
+press R
+wait 300ms
+press M
+wait 300ms
+press M
+expect log alive \S+ screen=RESULT pet=CAT_EGG min=3 clock=22:03 .*current_room=home shown_room=home in_transit=0 within 2s
+shot poc4_refuse_pending_hatching.bmp
+wait 2.5s
+expect nolog alive \S+ screen=\S+ pet=\S+ min=3 clock=22:03 .*current_room=kitchen
+# an executed feeding in the same state: the meal takes effect, the egg still does not walk
+cmd set satt 40
+press M
+wait 300ms
+press R
+wait 300ms
+press M
+wait 300ms
+press M
+expect log alive \S+ screen=RESULT pet=CAT_EGG min=3 clock=22:03 .*satt=[67]\d .*current_room=home shown_room=home in_transit=0 within 2s
+wait 5.5s
+expect nolog alive \S+ screen=\S+ pet=\S+ min=3 clock=22:03 .*current_room=kitchen
+press R
+expect log alive \S+ screen=ROOM pet=CAT_BABY\S+ min=3 clock=22:03 within 8s
 expect nolog failed|rejected|no timer left

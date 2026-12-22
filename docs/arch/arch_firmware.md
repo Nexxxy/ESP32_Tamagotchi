@@ -10,7 +10,8 @@ hub: true
 Wie die Firmware am Gerät verdrahtet ist: Einstieg, Hauptschleife, Scheduler,
 Warten, Speicherbericht, Zeit, serielle Befehle, Tasten und das Log. Der Spielablauf
 (Ei wählen, Zimmer, Menü, Status; der Spielkern mit Spielzeit; Anzeige; Ruhezustand mit
-Light Sleep) steht in [[arch_spielablauf]].
+Light Sleep) steht in [[arch_spielablauf]], Spielstand, Aus-Zeit und Reset in
+[[arch_spielablauf_speicher]].
 Ist-Stand, datumsfrei. Die Zustandsmaschine des
 Spiels steht in [[spec_state_machine]]. Das Display steht in [[arch_display]], die
 Visualisierung in [[arch_visu]] (Vertrag [[spec_visu]]); die Uhrzeit in
@@ -39,7 +40,7 @@ src/core/gametime/  Spieluhr: Echtzeit mal Faktor zu ganzen Spielminuten (plattf
 src/core/pet/       Pet-Modell: Art, Stufe, Zustand, Übersetzer auf die Bild-ID, Abbildung Spielkern -> Bild (plattformneutral)
 src/core/ui/        Ring-Menü, Screen-Maschine als Tabelle und Abbildung einer Ablehnung auf ihr Symbol (plattformneutral)
 src/visu/           Schnittstelle zur Anzeige (plattformneutral), bindet libs/LUXEL ein
-src/hal/            power (Warten, Light Sleep), display (ST7789), buttons (GPIO), wlan (WLAN-Station), system (NVS, Boot-Zähler, Reset)   - die Stellen mit FreeRTOS/IDF
+src/hal/            power (Warten, Light Sleep), display (ST7789), buttons (GPIO), wlan (WLAN-Station), system (NVS, Boot-Zähler, Reset), storage (Blobs im NVS)   - die Stellen mit FreeRTOS/IDF
 src/hal/panel.h     Panel-Geometrie (plattformneutral, nur Header)
 libs/LUXEL/         Grafik-Bibliothek (eigener Code, Grafik-Entwickler)
 libs/WorldTime/     Zeit-Lib (eigener Code): Kern plattformneutral, Adapter für den ESP32
@@ -68,7 +69,7 @@ Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 |---|---|
 | `src/main.cpp` | Arduino-Einstieg: `setup()` ruft `app::boot()`, `loop()` ruft `app::run()` |
 | `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`, `noteActivity()` (setzt die Ruhezeit zurück); hält den einen `sched::Scheduler`, das `display::Display`, das Bild-Modell des Tieres (`pet::Pet`) und die Screen-Maschine (`ui::Machine`); Speicherbericht, Timer, Tasten, Screens und Anzeige |
-| `src/gameplay.h`, `gameplay.cpp` | Namespace `gameplay`: hält Balancing (Standardwerte), `tama::console::Console`, `gametime::GameClock` und die Overlays; `init`, `execute`, `startLife`, `stopLife`, `catchUp`, `act` (Aktion mit den Tasten über `Console::act`), `look` (Blick), `resultSymbol`, `setSpeed`/`speed`, `status`, `info`, `lampOn`, `poopCount`; meldet Änderungen über `Hooks` an die App ([[arch_spielablauf#Spielablauf]], [[arch_spielablauf#Aktionen mit den Tasten]]) |
+| `src/gameplay.h`, `gameplay.cpp` | Namespace `gameplay`: hält Balancing (Standardwerte), `tama::console::Console`, `gametime::GameClock` und die Overlays; `init`, `execute`, `startLife`, `stopLife`, `load`, `resume`, `save`, `eraseSave`, `releaseEvolution`, `setChosenLevel`, `catchUp`, `act` (Aktion mit den Tasten über `Console::act`), `look` (Blick), `resultSymbol`, `setSpeed`/`speed`, `status`, `info`, `lampOn`, `poopCount`; meldet Änderungen über `Hooks` an die App ([[arch_spielablauf#Spielablauf]], [[arch_spielablauf#Aktionen mit den Tasten]]) |
 | `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit; `power::lightSleep(maxMs)`: Light Sleep bis zu einer Weckquelle, `WakeCause`, `kNoTimer` ([[arch_spielablauf#Ruhezustand und Light Sleep]]) |
 | `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput`; `sleep()`/`wake()` ([[arch_display]]) |
 | `src/platform/platform.h`, `platform_esp32.cpp` | Plattform-Naht (`platform::nowUs`, Heap-Zahlen, Konsole, Zeitquellen); ESP32-Fassung mit `esp_timer`, `heap_caps`, `Serial`, DS3231, SNTP; die PC-Fassung beschreibt [[arch_pcsim]] |
@@ -81,10 +82,11 @@ Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 | `src/core/cmdline/cmdline.h`, `cmdline.cpp` | `cmdline::LineReader` (Zeilenleser) und `splitWords`, `equals` |
 | `src/core/input/debounce.h` | `input::Debouncer`: Entprellung einer Taste |
 | `src/core/input/single_press.h` | `input::SinglePress`: macht aus dem entprellten Haltezustand der echten Tasten einen Einzeldruck beim Loslassen, ohne Druck bei einem Griff mit zweiter Taste; `swallow()` verwirft den laufenden Griff ([[#Tasten]]) |
-| `src/core/input/hold.h` | `input::HoldDetector`: meldet einmal je Griff, wenn eine Tastenkombination lange genug gehalten wird ([[spec_state_machine_screens#Halte-Erkenner]]) |
+| `src/core/input/hold.h` | `input::HoldDetector`: meldet einmal je Griff, wenn eine Tastenkombination lange genug gehalten wird, und liefert die bisherige Haltezeit ([[spec_state_machine_screens#Halte-Erkenner]]) |
+| `src/hal/storage.h`, `storage.cpp` | `storage::read/write/erase`: kleine Blobs in einem NVS-Namensraum (Spielstand, gewählter Grad) ([[arch_spielablauf_speicher#Spielstand]]) |
 | `src/core/input/virtual_buttons.h` | `input::VirtualButtons` (Druck und Halten, die die Konsole einspeist) und `input::parseButtonCommand` (Tastenbefehl-Parser, [[spec_state_machine_screens#Virtuelle Tasten]]) |
 | `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet` (Art, Stufe, Zustand, `set`), `Species`, `Stage`, `State`, Dauer der Ergebnisse `kResultMs`/`kRefuseMs` (Schlüpfen und Entwicklung haben keine feste Dauer, sie enden mit „Bild fertig“), Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
-| `src/core/pet/from_game.h`, `from_game.cpp` | `pet::lookOf(Spielkern, Overlay)`: Stufe und Pet-Zustand des Bildes aus dem Zustand des Spielkerns, `Overlay`, `Look`; `pet::Room` und `pet::roomOf(Overlay)` (das Zimmer des Tieres) ([[spec_state_machine#Vom Spielkern zum Bild]], [[spec_state_machine#Zimmer des Tieres]]) |
+| `src/core/pet/from_game.h`, `from_game.cpp` | `pet::lookOf(Spielkern, Overlay, gezeigte Stufe)`: Stufe und Pet-Zustand des Bildes aus dem Zustand des Spielkerns, `Overlay`, `Look`; `pet::Room` und `pet::roomOf(Overlay, abgelehnt)` (das Zimmer des Tieres) ([[spec_state_machine#Vom Spielkern zum Bild]], [[spec_state_machine#Zimmer des Tieres]]) |
 | `src/core/gametime/gametime.h`, `gametime.cpp` | `gametime::GameClock`: Echtzeit mal Faktor zu ganzen Spielminuten (`reset`, `setFactor`, `factor`, `take`, `usToNextMinute`, `kNever`; Faktor 0 bis 1440) ([[arch_spielablauf#Spielzeit]]) |
 | `src/core/game/`, `src/core/console/` | Spielkern (`tama::game`) und Spiel-Konsole (`tama::console::Console`), dieselben Quellen wie im Simulator ([[arch_sim]], [[arch_sim_konsole]]); `Console::act(Action, …)` ist der gemeinsame Weg für den Konsolenbefehl `act` und die Tasten (`ActResult`, `Refusal`) |
 | `src/core/ui/ring_menu.h`, `machine.h`, `machine.cpp` | `ui::RingMenu`, `ui::Machine` mit `Screen`, `Event`, `MenuItem`, `FoodItem`, `ConfirmItem`, `Result` und der Tabelle der Übergänge ([[spec_state_machine_screens]]) |
@@ -134,15 +136,18 @@ Reihenfolge in `setup()`:
    ohne gültigen RTC und mit WLAN auch Verbinden, Abfrage der Zugangsdaten und NTP,
    [[arch_wlan#Blockieren]]); das Display bleibt bis dahin schwarz.
 6. **Spielkern** (`gameplay::init`): die Spiel-Konsole bekommt den Ereignisstrom, die
-   Spieluhr den Faktor 1 ([[arch_spielablauf#Spielzeit]]). Es gibt noch kein Leben; das beginnt mit der
-   Ei-Auswahl oder einem Konsolenbefehl `start`. Vor der ersten seriellen Zeile.
+   Spieluhr den Faktor 1 ([[arch_spielablauf#Spielzeit]]), der zuletzt gewählte Grad wird gelesen.
+   Vor der ersten seriellen Zeile. **Spielstand** (`gameplay::load`): ein gespeichertes Leben wird
+   geladen, die Aus-Zeit nachgerechnet und die Screen-Maschine auf Zimmer bzw. Betreuung gesetzt
+   ([[arch_spielablauf_speicher#Boot mit Spielstand]]); sonst gibt es noch kein Leben, das beginnt mit
+   der Ei-Auswahl oder einem Konsolenbefehl `start`.
    **Befehle** (`commands::init`): Timer **„serial“** alle 50 ms ([[arch_firmware_konsole]]).
 7. **Timer „alive“**: zyklisch alle 1000 ms (weckt nicht aus dem Light Sleep), eine
    Log-Zeile je Sekunde ([[arch_firmware_log]]).
 8. **Tasten** (`buttons::init`) und Timer **„buttons“** alle 10 ms (weckt nicht,
    [[#Tasten]]); sie laufen unabhängig davon, ob das Display bereit ist.
 9. **Spielablauf** (`gameStart`): Ist das Display bereit, bindet er die Anzeige
-   (`visu::init(g_display)`), zeigt die Ei-Auswahl und legt den Timer **„frame“** an;
+   (`visu::init(g_display)`), zeigt den Screen der Maschine (Ei-Auswahl bzw. geladenes Zimmer) und legt den Timer **„frame“** an;
    sonst eine Warnung `game: display not ready, visualization not started`. Immer
    startet er die Ruhezeit (Timer **„idle“**, [[arch_spielablauf#Ruhezustand und Light Sleep]]) und
    loggt `game: PoC 3 started, …` ([[arch_firmware_log]]); der Timer **„gameminute“** entsteht
@@ -164,7 +169,8 @@ Tasten, Energie noch Netz sind; andere Module rufen sie statt der IDF:
   neue Version), wird er gelöscht und neu angelegt.
 - **`nvsReady()`**: das NVS ist initialisiert und benutzbar. Wer einen Namespace öffnet,
   fragt zuerst danach; in Gebrauch sind `system` (Schlüssel `boot`) und `wlan`
-  ([[arch_wlan#Zugangsdaten]]).
+  ([[arch_wlan#Zugangsdaten]]) und `game` (Schlüssel `save`, `level`; `src/hal/storage`,
+  [[arch_spielablauf_speicher]]).
 - **`bootId()`**: Kennung dieses Starts, ein Zähler im NVS (Namespace `system`,
   Schlüssel `boot`), der pro Boot erhöht und geschrieben wird und nie 0 ist (0 heißt
   „unbekannt“; beim Überlauf wird 0 übersprungen). Funktioniert das NVS nicht, nimmt das
@@ -210,6 +216,7 @@ Ein Scheduler (`app::scheduler()`) mit der Zeitquelle `platform::nowUs`
 | `gameminute` | einmalig, nach jedem Lauf neu gesetzt | bis zur nächsten vollen Spielminute der Spieluhr (`usToNextMinute`) | die fälligen Spielminuten im Kern rechnen und das Ergebnis zeigen ([[arch_spielablauf#Spielzeit]]); läuft auch in Menü und Status-Ansicht; entsteht mit dem Leben, entfällt bei Faktor 0, am Ende und beim Reset; weckt nicht |
 | `overlay` | einmalig | `kResultMs` (5000 ms) bzw. `kRefuseMs` (2000 ms) nach einer Aktion mit den Tasten (auch die Restzeit-Box der Betreuung), gerechnet ab der Ankunft des Tieres im Zimmer der Aktion (`gameplay::petArrived()`), nicht ab der Aktion; nach einem Stufenwechsel (Schlüpfen, Entwicklung) nur ein Wächter von `kImageGuardMs` (10 s, bei Ablauf eine Warnung), denn diese Bilder enden, sobald `visu` sie als fertig meldet | das Ergebnis bzw. die Animation Schlüpfen oder Entwicklung endet, das Bild folgt wieder dem Kern und das Tier geht nach `Home` ([[arch_spielablauf#Aktionen mit den Tasten]], [[arch_spielablauf#Schlüpfen und Entwicklung]]); weckt nicht |
 | `idle` | einmalig, bei jedem Druck und jeder seriellen Zeile neu gesetzt | `APP_IDLE_TIMEOUT_S` (`kIdleTimeoutMs`) | Ereignis `IdleTimeout` an die Screen-Maschine ([[arch_spielablauf#Ruhezustand und Light Sleep]]); angehalten, solange das Display aus ist |
+| `resetask` | einmalig, nach der Reset-Frage | 10 s | `ResetTimeout`, falls M nicht gehalten wird; weckt nicht |
 | `frame` | einmalig, nach jedem Schritt auf `visu::nextTickMs()` neu gesetzt; `kickFrame()` setzt ihn bei jeder Änderung der Anzeige auf 0 ms | wenn `visu` es verlangt (höchstens 250 ms Abstand) | `visu::tick` mit der echten vergangenen Zeit; danach die Ankunftsprüfung (`gameplay::petArrived()`, sobald `visu` nicht mehr unterwegs ist und `current_room` zeigt), das Ende der Türweg-Sperre, die Prüfung „Bild fertig“ für Schlüpfen und Entwicklung (`visu::petImageDone()`, `gameplay::imageDone()`) und die zurückgehaltene Häufchen-Änderung; nach dem Wecken schaltet das erste Bild das Licht ein; nur, wenn das Display bereit ist und nicht, solange es aus ist ([[arch_visu#Takt]], [[arch_spielablauf#Zimmer des Tieres]]) |
 | `serial` | zyklisch | 50 ms | Zeichen von der seriellen Schnittstelle lesen und fertige Befehle ausführen ([[arch_firmware_konsole]]) |
 | `timesync` | einmalig, nach jedem Abgleich neu gesetzt | nächstes 02:00 `local_time` (`APP_TIME_SYNC_HOUR`/`_MINUTE`); ohne `world_time` `APP_TIME_SYNC_INTERVAL_S` (24 h) ab jetzt | Zeit abgleichen, ohne Abfrage der WLAN-Zugangsdaten ([[arch_worldtime#Termin des nächsten Abgleichs]]) |
@@ -237,7 +244,7 @@ als einfache Eingänge ohne Pull-up/-down und ohne Interrupt ein.
   wie lang sie gehalten war (`input::SinglePress`, `src/core/input/single_press.h`), als
   Bitmaske der Tasten (`buttons::mask`: L = 1, M = 2, R = 4). Ein Griff dauert vom ersten
   Niederdrücken bis alle Tasten oben sind; war dabei irgendwann eine zweite Taste unten
-  (L+R für den Reset oder das versteckte Menü), gibt der Griff keinen Einzeldruck. Keine
+  (L+R für den Reset oder den Grad-Ring), gibt der Griff keinen Einzeldruck. Keine
   Wiederholung. Eine beim Start gehaltene Taste zählt nicht.
 - **Haltezustand:** `buttons::held()` liefert den entprellten Zustand aller Tasten
   als Maske (gesetzt, solange die Taste gehalten wird; gültig ab dem letzten
@@ -291,10 +298,10 @@ Spiel-Konsole testet der Simulator (`//tools/sim:test`, [[arch_sim_konsole#Tests
 `src/app.*`, `src/gameplay.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` (außer der Bild-ID)
 und `src/hal/*` (außer `panel.h`) sowie die ESP32-Adapter der Zeit-Lib sind nicht in Fachtests;
 sie prüft der Nutzer am Gerät, den Spielablauf samt Spielkern und Ruhezustand auch automatisch mit
-`tools/ps/test-poc3.ps1`, die Pflege mit den Tasten mit `tools/ps/test-poc4.ps1` und das Futter-Menü,
-die Betreuung und die Nacht mit `tools/ps/test-poc5.ps1`
-([[howto_build_flash_spielablauf]]); ohne Board läuft derselbe Ablauf im
-PC-Simulator ([[howto_pcsim]], Skripte `tools/pcsim/scripts/poc4.txt` und `poc5.txt`). Das Wecken
+`tools/ps/test-poc3.ps1`, die Pflege mit den Tasten mit `tools/ps/test-poc4.ps1`, das Futter-Menü,
+die Betreuung und die Nacht mit `tools/ps/test-poc5.ps1` sowie Spielstand, Aus-Zeit, Grad und Reset mit
+`tools/ps/test-poc6.ps1` ([[howto_build_flash_spielablauf]]); ohne Board läuft derselbe Ablauf im
+PC-Simulator ([[howto_pcsim]], Skripte `tools/pcsim/scripts/poc4.txt` bis `poc6*.txt`). Das Wecken
 durch den Timer „timesync“ ist am Gerät noch nicht geprüft ([[todo]]).
 
 ## Teil-Notes

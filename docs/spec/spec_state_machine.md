@@ -16,13 +16,14 @@ Spielkerns (`src/core/game`: Werte sinken, Schlaf, Häufchen, Krankheit, Geist o
 Engel) und wird mit den drei Tasten gepflegt: Das Aktionsmenü wirkt auf den Kern
 (Füttern über das Futter-Menü, Betreuung mit Rückfrage und Sperrcode), R
 schaltet im Zimmer das Licht, ein Ergebnis-Bild zeigt, was geschah. Dazu Status-Ansicht,
-Display aus mit Light Sleep und Reset. Der
-Kern läuft hinter der seriellen Konsole; einen Spielstand gibt es nicht. Die Verdrahtung steht in
+Display aus mit Light Sleep, der versteckte Grad-Ring und der Reset. Der
+Kern läuft hinter der seriellen Konsole; das laufende Leben wird im Spielstand gehalten
+und nach einem Neustart fortgesetzt ([[arch_spielablauf_speicher]]). Die Verdrahtung steht in
 [[arch_spielablauf#Spielablauf]], der Vertrag zur Anzeige in [[spec_visu]]; das
 Spielkonzept, das die State Machine einmal ganz abbilden soll, in [[konzept_spiel]]
 und [[konzept_spiel_bedienung]]. Das Diagramm des Ablaufs liegt im Format
 [[spec_tasten_diagramm]] als
-[`poc5_state_machine.md`](../../tools/html-helper/poc5_state_machine.md) vor
+[`poc6_state_machine.md`](../../tools/html-helper/poc6_state_machine.md) vor
 (Bedienung des Editors: [[howto_tasten_diagramm]]); die Screen-Tabelle in
 `src/core/ui/machine.cpp` ist darauf abgestimmt.
 
@@ -33,7 +34,7 @@ Kombinationen aus Screen und Pet-Zustand gibt es nicht.
 
 | Ebene | Frage | Übergänge durch | Code |
 |---|---|---|---|
-| **Screen** | Welcher Bildschirm ist zu sehen? (Ei-Auswahl, Zimmer, Status, Aktionsmenü, Futter-Menü, Rückfrage, Betreuungs-Szene, Ergebnis-Bild, Display aus) | Tasten, Halten, Ruhezeit, Wecken | `src/core/ui` |
+| **Screen** | Welcher Bildschirm ist zu sehen? (Ei-Auswahl, Grad-Ring, Zimmer, Reset-Frage, Status, Aktionsmenü, Futter-Menü, Rückfrage, Betreuungs-Szene, Ergebnis-Bild, Display aus) | Tasten, Halten, Ruhezeit, Wecken | `src/core/ui` |
 | **Pet** | Was ist das Tier gerade, was tut es? | der Spielkern (Spielminuten, Konsolenbefehle), Abbildung in [[#Vom Spielkern zum Bild]] | `src/core/pet`, `src/core/game` |
 
 Im Diagramm tragen Pet-Knoten die Zeile `- ebene: pet`
@@ -109,9 +110,11 @@ Stufenwechsel zeigt, haben keine feste Dauer: Sie enden, wenn `visu` das Bild al
 
 ## Vom Spielkern zum Bild
 
-Die Abbildung `pet::lookOf(const tama::game::Pet& core, Overlay overlay)`
+Die Abbildung `pet::lookOf(const tama::game::Pet& core, Overlay overlay, int shownStage)`
 (`src/core/pet/from_game.h`, plattformneutral, ohne Zustand) macht aus dem Zustand
-des Spielkerns die Stufe und den Pet-Zustand des Bildes. Die Firmware ruft sie nach
+des Spielkerns die Stufe und den Pet-Zustand des Bildes. `shownStage` (Vorgabe: die Stufe des
+Kerns) ist die Stufe, die das Bild zeigt, solange ein Stufenwechsel vorgemerkt ist
+([[#Schlüpfen und Entwicklung]]); 0 heißt Ei. Die Enden zeigen immer die Stufe des Kerns. Die Firmware ruft sie nach
 jeder Spielminute und nach jeder Aktion (Konsole oder Tasten) und setzt das Ergebnis mit
 `Pet::set`. Der **Overlay** (`None`, `Hatching`, `Evolution`, `Eating`, `Bath`,
 `Medicine`, `Play`, `Clean`, `Refuse`, `DaycareInfo`) ist ein kurzes Bild, das die Firmware in Echtzeit hält: nach einem
@@ -160,22 +163,27 @@ Die Zimmer heißen wie `visu::Room` (nie übersetzt) und stehen im Kern als `pet
 derselben Reihenfolge: `Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`
 ([[spec_visu#Zimmer]]). `current_room` ist das Zimmer, in dem das Tier gerade ist; der Screen
 `Room` zeigt es. Wo „das Zimmer“ den Ort meint (Lampe, Häufchen, Fenster), ist `Home` gemeint.
-`pet::roomOf(Overlay)` legt es fest:
+`pet::roomOf(Overlay, Overlay refused)` legt es fest; bei `Refuse` ist `refused` das Overlay
+der abgelehnten Aktion:
 
-| Overlay | `current_room` |
+| Overlay (bei `Refuse`: die abgelehnte Aktion) | `current_room` |
 |---|---|
-| `Play` | `Playroom` |
-| `Eating` | `Kitchen` |
-| `Clean` | `Utility` |
-| `Bath` | `Bathroom` |
-| `Medicine` | `Sickroom` |
-| alle anderen (kein Overlay, `Hatching`, `Evolution`, `Refuse`, `DaycareInfo`) | `Home` |
+| `Play` (Spielen) | `Playroom` |
+| `Eating` (Füttern, Kuchen) | `Kitchen` |
+| `Clean` (Sauber machen) | `Utility` |
+| `Bath` (Baden) | `Bathroom` |
+| `Medicine` (Medizin) | `Sickroom` |
+| alle anderen (kein Overlay, `Hatching`, `Evolution`, `DaycareInfo`, Ablehnung der Betreuung oder des Lichts) | `Home` |
+
+Solange das gezeigte Bild das Ei ist (auch bei vorgemerktem Schlupf), bleibt jedes Ergebnis in
+`Home`, ausgeführt wie abgelehnt (`gameplay::currentRoom()`). Eine stumme Ablehnung (Sauber machen
+ohne Häufchen bei schlafendem Tier) hat kein Ergebnis-Bild und startet keinen Weg.
 
 Ein Ergebnis beginnt im Zustand „wartet auf Ankunft“: Das Tier geht aus dem Bild, das Zimmer
-wechselt, das Tier kommt herein ([[spec_visu#Zimmer]]). Erst ab der Ankunft läuft die Zeit
-des Ergebnisses (`kResultMs` bzw. `kRefuseMs`); wie lange der Weg dauert, ist gleichgültig.
-Ohne laufende Frames (kein Display, Display aus) gilt das Tier sofort als angekommen. Die
-Ablehnung bleibt in `Home`, wartet aber die Ankunft ab, falls das Tier gerade heimläuft.
+wechselt, das Tier kommt herein ([[spec_visu#Zimmer]]). Das gilt auch für die Ablehnung im Zimmer
+der Aktion. Erst ab der Ankunft läuft die Zeit des Ergebnisses (`kResultMs` bzw. `kRefuseMs`) und
+erscheint das Symbol einer Ablehnung (`gameplay::resultSymbol()`); wie lange der Weg dauert, ist
+gleichgültig. Ohne laufende Frames (kein Display, Display aus) gilt das Tier sofort als angekommen.
 Schlüpfen und Entwicklung zeigen keinen Weg: Sie beginnen sofort, das Tier ist in `Home`.
 Das Ei, der Engel und der Geist laufen nie; das Zimmer wechselt dann sofort.
 
@@ -183,8 +191,8 @@ Endet das Ergebnis, wird `current_room` wieder `Home`, und das Tier läuft heim.
 ist dann schon `Room`: Die Tasten sind während des Ergebnisses gesperrt, auch auf dem Hinweg,
 auf dem Heimweg wirken sie. Eine neue Aktion auf dem Heimweg wirkt sofort im Spielkern; den Weg
 in ihr Zimmer beginnt das Tier erst nach der Ankunft in `Home` (`visu` übernimmt das neue Ziel
-dann), und ihre Zeit läuft ab der Ankunft dort. Eine Ablehnung auf dem Heimweg wartet ebenso, bis
-das Tier in `Home` ist. Menü und Status-Ansicht schieben den Weg unsichtbar weiter.
+dann), und ihre Zeit läuft ab der Ankunft dort. Menü und Status-Ansicht schieben den Weg
+unsichtbar weiter.
 
 Der Weg durch die Tür (Abgabe und Heimkehr aus der Betreuung, `visu::setDoorNote`) ist ein eigener Weg:
 Solange er läuft, haben `L`, `M`, `R` und `HoldLR` keine Wirkung auf die Screen-Maschine; die App hält die
@@ -192,12 +200,20 @@ Ereignisse zurück, bevor die Maschine sie sieht ([[#Screen-Maschine]], Reihenfo
 
 ### Schlüpfen und Entwicklung
 
+Ein Stufenwechsel des Kerns (Schlupf, Entwicklung) wird **vorgemerkt** und nicht sofort gezeigt: Die
+Regeln des Kerns gelten ab dem Wechsel, das Bild bleibt auf der alten Stufe (beim Schlupf das Ei).
+Die Animation startet, sobald das Display an ist, das Zimmer (Screen `Room`) zu sehen und hell
+(Lampe an oder Tag nach der Uhr des Spiels); ohne Display sofort. Sie läuft **genau einmal**, auch
+über einen Neustart hinweg (der Merker steht im Spielstand). Ein schlafendes Tier weckt sie nicht.
+Ein zweiter Wechsel, während einer wartet, bleibt eine Animation von der noch gezeigten Stufe aus.
+Auch ein Wechsel während der Betreuung wird vorgemerkt; die Animation wartet, bis das Tier durch
+die Tür zurück im Zimmer ist. Solange der Reset-Screen das Zimmer verdeckt, startet sie nicht. Am Lebensende verfällt der Merker.
+
 Die Overlays `Hatching` und `Evolution` haben keine feste Dauer. Sie enden mit **„Bild fertig“**: Sobald
 `visu::petImageDone()` für das zuletzt gezeigte Bild des Tieres wahr ist, meldet die App es, und das Bild
 folgt wieder dem Kern. Wo nichts das Bild zeigen kann (kein Display, Display aus, das Zimmer ist nicht zu sehen:
 Menü, Status-Ansicht, Ei-Auswahl), endet das Overlay sofort. Ein Wächter von 10 s beendet es mit einer Warnung
-im Log, falls `visu` das Bild nie als fertig meldet. Während der Betreuung entwickelt sich das Tier ohne
-Animation; nach dem Abholen steht es in der neuen Stufe da.
+im Log, falls `visu` das Bild nie als fertig meldet.
 
 ## Bild-ID und Übersetzer
 
@@ -232,8 +248,9 @@ der Status-Ansicht `ICON_STAT_HP`, `ICON_STAT_SATIETY`, `ICON_STAT_FITNESS`,
 `ICON_STAT_FUN`, das Thermometer `ICON_SICK`, die Einträge des Aktionsmenüs
 `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_DAYCARE`, `MENU_BACK` und
 die Bilder der weiteren Menüs: Futter-Menü `MENU_FOOD_FISH`, `MENU_FOOD_FISH_OWL`, `MENU_FOOD_BONE`,
-`MENU_FOOD_CAKE` (die Mahlzeit je Art), Rückfrage `MENU_CONFIRM_NO`, `MENU_CONFIRM_YES` und der Punkt des
-Sperrcodes `MENU_LOCK_DOT`.
+`MENU_FOOD_CAKE` (die Mahlzeit je Art), Rückfrage `MENU_CONFIRM_NO`, `MENU_CONFIRM_YES`, der Punkt des
+Sperrcodes `MENU_LOCK_DOT` und ganz am Ende die vier Grad-Symbole `DIFF_EASY`, `DIFF_NORMAL`, `DIFF_HARD`,
+`DIFF_ULTRA`.
 `isPetImage` unterscheidet sie von den Tierbildern; `showPetImage` nimmt nur
 Tierbilder an.
 
@@ -265,12 +282,13 @@ für alle Menüs: Einträge im Ring, **R** geht weiter (`next`), **L** zurück
 (`prev`), am Ende geht es auf der anderen Seite weiter; **M** wählt (das
 entscheidet der Nutzer der Klasse). Das Menü hält nur die Position
 (`cursor`, `count`, `setCursor`); was die Einträge bedeuten, bestimmt der Aufrufer.
-Die Ei-Auswahl nutzt es mit drei Einträgen, das Aktionsmenü mit sieben
+Die Ei-Auswahl nutzt es mit drei Einträgen, der Grad-Ring mit fünf (`Easy`, `Normal`, `Hard`,
+`Ultra`, `Back`; `ui::Difficulty` sind die ersten vier), das Aktionsmenü mit sieben
 (`ui::MenuItem`: `Play`, `Feed`, `Clean`, `Bath`, `Medicine`, `Daycare`, `Back`; die Werte
-sind die Cursor-Positionen), das Futter-Menü mit drei (`ui::FoodItem`: `Meal`, `Cake`, `Back`; welche
+sind die Cursor-Positionen; auf dem Grad Leicht sechs Einträge ohne `Daycare`), das Futter-Menü mit drei (`ui::FoodItem`: `Meal`, `Cake`, `Back`; welche
 Mahlzeit zu sehen ist, entscheidet die Anzeige nach der Art) und die Rückfrage zur Betreuung mit zwei
 (`ui::ConfirmItem`: `No`, `Yes`).
 
 ## Teil-Notes
 
-- [[spec_state_machine_screens]] — Screen-Maschine, Nachberechnung und Eingabe
+- [[spec_state_machine_screens]] — Screen-Maschine, Grad-Ring, Reset, Nachberechnung und Eingabe

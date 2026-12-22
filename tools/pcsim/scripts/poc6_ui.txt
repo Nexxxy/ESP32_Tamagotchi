@@ -170,3 +170,83 @@ wait 500ms
 press M
 expect log ui: difficulty easy within 1s
 expect nolog failed|rejected|no timer left
+
+# --- the day care entry follows the grade of the life, not the chosen one, also for a life from the console ---
+# chosen Normal (the ring is open on Easy: R), no life; "start stufe=leicht": no day care in the menu
+wait 300ms
+hold L+R 5.2s
+wait 500ms
+press R
+wait 300ms
+press M
+expect log ui: difficulty normal within 1s
+cmd start seed=1 stufe=leicht uhr=10:00
+expect log game: life start species=owl seed=1 clock=10:00 speed=\d+ by=console within 1s
+wait 300ms
+press M
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+expect nolog MENU_DAYCARE
+press M
+wait 300ms
+# the same with a life that runs already: "start stufe=normal" brings the day care back
+cmd start seed=1 stufe=normal uhr=11:00
+wait 300ms
+press M
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+expect log ui: R -> MENU_DAYCARE within 1s
+wait 300ms
+press R
+wait 300ms
+press M
+wait 500ms
+
+# --- the reverse case: chosen Easy, no life; "start stufe=normal" has the day care ---
+hold L+R 6.2s
+wait 500ms
+hold M 6.2s
+wait 500ms
+press L
+wait 300ms
+hold L+R 5.2s
+wait 500ms
+press L
+wait 300ms
+press M
+wait 300ms
+cmd start seed=1 stufe=normal uhr=12:00
+expect log game: life start species=owl seed=1 clock=12:00 speed=\d+ by=console within 1s
+cmd time speed 0
+wait 300ms
+press M
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 300ms
+press R
+wait 1.2s
+expect log alive \S+ screen=MENU_DAYCARE pet=\S+ min=-1 clock=12:00 within 2s
+expect nolog failed|rejected|no timer left

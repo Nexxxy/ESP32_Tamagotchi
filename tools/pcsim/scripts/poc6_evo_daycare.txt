@@ -1,0 +1,40 @@
+# A stage change during day care is kept and shown after the return, part 1 of 2 (headless, virtual time, standard seed 1, grade Normal:
+# Easy has no day care). The save data live in a file, so the second part (poc6_evo_daycare_load.txt) is a new start of the simulator that
+# finds them; the end of this script is the power cut.
+#   Remove-Item _build/pcsim/poc6_evo_daycare.save -ErrorAction SilentlyContinue
+#   bz run //tools/pcsim:tamasim '--' --headless --utc "2026-03-02 09:00:00" --save _build/pcsim/poc6_evo_daycare.save --script tools/pcsim/scripts/poc6_evo_daycare.txt
+#   bz run //tools/pcsim:tamasim '--' --headless --utc "2026-03-02 09:10:00" --save _build/pcsim/poc6_evo_daycare.save --script tools/pcsim/scripts/poc6_evo_daycare_load.txt
+# Scenes: a life on Normal; twice in day care up to its maximum duration (HP never falls there), then a third time, during which the baby
+# stage ends: the change waits ("game: evolution pending stage=2 shown=1") and nothing runs while the pet is away (saved so).
+# Exit code 0 = every expect held.
+
+expect log boot: ready
+expect log game: load none
+expect nolog failed|rejected|no timer left
+
+wait 1s
+press M
+expect log game: life start species=cat seed=1 clock=10:00 speed=1 within 1s
+cmd time speed 0
+cmd start seed=1 stufe=normal uhr=10:00
+expect log game: life start species=cat seed=1 clock=10:00 speed=0 by=console within 1s
+cmd time warp 4
+wait 3s
+expect log game: pet=CAT_BABY_NORMAL \(PET_NORMAL\) min=3 within 1s
+cmd time warp 1
+cmd act abgabe
+expect log game: daycare=in by=console within 1s
+cmd time warp 600
+expect log game: daycare=out by=max within 1s
+cmd act abgabe
+cmd time warp 600
+cmd act abgabe
+expect nolog game: evolution pending stage=2
+wait 6s
+expect log alive \S+ screen=DAYCARE pet=CAT_BABY\S+ min=1204 .* daycare=1 within 2s
+cmd time warp 400
+expect log game: evolution pending stage=2 shown=1 within 1s
+wait 2s
+expect log alive \S+ screen=DAYCARE pet=CAT_BABY\S+ min=1604 .* daycare=1 within 2s
+expect nolog game: evolution start \(evolution\)
+expect nolog failed|rejected|no timer left
