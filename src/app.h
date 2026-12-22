@@ -54,6 +54,11 @@ void setAliveLog(bool on);
 // new window.
 void writeHealth();
 
+// Command "minigame bench": requests the frame rate measurement (src/minigame_bench). From the next pass of run() on it has the loop
+// to itself (no timers) until it is over; then the screen of before comes back.
+enum class BenchStart : uint8_t { Ok, NoDisplay, DisplayOff, Busy };
+BenchStart startMinigameBench(uint32_t secondsPerStage);
+
 // Debug (command "room"): shows the pet in this room instead of current_room of the game until clearDebugRoom() (a result of the game
 // waits for no walk then: its time starts at once). Shows the state again at once.
 void setDebugRoom(pet::Room room);

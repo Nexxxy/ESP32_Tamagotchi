@@ -23,6 +23,9 @@
 //   alive on|off  writes the line "alive #n ..." once a second or not, until the restart (after the boot: APP_ALIVE_LOG, h/app_config.h).
 //                 Reply "> ok alive on" / "> ok alive off"; else "> err alive: Aufruf alive on | off". The line "health: ..." once a
 //                 minute is not affected (src/app.cpp)
+//   minigame bench [s]  frame rate measurement of the minigame picture (src/minigame_bench), s seconds per detail level (1-20, default 6).
+//                 Reply "> ok minigame bench s=6" at once, then the lines "minigame bench: ..."; "> err minigame: ..." without a display, with
+//                 the display off or while a measurement runs
 //   reboot        esp_restart() (software reset), for the proof of concept: does the system time survive? Saves the game first
 //                 ("game: save reboot"), so the time since the last save point is not counted as off time
 //   panic         deliberate abort() (panic reset), same purpose

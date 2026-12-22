@@ -4,6 +4,7 @@
 #include <LUXEL/Scene.h>
 
 #include "src/hal/panel.h"
+#include "src/visu/minigame_view.h"
 
 // Layout of the room on the 280 x 240 screen (drawing order = covering order):
 //
@@ -300,7 +301,8 @@ constexpr int kDefaultAccelPx = 40;              // distance to speed up or to s
 constexpr uint32_t kTripTimeoutMs = kRoomWalkMaxMs;  // a walk that would take longer is cut short
 constexpr int kBrakeMarginPercent = 115;         // brake a little earlier than the measured way, the pet stops slightly later
 
-enum class View : uint8_t { Room, EggSelect, Ring, Status, Reset };  // Ring: action menu, food menu, day care question, difficulty ring
+// Ring: action menu, food menu, day care question, difficulty ring
+enum class View : uint8_t { Room, EggSelect, Ring, Status, Reset, Minigame };
 // Walk of the pet: out of the old room and into the new one (Leave, Enter), or out of the home through the door and back in again.
 enum class Trip : uint8_t { None, Leave, Enter, DoorOut, DoorIn };
 
@@ -347,6 +349,7 @@ struct State {
     const char* eggName = "";                   // egg selection: name below the egg (string literal)
     ImageId menuEntry = ImageId::MENU_PLAY;     // menus: the entry shown
     StatusView status = {};                     // status view: what is shown
+    MinigameView minigame = {};                 // minigame screen: what is shown
     Difficulty difficulty = Difficulty::Normal; // the small symbol of the egg selection and the status view
     ResetPhase resetPhase = ResetPhase::HoldLR;  // reset screen: the hint ...
     uint8_t resetPercent = 0;                   // ... and the bar
@@ -800,6 +803,7 @@ void buildScene(State& s) {
         case View::Status: buildStatus(s); break;
         case View::Reset: buildReset(s); break;
         case View::Room: buildRoom(s); break;
+        case View::Minigame: buildMinigame(s.scene, s.minigame, s.nowMs); return;  // no debug text
     }
     addDebugText(s);
 }
@@ -1110,6 +1114,11 @@ bool tick(uint32_t dtMs) {
     State& s = g_state;
     if (s.output == nullptr) return false;
     s.nowMs += dtMs;
+    if (s.view == View::Minigame) {  // the whole time goes to the game: pet, walks and effects stand still
+        buildScene(s);
+        s.changed = false;
+        return s.scene.draw(*s.output);
+    }
     if (s.trip == Trip::None && s.room != s.destRoom) {  // setRoom(): the pet walks to the new room, if it can
         if (canWalk(s) && !s.petOut) {
             startLeave(s);
@@ -1311,6 +1320,25 @@ bool setResetProgress(ResetPhase phase, uint8_t percent) {
     s.resetPhase = phase;
     s.resetPercent = percent > 100 ? 100 : percent;
     return true;
+}
+
+bool showMinigame(const MinigameView& view) {
+    State& s = g_state;
+    s.changed = true;
+    s.minigame = view;
+    if (s.minigame.objectCount > kMaxMinigameObjects) s.minigame.objectCount = kMaxMinigameObjects;
+    if (s.view != View::Minigame) {
+        s.view = View::Minigame;
+        s.lockDots = -1;
+        refreshEmitter(s);
+    }
+    return true;
+}
+
+void drawTotals(uint32_t& rects, uint32_t& pixels) {
+    const luxel::SceneStats& stats = g_state.scene.stats();
+    rects = stats.rects;
+    pixels = stats.pixels;
 }
 
 bool setDifficulty(Difficulty difficulty) {

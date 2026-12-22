@@ -13,6 +13,7 @@
 #include "src/hal/buttons.h"
 #include "src/hal/display.h"
 #include "src/hal/system.h"
+#include "src/minigame_bench.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
 
@@ -262,6 +263,29 @@ void healthCommand(int argc, Console& c) {
     c.replyOk("health");
 }
 
+// "minigame bench [s]": the frame rate measurement of the minigame picture (src/minigame_bench), s = seconds per detail level (1-20,
+// default 6). The reply comes at once, the measurement then has the device to itself and logs "minigame bench: ..." lines.
+void minigameCommand(int argc, char** argv, Console& c) {
+    constexpr const char* kUsage = "Aufruf minigame bench [1-20]";
+    uint32_t seconds = minigame_bench::kDefaultSeconds;
+    if (argc < 2 || argc > 3 || !cmdline::equals(argv[1], "bench") ||
+        (argc == 3 && (!tama::console::parseU32(argv[2], seconds) || seconds < 1 || seconds > minigame_bench::kMaxSeconds))) {
+        c.replyErr("minigame", kUsage);
+        return;
+    }
+    switch (app::startMinigameBench(seconds)) {
+        case app::BenchStart::Ok: {
+            char reply[40];
+            snprintf(reply, sizeof(reply), "minigame bench s=%lu", static_cast<unsigned long>(seconds));
+            c.replyOk(reply);
+            break;
+        }
+        case app::BenchStart::NoDisplay: c.replyErr("minigame", "Display nicht bereit"); break;
+        case app::BenchStart::DisplayOff: c.replyErr("minigame", "Display ist aus"); break;
+        case app::BenchStart::Busy: c.replyErr("minigame", "Messung laeuft schon"); break;
+    }
+}
+
 // "save now|erase|erase all": the save data of the game (src/gameplay.h). The reply says what happened.
 void saveCommand(int argc, char** argv, Console& c) {
     constexpr const char* kUsage = "Aufruf save now | erase | erase all";
@@ -309,6 +333,8 @@ public:
             saveCommand(argc, argv, c);
         } else if (cmdline::equals(word, "alive")) {
             aliveCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "minigame")) {
+            minigameCommand(argc, argv, c);
         } else if (cmdline::equals(word, "health")) {
             healthCommand(argc, c);
         } else if (cmdline::equals(word, "reboot")) {
@@ -362,6 +388,7 @@ public:
         c.line("save now | erase [all]       Spielstand jetzt speichern | loeschen, mit all auch den Grad (das Leben geht weiter) (Firmware)");
         c.line("alive on | off               Sekundenzeile \"alive #n\" ein | aus, bis zum Neustart (Firmware)");
         c.line("health                       Zeile \"health: ...\" des laufenden Fensters sofort schreiben, neues Fenster beginnt (Firmware)");
+        c.line("minigame bench [s]           Bildraten-Messung des Minispiel-Bildes, s Sekunden je Detailstufe (1-20, sonst 6) (Firmware)");
         c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
         c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");
     }

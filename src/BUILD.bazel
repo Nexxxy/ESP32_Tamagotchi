@@ -2,7 +2,7 @@
 #
 #   :app       cc_library with the own sources (main.cpp, app.cpp, timekeeping.cpp = wiring of
 #              the time library, commands.cpp = serial commands, gameplay.cpp = the game core with
-#              its console and game clock); depends on the Arduino
+#              its console and game clock, minigame_bench.cpp = frame rate measurement of the minigame picture); depends on the Arduino
 #              core (//libs/arduino_esp32, brings SDK headers, defines and link flags), the
 #              own headers (//h:headers, -Ih), the logger //libs/NexLogMonitor (<Log/Log.h>,
 #              define __ESP32__), the time library //libs/WorldTime (+ :esp32 adapters), the
@@ -65,6 +65,8 @@ cc_library(
         "gameplay.cpp",
         "gameplay.h",
         "main.cpp",
+        "minigame_bench.cpp",
+        "minigame_bench.h",
         "timekeeping.cpp",
         "timekeeping.h",
     ],
@@ -106,6 +108,8 @@ cc_library(
         "commands.h",
         "gameplay.cpp",
         "gameplay.h",
+        "minigame_bench.cpp",
+        "minigame_bench.h",
         "timekeeping.cpp",
         "timekeeping.h",
     ],

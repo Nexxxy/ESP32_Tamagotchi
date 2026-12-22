@@ -16,6 +16,7 @@
 #include "src/hal/display.h"
 #include "src/hal/power.h"
 #include "src/hal/system.h"
+#include "src/minigame_bench.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
 #include "src/visu/image_id.h"
@@ -1151,6 +1152,20 @@ void bootDisplay() {
     Log::info << "display: heap free=" << ul(platform::freeHeap()) << " free_dma=" << ul(platform::freeDmaMemory()) << Log::endd;
 }
 
+// One pass while the frame rate measurement runs: no timers. The health window is paused, so neither the frame times of the
+// measurement nor the gap count. At the end the screen of before comes back; due timers then run once (the game clock catches up).
+void benchPass() {
+    g_health.pause(timeNowUs());  // no effect while paused
+    if (!minigame_bench::step()) {
+        g_health.resume(timeNowUs());
+        g_visu.lastFrameUs = timeNowUs();  // no jump of the animations by the time of the measurement
+        resetIdle();
+        showState();
+        settleArrival();
+    }
+    power::idle(1);  // lets the idle task run (in the simulator this also moves the time on)
+}
+
 }  // namespace
 
 sched::Scheduler& scheduler() { return g_sched; }
@@ -1172,6 +1187,14 @@ void setAliveLog(bool on) { g_aliveLog = on; }
 void writeHealth() {
     health::Summary s;
     if (g_health.flush(timeNowUs(), platform::freeHeap(), s)) logHealth(s);
+}
+
+BenchStart startMinigameBench(uint32_t secondsPerStage) {
+    if (!g_visu.on) return BenchStart::NoDisplay;
+    if (g_ui.screen() == ui::Screen::DisplayOff) return BenchStart::DisplayOff;
+    if (minigame_bench::active()) return BenchStart::Busy;
+    minigame_bench::request(secondsPerStage);
+    return BenchStart::Ok;
 }
 
 void setDebugRoom(pet::Room room) {
@@ -1241,6 +1264,10 @@ void boot() {
 }
 
 void run() {
+    if (minigame_bench::active()) {
+        benchPass();
+        return;
+    }
     g_sched.run();
     if (g_ui.screen() == ui::Screen::DisplayOff) {
         sleepStep();  // light sleep until a waking timer is due, a button is pressed or the serial port gets a character

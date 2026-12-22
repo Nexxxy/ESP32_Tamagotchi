@@ -30,7 +30,11 @@ cc_library(
 
 cc_library(
     name = "visu",
-    srcs = ["visu.cpp"],
+    srcs = [
+        "minigame_view.cpp",
+        "minigame_view.h",
+        "visu.cpp",
+    ],
     hdrs = ["visu.h"],
     copts = CORE_COPTS,
     visibility = ["//visibility:public"],
