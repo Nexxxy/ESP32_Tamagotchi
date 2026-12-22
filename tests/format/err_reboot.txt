@@ -1,0 +1,3 @@
+usecase reboot by the console
+covers x
+cmd reboot

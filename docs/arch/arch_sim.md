@@ -47,7 +47,7 @@ den ESP32 (Standard-Plattform) und über die PC-Programme für den PC.
 |---|---|
 | `src/core/balance` | `balance_gen.h`: `tama::Balance`, aus dem Schema erzeugt, mit den Standardwerten als `constexpr defaultBalance()`. Nur `double`-Felder. |
 | `src/core/rng` | `rng.h`: `Mulberry32` und `seedFor`. `jsmath.h/.cpp`: `js::round`, `js::log`, `js::cos`, `js::toUint32`, `js::toInt32`. |
-| `src/core/game` | `game.h/.cpp`: `Rules`, `compile()`, `Pet`, `MinuteInfo`. |
+| `src/core/game` | `game.h/.cpp`: `Rules`, `compile()`, `Pet`, `MinuteInfo`; `off_time.cpp`: Aus-Zeit (`Pet::restOff`); `snapshot.cpp`: Spielstand (`Pet::snapshot`/`restore`). |
 | `src/core/console` | `console.h/.cpp`: das Konsolen-Protokoll ([[arch_sim_konsole]]). |
 
 `src/core/core.bzl` hält `CORE_COPTS` (`-std=gnu++17 -ffp-contract=off`), die
@@ -58,8 +58,10 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
 - **`Rules`** sind die kompilierten Regeln: `compile(const Balance&, Rules&)`
   rechnet aus der Balancing-Struktur für die gewählte Schwierigkeitsstufe alle
   Schwellen, Raten, Zeitfenster (als Minuten-Bitfelder `MinuteSet`) und
-  Altersstufen-Faktoren vor. Eine Stufe außerhalb von 0 bis 2 (die Auswahl
-  „Alle“) rechnet wie Normal.
+  Altersstufen-Faktoren vor. Neben 0 bis 2 gibt es `kLevelEasy` (4, Leicht: Faktoren von Normal
+  plus Sonderregeln: Schlaf nach der Uhr ohne Wirkung der Lampe, keine unruhige Nacht, HP-Sicherung
+  `schwierigkeit.leicht.*`; die Betreuung lehnt die Konsole ab). Jede andere Zahl (die Auswahl „Alle“)
+  rechnet wie Normal.
 - **`Pet`** ist ein Leben: `start()` würfelt die Brutdauer, `tick()` rechnet
   eine Spielminute (Kontext aus Uhr, Stufe, Licht, Betreuung und unruhiger
   Nacht; Abbau; Häufchen-Uhr; Allein-Schutz und HP mit dem Tod;

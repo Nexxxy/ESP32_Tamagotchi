@@ -40,6 +40,7 @@ als eine handgepflegte Liste es je könnte.
   [[howto_build_flash_spielablauf]], Fachtests [[howto_build_flash]]
 - Firmware ohne Board am PC ausprobieren (Simulator mit Fenster und Skripten)? →
   [[howto_pcsim]], Aufbau und Grenzen [[arch_pcsim]]
+- Tests laufen lassen, Usecase schreiben? → [[howto_test]], Stufen, Format und Katalog [[spec_test]]
 - State Machine des Spiels (Screen- und Pet-Zustände, Bild-ID, Ring-Menü, Halten)? →
   [[spec_state_machine]]
 - Uhrzeit (RTC, NTP, Zeiträume über Resets) und WLAN? → [[arch_worldtime]],

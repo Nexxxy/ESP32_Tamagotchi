@@ -1,0 +1,16 @@
+# Start "evo_grow": the life just started by "cmd start" grows up to four minutes before the end of the baby stage (game minute 1439,
+# the stage ends with minute 1443), cared for by console values. The game clock stands.
+cmd time warp 4
+expect log ^game: pet=CAT_BABY within 10s
+cmd time warp 720
+cmd set hp 100
+cmd set satt 100
+cmd set fit 100
+cmd set spass 100
+cmd set hyg 100
+cmd time warp 715
+cmd set hp 100
+cmd set satt 100
+cmd set fit 100
+cmd set spass 100
+cmd set hyg 100

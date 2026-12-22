@@ -1,0 +1,73 @@
+usecase Dauerlauf am Gerät: flüssiges Bild und stabiler Speicher über rund zwei Minuten
+covers konzept_spiel#Präsentation
+# only hil: frame time and free heap exist on the board only (the simulator reports min_heap=0)
+only hil
+
+use baby
+
+# LIMIT: from a measuring run on the board (9 minutes of rooms, menus, feeding and the calm room): max_frame_us 61000 to 104000, frames
+# 411 to 651 per minute, min_heap 227896 in every minute. The limits leave a reserve: 150000 us, 300 frames per minute (220 for the 45 s of
+# the calm room), 220000 bytes. A bigger static RAM of the firmware lowers min_heap: measure again then. Every block ends with "health",
+# which writes the line of the block at once; no block reaches a minute, so no other health line comes.
+
+step Zimmerwege
+cmd room kitchen
+wait 6s
+cmd room utility
+wait 6s
+cmd room bathroom
+wait 6s
+cmd room sickroom
+wait 6s
+cmd room playroom
+wait 6s
+cmd room auto
+wait 6s
+cmd health
+expect log ^health: .* where max_frame_us <= 149999
+expect log ^health: .* where min_heap >= 220000
+
+step Menüs und Status-Ansicht
+press M
+press R
+press R
+press R
+press R
+press R
+press R
+press M
+press L
+press L
+cmd health
+expect log ^health: .* where max_frame_us <= 149999
+expect log ^health: .* where min_heap >= 220000
+
+step Lampe aus und an, dann Füttern mit Weg in die Küche
+press R
+wait 3s
+press R
+wait 3s
+cmd set satt 40
+press M
+press R
+press M
+press M
+wait 10s
+cmd health
+expect log ^health: .* where max_frame_us <= 149999
+expect log ^health: .* where min_heap >= 220000
+
+step Ruhiges Zimmer: es wird weiter gezeichnet, der Speicher bleibt
+# "state" keeps the display awake (idle time 20 s)
+cmd time
+wait 14s
+state calm1
+wait 14s
+state calm2
+wait 14s
+cmd health
+expect log ^health: .* where max_frame_us <= 149999
+# LIMIT: the room is animated, so frames must have been sent
+expect log ^health: .* where frames >= 220
+# LIMIT: smallest free heap in bytes; it must not shrink during the run
+expect log ^health: .* where min_heap >= 220000

@@ -2,7 +2,7 @@
 // translator that turns them into the flat picture ID of visu. Platform neutral (no Arduino/IDF,
 // no heap, no exceptions); tested on the PC in //tools/fw:test.
 //
-// PoC 3: the pet has no values, no rules and no time. It only holds what the screen shows: the species
+// The pet of this model has no values, no rules and no time. It only holds what the screen shows: the species
 // the player picked and the stage and state that the game core (tama::game::Pet, src/core/game) maps to a
 // picture (pet/from_game.h, lookOf()). The app sets them with set() after every game minute; the screen
 // machine (src/core/ui) starts and resets the pet.
@@ -48,7 +48,7 @@ const char* stateName(State state);
 // Length of the result of an action (real time; the buttons do nothing while it is shown). It starts when the pet has arrived in the
 // room of the action (src/gameplay: petArrived()), the walk there does not count.
 constexpr uint32_t kResultMs = 5000;  // feeding, bathing, medicine, playing, cleaning (the game decides; the animations loop endlessly)
-constexpr uint32_t kRefuseMs = 2000;  // refusal: head shake with the symbol of the reason (in Home)
+constexpr uint32_t kRefuseMs = 2000;  // refusal: head shake with the symbol of the reason (in the room of the action)
 
 class Pet {
 public:

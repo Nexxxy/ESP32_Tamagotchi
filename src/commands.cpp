@@ -238,6 +238,60 @@ void roomCommand(int argc, char** argv, Console& c) {
     c.replyOk(reply);
 }
 
+// "alive on|off": the line "alive" of every second (src/app.cpp), until the restart.
+void aliveCommand(int argc, char** argv, Console& c) {
+    constexpr const char* kUsage = "Aufruf alive on | off";
+    if (argc == 2 && cmdline::equals(argv[1], "on")) {
+        app::setAliveLog(true);
+        c.replyOk("alive on");
+    } else if (argc == 2 && cmdline::equals(argv[1], "off")) {
+        app::setAliveLog(false);
+        c.replyOk("alive off");
+    } else {
+        c.replyErr("alive", kUsage);
+    }
+}
+
+// "health": the line "health: ..." of the running window at once (src/app.cpp).
+void healthCommand(int argc, Console& c) {
+    if (argc != 1) {
+        c.replyErr("health", "Aufruf health");
+        return;
+    }
+    app::writeHealth();
+    c.replyOk("health");
+}
+
+// "save now|erase|erase all": the save data of the game (src/gameplay.h). The reply says what happened.
+void saveCommand(int argc, char** argv, Console& c) {
+    constexpr const char* kUsage = "Aufruf save now | erase | erase all";
+    if (argc == 3 && cmdline::equals(argv[1], "erase") && cmdline::equals(argv[2], "all")) {
+        const bool saveOk = gameplay::eraseSave("command save");
+        const bool levelOk = gameplay::eraseStoredLevel("command save");
+        if (saveOk && levelOk) {
+            c.replyOk("save erase all");
+        } else {
+            c.replyErr("save", "Speicherfehler");
+        }
+    } else if (argc != 2) {
+        c.replyErr("save", kUsage);
+    } else if (cmdline::equals(argv[1], "now")) {
+        if (gameplay::save("command save")) {
+            c.replyOk("save now");
+        } else {
+            c.replyErr("save", "nichts gespeichert (kein Leben oder Speicherfehler)");
+        }
+    } else if (cmdline::equals(argv[1], "erase")) {
+        if (gameplay::eraseSave("command save")) {
+            c.replyOk("save erase");
+        } else {
+            c.replyErr("save", "Speicherfehler");
+        }
+    } else {
+        c.replyErr("save", kUsage);
+    }
+}
+
 // The firmware's part of the serial interface: what the game console does not know.
 class FirmwareHost : public tama::console::Host {
 public:
@@ -251,8 +305,15 @@ public:
             displayCommand(argc, argv, c);
         } else if (cmdline::equals(word, "room")) {
             roomCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "save")) {
+            saveCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "alive")) {
+            aliveCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "health")) {
+            healthCommand(argc, c);
         } else if (cmdline::equals(word, "reboot")) {
             Log::info << "command: reboot (esp_restart)" << Log::endd;
+            gameplay::save("reboot");  // a controlled restart: the game goes on where it was (the power cut: only the save points count)
             c.replyOk("reboot");
             platform::serialFlush();
             platform::delayMs(50);
@@ -298,6 +359,9 @@ public:
         c.line("time speed [n]               Spielgeschwindigkeit 0-1440 (0 = Pause, 1 = Echtzeit), ohne n anzeigen (Firmware)");
         c.line("disp [bl 0|1|fill w|k|r|g|b|reinit|oe|spi]  Display-Diagnose: Pins/Register, Licht, Farbflaeche, Neuaufbau, Pads (Firmware)");
         c.line("room [playroom|kitchen|home|utility|bathroom|sickroom|auto]  Tier ins Zimmer schicken, auto = Spiel entscheidet (Firmware)");
+        c.line("save now | erase [all]       Spielstand jetzt speichern | loeschen, mit all auch den Grad (das Leben geht weiter) (Firmware)");
+        c.line("alive on | off               Sekundenzeile \"alive #n\" ein | aus, bis zum Neustart (Firmware)");
+        c.line("health                       Zeile \"health: ...\" des laufenden Fensters sofort schreiben, neues Fenster beginnt (Firmware)");
         c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
         c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");
     }

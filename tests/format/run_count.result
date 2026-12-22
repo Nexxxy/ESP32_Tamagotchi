@@ -1,0 +1,3 @@
+exit 1
+contains counted 2 matching lines
+contains step\t1\tfailed

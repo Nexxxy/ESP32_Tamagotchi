@@ -100,8 +100,7 @@ Anzeige ([[spec_visu]]).
   gleichen Werten tut es nichts) und startet die Animation neu, damit das neue
   Tier mit seiner eigenen Gehgeschwindigkeit läuft.
 - **Nicht unterstützt:** Was `visu` noch nicht an LUXEL anbindet (`setStage`,
-  `showAngel`, das Menü `Difficulty`, Screens außer
-  `Room`, die Tierzustände außer `Idle` und `Walking` über `setPetState`), ist ein Stub: Der
+  `showAngel`, der Screen `ComingSoon`, die Tierzustände außer `Idle` und `Walking` über `setPetState`), ist ein Stub: Der
   Aufruf liefert `false` und ändert nichts. Sobald es dazukommt, ändert sich nur
   `visu.cpp`. Die Regel, dass es außerhalb von LUXEL keinen Zeichencode gibt, steht
   in [[decisions]].
@@ -123,8 +122,8 @@ Anzeige ([[spec_visu]]).
 - **Schlüpfen:** `showPetImage(<ART>_EGG_HATCH)` zeigt im Zimmer die LUXEL-Animation
   `PetState::Hatching` der Stufe Ei (drei Phasen); sie läuft einmal von vorn, wenn das Bild
   dorthin wechselt.
-- **Ansichten und Namensliste:** Es gibt vier Ansichten (`View`): Ei-Auswahl, Aktionsmenü,
-  Status-Ansicht und Zimmer; `tick` baut die der gewählten Ansicht neu auf. Die flache Bild-ID
+- **Ansichten und Namensliste:** Es gibt fünf Ansichten (`View`): Ei-Auswahl, Ring (Menüs),
+  Status-Ansicht, Reset-Screen und Zimmer; `tick` baut die der gewählten Ansicht neu auf. Die flache Bild-ID
   (`src/visu/image_id.h`) ist die führende Liste aller Code-Namen des Spiels; für alles, was
   kein Tierbild ist (Icons, Menü-Einträge), hält `visu.cpp` eine Tabelle
   `kOtherImages`: Code-Name → LUXEL-Bild (und der deutsche Name eines Menü-Eintrags), eine Zeile
@@ -138,7 +137,7 @@ Anzeige ([[spec_visu]]).
 - **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
   Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
-  `StatusView::sick`. Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
+  `StatusView::sick`, links vom kleinen Grad-Symbol. Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
   Blitz, Notenpaar und das Fieberthermometer. Die Werte, Häufchen (die Firmware reicht höchstens 2
   weiter) und die Lampe liefert die Firmware aus dem Spielkern ([[arch_spielablauf#Anzeige]]); `visu`
   kennt den Kern nicht.
@@ -149,6 +148,12 @@ Anzeige ([[spec_visu]]).
   (`src/core/ui/refusal.h`) die Symbole benennen kann, ohne LUXEL einzubinden. Das Symbol
   gehört zum Zimmer: Die anderen Ansichten zeigen es nicht, und es bleibt, bis
   `Symbol::None` es entfernt.
+- **Grad und Reset:** `setDifficulty` merkt sich den Grad; Ei-Auswahl und Status-Ansicht hängen
+  sein kleines Medaillon (24 px) unten rechts an (`buildSmallDifficulty`). Der Grad-Ring nutzt den
+  Ring-Aufbau der Menüs mit den großen Medaillons. Der Reset-Screen (`buildReset`, dunkelrot) zeigt
+  „Reset?“, die Tasten L, M, R, den Hinweis der Phase, `Scene::bar` und die Abbruch-Zeile; die Layout-Lage
+  prüfen `static_assert`s. `visu` misst die Haltezeit nicht, die App reicht den Fortschritt durch
+  (`setResetProgress`, [[arch_spielablauf_speicher#Reset und Grad]]).
 - **Debug-Text:** `showText` zeigt eine kleine Zeile (Maßstab 1, höchstens 24 Zeichen,
   weiß auf Schwarz) unten rechts der Häufchen und unter dem Tierkasten, im Zimmer wie
   auf dem Ei-Bildschirm. Sie dient dazu, jeden Schritt am Gerät zu prüfen.

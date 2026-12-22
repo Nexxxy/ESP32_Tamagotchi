@@ -49,12 +49,14 @@ noch stdio.
   `help`). Ohne `button` antworten die Tasten-Befehle mit „im SIL nicht
   verfügbar“, nicht still.
 - **Aufrufe für den Gastgeber (Firmware):** Die Konsole besitzt das Leben.
-  `begin(seed, uhr)` startet ein Leben ohne Antwortzeile, `advance(minuten)` rechnet
-  Spielminuten wie `time run` je Minute (Ereignisse bei `setEvents(true)`, ohne
-  Halte-Bedingungen und Antwort), `lifeCount()` zählt die begonnenen Leben (der
+  `begin(seed, uhr)` startet ein Leben ohne Antwortzeile, `catchUp(minuten, powered)` reicht Zeit nach:
+  `powered = true` rechnet Spielminuten wie `time run` je Minute (Ereignisse bei `setEvents(true)`, ohne
+  Halte-Bedingungen und Antwort), `powered = false` die Aus-Zeit (`Pet::restOff`, Befehl `time off`,
+  Ereignis `aus`; die Spielminute steht). `setLevel()` setzt den Grad des nächsten Lebens,
+  `save()`/`restore()` schreiben und lesen den Spielstand (`SaveData`). `lifeCount()` zählt die begonnenen Leben (der
   Gastgeber sieht so ein Leben, das `start` oder `reset` begonnen hat), `seed()` und
   `startClock()` liefern die Angaben des laufenden Lebens. `time run`/`time warp` und
-  `advance` teilen sich den Minutenschritt.
+  `catchUp(…, true)` teilen sich den Minutenschritt.
 - **Zustandswort:** je Minute fasst die Konsole Zustand, Licht, unruhige Nacht,
   Allein-Schutz, Mängel (je Ursache, dazu der Mangel der starken Zone in eigenen
   Bits), die Medizin-Ablehnung, liegende Häufchen und die unterschrittenen
@@ -72,7 +74,7 @@ noch stdio.
   Firmware ruft dieselbe Funktion für ihre Tasten auf ([[arch_spielablauf#Aktionen mit den Tasten]]).
   Neben den Menü-Aktionen kennt `act` `licht_an` und `licht_aus` (jederzeit, je nach
   Lampenzustand), auch im Ei; `abholen` prüft die Mindestdauer
-  der Betreuung und antwortet davor mit einem Fehler. Die Buchstaben von `kann`
+  der Betreuung und antwortet davor mit einem Fehler. Auf Leicht lehnt `abgabe` ab (`NoDaycare`). Die Buchstaben von `kann`
   bilden `Pet::can…()` ab; `E` (Licht an), `H` (Abholen möglich) und `R` (Spielen
   wäre ruhig) kommen zu den übrigen hinzu. `M` (Medizin) fehlt, solange
   `Pet::medicineBlockedBy()` einen Grund nennt; der Grund steht im Statusfeld
@@ -156,8 +158,8 @@ Weitere Regeln des Kind-Modells:
 
 Die `Transport`-Schnittstelle ist so geschnitten, dass daneben eine serielle
 Schnittstelle (Gerät) dieselben Zeilen tragen kann; das Test-Kind spricht heute
-nur mit dem Simulator. Das Gerät vergleicht `tools/ps/test-poc3.ps1` mit
-`pflege_sim --console` ([[howto_build_flash_spielablauf]]).
+nur mit dem Simulator. Das Gerät wird mit dem PC-Simulator der Firmware verglichen: Die
+`state`-Punkte der Usecases müssen am Board bitgleich herauskommen ([[spec_test#Vergleich der state-Punkte]]).
 
 ### Spekulativer Lockstep
 

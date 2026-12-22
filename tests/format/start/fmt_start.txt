@@ -1,0 +1,5 @@
+# Start file of the format check.
+step Anfang
+press M
+expect log ^game: life start within 1s
+cmd time speed 0 # the clock stands

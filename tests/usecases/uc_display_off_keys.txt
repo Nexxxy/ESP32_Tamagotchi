@@ -1,0 +1,23 @@
+usecase Display aus: die weckende Taste zählt als Blick, auch im Status
+covers konzept_spiel_bedienung#Display aus
+
+# Only in the simulator: on the board a virtual button is a serial line, which is lost while the device sleeps (no look, cause uart).
+only sil
+
+use baby
+state before_idle
+
+step Das Kind schaut in den Status und legt das Gerät weg
+press L
+expect log ^ui: L -> STATUS
+expect log ^ui: idle -> DISPLAY_OFF within 23s
+
+step Eine Taste weckt: der Druck zählt als Blick und löst sonst nichts aus
+wait 5s
+press R
+expect log ^power: wake after \S+ s \(button\)
+expect log ^ui: wake -> ROOM
+expect log ^game: look
+expect nolog ^game: act= for 2s
+expect nolog ^game: lamp=
+state woken_by_key

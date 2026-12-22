@@ -31,7 +31,9 @@ bewirkt.
 
 ## Start und Ei-Auswahl
 
-- Ohne Spielstand zeigt das Spiel „Neu“; M startet die Ei-Auswahl.
+- Gibt es einen Spielstand, geht das Leben beim Einschalten dort weiter
+  ([[konzept_spiel_tag#Wenn das Gerät aus ist]]). Ohne Spielstand beginnt das
+  Spiel direkt mit der Ei-Auswahl.
 - Die Ei-Auswahl zeigt ein Ei: L und R blättern zwischen Kätzchen-, Hunde- und
   Eulen-Ei, am Ende geht es auf der anderen Seite weiter; M wählt das
   gezeigte Ei und führt ins Zimmer ([[konzept_spiel_leben#Ei-Auswahl]]). Die
@@ -41,19 +43,25 @@ bewirkt.
 
 ## Schwierigkeitsgrad
 
-Der Grad (Normal, Schwer, Ultra; [[konzept_spiel#Anspruch und Schwierigkeit]])
-wird in einem versteckten Menü gewählt, das es nur beim Eulen-Ei der
-Ei-Auswahl gibt:
+Der Grad (Leicht, Normal, Schwer, Ultra;
+[[konzept_spiel#Anspruch und Schwierigkeit]]) wird in einem versteckten Menü
+gewählt, das es nur beim Eulen-Ei der Ei-Auswahl gibt:
 
 1. Beim Eulen-Ei L und R zusammen 5 s halten.
-2. Ein Ring mit Normal, Schwer und Ultra erscheint; L und R wandern durch die
+2. Ein Ring mit Leicht, Normal, Schwer, Ultra und Zurück erscheint, je Grad ein
+   Symbol; er öffnet auf dem gerade gültigen Grad. L und R wandern durch die
    Einträge.
-3. M übernimmt den gezeigten Grad und führt zurück zum Eulen-Ei; von dort geht
-   es wie sonst mit M ins Zimmer.
+3. M übernimmt den gezeigten Grad („Zurück“ lässt ihn, wie er ist) und führt
+   zurück zum Eulen-Ei. Der Grad gilt für jedes Ei, das danach gewählt wird,
+   nicht nur für die Eule.
 
-Wer den Griff nicht macht, spielt auf Normal. Der Grad gilt für das ganze
-Leben; ein neuer Grad ist erst nach dem Reset und einer neuen Ei-Auswahl
-möglich. Das Menü ist versteckt: Es gibt keinen sichtbaren Eintrag dafür.
+Wer den Griff nie macht, spielt auf Normal. Der Grad gilt für das ganze Leben;
+ein neuer Grad ist erst nach dem Reset möglich. Der zuletzt gewählte Grad bleibt
+über den Reset hinweg eingestellt: Eltern stellen ihn nur einmal ein.
+
+Das Menü ist versteckt, der gültige Grad nicht: Sein Symbol steht klein rechts
+unten in der Ei-Auswahl und in der Status-Ansicht, auch bei Normal. Für das Kind
+ist es unwichtig, Eltern sehen, was gilt.
 
 ## Zimmer
 
@@ -86,7 +94,9 @@ frisst …); welcher bei mehreren Gründen zu sehen ist, regelt der Vorrang in
 ## Aktionsmenü
 
 Ein Ring mit sieben Einträgen; L und R wandern in beide Richtungen, am Ende
-geht es auf der anderen Seite weiter. M wählt aus.
+geht es auf der anderen Seite weiter. M wählt aus. Auf Leicht fehlt
+„Betreuung“, der Ring hat dann sechs Einträge
+([[konzept_spiel#Anspruch und Schwierigkeit]]).
 
 ```mermaid
 flowchart LR
@@ -118,8 +128,9 @@ sich zuerst darum und bietet die Pille danach noch einmal an
 
 ### Ablehnungen
 
-Jede Ablehnung sieht gleich aus: Das Tier schüttelt den Kopf und zeigt ein
-kleines Symbol für den Grund. So lernt das Kind die Regeln am Spiel selbst und
+Jede Ablehnung sieht gleich aus: Das Tier geht in das Zimmer der Aktion,
+schüttelt dort den Kopf und zeigt ein kleines Symbol für den Grund
+([[#Ergebnis und Ausgang]]). So lernt das Kind die Regeln am Spiel selbst und
 muss nicht raten, warum etwas nicht geht. Beispiele: ein voller Bauch für
 „satt“, Zzz für „zu müde“, ein Kreuz für „geht noch nicht“ (jede Aktion im
 Ei, auch die Abgabe in die Betreuung). Das Abholen vor der Mindestdauer ist
@@ -152,9 +163,14 @@ sehen und wartet dafür. Fressen (mit der Mahlzeit bzw. dem Kuchen im Napf),
 Baden und die Pille haben ihr Pflege-Bild, beim Spielen ist das Tier fröhlich;
 bei Sauber machen zeigt es im Zimmer seinen normalen Zustand
 ([[konzept_spiel_grafik#Welcher Zustand zu sehen ist]]). Beim Sauber machen
-sind die Häufchen weg, wenn das Tier zurückkommt. Eine Ablehnung (Kopfschütteln
-mit Symbol) bleibt in `Home` und dauert etwa 2 s; das Licht (R) zeigt nie ein
-Bild.
+sind die Häufchen weg, wenn das Tier zurückkommt.
+
+Auch eine **Ablehnung** findet im Zimmer der Aktion statt: Das Tier läuft
+dorthin wie zur ausgeführten Aktion, schüttelt etwa 2 s lang den Kopf und läuft
+heim; das Symbol erscheint erst mit der Ankunft. So sieht das Kind die Zimmer
+auch bei einem frisch geschlüpften, satten Tier. In `Home` bleiben: das **Ei**,
+weil es nicht läuft (das gilt für jedes Ergebnis, solange das Ei zu sehen ist),
+die Abgabe in die Betreuung und das Licht (R), das nie ein Bild zeigt.
 
 Solange das Ergebnis-Bild steht, auch auf dem Hinweg, tun die Tasten nichts
 (auch L und R zusammen nicht): Das Kind soll das Ergebnis sehen, statt es
@@ -232,16 +248,20 @@ und zählt nicht (kein Spaß, keine Fitness-Kosten).
 
 ## Reset
 
-Der Reset beendet das laufende Leben und führt zu „Neu“. Er geht nur im
-Zimmer sowie in der Engel- und der Geist-Szene und ist bewusst schwer auszulösen,
-damit er nicht aus Versehen passiert:
+Der Reset beendet das laufende Leben, löscht den Spielstand und führt zur
+Ei-Auswahl. Er geht nur im Zimmer sowie in der Engel- und der Geist-Szene und ist
+bewusst schwer auszulösen, damit er nicht aus Versehen passiert:
 
 1. L und R zusammen 6 s halten,
-2. ein Piepton bestätigt,
-3. dann M 6 s halten.
+2. die Rückfrage „Reset?“ erscheint,
+3. innerhalb von 10 s M 6 s lang halten.
 
-**[offen]** Die Details des Ablaufs (Anzeige während des Haltens, was beim
-Loslassen passiert).
+Ein Fortschrittsbalken zeigt in beiden Halte-Phasen, dass das Halten wirkt; er
+erscheint erst nach etwa 1 s, damit ein normaler Griff nichts zeigt. Lässt das
+Kind zu früh los, drückt es in der Rückfrage kurz eine Taste, oder geschieht 10 s
+lang nichts, geht es zurück ins Zimmer, und nichts ist passiert. Geht das Display
+in der Rückfrage aus, ist der Reset ebenfalls abgebrochen. Der eingestellte Grad
+bleibt ([[#Schwierigkeitsgrad]]).
 
 ## Offene Fragen
 

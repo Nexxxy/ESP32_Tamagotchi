@@ -33,7 +33,10 @@
     "sim": ["simulation", "tagesabschnitte", "zeitaufwand", "auswertung", "profile"]
   },
   "ctypes": {
-    "schwierigkeit.*": "LevelFactors",
+    "schwierigkeit.normal": "LevelFactors",
+    "schwierigkeit.schwer": "LevelFactors",
+    "schwierigkeit.ultra": "LevelFactors",
+    "schwierigkeit.leicht": "EasyParams",
     "alter.*": "StageParams",
     "profile.*": "KidProfile",
     "profile.*.blick": "KidLooks",
@@ -72,7 +75,10 @@
         {"path": "schwierigkeit.schwer.krankheit", "label": "Krankheit", "def": 100, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Schwer: Faktor auf die Chance der Zufallskrankheit; auf allen Stufen gleich, weil eine eigene Chance je Stufe nicht wirkte (Krankheit ist mit Medizin heilbar)."},
         {"path": "schwierigkeit.ultra.abbau", "label": "Abbau", "def": 165, "min": 50, "max": 200, "step": 5, "unit": "%", "type": "num", "sub": "Ultra", "help": "Ultra: Faktor auf die Abbauraten (Satt, Fitness, Spaß, Hygiene) und den Schmutz je Häufchen."},
         {"path": "schwierigkeit.ultra.hp_verlust", "label": "HP-Verlust", "def": 85, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Ultra: Faktor auf die HP-Verluste aus Mängeln (Verhungern, Müdigkeit, Langeweile, Häufchen, Schmutz)."},
-        {"path": "schwierigkeit.ultra.krankheit", "label": "Krankheit", "def": 100, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Ultra: Faktor auf die Chance der Zufallskrankheit; auf allen Stufen gleich, weil eine eigene Chance je Stufe nicht wirkte (Krankheit ist mit Medizin heilbar)."}
+        {"path": "schwierigkeit.ultra.krankheit", "label": "Krankheit", "def": 100, "min": 50, "max": 300, "step": 5, "unit": "%", "type": "num", "help": "Ultra: Faktor auf die Chance der Zufallskrankheit; auf allen Stufen gleich, weil eine eigene Chance je Stufe nicht wirkte (Krankheit ist mit Medizin heilbar)."},
+        {"path": "schwierigkeit.leicht.hp_boden", "label": "HP-Boden", "def": 10, "min": 1, "max": 50, "step": 1, "unit": "HP", "type": "num", "sub": "Leicht", "help": "Leicht (Faktoren wie Normal; das Licht wirkt nicht auf den Schlaf, keine Betreuung): HP fällt durch Mängel und Zufallskrankheit nicht unter diesen Wert, das Tier wird also nicht zum Geist. Gilt nur im Spiel (Konsole, Firmware), nicht in der Simulation."},
+        {"path": "schwierigkeit.leicht.tage_ohne_pflege", "label": "Tage ohne Pflege", "def": 2, "min": 1, "max": 14, "step": 1, "unit": "Tage", "type": "num", "help": "Leicht: Die HP-Sicherung entfällt, wenn so viele Tage (Spielzeit bei eingeschaltetem Gerät) keine Pflege war (Füttern, Kuchen, Spielen, Sauber machen, Baden, Medizin; Blick und Licht zählen nicht) und Satt, Fitness, Spaß und Hygiene alle höchstens „Werte höchstens“ sind. Die nächste Pflege setzt sie wieder ein."},
+        {"path": "schwierigkeit.leicht.werte_unter", "label": "Werte höchstens", "def": 10, "min": 0, "max": 50, "step": 1, "unit": "Pkt.", "type": "num", "help": "Leicht: Schwelle für Satt, Fitness, Spaß und Hygiene (alle höchstens so viel) in der Bedingung, unter der die HP-Sicherung entfällt (siehe „Tage ohne Pflege“). HP zählt nicht dazu."}
       ]
     },
     {

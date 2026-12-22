@@ -60,7 +60,7 @@ Reihenfolge:
 | Schlüssel | Inhalt |
 |---|---|
 | `simulation` | Läufe je Profil, Seed, Start-Wochentag, Startuhrzeit |
-| `schwierigkeit` | gewählte Stufe (`stufe`) und je Stufe `normal`, `schwer`, `ultra` die Faktoren `abbau`, `hp_verlust`, `krankheit` in Prozent (s. u.) |
+| `schwierigkeit` | gewählte Stufe (`stufe`), je Stufe `normal`, `schwer`, `ultra` die Faktoren `abbau`, `hp_verlust`, `krankheit` in Prozent und die Gruppe `leicht` (s. u.) |
 | `tagesabschnitte` | Grenzen des Kinder-Tages: `morgen_ab`, `schule_ab`, `mittag_ab`, `nachmittag_ab`, `abend_ab`, `nacht_ab` |
 | `zeitaufwand` | Minuten je Aktion: Füttern, Sauber machen, Baden, Medizin, Spielen (je Runde), Licht, Betreuung (je Weg), Draufschauen |
 | `abbau` | Abbau am Tag in Minuten je Punkt: `satt`, `fitness`, `spass`, `hygiene` |
@@ -101,7 +101,10 @@ Altersstufen und Profilen tiefer verschachtelt).
 3 = Alle. Beim Laden ist auch das Wort erlaubt (`normal`, `schwer`, `ultra`,
 `alle`); gespeichert wird die Zahl. Bei 0 bis 2 rechnet der Simulator nur diese
 Stufe, bei 3 alle drei Stufen mit denselben Seeds (dreifache Rechenzeit) und
-liefert zusätzlich den Vergleich der Stufen. „Alle“ hat keine eigenen Faktoren.
+liefert zusätzlich den Vergleich der Stufen. „Alle“ hat keine eigenen Faktoren. Die Stufe Leicht
+ist im Simulator nicht wählbar; die Gruppe `schwierigkeit.leicht` (`hp_boden`, `tage_ohne_pflege`,
+`werte_unter`) gilt nur im Spiel (Konsole, Firmware) und hat keine Faktoren (Leicht rechnet mit
+denen von Normal).
 
 Je Stufe (Unter-Gruppen `schwierigkeit.normal`, `schwierigkeit.schwer`,
 `schwierigkeit.ultra`) gelten drei Faktoren in Prozent, die getrennt wirken:

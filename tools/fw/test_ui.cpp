@@ -1,8 +1,8 @@
-// Tests of the UI logic (src/core/ui): ring menu cursor and the PoC 5 screen machine (egg selection
-// ring, room with the lamp on R, status view, action menu ring, food menu, day care question, day care scene with
-// the lock code, result picture, display off and wake, reset with L+R only at the end of the pet, a life started
-// from outside, the day care mode reported from outside), checked against the state machine diagram
-// tools/html-helper/poc5_state_machine.md: one hand-written expectation matrix over screen x event x pet situation,
+// Tests of the UI logic (src/core/ui): ring menu cursor and the screen machine (egg selection
+// ring, hidden difficulty ring on the owl egg, room with the lamp on R, status view, action menu ring (six entries on Easy), food menu,
+// day care question, day care scene with the lock code, result picture, display off and wake, the reset (L+R 6 s, then M 6 s), a life
+// started from outside, the day care mode reported from outside), checked against the state machine diagram
+// tools/html-helper/poc6_state_machine.md: one hand-written expectation matrix over screen x event x pet situation,
 // plus the details per screen, and the mapping of a refusal to its symbol (ui/refusal.h).
 
 #include <cstring>
@@ -76,20 +76,29 @@ void enter(Rig& r, Screen screen, Sit sit) {
     if (screen == Screen::Confirm) openFromMenu(r.m, ui::MenuItem::Daycare);
     if (screen == Screen::Result) r.m.handle(Event::ResultShown);
     if (screen == Screen::DisplayOff) r.m.handle(Event::IdleTimeout);
+    if (screen == Screen::ResetConfirm) r.m.handle(Event::HoldLRLong);
     if (sit == Sit::Ended) r.p.set(pet::Stage::Grand, pet::State::DeadGhost);  // the pet reaches its end while the screen stays
 }
 
-constexpr int kEvents = 11;  // L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone, DaycareStarted, DaycareEnded
-const char* const kScreenNames[] = {"EggSelect", "Room", "Status", "ActionMenu", "FoodMenu", "Confirm", "Daycare", "Result", "DisplayOff"};
-const char* const kEventNames[] = {"L",           "M",           "R",          "HoldLR",         "IdleTimeout",   "Wake",
-                                   "LifeStarted", "ResultShown", "ResultDone", "DaycareStarted", "DaycareEnded"};
+constexpr int kEvents = 14;  // L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone, DaycareStarted, DaycareEnded, HoldLRLong, HoldM, ResetTimeout
+const char* const kScreenNames[] = {"EggSelect", "Room",   "Status",     "ActionMenu",     "FoodMenu",     "Confirm",
+                                    "Daycare",   "Result", "DisplayOff", "DifficultyMenu", "ResetConfirm"};
+const char* const kEventNames[] = {"L",           "M",           "R",          "HoldLR",         "IdleTimeout",   "Wake",       "LifeStarted",
+                                   "ResultShown", "ResultDone", "DaycareStarted", "DaycareEnded", "HoldLRLong", "HoldM", "ResetTimeout"};
 const char* const kSitNames[] = {"no pet", "pet alive", "pet ended", "pet in day care"};
+
+// The reset: L+R for 6 s asks the question, M for 6 s resets (the app turns the holds into these two events).
+void reset(Rig& r) {
+    r.m.handle(Event::HoldLRLong);
+    r.m.handle(Event::HoldM);
+}
 
 // Expectation matrix from the diagram: the target screen of (screen, event, situation) as an index
 // into Screen, or -1 for "no effect". Written by hand, independent of the table in machine.cpp.
-// Columns: L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone, DaycareStarted, DaycareEnded.
+// Columns: L, M, R, HoldLR, IdleTimeout, Wake, LifeStarted, ResultShown, ResultDone, DaycareStarted, DaycareEnded, HoldLRLong, HoldM,
+// ResetTimeout. The egg selection of the matrix is on the cat (the hold L+R opens the difficulty ring on the owl egg only, see its own case).
 constexpr int kNo = -1;
-constexpr int kEgg = 0, kRoom = 1, kStatus = 2, kMenu = 3, kFood = 4, kConfirm = 5, kCare = 6, kResult = 7, kOff = 8;
+constexpr int kEgg = 0, kRoom = 1, kStatus = 2, kMenu = 3, kFood = 4, kConfirm = 5, kCare = 6, kResult = 7, kOff = 8, kDiff = 9, kAsk = 10;
 struct MatrixRow {
     Screen screen;
     Sit sit;
@@ -97,34 +106,39 @@ struct MatrixRow {
 };
 const MatrixRow kMatrix[] = {
     // ring L/R stays, M starts the pet; a life: room
-    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo, kRoom, kNo, kNo, kNo, kNo}},
-    // L status, M menu, R toggles the lamp (stays in the room); a life: pet anew; a result picture: Result; the pet goes into day care
-    {Screen::Room, Sit::Alive, {kStatus, kMenu, kRoom, kNo, kOff, kNo, kRoom, kResult, kNo, kCare, kNo}},
-    // at the end only the reset (or a new life)
-    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kEgg, kOff, kNo, kRoom, kResult, kNo, kCare, kNo}},
-    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},      // every press goes back
-    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},      // (the pet may have ended meanwhile)
-    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},  // ring L/R stays, M (Play) leaves
-    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    {Screen::EggSelect, Sit::None, {kEgg, kRoom, kEgg, kNo, kOff, kNo, kRoom, kNo, kNo, kNo, kNo, kNo, kNo, kNo}},
+    // L status, M menu, R toggles the lamp (stays in the room); a life: pet anew; a result picture: Result; the pet goes into day care;
+    // L+R for 6 s asks the reset question
+    {Screen::Room, Sit::Alive, {kStatus, kMenu, kRoom, kNo, kOff, kNo, kRoom, kResult, kNo, kCare, kNo, kAsk, kNo, kNo}},
+    // at the end the same question (the only way out besides a new life)
+    {Screen::Room, Sit::Ended, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kResult, kNo, kCare, kNo, kAsk, kNo, kNo}},
+    {Screen::Status, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},      // every press goes back
+    {Screen::Status, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},      // (the pet may have ended meanwhile)
+    {Screen::ActionMenu, Sit::Alive, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},  // ring L/R stays, M (Play) leaves
+    {Screen::ActionMenu, Sit::Ended, {kMenu, kRoom, kMenu, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},
     // food menu on Meal: ring L/R stays, M (Meal) feeds and leaves
-    {Screen::FoodMenu, Sit::Alive, {kFood, kRoom, kFood, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
-    {Screen::FoodMenu, Sit::Ended, {kFood, kRoom, kFood, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    {Screen::FoodMenu, Sit::Alive, {kFood, kRoom, kFood, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},
+    {Screen::FoodMenu, Sit::Ended, {kFood, kRoom, kFood, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},
     // day care question on No: ring L/R stays, M (No) goes back to the action menu
-    {Screen::Confirm, Sit::Alive, {kConfirm, kMenu, kConfirm, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
-    {Screen::Confirm, Sit::Ended, {kConfirm, kMenu, kConfirm, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo}},
+    {Screen::Confirm, Sit::Alive, {kConfirm, kMenu, kConfirm, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},
+    {Screen::Confirm, Sit::Ended, {kConfirm, kMenu, kConfirm, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kNo, kNo}},
     // the buttons and L+R do nothing; the end of the picture goes back; a life: room; the day care mode switches
-    {Screen::Result, Sit::Alive, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom, kCare, kRoom}},
-    {Screen::Result, Sit::Ended, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom, kCare, kRoom}},
+    {Screen::Result, Sit::Alive, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom, kCare, kRoom, kNo, kNo, kNo}},
+    {Screen::Result, Sit::Ended, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kRoom, kCare, kRoom, kNo, kNo, kNo}},
     // a press or Wake: egg selection; a life: stays off; the day care mode only sets the flag
-    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg, kOff, kNo, kNo, kNo, kNo}},
-    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo, kNo, kNo}},  // a press or Wake: room
-    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo, kNo, kNo}},
+    {Screen::DisplayOff, Sit::None, {kEgg, kEgg, kEgg, kNo, kNo, kEgg, kOff, kNo, kNo, kNo, kNo, kNo, kNo, kNo}},
+    {Screen::DisplayOff, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo, kNo, kNo, kNo, kNo, kNo}},  // a press or Wake: room
+    {Screen::DisplayOff, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kNo, kRoom, kOff, kNo, kNo, kNo, kNo, kNo, kNo, kNo}},
     // in day care: the buttons count for the code (the scene stays), no reset, no ResultDone; the mode ends: room
-    {Screen::Daycare, Sit::Care, {kCare, kCare, kCare, kNo, kOff, kNo, kRoom, kResult, kNo, kNo, kRoom}},
+    {Screen::Daycare, Sit::Care, {kCare, kCare, kCare, kNo, kOff, kNo, kRoom, kResult, kNo, kNo, kRoom, kNo, kNo, kNo}},
     // the buttons and L+R do nothing; the end of the picture goes back to the scene; the mode ends: room
-    {Screen::Result, Sit::Care, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kCare, kCare, kRoom}},
+    {Screen::Result, Sit::Care, {kNo, kNo, kNo, kNo, kOff, kNo, kRoom, kNo, kCare, kCare, kRoom, kNo, kNo, kNo}},
     // a press or Wake shows the scene; a life: stays off (not in day care any more)
-    {Screen::DisplayOff, Sit::Care, {kCare, kCare, kCare, kNo, kNo, kCare, kOff, kNo, kNo, kNo, kNo}},
+    {Screen::DisplayOff, Sit::Care, {kCare, kCare, kCare, kNo, kNo, kCare, kOff, kNo, kNo, kNo, kNo, kNo, kNo, kNo}},
+    // the reset question: every press, the timeout and a life lead back to the room; M held resets (egg selection); idle: display off;
+    // the pet handed over from outside: the scene
+    {Screen::ResetConfirm, Sit::Alive, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kEgg, kRoom}},
+    {Screen::ResetConfirm, Sit::Ended, {kRoom, kRoom, kRoom, kNo, kOff, kNo, kRoom, kNo, kNo, kCare, kNo, kNo, kEgg, kRoom}},
 };
 
 }  // namespace
@@ -193,7 +207,7 @@ void uiCases() {
                 ++cells;
             }
         }
-        check(cells == 19 * 11, "19 rows x 11 events");
+        check(cells == 21 * 14, "21 rows x 14 events");
     });
 
     runCase("ui: start is the egg selection on the cat, no pet", [] {
@@ -287,7 +301,7 @@ void uiCases() {
         }
     });
 
-    runCase("ui: at the end of the pet L and M do nothing in the room, only L+R resets", [] {
+    runCase("ui: at the end of the pet L and M do nothing in the room, only the reset question works", [] {
         const pet::State ends[] = {pet::State::DeadGhost, pet::State::DeadAngel};
         for (pet::State end : ends) {
             Rig r;
@@ -296,9 +310,12 @@ void uiCases() {
             check(!r.m.handle(Event::L).any(), "L: nothing at the end");
             check(!r.m.handle(Event::M).any(), "M: nothing at the end");
             check(!r.m.handle(Event::R).any(), "R: nothing at the end");
+            check(!r.m.handle(Event::HoldLR).any(), "L+R 5 s: nothing in the room (no reset any more)");
             check(r.m.screen() == Screen::Room && r.p.ended(), "still the room with the ending");
-            const ui::Result res = r.m.handle(Event::HoldLR);
-            check(res.screenChanged && res.petChanged && res.selectionChanged, "hold resets: everything changed");
+            const ui::Result ask = r.m.handle(Event::HoldLRLong);
+            check(ask.screenChanged && !ask.petChanged && r.m.screen() == Screen::ResetConfirm && r.p.ended(), "L+R 6 s: the question, pet kept");
+            const ui::Result res = r.m.handle(Event::HoldM);
+            check(res.screenChanged && res.petChanged && res.selectionChanged, "M held: everything changed");
             check(r.m.screen() == Screen::EggSelect && !r.p.hasPet(), "selection, no pet");
             check(r.m.selectedEgg() == pet::Species::Cat && is(r.m.screenName(), "EGG_CAT"), "cursor on the cat (not on the owl)");
         }
@@ -309,8 +326,9 @@ void uiCases() {
         pickEgg(r.m, pet::Species::Owl);
         r.p.set(pet::Stage::Grand, pet::State::DeadAngel);
         check(r.p.ended(), "angel at the end");
-        r.m.handle(Event::HoldLR);
-        check(!r.m.handle(Event::HoldLR).any(), "HoldLR in the selection: nothing");
+        reset(r);
+        check(!r.m.handle(Event::HoldLR).any(), "HoldLR on the cat egg: nothing");
+        check(!r.m.handle(Event::HoldM).any() && !r.m.handle(Event::HoldLRLong).any(), "the reset events do nothing in the selection");
         pickEgg(r.m, pet::Species::Dog);
         check(r.m.screen() == Screen::Room && pet::imageId(r.p) == visu::ImageId::DOG_EGG, "new run: DOG_EGG");
         check(r.p.stage() == pet::Stage::Egg && r.p.state() == pet::State::Egg && !r.p.ended(), "a fresh egg");
@@ -530,7 +548,8 @@ void uiCases() {
         r.p.set(pet::Stage::Grand, pet::State::DeadGhost);
         check(r.m.handle(Event::M).woke && r.m.screen() == Screen::Room, "wake: room with the ghost");
         check(!r.m.handle(Event::L).any() && !r.m.handle(Event::M).any(), "L and M do nothing at the end");
-        check(r.m.handle(Event::HoldLR).screenChanged && r.m.screen() == Screen::EggSelect, "reset works after the wake");
+        reset(r);
+        check(r.m.screen() == Screen::EggSelect && !r.p.hasPet(), "reset works after the wake");
     });
 
     runCase("ui: Wake and HoldLR do nothing outside their screens", [] {
@@ -1009,6 +1028,36 @@ void uiCases() {
         check(!r.m.handle(Event::HoldLR).any() && r.m.screen() == Screen::Daycare && r.p.hasPet(), "HoldLR at the end: still nothing");
     });
 
+    runCase("ui: restore puts the machine on a loaded life (room or day care scene), the egg cursor on its species", [] {
+        Rig r;
+        r.m.restore(pet::Species::Owl, false);
+        check(r.p.hasPet() && r.p.species() == pet::Species::Owl, "the pet exists as an owl");
+        check(r.m.screen() == Screen::Room && !r.m.inDaycare() && r.m.codeProgress() == 0, "the room, not in day care");
+        check(r.m.selectedEgg() == pet::Species::Owl, "egg cursor on the owl");
+        check(r.m.handle(Event::M).any() && r.m.screen() == Screen::ActionMenu, "the room works: M opens the menu");
+
+        Rig d;
+        d.m.restore(pet::Species::Dog, true);
+        check(d.p.hasPet() && d.p.species() == pet::Species::Dog, "the pet exists as a dog");
+        check(d.m.screen() == Screen::Daycare && d.m.inDaycare() && d.m.codeProgress() == 0, "the day care scene");
+        check(d.m.handle(Event::L).codeChanged && d.m.codeProgress() == 1, "the lock code counts");
+        check(d.m.handle(Event::DaycareEnded).screenChanged && d.m.screen() == Screen::Room && !d.m.inDaycare(), "the pick-up leads to the room");
+
+        // a life at its end: the room, and the hold of L+R resets it like in a life that ran from the start
+        Rig e;
+        e.m.restore(pet::Species::Cat, false);
+        e.p.set(pet::Stage::Grand, pet::State::DeadAngel);
+        check(e.m.screen() == Screen::Room, "the room at the end of the life");
+        reset(e);
+        check(e.m.screen() == Screen::EggSelect && !e.p.hasPet(), "the reset works");
+        // display off and wake: back to the room (the pet exists)
+        Rig w;
+        w.m.restore(pet::Species::Cat, false);
+        w.m.handle(Event::IdleTimeout);
+        check(w.m.screen() == Screen::DisplayOff, "display off");
+        check(w.m.handle(Event::Wake).woke && w.m.screen() == Screen::Room, "wake: the room");
+    });
+
     runCase("ui: the day care flag is only set by DaycareStarted and cleared by DaycareEnded, a new life or a reset", [] {
         Rig r;
         pickEgg(r.m, pet::Species::Cat);
@@ -1020,11 +1069,228 @@ void uiCases() {
         check(r.m.handle(Event::DaycareEnded).screenChanged && !r.m.inDaycare(), "cleared by DaycareEnded");
         // reset after the end of the pet: the egg selection is not in day care
         r.p.set(pet::Stage::Grand, pet::State::DeadGhost);
-        check(r.m.handle(Event::HoldLR).screenChanged && r.m.screen() == Screen::EggSelect && !r.m.inDaycare(), "reset: egg selection, no day care");
+        reset(r);
+        check(r.m.screen() == Screen::EggSelect && !r.m.inDaycare(), "reset: egg selection, no day care");
         // the egg selection ignores DaycareStarted: a new life starts outside of day care
         r.m.handle(Event::DaycareStarted);
         pickEgg(r.m, pet::Species::Dog);
         check(r.m.screen() == Screen::Room && !r.m.inDaycare(), "a new life is not in day care");
+    });
+
+    // ---- difficulty ring ----
+
+    runCase("ui: difficulty ring opens only from the owl egg with Hold L+R, on the valid grade", [] {
+        for (int egg = 0; egg < 3; ++egg) {
+            Rig r;
+            for (int k = 0; k < egg; ++k) r.m.handle(Event::R);
+            const ui::Result res = r.m.handle(Event::HoldLR);
+            if (r.m.selectedEgg() == pet::Species::Owl) {
+                check(res.screenChanged && r.m.screen() == Screen::DifficultyMenu && !res.petChanged && !res.difficultyChosen, "owl: the ring opens");
+                check(is(r.m.screenName(), "DIFF_NORMAL") && r.m.difficultyCursor() == 1, "on Normal (the start grade)");
+            } else {
+                check(!res.any() && r.m.screen() == Screen::EggSelect, "cat and dog: nothing");
+            }
+        }
+        for (ui::Difficulty d : {ui::Difficulty::Easy, ui::Difficulty::Normal, ui::Difficulty::Hard, ui::Difficulty::Ultra}) {
+            Rig r;
+            r.m.setDifficulty(d);
+            r.m.handle(Event::L);  // owl
+            r.m.handle(Event::HoldLR);
+            check(r.m.difficultyCursor() == static_cast<uint8_t>(d), std::string("opens on the grade ") + ui::difficultyName(d));
+        }
+        // not from the other screens
+        for (Screen screen : {Screen::Room, Screen::Status, Screen::ActionMenu, Screen::DisplayOff}) {
+            Rig r;
+            enter(r, screen, Sit::Alive);
+            r.m.handle(Event::HoldLR);
+            check(r.m.screen() == screen, std::string("no ring from ") + kScreenNames[static_cast<int>(screen)]);
+        }
+    });
+
+    runCase("ui: difficulty ring goes round the five entries; M on a grade takes it over, M on Back does not; both lead to the owl egg", [] {
+        const char* const names[] = {"DIFF_EASY", "DIFF_NORMAL", "DIFF_HARD", "DIFF_ULTRA", "DIFF_BACK"};
+        const ui::Difficulty grades[] = {ui::Difficulty::Easy, ui::Difficulty::Normal, ui::Difficulty::Hard, ui::Difficulty::Ultra};
+        for (int target = 0; target < 5; ++target) {
+            Rig r;
+            r.m.handle(Event::L);  // owl
+            r.m.handle(Event::HoldLR);
+            check(ui::kDifficultyRingCount == 5 && ui::kDifficultyBack == 4, "five entries, Back last");
+            while (r.m.difficultyCursor() != target) {
+                const ui::Result step = r.m.handle(Event::R);
+                check(step.selectionChanged && !step.screenChanged && r.m.screen() == Screen::DifficultyMenu, "R moves the ring");
+            }
+            check(is(r.m.screenName(), names[target]), std::string("name of entry ") + std::to_string(target));
+            const ui::Result res = r.m.handle(Event::M);
+            check(res.screenChanged && r.m.screen() == Screen::EggSelect && r.m.selectedEgg() == pet::Species::Owl && !r.p.hasPet() && !res.petChanged,
+                  "M: back to the owl egg, no pet");
+            if (target < 4) {
+                check(res.difficultyChosen && r.m.difficulty() == grades[target], std::string("grade taken over: ") + names[target]);
+            } else {
+                check(!res.difficultyChosen && r.m.difficulty() == ui::Difficulty::Normal, "Back: the grade stays Normal");
+            }
+        }
+        Rig r;  // L goes round the other way, from Easy to Back
+        r.m.handle(Event::L);
+        r.m.handle(Event::HoldLR);
+        r.m.handle(Event::L);
+        check(r.m.difficultyCursor() == 0, "L: Normal -> Easy");
+        r.m.handle(Event::L);
+        check(r.m.difficultyCursor() == 4 && is(r.m.screenName(), "DIFF_BACK"), "L: Easy -> Back (wrap)");
+        r.m.handle(Event::R);
+        check(r.m.difficultyCursor() == 0, "R: Back -> Easy (wrap)");
+    });
+
+    runCase("ui: difficulty ring: idle leads to display off and the wake to the egg selection; a taken grade holds for every egg and the reset", [] {
+        Rig r;
+        r.m.handle(Event::L);  // owl
+        r.m.handle(Event::HoldLR);
+        check(r.m.handle(Event::IdleTimeout).screenChanged && r.m.screen() == Screen::DisplayOff, "idle: display off");
+        check(r.m.handle(Event::Wake).woke && r.m.screen() == Screen::EggSelect && r.m.selectedEgg() == pet::Species::Owl, "wake: the owl egg");
+        check(r.m.difficulty() == ui::Difficulty::Normal, "nothing taken over");
+        for (Event e : {Event::HoldLR, Event::R, Event::M}) {  // owl -> ring, Normal -> Hard, take it
+            r.m.handle(e);
+        }
+        check(r.m.difficulty() == ui::Difficulty::Hard && r.m.screen() == Screen::EggSelect, "Hard taken over");
+        pickEgg(r.m, pet::Species::Dog);
+        check(r.m.difficulty() == ui::Difficulty::Hard, "the grade holds for another egg (the dog)");
+        reset(r);
+        check(r.m.screen() == Screen::EggSelect && r.m.difficulty() == ui::Difficulty::Hard, "the reset leaves the grade");
+        // buttons L/R/M of the ring are no presses of the egg selection; LifeStarted from outside starts the selected egg
+        Rig s;
+        s.m.handle(Event::L);
+        s.m.handle(Event::HoldLR);
+        const ui::Result life = s.m.handle(Event::LifeStarted);
+        check(life.petChanged && s.m.screen() == Screen::Room && s.p.hasPet() && s.p.species() == pet::Species::Owl, "a life from outside: the owl, room");
+    });
+
+    runCase("ui: levels and names of the grades", [] {
+        check(ui::levelOf(ui::Difficulty::Normal) == 0 && ui::levelOf(ui::Difficulty::Hard) == 1 && ui::levelOf(ui::Difficulty::Ultra) == 2 &&
+                  ui::levelOf(ui::Difficulty::Easy) == tama::game::kLevelEasy,
+              "levels");
+        for (ui::Difficulty d : {ui::Difficulty::Easy, ui::Difficulty::Normal, ui::Difficulty::Hard, ui::Difficulty::Ultra}) {
+            check(ui::difficultyOfLevel(ui::levelOf(d)) == d, std::string("level round trip ") + ui::difficultyName(d));
+        }
+        check(ui::difficultyOfLevel(3) == ui::Difficulty::Normal && ui::difficultyOfLevel(-1) == ui::Difficulty::Normal, "an unknown level is Normal");
+        check(is(ui::difficultyName(ui::Difficulty::Easy), "easy") && is(ui::difficultyName(ui::Difficulty::Ultra), "ultra"), "names");
+    });
+
+    runCase("ui: action menu on the grade Easy has six entries, the last one is Back; day care is gone", [] {
+        Rig r;
+        pickEgg(r.m, pet::Species::Cat);
+        r.m.setDaycareOffered(false);
+        check(!r.m.daycareOffered(), "no day care offered");
+        r.m.handle(Event::M);
+        const ui::MenuItem order[] = {ui::MenuItem::Play, ui::MenuItem::Feed, ui::MenuItem::Clean, ui::MenuItem::Bath, ui::MenuItem::Medicine,
+                                      ui::MenuItem::Back};
+        const char* const names[] = {"MENU_PLAY", "MENU_FEED", "MENU_CLEAN", "MENU_BATH", "MENU_MEDICINE", "MENU_BACK"};
+        for (int i = 0; i < 12; ++i) {  // twice round
+            check(r.m.menuItem() == order[i % 6] && is(r.m.screenName(), names[i % 6]), std::string("R step ") + std::to_string(i));
+            r.m.handle(Event::R);
+        }
+        r.m.handle(Event::L);
+        check(r.m.menuItem() == ui::MenuItem::Back, "L from Play: Back (no Daycare in between)");
+        const ui::Result res = r.m.handle(Event::M);
+        check(res.screenChanged && !res.menuItemChosen && r.m.screen() == Screen::Room, "M on Back leaves the menu");
+        // an entry is still reported
+        r.m.handle(Event::M);
+        r.m.handle(Event::R);
+        r.m.handle(Event::R);
+        check(r.m.handle(Event::M).menuItemChosen, "M on Clean reports it");
+        // with day care again: seven entries, the cursor back on Play
+        r.m.setDaycareOffered(true);
+        r.m.handle(Event::M);
+        check(r.m.menuItem() == ui::MenuItem::Play, "opens on Play");
+        for (int i = 0; i < 5; ++i) r.m.handle(Event::R);
+        check(r.m.menuItem() == ui::MenuItem::Daycare, "the sixth entry is Daycare again");
+        r.m.handle(Event::R);
+        check(r.m.menuItem() == ui::MenuItem::Back, "the seventh is Back");
+    });
+
+    // ---- reset ----
+
+    runCase("ui: reset question: only in the room with a pet; other screens ignore the hold", [] {
+        {
+            Rig r;
+            check(!r.m.resetPossible(), "no: egg selection");
+        }
+        for (Screen screen : {Screen::Status, Screen::ActionMenu, Screen::FoodMenu, Screen::Confirm, Screen::Result, Screen::Daycare, Screen::DisplayOff,
+                              Screen::EggSelect}) {
+            Rig r;
+            enter(r, screen, screen == Screen::EggSelect ? Sit::None : Sit::Alive);
+            check(!r.m.resetPossible(), std::string("not possible in ") + kScreenNames[static_cast<int>(screen)]);
+            check(!r.m.handle(Event::HoldLRLong).any() && r.m.screen() == screen, std::string("ignored in ") + kScreenNames[static_cast<int>(screen)]);
+        }
+        Rig r;
+        pickEgg(r.m, pet::Species::Cat);
+        check(r.m.resetPossible(), "possible in the room with a pet");
+        check(r.m.handle(Event::HoldLRLong).screenChanged && r.m.screen() == Screen::ResetConfirm && is(r.m.screenName(), "RESET_CONFIRM"), "the question");
+        check(r.p.hasPet() && !r.m.resetPossible(), "the pet is still there, not possible again while asked");
+    });
+
+    runCase("ui: reset: M held resets, the question is given up by every press, the timeout and a life; the pet stays then", [] {
+        // the reset itself
+        {
+            Rig r;
+            pickEgg(r.m, pet::Species::Dog);
+            r.m.setDifficulty(ui::Difficulty::Ultra);
+            r.m.handle(Event::HoldLRLong);
+            const ui::Result res = r.m.handle(Event::HoldM);
+            check(res.petChanged && res.screenChanged && res.selectionChanged && !res.difficultyChosen, "reset: pet gone, selection");
+            check(r.m.screen() == Screen::EggSelect && !r.p.hasPet() && r.m.selectedEgg() == pet::Species::Cat, "egg selection on the cat");
+            check(r.m.difficulty() == ui::Difficulty::Ultra, "the grade stays");
+            check(!r.m.inDaycare(), "no day care");
+        }
+        // given up: nothing happens
+        const Event giveUps[] = {Event::L, Event::M, Event::R, Event::ResetTimeout};
+        const char* const giveUpNames[] = {"L", "M (released too early)", "R", "timeout"};
+        for (int i = 0; i < 4; ++i) {
+            Rig r;
+            pickEgg(r.m, pet::Species::Cat);
+            r.p.set(pet::Stage::Adult, pet::State::Sick);
+            r.m.handle(Event::HoldLRLong);
+            const ui::Result res = r.m.handle(giveUps[i]);
+            check(res.screenChanged && !res.petChanged && !res.menuItemChosen && !res.lightToggle && r.m.screen() == Screen::Room,
+                  std::string("back in the room by ") + giveUpNames[i]);
+            check(r.p.hasPet() && r.p.stage() == pet::Stage::Adult && r.p.state() == pet::State::Sick, std::string("pet untouched after ") + giveUpNames[i]);
+            // the question can be asked again
+            check(r.m.handle(Event::HoldLRLong).screenChanged && r.m.screen() == Screen::ResetConfirm, std::string("asked again after ") + giveUpNames[i]);
+        }
+        // idle: display off, the wake leads to the room (the pet exists), not to the question
+        {
+            Rig r;
+            pickEgg(r.m, pet::Species::Cat);
+            r.m.handle(Event::HoldLRLong);
+            check(r.m.handle(Event::IdleTimeout).screenChanged && r.m.screen() == Screen::DisplayOff, "idle: display off");
+            check(r.m.handle(Event::Wake).woke && r.m.screen() == Screen::Room && r.p.hasPet(), "wake: the room, pet kept");
+        }
+        // a life from outside restarts the pet and leaves the question; the pet handed over goes to the scene
+        {
+            Rig r;
+            pickEgg(r.m, pet::Species::Owl);
+            r.m.handle(Event::HoldLRLong);
+            check(r.m.handle(Event::LifeStarted).petChanged && r.m.screen() == Screen::Room && r.p.hasPet(), "life started: room, pet anew");
+            r.m.handle(Event::HoldLRLong);
+            check(r.m.handle(Event::DaycareStarted).screenChanged && r.m.screen() == Screen::Daycare && r.m.inDaycare(), "handed over: the scene");
+        }
+        // the other holds and events do nothing in the question
+        {
+            Rig r;
+            pickEgg(r.m, pet::Species::Cat);
+            r.m.handle(Event::HoldLRLong);
+            for (Event e : {Event::HoldLR, Event::HoldLRLong, Event::Wake, Event::ResultShown, Event::ResultDone, Event::DaycareEnded}) {
+                check(!r.m.handle(e).any() && r.m.screen() == Screen::ResetConfirm, std::string("ignored in the question: ") + kEventNames[static_cast<int>(e)]);
+            }
+        }
+    });
+
+    runCase("ui: reset after a loaded life and in the day care scene", [] {
+        Rig r;
+        r.m.restore(pet::Species::Dog, true);
+        check(!r.m.handle(Event::HoldLRLong).any() && r.m.screen() == Screen::Daycare, "no question in the day care scene");
+        r.m.handle(Event::DaycareEnded);
+        check(r.m.handle(Event::HoldLRLong).screenChanged && r.m.screen() == Screen::ResetConfirm, "after the pick-up the question works");
+        reset(r);
+        check(!r.p.hasPet() && r.m.screen() == Screen::EggSelect, "reset");
     });
 }
 

@@ -1,5 +1,5 @@
-// Tests of the picture ID (src/visu/image_id.h) and the pet model (src/core/pet): 226 IDs (207 pet
-// pictures, 5 icons, 14 menu pictures) with unique names, composing and splitting are inverse, the pet
+// Tests of the picture ID (src/visu/image_id.h) and the pet model (src/core/pet): 230 IDs (207 pet
+// pictures, 5 icons, 14 menu pictures, 4 difficulty symbols) with unique names, composing and splitting are inverse, the pet
 // model (start, reset, set, ended) and the translator for all species, stages and states.
 
 #include <cstdint>
@@ -24,20 +24,21 @@ const char* const kStateNames[] = {"NORMAL", "TIRED", "HUNGRY", "SICK", "BORED",
 const char* const kOtherNames[] = {"ICON_STAT_HP", "ICON_STAT_SATIETY", "ICON_STAT_FITNESS", "ICON_STAT_FUN", "ICON_SICK",
                                    "MENU_PLAY",    "MENU_FEED",         "MENU_CLEAN",        "MENU_BATH",    "MENU_MEDICINE", "MENU_DAYCARE",
                                    "MENU_BACK",    "MENU_FOOD_FISH",    "MENU_FOOD_FISH_OWL", "MENU_FOOD_BONE", "MENU_FOOD_CAKE",
-                                   "MENU_CONFIRM_NO", "MENU_CONFIRM_YES", "MENU_LOCK_DOT"};
+                                   "MENU_CONFIRM_NO", "MENU_CONFIRM_YES", "MENU_LOCK_DOT", "DIFF_EASY", "DIFF_NORMAL", "DIFF_HARD", "DIFF_ULTRA"};
 
 visu::ImageId idOf(unsigned n) { return static_cast<visu::ImageId>(n); }
 
 }  // namespace
 
 void petCases() {
-    runCase("image id: 226 values, 69 per species, 207 pet pictures", [] {
-        check(visu::kImageCount == 226, "count is 226");
-        check(static_cast<unsigned>(visu::ImageId::Count) == 226, "enum Count is 226");
+    runCase("image id: 230 values, 69 per species, 207 pet pictures", [] {
+        check(visu::kImageCount == 230, "count is 230");
+        check(static_cast<unsigned>(visu::ImageId::Count) == 230, "enum Count is 230");
         check(visu::kImagesPerSpecies == 69, "69 per species");
         check(visu::kPetImageCount == 207, "207 pet pictures");
         check(visu::kMenuImageCount == 7, "7 menu entries");
         check(visu::kSubMenuImageCount == 7, "7 pictures of the other menus");
+        check(visu::kDiffImageCount == 4, "4 difficulty symbols");
         check(visu::eggImage(visu::ImageSpecies::Cat) == visu::ImageId::CAT_EGG, "first is CAT_EGG");
         check(visu::eggHatchImage(visu::ImageSpecies::Cat) == idOf(1), "CAT_EGG_HATCH is 1");
         check(visu::eggHatchImage(visu::ImageSpecies::Dog) == visu::ImageId::DOG_EGG_HATCH, "DOG_EGG_HATCH");
@@ -45,7 +46,8 @@ void petCases() {
         check(idOf(206) == visu::ImageId::OWL_ANGEL, "206 is OWL_ANGEL");
         check(idOf(207) == visu::ImageId::ICON_STAT_HP, "207 is ICON_STAT_HP");
         check(idOf(218) == visu::ImageId::MENU_BACK, "218 is MENU_BACK");
-        check(idOf(225) == visu::ImageId::MENU_LOCK_DOT, "225 is MENU_LOCK_DOT (last)");
+        check(idOf(225) == visu::ImageId::MENU_LOCK_DOT, "225 is MENU_LOCK_DOT");
+        check(idOf(226) == visu::ImageId::DIFF_EASY && idOf(229) == visu::ImageId::DIFF_ULTRA, "226 .. 229 are DIFF_EASY .. DIFF_ULTRA (last)");
         check(sizeof(visu::ImageId) == 1, "the ID is a uint8_t");
     });
 
@@ -75,7 +77,7 @@ void petCases() {
                 check(false, "name of " + std::to_string(n) + ": want " + want + ", got " + name);
             }
         }
-        check(seen.size() == visu::kImageCount, "all 226 names unique");
+        check(seen.size() == visu::kImageCount, "all 230 names unique");
         check(mismatches == 0, "all names follow <ART>_<STAGE>_<STATE> or the other list");
         check(std::strcmp(visu::imageName(visu::ImageId::CAT_EGG), "CAT_EGG") == 0, "CAT_EGG");
         check(std::strcmp(visu::imageName(visu::ImageId::CAT_EGG_HATCH), "CAT_EGG_HATCH") == 0, "CAT_EGG_HATCH");
@@ -158,7 +160,8 @@ void petCases() {
                                  ImageId::ICON_SICK};
         const ImageId menus[] = {ImageId::MENU_PLAY, ImageId::MENU_FEED, ImageId::MENU_CLEAN, ImageId::MENU_BATH, ImageId::MENU_MEDICINE,
                                  ImageId::MENU_DAYCARE, ImageId::MENU_BACK, ImageId::MENU_FOOD_FISH, ImageId::MENU_FOOD_FISH_OWL, ImageId::MENU_FOOD_BONE,
-                                 ImageId::MENU_FOOD_CAKE, ImageId::MENU_CONFIRM_NO, ImageId::MENU_CONFIRM_YES, ImageId::MENU_LOCK_DOT};
+                                 ImageId::MENU_FOOD_CAKE, ImageId::MENU_CONFIRM_NO, ImageId::MENU_CONFIRM_YES, ImageId::MENU_LOCK_DOT,
+                                 ImageId::DIFF_EASY, ImageId::DIFF_NORMAL, ImageId::DIFF_HARD, ImageId::DIFF_ULTRA};
         for (ImageId id : icons) {
             check(!visu::isPetImage(id), std::string(visu::imageName(id)) + " is no pet picture");
             check(visu::imageKind(id) == ImageKind::Icon, std::string(visu::imageName(id)) + " has the kind Icon");

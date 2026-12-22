@@ -1,0 +1,3 @@
+usecase bad condition
+covers x
+expect log satt= where satt < 5

@@ -121,11 +121,11 @@ kommen die Bibliothek `simlib` und die Programme `pflege_sim` und `test`
 
 `tools/fw/BUILD.bazel` baut mit `host_cc_binary` die Fachtests `//tools/fw:test`
 (Scheduler, Tasten-Entprellung, Halte-Erkenner und virtuelle Tasten, Panel-Geometrie, Zeilenleser der
-Konsole, Kern der Zeit-Lib, Bild-ID und Pet-Modell, Ring-Menü und Screen-Maschine:
+Konsole, Kern der Zeit-Lib, Bild-ID und Pet-Modell, Ring-Menü und Screen-Maschine, Minuten-Zusammenfassung:
 `test_sched.cpp`, `test_input.cpp`, `test_panel.cpp`, `test_cmdline.cpp`,
-`test_worldtime.cpp`, `test_pet.cpp`, `test_ui.cpp`; [[arch_firmware#Fachtests]]). Die
+`test_worldtime.cpp`, `test_pet.cpp`, `test_ui.cpp`, `test_health.cpp`; [[arch_firmware#Fachtests]]). Die
 plattformneutralen Ziele `//src/core/sched`, `//src/core/input`, `//src/core/cmdline`,
-`//src/core/pet`, `//src/core/ui`, `//src/visu:image_id`, `//libs/WorldTime`
+`//src/core/pet`, `//src/core/ui`, `//src/core/health`, `//src/visu:image_id`, `//libs/WorldTime`
 (nur der Kern, [[arch_build_libs#WorldTime]]) und `//src/hal:panel` hängen dafür
 direkt an; es gibt weder Vorschau noch Bild-Ausgabe für die Anzeige.
 

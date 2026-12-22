@@ -16,7 +16,7 @@ kennt, geht an `Host::command` (siehe „Befehle der Firmware“).
   - `> ok` gefolgt von Feldern `name=wert` (durch Leerzeichen getrennt)
   - `> err <befehl>: <meldung>`
 - Davor können stehen:
-  - Ereignisse `#evt <spielminute> <name> [wert]` (nur `time run`, bei `evt on`)
+  - Ereignisse `#evt <spielminute> <name> [wert]` (nur `time run` und `time off`, bei `evt on`)
   - Blöcke `#begin <name>`, Datenzeilen, `#end` (`help`, `state`)
 - Leser sollen andere Zeilen überspringen (am Gerät z. B. Log-Zeilen).
 
@@ -57,10 +57,10 @@ und Stufen 1–5 in Spielminuten) und `gesamt`; `act` ergänzt `act` und `geweck
 
 | Befehl | Wirkung, Antwort |
 |---|---|
-| `help` | Block `help` mit allen Befehlen; der Gastgeber (`Host::help`) hängt seine eigenen Zeilen an (Firmware: `time world`, `time ntp`, `time speed`, `reboot`, `panic`, `wake`, `>L`/`>M`/`>R`/`>L+R 5s`) |
+| `help` | Block `help` mit allen Befehlen; der Gastgeber (`Host::help`) hängt seine eigenen Zeilen an (Firmware: `time world`, `time ntp`, `time speed`, `save`, `alive`, `health`, `reboot`, `panic`, `wake`, `>L`/`>M`/`>R`/`>L+R 5s`) |
 | `info` | `proto=1 leben=<0/1> seed schwierigkeit start evt fmt` |
 | `fmt dez\|exakt` | Zahlformat der Antworten |
-| `start [seed=<n>] [stufe=<normal\|schwer\|ultra\|0-2>] [uhr=<hh:mm>]` | neues Leben (Ei); fehlende Angaben wie beim letzten `start` (PC-Vorgabe: Lauf 0 von `simulation.seed`, `simulation.start_uhrzeit`, `schwierigkeit.stufe`) |
+| `start [seed=<n>] [stufe=<leicht\|normal\|schwer\|ultra\|0-2>] [uhr=<hh:mm>]` | neues Leben (Ei); fehlende Angaben wie beim letzten `start` (PC-Vorgabe: Lauf 0 von `simulation.seed`, `simulation.start_uhrzeit`, `schwierigkeit.stufe`). `leicht` gibt es nur beim Namen (intern Stufe 4; die Ziffern 0–2 sind normal, schwer, ultra, die 3 ist im Simulator „Alle“); `schwierigkeit` in `start`, `info` und `get` nennt den Namen (`leicht`). Auf Leicht ist `act betreuung` abgelehnt (`keine Betreuung auf Leicht`). Parameter: `schwierigkeit.leicht.hp_boden`, `tage_ohne_pflege`, `werte_unter` |
 | `reset` | neues Leben mit den Angaben des letzten `start` |
 | `state` | Block `state`: alle Werte `name=wert` (Namen wie bei `get`) |
 | `get` | Statuszeile; vor dem ersten `start`: `> ok leben=0` |
@@ -71,6 +71,7 @@ und Stufen 1–5 in Spielminuten) und `gesamt`; `act` ergänzt `act` und `geweck
 | `time run <dauer> [until …] [draw <ab>]` | Lockstep: so schnell wie möglich rechnen, Ereignisse melden, dann anhalten |
 | `time run until <bedingung>… [draw <ab>]` | Bedingungen: Spielminute (Halt nach dieser Minute), `rng` (die Spiellogik hat Zufallszahlen gezogen), `haeufchen` (erschienen), `krank` (Zufallskrankheit), `schlaf` (Nickerchen bzw. Nachtschlaf beginnt), `stufe`, `zustand` (Zustandswort geändert); mit Dauer gilt das Frühere |
 | `time warp <dauer>` | rechnen ohne Ereignisse und Bedingungen |
+| `time off <dauer>` | das Gerät war aus (`Console::catchUp(minuten, false)`): Die Uhr läuft um `<dauer>` weiter, die Spielminute steht still (kein Altern, keine Stufe). Satt, Hygiene (mit Schmutz je Häufchen) und Spaß sinken mit der Tagesrate, in der Schonzeit mit Bremse; Satt und Spaß nicht unter 20; HP bleibt, keine Krankheit, kein Tod; Fitness sinkt nicht und steigt in der Schonzeit wie im Nachtschlaf, wenn das Tier beim Ausschalten schlief; die Lampe geht um Taghell an; Häufchen: die Häufchen-Uhr läuft (Obergrenze `poopMax`); in der Betreuung gelten deren Regeln in Echtzeit bis zur Höchstdauer; im Ei nur Uhr und Lampe. Am Ende ist das Tier außerhalb der Schonzeit wach, innerhalb schläft es weiter; danach 30 Spielminuten ohne HP-Verlust durch Mangel. Antwort `> ok stop=aus lief=<dauer>` plus Statuszeile; ohne Leben bzw. nach dem Ende `> err time: …` |
 | `evt on\|off` | Ereignisstrom; `evt` zeigt den Stand |
 | `evt unter <hp\|satt\|fit\|spass\|hyg> <schwelle>` | Schwelle im Zustandswort melden (Bit 17 + Nummer, höchstens 4); `evt unter aus` löscht alle |
 | `B_L`, `B_M`, `B_R`, `B_LR` `[ms]`, `btn <L\|M\|R\|LR> [ms]` | Taste; im SIL `> err …: im SIL nicht verfuegbar` (kein Menü-Modell). Firmware (`Host::button`): bis 500 ms ein Druck, länger ein Halten, derselbe Weg wie die echten Tasten |
@@ -84,7 +85,11 @@ und Stufen 1–5 in Spielminuten) und `gesamt`; `act` ergänzt `act` und `geweck
 | `time speed [n]` | Spielgeschwindigkeit der Echtzeit-Spieluhr: ganze Zahl 0–1440 (0 hält die Spielzeit an, 1 ist Echtzeit); ohne `n` wird sie nur angezeigt; Antwort `> ok speed=<n>` |
 | `disp` | Display-Diagnose (dunkles Display nach dem Light Sleep): Pegel, Pad-Register und SPI3-Zustand als Log-Zeilen `disp: state pins\|regs\|spi3 …`; `> ok disp ready=<0\|1> asleep=<0\|1>`. Unterbefehle: `disp bl 0\|1` (Licht; `> ok disp bl=<n> pins …`), `disp fill w\|k\|r\|g\|b` (ganze Fläche einfarbig über den rohen Strip-Weg ohne LUXEL; `> ok disp fill=<f> word=0x…`), `disp reinit` (Hardware-Reset, volles Panel-Setup, Schwarz, Licht an, dann das ganze Bild neu; `> ok disp reinit`), `disp oe` (Licht-Pad wieder als getriebener Ausgang; `> ok disp oe pins …`), `disp spi` (SCK/MOSI-Pads auf die Register nach `init()` zurück; `> ok disp spi changed=<n>`); `fill`/`reinit` bei schlafendem Display: `> err disp: …`; weckt nicht |
 | `room [<name>\|auto]` | Debug (nur Firmware und PC-Simulator): zeigt das Tier in einem Zimmer statt in `current_room` des Spiels; `<name>` ist `playroom`, `kitchen`, `home`, `utility`, `bathroom` oder `sickroom` (das Tier läuft dorthin), `auto` gibt die Entscheidung dem Spiel zurück; ohne Argument nur der Zustand. Antwort `> ok room=<name\|auto> current_room=<zimmer> shown=<gezeichnetes zimmer> in_transit=<0\|1>`; ungültig: `> err room: Aufruf room [playroom\|kitchen\|home\|utility\|bathroom\|sickroom\|auto]`. Ein Ergebnis des Spiels braucht bei gesetztem Zimmer keinen Weg (seine Zeit läuft sofort) |
-| `reboot`, `panic`, `wake` | Neustart, absichtlicher `abort()`, keine Wirkung (die Zeile weckt das Gerät aus dem Light Sleep); `> ok <befehl>` |
+| `alive on\|off` | die Log-Zeile `alive #n …` je Sekunde ein- oder ausschalten, bis zum Neustart (danach gilt `APP_ALIVE_LOG`); `> ok alive on` / `> ok alive off`; ohne oder mit anderem Argument `> err alive: Aufruf alive on \| off`. Die Zeile `health: …` je Minute bleibt davon unberührt |
+| `health` | schreibt die Zeile `health: …` des laufenden Fensters sofort (gleiches Format, `span`/`awake` = bisherige Dauer) und beginnt ein neues Fenster; `> ok health`; mit Argument `> err health: Aufruf health` |
+| `save erase all` | wie `save erase`, löscht zusätzlich den gespeicherten Grad (Schlüssel `level`): Der nächste Start meldet `game: level=0 (default)` und `game: load none`; das laufende Programm behält seinen Grad. `> ok save erase all`; sonst `> err save: …` |
+| `save now\|erase` | Spielstand (das laufende Leben im Flash, Namensraum `game`): `now` schreibt ihn jetzt, `erase` löscht ihn (das Leben läuft weiter, der nächste Boot beginnt bei der Ei-Auswahl); `> ok save now` / `> ok save erase`; sonst `> err save: …`. Gespeichert wird außerdem vor dem Light Sleep, nach jeder Aktion und nach den Befehlen `act`, `set`, `time run\|warp\|off`, beim Lebensstart (Tasten, `start`, `reset`), bei jedem Stufenwechsel, am Lebensende und vor `reboot`; der Reset am Gerät löscht ihn. Beim Boot wird er geladen (`game: load ok off=<min> min …`), die Aus-Zeit seit dem Speichern (Weltzeit, ganze Minuten Echtzeit) nach den Aus-Regeln von `time off` nachgerechnet. Im PC-Simulator hält die Option `--save <datei>` ihn über einen Neustart |
+| `reboot`, `panic`, `wake` | Neustart (speichert vorher den Spielstand), absichtlicher `abort()`, keine Wirkung (die Zeile weckt das Gerät aus dem Light Sleep); `> ok <befehl>` |
 | `>L`, `>M`, `>R`, `>L+R 5s`, `>M 6s` | virtuelle Taste drücken bzw. halten (Dauer 0–600 s); `> ok`; ungültig: `> err button: Aufruf >L \| >M \| >R \| >L+R 5s` |
 
 Jeder andere Befehl, den auch der Gastgeber nicht kennt, antwortet am Gerät
@@ -126,6 +131,7 @@ dass jede Minute ein Befehl nötig ist (siehe Test-Kind).
 | `tod` | Ursache | Tod in dieser Minute |
 | `engel` | – | Lebensende als Engel |
 | `zustand` | Wort (hex) | Zustandswort hat sich gegenüber der letzten Meldung geändert (nach `start`, `evt on` und `evt unter` immer) |
+| `aus` | `dauer=<min> haeufchen=<neue> wach=<0\|1> betreuung_ende=<0\|1>` | Aus-Zeit (`time off`, `catchUp(…, false)`) gerechnet; `wach=1`: das Tier ist am Ende aufgewacht; danach ggf. `zustand` |
 
 **Zustandswort** (Stand nach dem Minuten-Schritt, vor Aktionen):
 

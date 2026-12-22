@@ -1,0 +1,49 @@
+usecase Krank: Medizin geben, die zweite Pille wird abgelehnt, das Tier wird gesund
+covers konzept_spiel_werte#Krankheit
+covers konzept_spiel_werte#Wie HP zurückkommt
+covers konzept_spiel_bedienung#Ablehnungen
+
+use baby
+step Das Kätzchen ist krank
+cmd set hp 30
+cmd time warp 1
+expect log ^game: pet=CAT_BABY_SICK
+state sick
+
+step Das Kind gibt die Pille im Krankenzimmer
+press M
+press R
+press R
+press R
+press R
+press M
+expect log ^game: act=medicine done woke=0 -> PET_MEDICINE
+expect log ^game: arrived current_room=sickroom within 15s
+shot sick_medicine.bmp
+expect nolog ^ui: result end for 4s
+expect log ^ui: result end -> ROOM within 2s
+expect log ^game: pet=CAT_BABY_SICK
+
+step Gleich noch eine Pille: Kopfschütteln mit Uhr
+press M
+press R
+press R
+press R
+press R
+press M
+expect log ^game: act=medicine refused=medicine_active symbol=clock
+expect nolog ^game: symbol=
+expect log ^game: arrived current_room=sickroom within 15s
+expect log ^game: symbol=clock within 2s
+expect log ^game: symbol=none within 5s
+state second_pill
+
+step Nach einiger Zeit ist das Kätzchen wieder gesund
+cmd set satt 100
+cmd set spass 100
+cmd set hyg 100
+cmd time warp 240
+expect log ^game: pet=CAT_BABY_(NORMAL|HUNGRY)
+cmd get krank
+expect log ^> ok krank=0$
+state healthy

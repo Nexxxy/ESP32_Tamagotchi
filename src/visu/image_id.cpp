@@ -18,7 +18,8 @@ constexpr uint8_t raw(ImageId id) { return static_cast<uint8_t>(id); }
 // Spot checks that the generated enum matches the layout above.
 static_assert(kImageCount < 255, "ImageId is a uint8_t: Count must stay below 255 (else widen the type)");
 static_assert(kPetImageCount == 207, "3 species x 69 pictures");
-static_assert(kImageCount == kPetImageCount + 5 + kMenuImageCount + kSubMenuImageCount, "5 icons and the menu pictures after the pet pictures");
+static_assert(kImageCount == kPetImageCount + 5 + kMenuImageCount + kSubMenuImageCount + kDiffImageCount,
+              "5 icons, the menu pictures and the difficulty symbols after the pet pictures");
 static_assert(raw(ImageId::CAT_EGG) == kEggOffset, "egg first");
 static_assert(raw(ImageId::CAT_EGG_HATCH) == kEggHatchOffset, "hatch right after the egg");
 static_assert(raw(ImageId::CAT_BABY_NORMAL) == kLivingOffset, "living starts after the hatch");
@@ -41,7 +42,9 @@ static_assert(raw(ImageId::ICON_STAT_SATIETY) == kPetImageCount + 1 && raw(Image
 static_assert(raw(ImageId::MENU_PLAY) == kPetImageCount + 5, "menu entries after the icons");
 static_assert(raw(ImageId::MENU_BACK) == raw(ImageId::MENU_PLAY) + kMenuImageCount - 1, "7 menu entries");
 static_assert(raw(ImageId::MENU_FOOD_FISH) == raw(ImageId::MENU_BACK) + 1, "the other menu pictures follow the action menu");
-static_assert(raw(ImageId::MENU_LOCK_DOT) == kImageCount - 1, "last picture");
+static_assert(raw(ImageId::MENU_LOCK_DOT) == raw(ImageId::MENU_BACK) + kSubMenuImageCount, "the lock dot ends the pictures of the other menus");
+static_assert(raw(ImageId::DIFF_EASY) == raw(ImageId::MENU_LOCK_DOT) + 1 && raw(ImageId::DIFF_ULTRA) == kImageCount - 1,
+              "the four difficulty symbols are the last pictures");
 
 #define VISU_IMAGE_NAME(name) #name,
 const char* const kNames[kImageCount] = {VISU_IMAGE_LIST(VISU_IMAGE_NAME)};

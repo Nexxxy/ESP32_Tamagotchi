@@ -1,0 +1,41 @@
+usecase Nickerchen: das müde Tier schläft, Pflege weckt es, es schläft wieder ein
+covers konzept_spiel_tag#Nickerchen am Tag
+covers konzept_spiel_tag#Aktionen in der Nacht
+
+use baby
+step Das müde Kätzchen macht am Tag ein Nickerchen, die Lampe bleibt an
+cmd set fit 20
+cmd time run 20 until schlaf
+expect log ^game: pet=CAT_BABY_SLEEPING
+expect nolog ^game: lamp=off for 1s
+cmd get licht
+expect log ^> ok licht=1$
+state asleep
+
+step Das Kind füttert: das weckt das Tier und kostet etwas Fitness
+cmd set satt 40
+press M
+press R
+press M
+press M
+expect log ^game: act=feed done woke=1 -> PET_EATING
+expect log ^game: arrived current_room=kitchen within 15s
+expect log ^ui: result end -> ROOM within 8s
+expect log ^game: current_room=home within 2s
+state woken
+
+step Das geweckte Tier schläft bald wieder ein
+cmd time run 20 until schlaf
+expect log ^game: pet=CAT_BABY_SLEEPING
+cmd get modus
+expect log ^> ok modus=2$
+state asleep_again
+
+step Ausgeschlafen wacht es von selbst auf
+cmd set satt 100
+cmd time warp 240
+cmd get modus
+expect log ^> ok modus=0$
+cmd get fit
+expect log ^> ok fit=[5-9]\d
+state rested

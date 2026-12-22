@@ -32,8 +32,10 @@ enum class Overlay : uint8_t {
 enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
 
 // current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play -> Playroom, Clean -> Utility; every
-// other overlay (none, hatching, evolution, refusal, day care info) -> Home.
-Room roomOf(Overlay overlay);
+// other overlay (none, hatching, evolution, day care info) -> Home. A refusal (Refuse) takes place in the room of the refused action:
+// refused is the overlay that action would have had (Eating, Bath, ...), None (an action without a room) -> Home.
+// refused is ignored for every other overlay.
+Room roomOf(Overlay overlay, Overlay refused = Overlay::None);
 
 // Stage and state of the picture.
 struct Look {
@@ -61,6 +63,10 @@ struct Look {
 // visible in the room). The mode daycare (hand-over by the buttons or the console command "act abgabe") has no
 // picture of its own: it is mapped like an awake pet (assumption), so a sick or neglected pet in daycare
 // still shows its sickness or deficit.
-Look lookOf(const tama::game::Pet& core, Overlay overlay);
+//
+// shownStage: the stage (core numbering 0..5) the picture shows when it is not the core's: a stage change that is kept until the player
+// looks (src/gameplay.h, "Evolution pending") leaves the picture on the old stage, 0 = still the egg. -1 (default) = the core's stage.
+// The endings always show the core's stage.
+Look lookOf(const tama::game::Pet& core, Overlay overlay, int shownStage = -1);
 
 }  // namespace pet

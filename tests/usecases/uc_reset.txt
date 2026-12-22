@@ -1,0 +1,70 @@
+usecase Reset: schwer auszulösen, jeder Abbruch lässt das Tier, der Grad bleibt
+covers konzept_spiel_bedienung#Reset
+covers konzept_spiel_bedienung#Schwierigkeitsgrad
+
+step Eine Eule auf Schwer
+press L
+hold L+R 5.2s
+press R
+expect log ^ui: R -> DIFF_HARD
+press M
+expect log ^ui: difficulty hard
+press M
+expect log ^game: life start species=owl
+cmd time speed 0
+cmd time warp 4
+expect log ^game: pet=OWL_BABY_NORMAL within 10s
+state before_reset
+
+step Zu früh losgelassen: die Anzeige verschwindet, keine Rückfrage
+hold L+R 3s
+expect log ^ui: reset hold
+expect log ^ui: reset cancelled released
+expect nolog ^ui: reset confirm
+
+step Rückfrage, dann ein kurzer Druck: abgebrochen
+hold L+R 6.2s
+expect log ^ui: reset confirm
+press R
+expect log ^ui: reset cancelled button
+expect log ^ui: R -> ROOM
+expect nolog ^ui: reset done
+
+step Rückfrage, M zu früh losgelassen: abgebrochen
+hold L+R 6.2s
+hold M 3.5s
+expect log ^ui: reset progress hold_m
+expect log ^ui: reset cancelled
+expect nolog ^ui: reset done
+
+step Rückfrage, nichts passiert: nach 10 s geht es zurück ins Zimmer
+hold L+R 6.2s
+expect log ^ui: reset confirm
+expect log ^ui: reset cancelled timeout within 12s
+expect log ^ui: reset timeout -> ROOM
+expect nolog ^ui: reset done
+# every abort left the pet in place
+expect log ^alive \S+ screen=ROOM pet=OWL_BABY within 3s
+state after_aborts
+
+step Reset: L und R 6 s, dann M 6 s
+hold L+R 6.2s
+hold M 6.2s
+expect log ^ui: M 6s -> EGG_CAT \(reset\)
+expect log ^ui: reset done
+expect log ^game: save erased \(reset\)
+# letting go of M does not pick an egg
+expect nolog ^ui: M -> ROOM for 2s
+
+step Der Grad bleibt eingestellt
+press L
+hold L+R 5.2s
+expect log ^ui: L\+R 5s -> DIFF_HARD
+press M
+
+step Nach dem Neustart gibt es keinen Spielstand
+restart
+expect log ^game: level=1 \(stored\)
+expect log ^game: load none
+expect log ^game: started, screen=EGG_CAT
+cmd time speed 0

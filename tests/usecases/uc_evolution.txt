@@ -1,0 +1,107 @@
+usecase Entwicklung: wartet, bis man hinschaut, und läuft genau einmal
+covers konzept_spiel_leben#Enden
+
+use egg
+
+step In der Status-Ansicht wartet die Entwicklung
+cmd start seed=1 stufe=normal uhr=10:00
+use evo_grow
+press L
+expect log ^ui: L -> STATUS
+cmd time warp 10
+expect log ^game: evolution pending stage=2 shown=1
+expect nolog ^game: evolution start for 3s
+state waiting_in_status
+press L
+expect log ^ui: L -> ROOM
+expect log ^game: evolution start \(evolution\) stage=2
+expect log ^game: pet=CAT_CHILD_\w+ within 15s
+
+step Im dunklen Zimmer wartet sie, bis die Lampe an ist
+cmd start seed=1 stufe=normal uhr=20:00
+use evo_grow
+press R
+expect log ^game: lamp=off
+cmd time warp 10
+expect log ^game: evolution pending stage=2 shown=1
+expect nolog ^game: evolution start for 3s
+state waiting_in_the_dark
+press R
+expect log ^game: lamp=on
+expect log ^game: evolution start \(evolution\) stage=2
+expect log ^game: pet=CAT_CHILD_\w+ within 15s
+
+step In der Betreuung wartet sie; erst wenn das Tier wieder im Zimmer steht, läuft sie
+cmd start seed=1 stufe=normal uhr=10:00
+use evo_grow
+cmd act abgabe
+expect log ^alive \S+ screen=DAYCARE .*in_transit=0 .* daycare=1 within 12s
+cmd time warp 70
+expect log ^game: evolution pending stage=2 shown=1
+expect nolog ^game: evolution start for 3s
+press L
+press R
+press M
+expect log ^game: daycare=out by=buttons
+expect nolog ^game: evolution start for 1s
+expect log ^game: evolution start \(evolution\) stage=2 within 12s
+expect log ^game: pet=CAT_CHILD_\w+ within 15s
+state after_daycare
+
+step Kommt das Tier nach der Höchstdauer von selbst, läuft sie erst im Zimmer
+cmd start seed=1 stufe=normal uhr=10:00
+use evo_grow
+cmd act abgabe
+expect log ^alive \S+ screen=DAYCARE .*in_transit=0 .* daycare=1 within 12s
+cmd time warp 70
+expect log ^game: evolution pending stage=2 shown=1
+expect nolog ^game: evolution start for 3s
+# the rest of the maximum duration (600 game minutes); the pet walks in through the door first
+cmd time warp 530
+expect log ^game: daycare=out by=max
+expect log ^ui: daycare out -> ROOM
+expect nolog ^game: evolution start for 1s
+expect log ^game: evolution start \(evolution\) stage=2 within 12s
+expect log ^game: pet=CAT_CHILD_\w+ within 15s
+state after_max_duration
+
+step Die wartende Entwicklung übersteht den Stromausfall und läuft danach einmal
+cmd start seed=1 stufe=normal uhr=10:00
+use evo_grow
+press L
+cmd time warp 10
+expect log ^game: evolution pending stage=2 shown=1
+cmd save now
+restart
+expect log ^game: load ok .*stage=2
+expect log ^game: evolution start \(evolution\) stage=2 within 5s
+expect log ^game: pet=CAT_CHILD_\w+ within 15s
+cmd time speed 0
+state after_restart
+
+step Nach einem weiteren Neustart läuft sie nicht noch einmal
+cmd save now
+restart
+expect log ^game: load ok .*stage=2
+expect nolog ^game: evolution (start|pending) for 4s
+cmd time speed 0
+
+# the clock runs at 60 (one game minute per second) from here on: no "state" below, the minutes differ between SIL and HIL
+step Wird die Entwicklung beim Halten von L und R fällig, wartet sie, bis das Zimmer wieder zu sehen ist
+cmd start seed=1 stufe=normal uhr=10:00
+use evo_grow
+# the stage ends 3 to 4 s after the factor is set: inside the hold, while the reset screen covers the room
+cmd time speed 60
+hold L+R 6.2s
+expect log ^game: evolution pending stage=2 shown=1
+expect log ^ui: reset confirm
+expect nolog ^game: evolution start
+cmd time speed 0
+expect nolog ^game: evolution start
+press R
+expect log ^ui: R -> ROOM
+expect log ^game: evolution start \(evolution\) stage=2
+expect log ^game: pet=CAT_CHILD_\w+ within 15s
+
+# one run per scene (six scenes), no second one after any restart
+expect count 6 ^game: evolution start \(evolution\) stage=2

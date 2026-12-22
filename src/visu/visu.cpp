@@ -49,6 +49,17 @@
 //   4 rows of 48 px    from y 8: stat icon 48 x 48 at x 28, bar 160 x 20 at x 84 (percent label inside)
 //   thermometer 32x32  bottom right (220, 200), only while the pet is sick
 //   debug text         as everywhere (y 206); "STATUS" is short enough not to reach the thermometer
+//
+// Difficulty (LUXEL art, a motif per grade):
+//   ring (showMenu)    the 144 px medallion (Diff*) as a menu entry, with 1 to 4 dots for the order
+//   small symbol       24 x 24 at the bottom right (248, 206), in the egg selection and the status view (right of the thermometer)
+//
+// Reset screen (showScreen(Screen::Reset), setResetProgress), dark red (darker at night):
+//   "Reset?"           scale 4, centered (y 12)
+//   keys L, M, R       48 x 48 at y 56; the ones to hold are lit (L and R, then M)
+//   hint of the phase  scale 2 (y 114)
+//   progress bar       200 x 28 at (40, 140); the percent label only while a hold runs (waiting for M counts down without it)
+//   foot               how to give up (y 180, scale 2)
 
 namespace visu {
 
@@ -189,9 +200,31 @@ constexpr int kStatBarW = 160;
 constexpr int kStatBarH = 20;
 constexpr int kStatBarDy = (kStatIconSize - kStatBarH) / 2;
 constexpr int kThermoSize = 32;
-constexpr int kThermoX = panel::kWidth - 28 - kThermoSize;
+constexpr int kThermoX = panel::kWidth - 36 - kThermoSize;
 constexpr int kThermoY = kStatRowY + kStatRows * kStatRowPitch;
 constexpr int kStatusDebugChars = 6;  // "STATUS"
+
+// Small difficulty symbol of the egg selection and the status view.
+constexpr int kDiffSmallSize = 24;
+constexpr int kDiffSmallX = 248;
+constexpr int kDiffSmallY = 206;
+
+// Reset screen: question, the three keys, hint of the phase, progress bar, how to give up.
+constexpr int kResetTitleScale = 4;
+constexpr const char* kResetTitle = "Reset?";
+constexpr int kResetTitleY = 12;
+constexpr int kKeySize = 48;
+constexpr int kKeyY = 56;
+constexpr int kKeyPitch = 64;
+constexpr int kKeyLeftX = (panel::kWidth - 2 * kKeyPitch - kKeySize) / 2;
+constexpr int kKeyTextScale = 3;
+constexpr int kResetHintY = 114;
+constexpr int kResetBarX = 40;
+constexpr int kResetBarY = 140;
+constexpr int kResetBarW = 200;
+constexpr int kResetBarH = 28;
+constexpr int kResetFootY = 180;
+constexpr int kResetLineChars = 19;  // the longest hint or foot line
 
 // Everything stays on the visible part of the display (rounded corners, panel::isVisible).
 constexpr bool rectVisible(int x, int y, int w, int h) {
@@ -242,6 +275,18 @@ static_assert(rectVisible(kThermoX, kThermoY, kThermoSize, kThermoSize), "thermo
 static_assert(kThermoY >= kStatRowY + (kStatRows - 1) * kStatRowPitch + kStatIconSize, "thermometer must not cover the last row");
 static_assert(kThermoX >= kDebugX + kStatusDebugChars * 6 + 2 * kDebugPad && kThermoY + kThermoSize <= panel::kHeight,
               "thermometer must not be covered by the debug text of the status view");
+static_assert(rectVisible(kDiffSmallX, kDiffSmallY, kDiffSmallSize, kDiffSmallSize), "small difficulty symbol in a display corner");
+static_assert(kDiffSmallX >= kThermoX + kThermoSize, "small difficulty symbol must not cover the thermometer");
+static_assert(kDiffSmallX >= kDebugX + kDebugMaxW, "small difficulty symbol must not be covered by the debug text");
+static_assert(kDiffSmallX >= kEggBoxX + kEggBoxW || kDiffSmallY >= kEggNameY + 8 * kEggNameScale, "small difficulty symbol must not cover the egg");
+static_assert(kKeyY >= kResetTitleY + 8 * kResetTitleScale && kResetHintY >= kKeyY + kKeySize && kResetBarY >= kResetHintY + 16 &&
+                  kResetFootY >= kResetBarY + kResetBarH && kResetFootY + 16 <= kDebugY - kDebugPad,
+              "reset screen layout");
+static_assert(rectVisible(kKeyLeftX, kKeyY, 2 * kKeyPitch + kKeySize, kKeySize), "reset keys in a display corner");
+static_assert(rectVisible(kResetBarX, kResetBarY, kResetBarW, kResetBarH), "reset bar in a display corner");
+static_assert(rectVisible((panel::kWidth - kResetLineChars * 6 * 2) / 2, kResetFootY, kResetLineChars * 6 * 2, 16), "reset hint in a display corner");
+static_assert(rectVisible((panel::kWidth - 6 * 6 * kResetTitleScale) / 2, kResetTitleY, 6 * 6 * kResetTitleScale, 8 * kResetTitleScale),
+              "reset title in a display corner");
 
 // Longest wait between two ticks: the creature animation wants steps of at most 256 ms (luxel::Creature::update).
 constexpr uint32_t kMaxTickGapMs = 250;
@@ -255,7 +300,7 @@ constexpr int kDefaultAccelPx = 40;              // distance to speed up or to s
 constexpr uint32_t kTripTimeoutMs = kRoomWalkMaxMs;  // a walk that would take longer is cut short
 constexpr int kBrakeMarginPercent = 115;         // brake a little earlier than the measured way, the pet stops slightly later
 
-enum class View : uint8_t { Room, EggSelect, Ring, Status };  // Ring: action menu, food menu, day care question
+enum class View : uint8_t { Room, EggSelect, Ring, Status, Reset };  // Ring: action menu, food menu, day care question, difficulty ring
 // Walk of the pet: out of the old room and into the new one (Leave, Enter), or out of the home through the door and back in again.
 enum class Trip : uint8_t { None, Leave, Enter, DoorOut, DoorIn };
 
@@ -302,6 +347,9 @@ struct State {
     const char* eggName = "";                   // egg selection: name below the egg (string literal)
     ImageId menuEntry = ImageId::MENU_PLAY;     // menus: the entry shown
     StatusView status = {};                     // status view: what is shown
+    Difficulty difficulty = Difficulty::Normal; // the small symbol of the egg selection and the status view
+    ResetPhase resetPhase = ResetPhase::HoldLR;  // reset screen: the hint ...
+    uint8_t resetPercent = 0;                   // ... and the bar
     bool hasDebug = false;
     char debug[kDebugBytes] = {};               // debug text (UTF-8, at most kDebugMaxChars characters)
 };
@@ -564,6 +612,11 @@ constexpr OtherImage kOtherImages[] = {
     {ImageId::MENU_CONFIRM_NO, luxel::ImageId::AnswerNo, "Nein"},
     {ImageId::MENU_CONFIRM_YES, luxel::ImageId::AnswerYes, "Ja"},
     {ImageId::MENU_LOCK_DOT, luxel::ImageId::CodeDot, nullptr},
+    // Difficulty ring (its "back" is MENU_BACK).
+    {ImageId::DIFF_EASY, luxel::ImageId::DiffEasy, "Leicht"},
+    {ImageId::DIFF_NORMAL, luxel::ImageId::DiffNormal, "Normal"},
+    {ImageId::DIFF_HARD, luxel::ImageId::DiffHard, "Schwer"},
+    {ImageId::DIFF_ULTRA, luxel::ImageId::DiffUltra, "Ultra"},
 };
 constexpr int kOtherImageCount = static_cast<int>(sizeof(kOtherImages) / sizeof(kOtherImages[0]));
 static_assert(kOtherImageCount == kImageCount - kPetImageCount, "one row per picture that is no pet picture");
@@ -593,6 +646,31 @@ const char* eggNameOf(Species species) {
     return "";
 }
 
+// ---- Difficulty ----
+
+// The picture of a grade in the ring.
+ImageId imageOf(Difficulty difficulty) {
+    switch (difficulty) {
+        case Difficulty::Easy: return ImageId::DIFF_EASY;
+        case Difficulty::Normal: return ImageId::DIFF_NORMAL;
+        case Difficulty::Hard: return ImageId::DIFF_HARD;
+        case Difficulty::Ultra: return ImageId::DIFF_ULTRA;
+    }
+    return ImageId::DIFF_NORMAL;
+}
+
+// The small symbol at the bottom right (egg selection and status view).
+void buildSmallDifficulty(State& s) {
+    luxel::ImageId id = luxel::ImageId::DiffNormalSmall;
+    switch (s.difficulty) {
+        case Difficulty::Easy: id = luxel::ImageId::DiffEasySmall; break;
+        case Difficulty::Normal: break;
+        case Difficulty::Hard: id = luxel::ImageId::DiffHardSmall; break;
+        case Difficulty::Ultra: id = luxel::ImageId::DiffUltraSmall; break;
+    }
+    s.scene.image(id, kDiffSmallX, kDiffSmallY);
+}
+
 // Background of the screens that are no room: dark blue, at night darker with a few stars.
 void beginScreen(State& s) {
     using luxel::Color;
@@ -612,6 +690,7 @@ void buildEggSelect(State& s) {
     s.scene.petInBox(s.pet, s.canvas, kEggBoxX, kEggBoxY, kEggBoxW, kEggBoxH);
     const int w = luxel::Scene::textWidth(s.eggName, kEggNameScale);
     s.scene.text((panel::kWidth - w) / 2, kEggNameY, s.eggName, kEggNameScale, Color::White);
+    buildSmallDifficulty(s);
 }
 
 // Menus: same background as the egg selection, the entry (big icon on a plate, selection brackets) in the middle, its name below.
@@ -624,6 +703,7 @@ void buildRing(State& s) {
     }
     s.scene.text(kArrowLeftX, kMenuArrowY, "<", kArrowScale, Color::White);
     s.scene.text(kArrowRightX, kMenuArrowY, ">", kArrowScale, Color::White);
+
     const OtherImage* entry = otherImageOf(s.menuEntry);
     if (entry == nullptr) return;
     s.scene.rect(kMenuBoxX, kMenuBoxY, kMenuBoxSize, kMenuBoxSize, Color::None, Color::Blue);
@@ -665,6 +745,43 @@ void buildStatus(State& s) {
     if (s.status.sick) {
         if (const OtherImage* sick = otherImageOf(ImageId::ICON_SICK)) s.scene.image(sick->lib, kThermoX, kThermoY);
     }
+    buildSmallDifficulty(s);
+}
+
+// Hint of a phase of the reset (at most kResetLineChars characters).
+const char* resetHint(ResetPhase phase) {
+    switch (phase) {
+        case ResetPhase::HoldLR: return "L+R halten";
+        case ResetPhase::WaitM: return "Jetzt M halten";
+        case ResetPhase::HoldM: return "M weiter halten";
+    }
+    return "";
+}
+
+// A line of text centered on the screen.
+void centeredText(State& s, int y, const char* text, int scale, luxel::Color color) {
+    s.scene.text((panel::kWidth - luxel::Scene::textWidth(text, scale)) / 2, y, text, scale, color);
+}
+
+// Reset screen: the question, the three buttons with the ones to hold lit, the hint of the phase, the progress bar and how to give up.
+void buildReset(State& s) {
+    using luxel::Color;
+    s.scene.begin(Color::DarkRed, s.nowMs);
+    if (s.sky == Sky::Night) s.scene.shade(0, 0, panel::kWidth, panel::kHeight, Color::Black, kNightMenuDim);
+    centeredText(s, kResetTitleY, kResetTitle, kResetTitleScale, Color::White);
+    const bool waiting = s.resetPhase == ResetPhase::WaitM;
+    static constexpr const char* kKeyNames[3] = {"L", "M", "R"};
+    for (int i = 0; i < 3; ++i) {
+        const bool lit = (s.resetPhase == ResetPhase::HoldLR) == (i != 1);
+        const int x = kKeyLeftX + i * kKeyPitch;
+        s.scene.image(lit ? luxel::ImageId::KeyHold : luxel::ImageId::KeyIdle, x, kKeyY);
+        s.scene.text(x + (kKeySize - luxel::Scene::textWidth(kKeyNames[i], kKeyTextScale)) / 2 + 1, kKeyY + (kKeySize - 8 * kKeyTextScale) / 2,
+                     kKeyNames[i], kKeyTextScale, lit ? Color::DarkBlue : Color::White);
+    }
+    centeredText(s, kResetHintY, resetHint(s.resetPhase), kEggNameScale, Color::White);
+    s.scene.bar(kResetBarX, kResetBarY, kResetBarW, kResetBarH, s.resetPercent, waiting ? Color::Blue : Color::Orange, Color::DarkGray,
+                Color::White, -1, -1, !waiting);
+    centeredText(s, kResetFootY, waiting ? "L oder R = Abbruch" : "Loslassen = Abbruch", kEggNameScale, Color::LightGray);
 }
 
 // Debug text on top of everything: black rectangle with a small white line.
@@ -681,6 +798,7 @@ void buildScene(State& s) {
         case View::EggSelect: buildEggSelect(s); break;
         case View::Ring: buildRing(s); break;
         case View::Status: buildStatus(s); break;
+        case View::Reset: buildReset(s); break;
         case View::Room: buildRoom(s); break;
     }
     addDebugText(s);
@@ -1180,10 +1298,24 @@ bool showSymbol(Symbol symbol) {
 
 bool showScreen(Screen screen) {
     g_state.changed = true;
-    if (screen != Screen::Room) return false;  // New, ComingSoon, Reset: not supported yet
-    g_state.view = View::Room;
+    if (screen != Screen::Room && screen != Screen::Reset) return false;  // New, ComingSoon: not supported yet
+    g_state.view = screen == Screen::Room ? View::Room : View::Reset;
     g_state.lockDots = -1;
     refreshEmitter(g_state);
+    return true;
+}
+
+bool setResetProgress(ResetPhase phase, uint8_t percent) {
+    State& s = g_state;
+    s.changed = true;
+    s.resetPhase = phase;
+    s.resetPercent = percent > 100 ? 100 : percent;
+    return true;
+}
+
+bool setDifficulty(Difficulty difficulty) {
+    g_state.changed = true;
+    g_state.difficulty = difficulty;
     return true;
 }
 
@@ -1230,8 +1362,11 @@ bool showMenu(Menu menu, uint8_t cursor) {
             s.lockDots = static_cast<int8_t>(cursor);
             refreshEmitter(s);
             return true;
-        case Menu::None:
-        case Menu::Difficulty: break;
+        case Menu::Difficulty:
+            if (cursor > 4) return false;  // 0..3 the grades, 4 back
+            openRing(s, cursor == 4 ? ImageId::MENU_BACK : imageOf(static_cast<Difficulty>(cursor)), nullptr);
+            return true;
+        case Menu::None: break;
     }
     return false;
 }

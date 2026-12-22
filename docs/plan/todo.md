@@ -51,11 +51,12 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-_(keine offenen Bestellungen)_
+_(leer)_
 
 ## Bugs
 
-_(leer)_
+- `[Bug]` Leichtes Flackern des ganzen Bildes im animierten Zimmer, im Menü nicht. Ursache: Die Rechenlast je Bild schwankt und mit ihr die Helligkeit (vermutlich gibt die 3,3-V-Versorgung nach, nicht gemessen). Vorschlag ans Grafik-Team, in LUXEL nur die geänderten Stellen zu zeichnen: Branch `feature/anti-flicker`, `proposals/anti-flicker/` (Messwerte und Patch); das mildert das Flackern, beseitigt es nicht. Reicht das nicht: festes Raster von 30 Bildern pro Sekunde in `src/app.cpp` prüfen (kostet mehr Strom), 3,3 V am Display messen.
+- `[Bug]` PC-Simulator: Bei dunklem Display weckt eine Konsolenzeile in virtueller Zeit nicht, am Gerät schon (`src/hal/pc/power_pc.cpp`); die Usecases wecken deshalb mit einer Taste.
 
 ## Ideen
 
@@ -66,6 +67,13 @@ _(leer)_
 - `[Idee]` RTC RV-3028-C7 statt DS3231, falls auf lange Akkulaufzeit optimiert wird: rund 45 nA, 32-bit-UNIX-Zähler (Aus-Dauer ohne Datumsrechnung), aber nicht temperaturkompensiert; braucht eine zweite Treiber-Variante (`src/hal/rtc`), s. [[decisions]].
 
 - `[Idee]` Pflege-Simulator um einen Aus-Modus erweitern: Gerät stundenweise aus (z. B. über Nacht), nachgerechnet nach den Aus-Regeln mit Schonzeit-Raten für Nachtstunden ([[konzept_spiel_tag#Wenn das Gerät aus ist]]); prüft, ob Ausschalten nie bestraft und nie belohnt (`tools/html-helper/pflege_sim.html`, simuliert bisher „Gerät immer an“).
+
+- `[Idee]` Engel-Zähler mit Sternen im Nachtfenster: Zähler im NVS, überlebt den Reset; `visu::setSky(sky, stars)` gibt es schon ([[decisions]]).
+- `[Idee]` Eigene Faktoren für die Stufe Leicht (Abbau, HP-Verlust) mit dem Balancing-Simulator prüfen; Leicht rechnet mit den Faktoren von Normal ([[decisions]]).
+- `[Idee]` Neues Leben mit zufälligem Seed und Startuhrzeit aus world_time (`APP_GAME_SEED -1`, `APP_GAME_START_CLOCK -1`), damit die Spiel-Nacht zur echten Nacht passt; Seed 1 und 10:00 sind fest eingestellt ([[decisions]]).
+- `[Idee]` Geist-Ende: das Symbol der Ursache zeigen ([[konzept_spiel_leben#Enden]]); der Kern kennt die Ursache, die Firmware zeigt sie nicht (`src/gameplay.cpp`, Symbol `visu::Symbol::Disease` ist da).
+- `[Idee]` Gestank-Wölkchen und Fliegen, sobald ein Häufchen schadet ([[konzept_spiel_werte#Hygiene]]); braucht Grafik und eine Schnittstelle in `visu`.
+- `[Idee]` Display aus nach 2 Minuten, wie im Konzept ([[konzept_spiel_bedienung#Display aus]]); `APP_IDLE_TIMEOUT_S` steht auf dem Testwert 20 s, die Gerätetests rechnen damit.
 
 - `[Idee]` Aussehen je Tier aus Seed und Kleidung im Spiel nutzen: LUXEL erzeugt Tiere aus Art, Seed (DNA) und Outfit; offen ist, wie das Spiel Seed und Kleidung wählt (z. B. je Ei ein Seed, Kleidung als Belohnung), [[konzept_spiel_grafik]].
 
@@ -87,12 +95,10 @@ _(leer)_
 - `[Frage]` Windows-Pfadbudget: `--experimental_platform_in_output_dir` würde den Konfigurationsordner `x64_windows-fastbuild` auf `esp32-fastbuild` kürzen (6 Zeichen, experimentell), falls das Budget knapp wird ([[research_build#^9-7]]).
 - `[Frage]` `__DATE__`/`__TIME__` in eigenem Code macht Images zeitabhängig (die Toolchain redigiert nicht); der Firmware-Hash gilt nur beim Framework-Pfad der Referenz, der Benutzername steht im Image ([[spec_build]], `tools/ps/verify-image.ps1`).
 
-- `[Frage]` Entwicklung vormerken: Das Konzept will die Verwandlung aufheben, bis das Kind hinschaut ([[konzept_spiel_leben#Enden]]); die Firmware beendet Schlupf und Entwicklung sofort, wenn das Zimmer gerade nicht zu sehen ist (Menü, Status-Ansicht, Display aus), und zeigt nach der Betreuung keine (`src/app.cpp` `settleImage()`, `src/gameplay.cpp`).
 - `[Frage]` Konzept: Dauer und Fitness-Gewinn des Nickerchens sind noch nicht festgelegt ([[konzept_spiel_tag]], [[konzept_spiel_werte]]).
 
 ## Aufräumen
 
-- `[Aufräumen]` [[konzept_spiel_werte]] (Parameter-Tabelle, Zeile „Geweckt“) sagt noch „Sauber machen und Licht nie“; seit AD9 weckt eine ausgeführte Reinigung ([[decisions]]).
 - `[Aufräumen]` `src/app.cpp` ruft noch IDF direkt (esp_timer für die Scheduler-Zeit, Heap-Abfragen und Linker-Symbole in `reportMemory`); nach `src/hal/system` verschieben, z. B. `sys::uptimeUs()` und `sys::heapInfo()` (Fragerunde V, V4 in [[decisions]]).
 
 

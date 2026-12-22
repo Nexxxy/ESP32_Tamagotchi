@@ -1,0 +1,74 @@
+usecase Pflege: Spielen, Kuchen, Sauber machen und Baden, jede in ihrem Zimmer
+covers konzept_spiel_bedienung#Ergebnis und Ausgang
+covers konzept_spiel_bedienung#Aktionsmenü
+covers konzept_spiel_bedienung#Platzhalter „coming soon“
+covers konzept_spiel_werte#Futter
+
+# Medicine is in uc_sick, the meal in uc_new_life. A result runs 5 s from the arrival of the pet.
+use baby
+step Das Kind spielt mit dem Kätzchen im Spielzimmer
+press M
+press M
+expect log ^game: act=play done woke=0 -> PET_HAPPY
+expect log ^game: current_room=playroom
+expect log ^game: arrived current_room=playroom within 15s
+expect nolog ^ui: result end for 4s
+expect log ^ui: result end -> ROOM within 2s
+state after_play
+
+step Kuchen in der Küche, er kostet HP
+cmd set satt 50
+cmd set hp 100
+press M
+press R
+press M
+press R
+press M
+expect log ^game: act=cake done woke=0 -> PET_EATING
+expect log ^game: arrived current_room=kitchen within 15s
+expect nolog ^ui: result end for 4s
+expect log ^ui: result end -> ROOM within 2s
+cmd get hp
+expect log ^> ok hp=90$
+state after_cake
+
+step Ein Häufchen liegt
+cmd set satt 40
+cmd act fuettern
+cmd time run 240 until haeufchen
+expect log ^game: poo=1
+cmd set satt 100
+cmd set fit 100
+cmd set hyg 100
+cmd set spass 100
+
+step Sauber machen: das Häufchen verschwindet erst, wenn Home nicht mehr zu sehen ist
+press M
+press R
+press R
+press M
+expect log ^game: act=clean_all done
+expect log ^game: poo=0
+expect log ^game: current_room=utility
+expect log ^game: poo to visu=0 shown_room=utility within 10s
+expect nolog ^game: poo to visu=0 shown_room=home
+expect log ^game: arrived current_room=utility within 15s
+expect nolog ^ui: result end for 4s
+expect log ^ui: result end -> ROOM within 2s
+state after_clean
+
+step Das schmutzige Kätzchen wird gebadet
+cmd set hyg 20
+expect log ^game: pet=CAT_BABY_DIRTY
+press M
+press R
+press R
+press R
+press M
+expect log ^game: act=bath done woke=0 -> PET_BATH
+expect log ^game: arrived current_room=bathroom within 15s
+shot care_bath.bmp
+expect nolog ^ui: result end for 4s
+expect log ^ui: result end -> ROOM within 2s
+expect log ^game: current_room=home within 2s
+state after_bath

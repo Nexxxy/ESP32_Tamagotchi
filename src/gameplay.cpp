@@ -12,6 +12,7 @@
 #include "src/core/gametime/gametime.h"
 #include "src/core/pet/from_game.h"
 #include "src/core/ui/refusal.h"
+#include "src/hal/storage.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
 #include "src/visu/image_id.h"
@@ -27,6 +28,18 @@ constexpr int32_t kFallbackStartClock = 900;
 constexpr uint32_t kMaxTimerMs = 0xFFFFFFFEu;  // sched::kNever is 0xFFFFFFFF
 // A hatching or an evolution ends when visu says its picture is done (imageDone()); if the app never says so, this guard ends it.
 constexpr uint32_t kImageGuardMs = 10000;
+
+// The save data (src/hal/storage.h): namespace "game", key "save" = tama::console::SaveData of the running life. The key "level" is the level
+// chosen last in the difficulty menu, for the next life (chosenLevel()).
+constexpr const char* kStorageNs = "game";
+constexpr const char* kKeySave = "save";
+constexpr const char* kKeyLevel = "level";  // the level chosen last (one byte), for the lives started with the buttons
+// Host bits of SaveData::flags: bit 0 is tama::console::kSaveEvolutionPending (a stage change is kept until the player looks); the stage the
+// picture still shows while it is kept and the species of the pet (the console does not know it) are ours.
+constexpr uint32_t kSaveShownShift = 4;    // 3 bits: stage shown while the evolution is pending (0..5)
+constexpr uint32_t kSaveSpeciesShift = 8;  // 2 bits: pet::Species
+constexpr uint32_t kSaveShownMask = 7;
+constexpr uint32_t kSaveSpeciesMask = 3;
 
 uint64_t nowUs() { return platform::nowUs(); }
 
@@ -69,6 +82,7 @@ bool g_running = false;                      // a life runs (the pet exists and 
 pet::Overlay g_overlay = pet::Overlay::None;
 bool g_waitingForArrival = false;            // a result overlay is set but its time has not started: the pet is on its way to the room
 bool g_eatingCake = false;                   // the running Eating overlay comes from the action Cake (not Feed)
+pet::Overlay g_refused = pet::Overlay::None;  // the running Refuse overlay: the overlay of the refused action (its room), None = Home
 pet::Room g_room = pet::Room::Home;          // current_room as last logged and reported
 bool g_resultShown = false;                  // a result picture runs and the app knows it (act() reported picture = true)
 visu::Symbol g_symbol = visu::Symbol::None;  // the symbol of the refusal whose result picture runs
@@ -80,6 +94,13 @@ Status g_appliedStatus;
 visu::Symbol g_appliedSymbol = visu::Symbol::None;
 bool g_daycare = false;                      // the pet is in day care as last reported (see syncDaycare())
 bool g_daycareChanged = false;               // a change of g_daycare has not been handed to the app yet (Change::kDaycareChange)
+bool g_wasAlive = false;                     // the core's pet lived at the last refresh (the end of the life is a save point)
+bool g_pending = false;                      // a stage change waits for the player's look (hatching, evolution): the picture keeps the old stage
+int g_shownStage = 0;                        // the stage the picture shows while g_pending (0 = the egg)
+bool g_saveFollows = false;                  // refresh() is about to write a save point (stage change, end of the life)
+bool g_consoleLifeStarts = false;            // the app is told of a life of the console that is not tracked yet (see level())
+uint32_t g_loadedFlags = 0;                  // flags of the save data loaded at the boot, until resume() has used them
+int g_chosenLevel = 0;                       // the level of the lives started with the buttons (see chosenLevel())
 
 uint8_t round100(double v) {
     if (!(v > 0)) return 0;
@@ -148,6 +169,7 @@ const char* refusalName(tama::console::Refusal reason) {
         case Refusal::AlreadyInDaycare: return "already_in_daycare";
         case Refusal::NotInDaycare: return "not_in_daycare";
         case Refusal::DaycareTooShort: return "daycare_too_short";
+        case Refusal::NoDaycare: return "no_daycare";
     }
     return "?";
 }
@@ -203,6 +225,63 @@ int32_t currentClock() {
 // Name of the picture of the pet model ("CAT_BABY_NORMAL").
 const char* petImageName() { return visu::imageName(pet::imageId(*g_pet)); }
 
+// The stage the picture shows when it is not the core's (a pending stage change), else -1 (see pet::lookOf()).
+int shownStageArg() { return g_pending ? g_shownStage : -1; }
+
+// ---- save data ----
+
+// world_time (UTC) in seconds for the time stamp of the save data; 0 = unknown (no world_time, or out of the 32 bit range).
+uint32_t stampNow() {
+    const worldtime::Now now = timekeeping::clock().now();
+    if (!now.valid() || now.utc <= 0 || now.utc > 0xFFFFFFFFLL) return 0;
+    return static_cast<uint32_t>(now.utc);
+}
+
+uint32_t saveFlags() {
+    uint32_t flags = (static_cast<uint32_t>(g_pet->species()) & kSaveSpeciesMask) << kSaveSpeciesShift;
+    if (g_pending) {
+        flags |= tama::console::kSaveEvolutionPending;
+        flags |= (static_cast<uint32_t>(g_shownStage) & kSaveShownMask) << kSaveShownShift;
+    }
+    return flags;
+}
+
+// Writes the running life to the storage. Without a life nothing is written (the save data of the life before stay until the reset
+// removes them). A failure is a warning: the game goes on.
+bool saveGame(const char* reason) {
+    if (!g_running || !g_console.started()) return false;
+    tama::console::SaveData data;
+    g_console.save(data, saveFlags(), stampNow());
+    if (storage::write(kStorageNs, kKeySave, &data, sizeof(data)) != storage::Result::Ok) {
+        Log::warn << "game: save failed (" << reason << ")" << Log::endd;
+        return false;
+    }
+    Log::debug << "game: save " << reason << " min=" << static_cast<long>(g_console.pet().minute()) << " stamp=" << ul(data.stamp) << Log::endd;
+    return true;
+}
+
+const char* saveStatusName(tama::console::SaveStatus status) {
+    using tama::console::SaveStatus;
+    switch (status) {
+        case SaveStatus::Ok: return "ok";
+        case SaveStatus::BadMagic: return "bad_magic";
+        case SaveStatus::BadVersion: return "bad_version";
+        case SaveStatus::BadChecksum: return "bad_checksum";
+        case SaveStatus::Invalid: return "invalid";
+    }
+    return "?";
+}
+
+// The console line starts a command that changes the state of the life without starting a new one (act, set, time run|warp|off): a save
+// point. Reading commands (get, state, info, time, ...) are not.
+bool changesLife(const char* line) {
+    char word[8] = {};
+    char sub[8] = {};
+    std::sscanf(line, " %7s %7s", word, sub);
+    if (std::strcmp(word, "act") == 0 || std::strcmp(word, "set") == 0) return true;
+    return std::strcmp(word, "time") == 0 && (std::strcmp(sub, "run") == 0 || std::strcmp(sub, "warp") == 0 || std::strcmp(sub, "off") == 0);
+}
+
 // ---- timers ----
 
 void onMinute(void*);
@@ -226,6 +305,21 @@ void replan() {
     opt.name = "gameminute";
     opt.wakes = false;
     g_minuteTimer = g_sched->after(delay, &onMinute, nullptr, opt);
+}
+
+// The result overlay of an executed action, None for actions without a result picture. A refused action takes place in the room of this
+// overlay.
+pet::Overlay actionOverlay(tama::console::Action action) {
+    using tama::console::Action;
+    switch (action) {
+        case Action::Feed:
+        case Action::Cake: return pet::Overlay::Eating;
+        case Action::Bath: return pet::Overlay::Bath;
+        case Action::Medicine: return pet::Overlay::Medicine;
+        case Action::Play: return pet::Overlay::Play;
+        case Action::CleanAll: return pet::Overlay::Clean;  // an executed cleaning wakes a sleeping pet: it is awake for the result
+        default: return pet::Overlay::None;
+    }
 }
 
 // The results of the actions (not hatching, evolution): they run in the room of the action (pet::roomOf()) and start their time
@@ -268,6 +362,7 @@ void startOverlayTimer() {
 void startOverlay(pet::Overlay overlay) {
     g_overlay = overlay;
     g_eatingCake = false;
+    g_refused = pet::Overlay::None;
     if (isResultOverlay(overlay)) {
         g_sched->cancel(g_overlayTimer);  // a result that replaces a running one starts waiting again
         g_overlayTimer = sched::kInvalidHandle;
@@ -284,6 +379,7 @@ void stopOverlay() {
     g_overlay = pet::Overlay::None;
     g_waitingForArrival = false;
     g_eatingCake = false;
+    g_refused = pet::Overlay::None;
 }
 
 // ---- day care ----
@@ -319,22 +415,35 @@ bool isActCommand(const char* line) {
 
 // ---- the picture follows the core ----
 
-// A stage change of the core starts an overlay: 0 -> 1 hatching, higher stage evolution (not while the pet is in day care: it stands
-// in the new stage there after the pick-up).
-void trackStage(const tama::game::Pet& core) {
+// A stage change of the core is kept ("pending"), not shown: 0 -> 1 hatching, higher stage evolution. The picture stays on the old stage
+// until the app says the player can see it (releaseEvolution(): the animation starts then, once). A change during day care is kept the same
+// way: the pet comes back in the old stage and the animation runs in the room. A pending change is dropped at the end of the life (the ghost
+// or the angel shows). True when the stage changed.
+bool trackStage(const tama::game::Pet& core) {
+    if (g_pending && !core.alive()) {
+        g_pending = false;
+        Log::info << "game: evolution pending dropped (end of life)" << Log::endd;
+    }
     const int stage = core.stage();
-    if (stage == g_lastStage) return;
-    if (stage > g_lastStage && (g_lastStage == 0 || !g_daycare)) {
-        startOverlay(g_lastStage == 0 ? pet::Overlay::Hatching : pet::Overlay::Evolution);
+    if (stage == g_lastStage) return false;
+    if (stage > g_lastStage && core.alive()) {
+        if (!g_pending) {  // a second change while one waits stays one animation, from the stage the picture still shows
+            g_pending = true;
+            g_shownStage = g_lastStage;
+        }
+        Log::info << "game: evolution pending stage=" << stage << " shown=" << g_shownStage << Log::endd;
     }
     g_lastStage = stage;
+    return true;
 }
 
 // Sets the picture of the pet model from the core and tells the app what changed (and logs the changes).
 void refresh() {
     if (!g_running) return;
     const tama::game::Pet& core = g_console.pet();
-    trackStage(core);
+    const bool stageChanged = trackStage(core);
+    const bool ended = g_wasAlive && !core.alive();
+    g_wasAlive = core.alive();
     if (isResultOverlay(g_overlay) && !core.alive()) stopOverlay();  // the end of the pet cuts the result picture short
     uint8_t changes = 0;
     char hhmm[8];
@@ -346,7 +455,7 @@ void refresh() {
         g_symbol = visu::Symbol::None;
     }
 
-    const pet::Look look = pet::lookOf(core, g_overlay);
+    const pet::Look look = pet::lookOf(core, g_overlay, shownStageArg());
     g_pet->set(look.stage, look.state);
     if (look.stage != g_look.stage || look.state != g_look.state) {
         g_look = look;
@@ -376,9 +485,11 @@ void refresh() {
         changes |= kStatus;
     }
 
-    if (g_symbol != g_appliedSymbol) {
-        g_appliedSymbol = g_symbol;
+    const visu::Symbol symbol = resultSymbol();  // None while the pet is still on its way
+    if (symbol != g_appliedSymbol) {
+        g_appliedSymbol = symbol;
         changes |= kSymbol;
+        Log::debug << "game: symbol=" << symbolName(symbol) << Log::endd;
     }
 
     const pet::Room room = currentRoom();
@@ -393,8 +504,17 @@ void refresh() {
         changes |= kDaycareChange;
     }
 
-    if (changes != 0) g_hooks->changed(changes);
+    // A stage change that was only kept (the picture is the same) still tells the app: it may start the animation at once.
+    if (ended || stageChanged) g_saveFollows = true;  // the save point below covers what the app does now (releaseEvolution())
+    if (changes != 0 || stageChanged) g_hooks->changed(changes);
     if (resultEnded) g_hooks->resultEnded();
+
+    // Save points of the life: the end (ghost, angel) and every stage change (after the app had its say: the animation may have started,
+    // so the pending flag of the save data is the current one).
+    if (ended || stageChanged) {
+        g_saveFollows = false;
+        saveGame(ended ? "end" : "stage");
+    }
 }
 
 // A life has begun (own or by a console command): the pet model is an egg, the trackers start anew, the log line.
@@ -407,10 +527,12 @@ void beginTracking(bool byConsole) {
     g_room = pet::Room::Home;  // the pet starts at home (the app shows a new pet at home)
     g_daycareChanged = false;
     g_daycare = false;
+    g_pending = false;
     if (!g_running) return;
     const tama::game::Pet& core = g_console.pet();
     g_daycare = coreInDaycare();  // a new life is not in day care: no false "daycare=out" at its start
     g_lastStage = core.stage();
+    g_wasAlive = core.alive();
     g_look = pet::lookOf(core, pet::Overlay::None);  // no game minute yet: egg
     g_pet->set(g_look.stage, g_look.state);
     g_appliedLamp = lampOn();
@@ -427,7 +549,7 @@ void beginTracking(bool byConsole) {
 void onMinute(void*) {
     const uint32_t n = g_clock.take(nowUs());
     if (n > 0 && g_running) {
-        g_console.advance(n > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(n));
+        g_console.catchUp(n > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(n), true);
         syncDaycare("max");
         refresh();
     }
@@ -441,6 +563,7 @@ void onOverlay(void*) {
     }
     g_overlay = pet::Overlay::None;
     g_eatingCake = false;
+    g_refused = pet::Overlay::None;
     refresh();
 }
 
@@ -452,27 +575,66 @@ void init(sched::Scheduler& scheduler, pet::Pet& pet, Hooks& hooks) {
     g_hooks = &hooks;
     g_console.setEvents(true);
     g_clock.setFactor(1, nowUs());
+    // The level chosen last (the storage is ready: sys::init() runs before): none or an invalid entry means Normal.
+    uint8_t stored = 0;
+    size_t len = 0;
+    const storage::Result read = storage::read(kStorageNs, kKeyLevel, &stored, sizeof(stored), len);
+    if (read == storage::Result::Ok && len == sizeof(stored) && tama::game::validLevel(stored)) {
+        g_chosenLevel = stored;
+        Log::info << "game: level=" << g_chosenLevel << " (stored)" << Log::endd;
+    } else {
+        g_chosenLevel = 0;
+        if (read == storage::Result::Ok) {
+            Log::warn << "game: stored level invalid (" << static_cast<unsigned long>(len) << " bytes), Normal" << Log::endd;
+        } else {
+            Log::info << "game: level=0 (default)" << Log::endd;
+        }
+    }
 }
+
+int chosenLevel() { return g_chosenLevel; }
+
+bool setChosenLevel(int level) {
+    if (!tama::game::validLevel(level)) return false;
+    g_chosenLevel = level;
+    const uint8_t value = static_cast<uint8_t>(level);
+    const bool ok = storage::write(kStorageNs, kKeyLevel, &value, sizeof(value)) == storage::Result::Ok;
+    if (ok) {
+        Log::info << "game: level=" << level << " chosen" << Log::endd;
+    } else {
+        Log::warn << "game: level=" << level << " chosen, but not written to the storage" << Log::endd;
+    }
+    return ok;
+}
+
+int level() { return g_running || g_consoleLifeStarts ? g_console.level() : g_chosenLevel; }
 
 void execute(const char* line) {
     const uint32_t lives = g_console.lifeCount();
     g_console.execute(line);
     if (g_console.lifeCount() != lives) {  // the command "start" or "reset": the console has a new life
         g_clock.reset(nowUs());
+        g_consoleLifeStarts = true;
         g_hooks->lifeStartedByConsole();  // the screen machine starts the pet
+        g_consoleLifeStarts = false;
         beginTracking(true);
+        refresh();
+        saveGame("life start (console)");
     } else {
         // "act abgabe" / "act abholen" are by=console; everything else that moves the core (time warp, time run, ...) is by=max
         syncDaycare(isActCommand(line) ? "console" : "max");
+        refresh();
+        if (changesLife(line)) saveGame("command");
     }
-    refresh();
     replan();
 }
 
 void startLife() {
+    g_console.setLevel(g_chosenLevel);  // valid by construction; begin() keeps the level of the console
     g_console.begin(seedValue(), startClockValue());
     g_clock.reset(nowUs());
     beginTracking(false);
+    saveGame("life start");
     replan();
 }
 
@@ -485,31 +647,30 @@ ActOutcome act(tama::console::Action action) {
     out.reason = r.reason;
 
     pet::Overlay overlay = pet::Overlay::None;
+    pet::Overlay refused = pet::Overlay::None;
     visu::Symbol symbol = visu::Symbol::None;
     if (r.done) {
-        if (action == Action::Feed || action == Action::Cake) overlay = pet::Overlay::Eating;
-        if (action == Action::Bath) overlay = pet::Overlay::Bath;
-        if (action == Action::Medicine) overlay = pet::Overlay::Medicine;
-        if (action == Action::Play) overlay = pet::Overlay::Play;
-        if (action == Action::CleanAll) overlay = pet::Overlay::Clean;  // an executed cleaning wakes a sleeping pet: it is awake for the result
+        overlay = actionOverlay(action);
     } else {
         const ui::RefusalView view = ui::refusalView(r.reason, r.cause, r.asleep && !r.woke);  // a refusal that left the pet asleep shows nothing
         if (view.picture) {
             overlay = pet::Overlay::Refuse;
             symbol = view.symbol;
+            refused = actionOverlay(action);
         }
     }
     // A running hatching or evolution is not replaced by a result picture (the other way round it is, see refresh()).
     if (overlay != pet::Overlay::None && (g_overlay == pet::Overlay::None || isResultOverlay(g_overlay))) {
         startOverlay(overlay);
         g_eatingCake = overlay == pet::Overlay::Eating && action == Action::Cake;
+        g_refused = refused;
         g_resultShown = true;
         g_symbol = symbol;
         out.picture = true;
     }
 
     if (r.done) {
-        const pet::Look look = pet::lookOf(g_console.pet(), g_overlay);
+        const pet::Look look = pet::lookOf(g_console.pet(), g_overlay, shownStageArg());
         Log::info << "game: act=" << actionName(action) << " done woke=" << (r.woke ? 1 : 0) << " -> " << pet::stateName(look.state)
                   << Log::endd;
     } else {
@@ -518,6 +679,7 @@ ActOutcome act(tama::console::Action action) {
     }
     syncDaycare("buttons");  // a hand-over or a pick-up
     refresh();
+    if (r.done || r.woke) saveGame("act");  // a refusal that changed nothing is no save point
     replan();
     return out;
 }
@@ -555,9 +717,14 @@ bool showDaycareInfo(DaycareInfoReason reason) {
 
 bool daycareInfoShown() { return g_running && g_overlay == pet::Overlay::DaycareInfo; }
 
-visu::Symbol resultSymbol() { return g_symbol; }
+visu::Symbol resultSymbol() { return g_waitingForArrival ? visu::Symbol::None : g_symbol; }
 
-pet::Room currentRoom() { return g_running ? pet::roomOf(g_overlay) : pet::Room::Home; }
+pet::Room currentRoom() {
+    if (!g_running) return pet::Room::Home;
+    // An egg does not walk: while the picture shows the egg (also with a pending hatching) every result stays in Home.
+    if (pet::lookOf(g_console.pet(), pet::Overlay::None, shownStageArg()).stage == pet::Stage::Egg) return pet::Room::Home;
+    return pet::roomOf(g_overlay, g_refused);
+}
 
 const char* roomName(pet::Room room) {
     switch (room) {
@@ -592,6 +759,7 @@ void petArrived() {
     g_waitingForArrival = false;
     startOverlayTimer();
     Log::info << "game: arrived current_room=" << roomName(currentRoom()) << Log::endd;
+    refresh();  // the symbol of a refusal shows from now on (Hooks::changed(kSymbol))
 }
 
 bool eatingCake() { return g_running && g_overlay == pet::Overlay::Eating && g_eatingCake; }
@@ -604,7 +772,141 @@ void imageDone() {
     refresh();
 }
 
+bool save(const char* reason) { return saveGame(reason); }
+
+bool eraseSave(const char* reason) {
+    const bool ok = storage::erase(kStorageNs, kKeySave) == storage::Result::Ok;
+    if (ok) {
+        Log::info << "game: save erased (" << reason << ")" << Log::endd;
+    } else {
+        Log::warn << "game: save erase failed (" << reason << ")" << Log::endd;
+    }
+    return ok;
+}
+
+bool eraseStoredLevel(const char* reason) {
+    const bool ok = storage::erase(kStorageNs, kKeyLevel) == storage::Result::Ok;
+    if (ok) {
+        Log::info << "game: level erased (" << reason << ")" << Log::endd;
+    } else {
+        Log::warn << "game: level erase failed (" << reason << ")" << Log::endd;
+    }
+    return ok;
+}
+
+bool evolutionPending() { return g_running && g_pending; }
+
+bool releaseEvolution() {
+    if (!g_running || !g_pending || g_daycare) return false;
+    if (g_overlay == pet::Overlay::Hatching || g_overlay == pet::Overlay::Evolution || isResultOverlay(g_overlay)) return false;
+    const bool hatching = g_shownStage == 0;
+    g_pending = false;
+    startOverlay(hatching ? pet::Overlay::Hatching : pet::Overlay::Evolution);
+    Log::info << "game: evolution start (" << (hatching ? "hatching" : "evolution") << ") stage=" << g_console.pet().stage() << Log::endd;
+    refresh();
+    if (!g_saveFollows) saveGame("evolution");  // the save data must not keep the change pending: it would run again after a restart
+    return true;
+}
+
+LoadResult load() {
+    LoadResult result;
+    g_loadedFlags = 0;
+    tama::console::SaveData data;
+    size_t len = 0;
+    const storage::Result read = storage::read(kStorageNs, kKeySave, &data, sizeof(data), len);
+    if (read == storage::Result::NotFound) {
+        Log::info << "game: load none" << Log::endd;
+        return result;
+    }
+    if (read == storage::Result::Error) {
+        Log::warn << "game: load failed (storage error), no life" << Log::endd;
+        return result;  // the storage does not work: leave the save data alone
+    }
+    result.status = LoadStatus::Rejected;
+    const uint32_t speciesBits = (data.flags >> kSaveSpeciesShift) & kSaveSpeciesMask;
+    const uint32_t shownBits = (data.flags >> kSaveShownShift) & kSaveShownMask;
+    const char* why = nullptr;
+    if (read == storage::Result::TooBig || len != sizeof(data)) {
+        why = "size";
+    } else if (speciesBits > static_cast<uint32_t>(pet::Species::Owl) || shownBits > static_cast<uint32_t>(tama::game::kStageCount)) {
+        why = "flags";
+    } else {
+        const tama::console::SaveStatus status = g_console.restore(data);
+        if (status != tama::console::SaveStatus::Ok) why = saveStatusName(status);
+    }
+    if (why == nullptr && !g_console.started()) why = "no_life";
+    if (why != nullptr) {
+        Log::warn << "game: load rejected " << why << Log::endd;
+        eraseSave("rejected");
+        return result;
+    }
+
+    // How long the device was off: in whole minutes of real time (the time speed of the last run does not count), 0 when it cannot be
+    // told: no world_time, no time stamp or a clock that went backwards (the pet is never punished for that).
+    int32_t offMinutes = 0;
+    const worldtime::Now now = timekeeping::clock().now();
+    if (!now.valid()) {
+        Log::warn << "game: load: no world_time, off time unknown (0 min)" << Log::endd;
+    } else if (data.stamp == 0) {
+        Log::warn << "game: load: no time stamp in the save data, off time unknown (0 min)" << Log::endd;
+    } else if (now.utc < static_cast<worldtime::Seconds>(data.stamp)) {
+        Log::warn << "game: load: world_time is before the time stamp of the save data, off time 0 min" << Log::endd;
+    } else {
+        const worldtime::Seconds minutes = (now.utc - static_cast<worldtime::Seconds>(data.stamp)) / 60;
+        offMinutes = minutes > 0x7FFFFFFF ? 0x7FFFFFFF : static_cast<int32_t>(minutes);
+    }
+    const tama::game::Pet& core = g_console.pet();
+    const int32_t ran = offMinutes > 0 ? g_console.catchUp(offMinutes, false) : 0;
+
+    result.status = LoadStatus::Restored;
+    result.species = static_cast<pet::Species>(speciesBits);
+    result.inDaycare = core.alive() && core.mode() == tama::game::kDaycare;
+    result.offMinutes = offMinutes;
+    g_loadedFlags = data.flags;
+    char hhmm[8];
+    formatClock(hhmm, currentClock());
+    Log::info << "game: load ok off=" << static_cast<long>(offMinutes) << " min (run " << static_cast<long>(ran) << ") species="
+              << speciesName(result.species) << " level=" << g_console.level() << " stage=" << core.stage()
+              << " min=" << static_cast<long>(core.minute()) << " clock=" << hhmm << (core.alive() ? "" : " ended")
+              << (result.inDaycare ? " daycare" : "") << Log::endd;
+    return result;
+}
+
+void resume() {
+    g_running = g_pet->hasPet() && g_console.started();
+    stopOverlay();
+    g_resultShown = false;
+    g_symbol = visu::Symbol::None;
+    g_appliedSymbol = visu::Symbol::None;
+    g_room = pet::Room::Home;
+    g_daycareChanged = false;
+    g_daycare = false;
+    g_pending = false;
+    if (!g_running) return;
+    const tama::game::Pet& core = g_console.pet();
+    g_daycare = coreInDaycare();  // the scene starts as it is: no "daycare=in" line for a pet that was in day care already
+    g_lastStage = core.stage();
+    g_wasAlive = core.alive();
+    const int shown = static_cast<int>((g_loadedFlags >> kSaveShownShift) & kSaveShownMask);
+    if ((g_loadedFlags & tama::console::kSaveEvolutionPending) != 0 && g_wasAlive && shown < core.stage()) {
+        g_pending = true;  // the change was not shown yet: the picture stays on the old stage, the app releases it (releaseEvolution())
+        g_shownStage = shown;
+        Log::info << "game: evolution pending stage=" << core.stage() << " shown=" << shown << Log::endd;
+    }
+    g_loadedFlags = 0;
+    g_look = pet::lookOf(core, pet::Overlay::None, shownStageArg());
+    g_pet->set(g_look.stage, g_look.state);
+    g_appliedLamp = lampOn();
+    g_appliedPoo = poopCount();
+    g_appliedStatus = status();
+    g_clock.reset(nowUs());  // the time speed is 1 after the boot, the game minute timer starts like after a life start
+    Log::info << "game: resume pet=" << petImageName() << " (" << pet::stateName(g_look.state) << ") speed=" << ul(g_clock.factor()) << Log::endd;
+    replan();
+}
+
 void stopLife() {
+    eraseSave("reset");
+    g_pending = false;
     g_running = false;
     stopOverlay();
     g_room = pet::Room::Home;
@@ -623,7 +925,7 @@ void stopLife() {
 void catchUp(uint64_t elapsedMs) {
     if (!g_running) return;
     const uint32_t n = g_clock.take(nowUs());
-    const int32_t ran = n > 0 ? g_console.advance(n > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(n)) : 0;
+    const int32_t ran = n > 0 ? g_console.catchUp(n > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(n), true) : 0;
     syncDaycare("max");
     refresh();
     char secs[16];

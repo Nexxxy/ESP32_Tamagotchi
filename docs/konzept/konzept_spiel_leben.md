@@ -94,23 +94,28 @@ Richtung fest (erhöht, hoch, niedrig); die Zahlen stehen in den Parametern.
 | Ende | Wann | Bild |
 |---|---|---|
 | **Engel** (gutes Ende) | Das Tier überlebt die Stufe „Alt“; endet die Lebenszeit in der Betreuung, erst nach der Rückkehr ins Zimmer ([[konzept_spiel_tag#Betreuung]]) | fliegt als Engel in den Himmel; der Engel bleibt endlos |
-| **Geist** (schlechtes Ende) | HP fällt auf 0, in jeder Stufe | das Tier als Geist (je Art, ohne Stufe) mit einem Symbol für die Ursache (Hunger, Schmutz, Langeweile, Krankheit) |
+| **Geist** (schlechtes Ende) | HP fällt auf 0, in jeder Stufe; auf Leicht nur bei langer Vernachlässigung ([[konzept_spiel#Anspruch und Schwierigkeit]]) | das Tier als Geist (je Art, ohne Stufe) mit einem Symbol für die Ursache (Hunger, Schmutz, Langeweile, Krankheit) |
 
 Nach beiden Enden geht es nur mit dem Reset weiter
-([[konzept_spiel_bedienung#Reset]]). Er führt zu „Neu“ und damit zur
-Ei-Auswahl. Von einem Leben bleibt nichts gespeichert, bis auf eine Ausnahme:
+([[konzept_spiel_bedienung#Reset]]). Er führt zur Ei-Auswahl. Von einem Leben
+bleibt nichts gespeichert; nur der eingestellte Grad
+([[konzept_spiel_bedienung#Schwierigkeitsgrad]]) und der Engel-Zähler
+überleben den Reset:
 
 - **Engel-Zähler:** Jeder Engel zählt einen Stern im Nachtfenster, der auch
   den Reset überlebt (wenige Bytes). Der sichtbare Erfolg über mehrere Leben
-  motiviert; es ist die einzige Ausnahme von „jedes Leben steht für sich“.
+  motiviert. Er kommt zusammen mit der Grafik der Sterne; Engel aus der Zeit
+  davor zählen nicht.
 - **Entwicklung des Tiers:** Jeder Stufenwechsel zeigt eine kurze
   Verwandlungs-Animation, in der sich das Tier sichtbar in die neue Stufe
   entwickelt. Das Kind soll sie nicht verpassen: Sie bleibt vorgemerkt (auch im
   Spielstand, über Ausschalten und Neustart hinweg), bis das Kind das nächste
   Mal hinschaut, also das Display an ist und das Zimmer hell (Lampe an oder
-  Tageslicht); erst dann läuft sie, genau einmal. Die Regeln warten nicht auf
+  Tageslicht); erst dann läuft sie, genau einmal. Entwickelt sich das Tier in der
+  Betreuung, läuft sie nach dem Abholen. Die Regeln warten nicht auf
   die Animation: Ab dem Stufenwechsel gelten die Werte der neuen Stufe, und
-  alles zählt weiter, als wäre die Entwicklung schon abgeschlossen. Ein
+  alles zählt weiter, als wäre die Entwicklung schon abgeschlossen; bis dahin
+  zeigt das Zimmer noch die alte Stufe. Für das Schlüpfen gilt dasselbe. Ein
   schlafendes Tier weckt die Animation nicht.
 - **Ursachen-Symbol:** Das Geist-Bild zeigt, was schiefging.
 

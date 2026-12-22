@@ -33,6 +33,47 @@ protected:
 
 enum class Button : uint8_t { kL, kM, kR, kLR };
 
+// --- Save data (the running life as a fixed structure) ----------------------------------------
+// What the host stores to flash and loads again: the state of the life (Console::save / restore). Only 32-bit words, no padding, so
+// the layout is the same on every platform. Not part of it: the balancing values the player changed with "set" (the rules are
+// compiled anew from the balancing of the host and the saved level), the event settings, the speed of the game clock.
+constexpr uint32_t kSaveMagic = 0x414D4154u;  // "TAMA" (little endian)
+// Format version: raise it with every change of the layout, of Pet::io or of the meaning of a field. An older version is discarded.
+constexpr uint32_t kSaveVersion = 1;
+// Bits of SaveData::flags (set by the host, the console only stores them).
+constexpr uint32_t kSaveEvolutionPending = 1u << 0;  // the hatching or evolution has not been shown to the player yet
+
+struct SaveData {
+    uint32_t magic;      // kSaveMagic
+    uint32_t version;    // kSaveVersion
+    uint32_t checksum;   // CRC-32 over all following words
+    uint32_t flags;      // host flags (kSave*), stored as given
+    uint32_t stamp;      // host time stamp (e.g. world_time in UTC seconds, 0 = unknown), stored as given
+    uint32_t seed;       // seed of the running life
+    uint32_t clock;      // start time of the life (minute of the day)
+    uint32_t level;      // difficulty level of the life
+    uint32_t rngState;   // state of the random generator
+    uint32_t lifeCount;  // lives started so far
+    uint32_t started;    // 1: a life is running
+    uint32_t word;       // state word of the last minute step (status field zustand)
+    uint32_t wordSent;   // state word reported last in the event stream (so the loaded life continues the stream exactly)
+    uint32_t wordValid;  // 1: wordSent is valid
+    game::PetSnapshot pet;
+};
+static_assert(sizeof(SaveData) == 4 * (14 + 1 + game::kPetSnapshotWords), "SaveData has padding");
+
+// CRC-32 over the words of <d> after the checksum field (what Console::save stores and Console::restore checks).
+uint32_t saveChecksum(const SaveData& d);
+
+// Result of Console::restore().
+enum class SaveStatus : uint8_t {
+    Ok,
+    BadMagic,     // not save data
+    BadVersion,   // another format version
+    BadChecksum,  // damaged
+    Invalid,      // checksum fine but a value out of range
+};
+
 class Console;
 
 // Gastgeber (PC-Programm bzw. Firmware). Alle Methoden sind optional.
@@ -156,6 +197,7 @@ enum class Refusal : uint8_t {
     AlreadyInDaycare, // DaycareIn
     NotInDaycare,     // DaycareOut: the pet is not in daycare
     DaycareTooShort,  // DaycareOut: before the minimum duration
+    NoDaycare,        // DaycareIn: there is no daycare on the level Leicht
 };
 
 // Result of Console::act(). done = the action took effect; else reason says why not. woke: the pet was asleep and
@@ -194,10 +236,15 @@ public:
     // New life like the command "start seed=<seed> uhr=<clock>" (keeps the difficulty), but writes no
     // reply line. clockMinute is the start time as minute of the day (taken modulo 1440).
     void begin(uint32_t seed, int32_t clockMinute);
-    // Runs up to <minutes> game minutes like "time run" does per minute (clamp, tick, state word, "#evt"
-    // lines when the event stream is on), stops at death or at the end of the life; no stop conditions,
-    // no dice of the test kid, no reply line. Returns the minutes run (0 without a life or after its end).
-    int32_t advance(int32_t minutes);
+    // The host reports time that passed: <minutes> real minutes.
+    //   powered = true (the device was on, e.g. the minute timer or a light sleep): runs up to <minutes> game minutes like "time run"
+    //   does per minute (clamp, tick, state word, "#evt" lines when the event stream is on), stops at death or at the end of the life;
+    //   no stop conditions, no dice of the test kid, no reply line.
+    //   powered = false (the device was off, the time is the off time; the command "time off"): the pet is spared, see
+    //   Pet::restOff (src/core/game/off_time.cpp): the clock runs on, the game minute stands, the needs sink gently, heaps may
+    //   appear, no illness, no death, no aging, then a grace period; one "#evt <minute> aus ..." line when events are on.
+    // Returns the minutes handled (0 without a life or after its end; powered = true: fewer when the life ends).
+    int32_t catchUp(int32_t minutes, bool powered);
     // Number of lives started so far (commands start/reset and begin()): the host sees a life started by
     // a command when this number changes.
     uint32_t lifeCount() const { return lifeCount_; }
@@ -216,6 +263,18 @@ public:
     // Seed and start time (minute of the day) of the running or next life.
     uint32_t seed() const { return seed_; }
     int32_t startClock() const { return clock_; }
+    // Difficulty level of the running or next life (0 Normal, 1 Schwer, 2 Ultra, game::kLevelEasy Leicht; command stufe=).
+    int level() const { return level_; }
+    // Sets the level of the next life (like "start stufe="); false for an invalid number. Does not change a running life.
+    bool setLevel(int level);
+
+    // --- Save data ------------------------------------------------------------------------------
+    // The running life (also none) into <out>: seed, start time, level, state of the random generator, life counter and the whole pet.
+    // flags and stamp are the host's own words (kSaveEvolutionPending, time stamp), stored as given.
+    void save(SaveData& out, uint32_t flags = 0, uint32_t stamp = 0) const;
+    // Loads a life from <in>; the rules are compiled anew from the balancing and the saved level. Checks magic, version, checksum and
+    // the ranges first: on any other result than Ok nothing was changed. The host reads flags and stamp from <in> itself.
+    SaveStatus restore(const SaveData& in);
 
     bool started() const { return started_; }
     const game::Pet& pet() const { return pet_; }
@@ -274,6 +333,8 @@ private:
         bool drew = false;  // the minute drew random numbers
     };
 
+    void emitOff(const game::OffReport& rep);  // the event "aus" (and the state word) after the off time
+    void cmdTimeOff(int argc, char** argv);
     void beginLife();  // new life from seed_, clock_, level_ (no reply)
     void startLife();  // beginLife() and the reply line of start/reset
     MinuteStep stepMinute(bool silent);
@@ -301,7 +362,7 @@ private:
     uint32_t lifeCount_ = 0;  // lives started so far
     uint32_t seed_ = 1;     // Startwert des laufenden bzw. naechsten Lebens
     int32_t clock_ = 0;      // Startuhrzeit (Minute des Tages)
-    int level_ = 0;          // Schwierigkeitsstufe 0-2
+    int level_ = 0;          // difficulty level (game::validLevel)
     bool evt_ = false;       // Ereignisstrom an
     bool exact_ = false;     // Zahlen als Hex-Gleitkomma
     uint32_t word_ = 0;      // Zustandswort der letzten Spielminute

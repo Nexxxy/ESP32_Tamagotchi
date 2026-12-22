@@ -1,0 +1,3 @@
+usecase bad regex
+covers x
+expect nolog (open

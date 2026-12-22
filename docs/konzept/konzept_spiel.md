@@ -87,7 +87,7 @@ alle Altersstufen bringt, sieht es am Ende als Engel in den Himmel fliegen.
    Nickerchen, und der Nachtschlaf braucht Dunkelheit. Kleine Überraschungen
    (Zufallskrankheit, ausgelostes Minispiel) halten es lebendig.
 5. **Jedes Leben ist einmalig.** Das Ende ist endgültig (Engel oder Geist),
-   das Leben hat ein festes Ende, und von einem Leben bleibt nichts gespeichert, bis auf den
+   das Leben hat ein festes Ende, und von einem Leben bleibt nur der
    Engel-Zähler ([[konzept_spiel_leben#Enden]]). Licht und Betreuung sind
    Rituale der Verantwortung.
 
@@ -123,8 +123,7 @@ kosmetisch: Alle drei haben dieselben Werte, Regeln und Aktionen.
    Himmel (gutes Ende). Fällt HP vorher auf 0, wird es zum Geist (schlechtes
    Ende); das Tier stirbt nicht.
    Danach geht es nur mit dem Reset weiter, der bewusst schwer auszulösen ist
-   ([[konzept_spiel_bedienung#Reset]]). Er führt zu „Neu“ und damit zur
-   Ei-Auswahl.
+   ([[konzept_spiel_bedienung#Reset]]). Er führt zur Ei-Auswahl.
 
 Details, Dauern und offene Fragen: [[konzept_spiel_leben]].
 
@@ -146,10 +145,10 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 |---|---|---|
 | Füttern | Fisch (Kätzchen und Eule; die Eule mit eigenem Bild), Knochen (Hund): viel Satt (`aktionen.fisch_satt`). Kuchen: wenig Satt, schnell Spaß, kostet HP (`aktionen.kuchen_satt`, `aktionen.kuchen_spass`, `aktionen.kuchen_hp`; [[konzept_spiel_werte#Futter]]) | Satt unter `aktionen.fuettern_unter`; Kuchen nur ab HP `aktionen.kuchen_ab_hp` |
 | Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness-Kosten `aktionen.spielen_fitness`, Spaß `aktionen.spielen_spass` plus Bonus bis `aktionen.spielen_bonus` je nach Ergebnis; unter HP `aktionen.spielen_ab_hp` nur als ruhiges Spiel (Teil des Spaßes und der Fitness-Kosten: `aktionen.spielen_krank_spass`, `aktionen.spielen_krank_fitness`) | Fitness mindestens `aktionen.spielen_ab_fitness`, Satt mindestens `aktionen.spielen_ab_satt`; HP mindestens `aktionen.spielen_ab_hp` (darunter ruhiges Spiel) |
-| Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg; es gibt keine Hygiene zurück (`hygiene.sauber`), sondern stoppt nur den Abfluss des liegenden Häufchens; Gestank und Fliegen verschwinden; weckt ein schlafendes Tier nie (die übrigen Pflegen wecken es, [[konzept_spiel_tag#Aktionen in der Nacht]]) | ein Häufchen liegt da |
+| Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg; es gibt keine Hygiene zurück (`hygiene.sauber`), sondern stoppt nur den Abfluss des liegenden Häufchens; Gestank und Fliegen verschwinden; weckt ein schlafendes Tier, wenn es ausgeführt wird ([[konzept_spiel_tag#Aktionen in der Nacht]]) | ein Häufchen liegt da |
 | Baden | ein kurzes Minispiel; Hygiene plus `hygiene.baden` ([[konzept_spiel_werte#Balancing-Werte]]) | Hygiene unter `hygiene.baden_unter` (ein sauberes Tier lässt sich nicht baden) |
 | Medizin | Pille anbieten; gibt einen Heil-Buff, der `hp.medizin_dauer` Minuten lang zusätzlich HP regeneriert (`hp.medizin_hp`); bei starkem Mangel lehnt das Tier ab und zeigt das fehlende Bedürfnis, bei Müdigkeit und Häufchen hält der Heil-Buff HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter `hp.krank_unter`) und hat keinen starken Mangel |
-| Betreuung | gibt das Tier ab, z. B. für die Schule (mit Rückfrage); später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | Abgabe jederzeit; abholen nach mindestens `betreuung.min_dauer`, spätestens nach `betreuung.max_dauer` von selbst |
+| Betreuung (nicht auf Leicht) | gibt das Tier ab, z. B. für die Schule (mit Rückfrage); später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | Abgabe jederzeit; abholen nach mindestens `betreuung.min_dauer`, spätestens nach `betreuung.max_dauer` von selbst |
 | Licht an / aus | Zustand des Zimmers; bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | jederzeit, in jedem Zustand; das Tier lehnt nie ab |
 | Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer und in der Engel- bzw. Geist-Szene, mehrstufige Tastenfolge |
 
@@ -227,8 +226,8 @@ nicht sofort. Die Balken sinken langsam, der Spieler hat genug Zeit zu
 reagieren. Das Tier ruft nicht; der Spieler sieht selbst nach
 ([[#Präsentation]]).
 
-**Schwierigkeitsgrad:** Drei Stufen verschärfen das Spiel, ohne die Regeln zu
-ändern. Jede Stufe hat für jede Art von Strafe einen eigenen Faktor; die
+**Schwierigkeitsgrad:** Normal, Schwer und Ultra verschärfen das Spiel, ohne die
+Regeln zu ändern; darunter liegt Leicht mit eigenen Sonderregeln (unten). Jede Stufe hat für jede Art von Strafe einen eigenen Faktor; die
 Stufen unterscheiden sich über Abbau und HP-Verlust:
 
 | Stufe | Abbau | HP-Verlust | Krankheitschance |
@@ -259,6 +258,20 @@ am Tag und die Schultag-Quoten stehen in
 [[research_spiel_balancing#^9-39]] ([[decisions]]). In der unruhigen Nacht
 wird in der Simulation kein Tier zum Geist.
 
+**Leicht** ist das Angebot für kleine Kinder. Die Stufe rechnet mit den Faktoren
+von Normal und unterscheidet sich durch Sonderregeln:
+
+- Das Licht spielt keine Rolle, das Tier schläft nach der Uhr
+  ([[konzept_spiel_tag#Schlaf auf Leicht]]).
+- Es gibt keine Betreuung.
+- HP fällt nicht unter `schwierigkeit.leicht.hp_boden`, das Tier wird also kein
+  Geist. Diese Sicherung entfällt nur, wenn `schwierigkeit.leicht.tage_ohne_pflege`
+  Tage lang bei eingeschaltetem Gerät keine Pflege war und Satt, Fitness, Spaß und
+  Hygiene alle höchstens `schwierigkeit.leicht.werte_unter` sind. Die nächste
+  Pflege setzt sie wieder ein; ein Blick oder das Licht zählt nicht als Pflege.
+
+Die Balancing-Ziele gelten für die drei anderen Stufen.
+
 Der Spieler wählt den Grad nicht im normalen Menü, sondern in einem versteckten
 Menü, das es nur beim Eulen-Ei der Ei-Auswahl gibt; ohne diesen Griff gilt
 Normal, und der Grad gilt für das ganze Leben
@@ -282,7 +295,8 @@ Mond zu sehen sind, und einer Lampe, deren Licht der Spieler schaltet
 ([[konzept_spiel_tag]]). Für eine Pflege geht es in das Zimmer der Aktion:
 `Playroom` (Spielen), `Kitchen` (Füttern), `Utility` (Sauber machen),
 `Bathroom` (Baden), `Sickroom` (Medizin). Dort zeigt es das Ergebnis und läuft
-danach nach `Home` zurück ([[konzept_spiel_bedienung#Ergebnis und Ausgang]]).
+danach nach `Home` zurück, auch wenn es die Aktion ablehnt
+([[konzept_spiel_bedienung#Ergebnis und Ausgang]]).
 Die Zimmer heißen überall so wie in der Grafik; das Zimmer, in dem das Tier
 gerade ist, heißt `current_room`.
 
@@ -331,7 +345,6 @@ Erste Simulationsbefunde dazu: [[research_spiel]].
 - Pflege-Minispiele (Sauber machen, Baden): Ablauf und Dauer
   ([[konzept_spiel_minispiele#Pflege-Minispiele]]).
 - Engel-Ende: [[konzept_spiel_leben#Offene Fragen]].
-- Reset-Ablauf: [[konzept_spiel_bedienung#Reset]].
 - Spannungsbogen: Die letzten Stufen (Erwachsen, Alt) sind die ruhigsten.
   Reicht das, oder braucht das Alter mehr Gefahr?
 

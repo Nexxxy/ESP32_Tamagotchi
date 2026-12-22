@@ -1,0 +1,4 @@
+usecase an allowed warning passes
+covers x
+cmd_err this_line_is_longer_than_the_console_takes_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+allow log ^command: line too long

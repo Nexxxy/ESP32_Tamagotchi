@@ -1,0 +1,30 @@
+usecase Vernachlässigt: das Tier hungert, wird zum Geist, erst der Reset führt zur Ei-Auswahl
+covers konzept_spiel_leben#Enden
+covers konzept_spiel_bedienung#Reset
+
+use baby
+
+step Ein halber Tag ohne Pflege: das Tier hat Hunger
+cmd time warp 6h
+expect log ^game: pet=CAT_BABY_HUNGRY
+state hungry
+
+step Niemand kümmert sich: das Tier wird zum Geist
+cmd time warp 7d
+expect log ^> ok stop=tod .* hp=0 .* tot=1
+expect log ^game: pet=CAT_GHOST \(PET_DEAD_GHOST\)
+state ghost
+
+step Beim Geist gibt es keine Pflege mehr, auch kein Menü
+press M
+expect log ^ui: M ignored in ROOM
+press L
+expect log ^ui: L ignored in ROOM
+
+step Nur der Reset führt weiter: L und R halten, dann M halten
+hold L+R 6.2s
+expect log ^ui: L\+R 6s -> RESET_CONFIRM
+hold M 6.2s
+expect log ^ui: M 6s -> EGG_CAT \(reset\)
+expect log ^game: save erased \(reset\)
+expect nolog ^ui: M -> ROOM for 2s

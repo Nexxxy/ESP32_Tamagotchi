@@ -59,6 +59,23 @@ struct Pad {
 
 std::string rep(char c, int n) { return std::string(static_cast<size_t>(n), c); }
 
+// A whole driver poll (input::pollButtons) with no real debouncing: the real buttons are given as a held mask. run() does n polls and
+// returns the single presses reported, as Pad::run().
+struct Driver {
+    input::SinglePress single;
+    input::VirtualButtons virt{10};
+    uint8_t virtualHeld = 0;
+
+    std::string run(int n, uint8_t real = 0) {
+        std::string out;
+        for (int i = 0; i < n; ++i) {
+            const uint8_t p = input::pollButtons(single, virt, real, real != 0, virtualHeld);
+            if (p != 0) out += static_cast<char>('0' + p);
+        }
+        return out;
+    }
+};
+
 }  // namespace
 
 void inputCases() {
@@ -178,6 +195,73 @@ void inputCases() {
         check(h.update(L | R, 100), "1 s");
         h.reset();
         check(h.update(L | R, 1000), "reset also re-arms a fired grip");
+    });
+
+    runCase("hold: elapsedMs counts the time held for a progress display, fired() tells the grip is done", [] {
+        input::HoldDetector h(L | R, 6000);
+        check(h.elapsedMs() == 0 && h.holdMs() == 6000 && !h.fired(), "fresh: nothing held");
+        h.update(L | R, 500);
+        check(h.elapsedMs() == 500 && !h.fired(), "0.5 s held");
+        h.update(L | R, 1500);
+        check(h.elapsedMs() == 2000, "2 s held");
+        h.update(L, 10);
+        check(h.elapsedMs() == 0 && !h.fired(), "another button state: back to 0");
+        h.update(L | R, 5999);
+        check(h.elapsedMs() == 5999 && !h.fired(), "5.999 s: not done");
+        check(h.update(L | R, 1) && h.elapsedMs() == 6000 && h.fired(), "6 s: fires, saturated at the hold time");
+        h.update(L | R, 60000);
+        check(h.elapsedMs() == 6000 && h.fired(), "stays saturated and fired while held");
+        h.update(0, 10);
+        check(h.elapsedMs() == 0 && !h.fired(), "released: 0 again");
+        h.update(L | R, 1000);
+        h.reset();
+        check(h.elapsedMs() == 0, "reset: 0");
+        input::HoldDetector off(0, 100);
+        off.update(0, 500);
+        check(off.elapsedMs() == 0, "an empty mask never counts");
+    });
+
+    runCase("hold: M held 6 s with the swallow of the app gives no single press on release", [] {
+        // The reset: M held for 6 s fires the hold; the app swallows the grip, so releasing M (a single press of M, however long it was
+        // held) does not count as a press (it would pick the cat egg on the egg selection the reset leads to).
+        Pad p;
+        input::HoldDetector h(M, 6000);
+        p.run("000");
+        std::string singles;
+        int fired = 0;
+        auto feedStep = [&](uint8_t raw) {
+            const uint8_t s = p.step(raw);
+            if (s != 0) singles += static_cast<char>('0' + s);
+            const uint8_t held = p.d[1].pressed() ? M : 0;
+            if (h.update(held, 10)) {
+                ++fired;
+                p.sp.swallow();
+            }
+        };
+        for (int i = 0; i < 650; ++i) feedStep(M);  // 6.5 s: the hold fires at 6 s
+        for (int i = 0; i < 6; ++i) feedStep(0);
+        check(fired == 1, "the hold fires once");
+        check(singles.empty(), "the release after the hold is no single press");
+        for (int i = 0; i < 4; ++i) feedStep(M);
+        for (int i = 0; i < 4; ++i) feedStep(0);
+        check(singles == "2", "the next short press of M counts again");
+        // A release before the 6 s is a single press (the app cancels the question with it).
+        Pad q;
+        input::HoldDetector hq(M, 6000);
+        q.run("000");
+        std::string early;
+        for (int i = 0; i < 300; ++i) {
+            const uint8_t s = q.step(M);
+            hq.update(q.d[1].pressed() ? M : 0, 10);
+            if (s != 0) early += static_cast<char>('0' + s);
+        }
+        check(hq.elapsedMs() > 2900 && !hq.fired(), "3 s held: progress, not done");
+        for (int i = 0; i < 6; ++i) {
+            const uint8_t s = q.step(0);
+            hq.update(q.d[1].pressed() ? M : 0, 10);
+            if (s != 0) early += static_cast<char>('0' + s);
+        }
+        check(early == "2" && hq.elapsedMs() == 0, "early release: a single press of M, the progress is back to 0");
     });
 
     // ---- single press on release (single_press.h) ----
@@ -349,6 +433,83 @@ void inputCases() {
             if (h2.update(v2.step(), 10)) ++fired;
         }
         check(fired == 1, "a second 5 s hold fires again (the release in between re-arms)");
+    });
+
+    runCase("virtual: the end of a hold of one button counts as one press (F10), whatever the length", [] {
+        for (const uint8_t key : {L, M, R}) {
+            Driver d;
+            d.run(1);
+            d.virt.hold(key, 3500);
+            check(d.run(350) == "" && d.virtualHeld == key, "held: no press yet");
+            check(d.run(1) == std::string(1, static_cast<char>('0' + key)) && d.virtualHeld == 0, "released: the key counts");
+            check(d.run(100) == "", "and only once");
+        }
+        Driver e;
+        e.run(1);
+        e.virt.hold(M, 60000);
+        check(e.run(6000) == "" && e.run(5) == "2", "also after a very long hold");
+        e.virt.hold(M, 3000);
+        e.run(100);
+        e.virt.hold(0, 0);
+        check(e.run(5) == "2", "ending a hold early is a release too");
+    });
+
+    runCase("virtual: a press without a duration counts at once, a hold of a combination gives none", [] {
+        Driver d;
+        d.run(1);
+        d.virt.press(R);
+        check(d.run(1) == "4", "at once");
+        check(d.run(10) == "", "once");
+        d.virt.hold(L | R, 5000);
+        check(d.run(600) == "", "L+R: no press, also not on release");
+    });
+
+    runCase("virtual: a second button during a hold, as with real buttons: no press at all", [] {
+        Driver d;
+        d.run(1);
+        d.virt.hold(M, 1000);
+        d.run(10);
+        d.virt.press(R);
+        check(d.run(200) == "", "virtual press of R during the hold of M");
+        d.virt.hold(M, 1000);
+        d.run(10);
+        check(d.run(10, L) == "" && d.run(200) == "", "a real L during the hold of M");
+        d.virt.hold(M, 1000);
+        d.run(10);
+        d.virt.hold(L, 500);
+        check(d.run(200) == "", "a second hold takes over before the first is released");
+        d.virt.press(R);
+        check(d.run(1) == "4", "a press afterwards counts");
+    });
+
+    runCase("virtual: swallow drops the press of a hold, also after its last poll (the 6 s reset)", [] {
+        Driver d;
+        input::HoldDetector h(M, 6000);
+        d.run(1);
+        d.virt.hold(M, 6000);
+        std::string singles;
+        int fired = 0;
+        for (int i = 0; i < 700; ++i) {
+            singles += d.run(1);
+            if (h.update(d.virtualHeld, 10)) {
+                ++fired;
+                d.single.swallow();
+            }
+        }
+        check(fired == 1, "the hold fires once, on the last poll");
+        check(singles.empty(), "no press afterwards");
+        d.virt.hold(M, 100);
+        check(d.run(20) == "2", "the next hold counts again");
+    });
+
+    runCase("virtual: swallow (the wake) keeps virtual presses and has no effect without a button down", [] {
+        Driver d;
+        d.run(1);
+        d.single.swallow();
+        d.virt.press(L);
+        check(d.run(1) == "1", "a virtual press still counts");
+        d.virt.hold(M, 100);
+        check(d.run(20) == "2", "a hold started later counts");
     });
 
     runCase("virtual: parser, presses", [] {

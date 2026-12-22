@@ -40,9 +40,14 @@ const cfg::StageParams& stageParams(const Balance& b, int s) {
 
 void compile(const Balance& b, Rules& K) {
     K = Rules{};
-    // JS: st >= 0 && st < LEVEL_ALL ? st : 0
+    // JS: st >= 0 && st < LEVEL_ALL ? st : 0 (plus Leicht, which the JS does not know)
     const double st = b.schwierigkeit.stufe;
-    K.level = (st >= 0 && st < kLevelCount) ? static_cast<int>(st) : 0;
+    const int stInt = (st >= 0 && st < kLevelEasy + 1) ? static_cast<int>(st) : 0;
+    K.level = validLevel(stInt) ? stInt : 0;
+    K.easy = K.level == kLevelEasy;
+    K.easyHpFloor = b.schwierigkeit.leicht.hp_boden;
+    K.easyDays = b.schwierigkeit.leicht.tage_ohne_pflege;
+    K.easyBelow = b.schwierigkeit.leicht.werte_unter;
     const cfg::LevelFactors& lv = levelFactors(b, K.level);
     const double fAbbau = lv.abbau / 100, fHp = lv.hp_verlust / 100, fKrank = lv.krankheit / 100;
     const double sAb = b.schlaf.schonzeit_ab, sBis = b.schlaf.schonzeit_bis;
@@ -238,9 +243,19 @@ bool Pet::deficitNow(int c) const {
     }
 }
 
+// Level Leicht: the HP guard lapses when there was no care for easyDays days of game time and satiety, fitness, fun and hygiene are all
+// at most easyBelow (HP does not count); the next care sets it again. Not a care: looking at the pet and the lamp (lastCare_).
+bool Pet::easyGuardOn(int32_t i) const {
+    const Rules& K = *r_;
+    const bool noCare = static_cast<double>(i - lastCare_) >= K.easyDays * kMinPerDay;
+    const bool allLow = satt <= K.easyBelow && fit <= K.easyBelow && spass <= K.easyBelow && hyg <= K.easyBelow;
+    return !(noCare && allLow);
+}
+
 bool Pet::giveMedicine() {
     // Nickerchen und Nachtschlaf: wecken wie jede Pflege-Aktion (ein waches Tier: keine Aenderung von lastAct_ wie bisher)
     const bool woke = asleep() ? wake() : false;
+    lastCare_ = minute_;
     // Heil-Buff in den Minuten-Schritten minute_+1 .. minute_+medDur (Schritt 4: i <= buffUntil_)
     buffUntil_ = minute_ + r_->medDur;
     return woke;
@@ -275,6 +290,7 @@ void Pet::removePoop(int q) {
 
 bool Pet::clean(int q) {
     const bool woke = wake();  // an executed cleaning wakes a sleeping pet like bath, feed, play and medicine (counts as an activity too)
+    lastCare_ = minute_;
     removePoop(q);
     hyg += r_->sauberHyg;
     // JS begrenzt Hygiene erst nach allen Haeufchen und dem Baden; die Vergleiche dazwischen
@@ -285,6 +301,7 @@ bool Pet::clean(int q) {
 
 bool Pet::bath() {
     const bool woke = wake();
+    lastCare_ = minute_;
     hyg += r_->badenHyg;
     if (hyg > 100) hyg = 100;
     return woke;
@@ -292,6 +309,7 @@ bool Pet::bath() {
 
 bool Pet::feed() {
     const bool woke = wake();
+    lastCare_ = minute_;
     satt += r_->fishSatt * r_->portion[stage_];
     // JS begrenzt nach allen Portionen; die Schleifenbedingung (Satt unter <= 100) faellt gleich aus.
     if (satt > 100) satt = 100;
@@ -302,6 +320,7 @@ bool Pet::feed() {
 bool Pet::play(double skill) {
     const bool quiet = playIsQuiet();  // HP aendert sich beim Spielen nicht
     const bool woke = wake();
+    lastCare_ = minute_;
     if (quiet) {
         fit -= r_->playCost * r_->quietFit;
         spass += (r_->playSpass + r_->playBonus * skill) * r_->quietSpass;
@@ -314,6 +333,7 @@ bool Pet::play(double skill) {
 
 bool Pet::cake() {
     const bool woke = wake();
+    lastCare_ = minute_;
     satt += r_->kuchenSatt;
     spass += r_->kuchenSpass;
     hp -= r_->kuchenHp;
@@ -378,7 +398,7 @@ const MinuteInfo& Pet::tick() {
     in.minute = i;
 
     // 1. Kontext
-    const int32_t abs = startMin_ + i;
+    const int32_t abs = startMin_ + i + clockOffset_;
     const int32_t mod = abs % kMinPerDay;
     const int32_t d = (abs - mod) / kMinPerDay;
     in.abs = abs;
@@ -421,7 +441,8 @@ const MinuteInfo& Pet::tick() {
     in.prot = prot;
     // unruhige Nacht: wach (mit lnNap auch im Nickerchen) im Fenster "Unruhig ab" bis
     // Schonzeit-Ende (nicht in Betreuung, nicht im Nachtschlaf)
-    ln_ = (mode_ == kAwake || (K.lnNap == 1 && mode_ == kNap)) && K.unruhig.has(mod);
+    // Leicht: the lamp has no effect, so there is no restless night (the pet sleeps in the quiet time by the clock)
+    ln_ = !K.easy && (mode_ == kAwake || (K.lnNap == 1 && mode_ == kNap)) && K.unruhig.has(mod);
     if (ln_) {
         if (!lnOn_) {
             lnOn_ = true;
@@ -553,7 +574,8 @@ const MinuteInfo& Pet::tick() {
         alOn_ = false;
     }
     if (anyDef) {
-        if (mode_ != kDaycare && !prot) {
+        // grace period after the off time (i <= graceUntil_): deficits cost no HP
+        if (mode_ != kDaycare && !prot && i > graceUntil_) {
             const double lf = ln_ ? K.lnHp : (al_ ? K.alHp : 1);
             const double floor = ln_ ? lnFloor_ : (al_ ? alFloor_ : 0);
             const double hp0 = hp;
@@ -567,6 +589,8 @@ const MinuteInfo& Pet::tick() {
             }
             // HP-Boden: Maengel druecken HP nicht unter min(HP vorher, Boden)
             if (floor > 0 && hp < floor) hp = hp0 < floor ? hp0 : floor;
+            // Leicht: the HP guard (not below easyHpFloor, or the HP before if that was lower already)
+            if (K.easy && hp < K.easyHpFloor && easyGuardOn(i)) hp = hp0 < K.easyHpFloor ? hp0 : K.easyHpFloor;
             if (soft > hp0 - hp) soft = hp0 - hp;  // am Boden: nur der tatsaechliche Verlust
         }
     }
@@ -612,7 +636,9 @@ const MinuteInfo& Pet::tick() {
     // 5. Zufallskrankheit
     if (mode_ != kDaycare && !prot && std::fmod(static_cast<double>(abs), K.krankInt) == 0 && K.krankP[stage_] > 0) {
         if (rng_->next() < K.krankP[stage_]) {
+            const double hpBefore = hp;
             hp *= K.krankKeep;
+            if (K.easy && hp < K.easyHpFloor && easyGuardOn(i)) hp = hpBefore < K.easyHpFloor ? hpBefore : K.easyHpFloor;
             in.illness = true;
             if (hp < K.krankU) sick_ = true;
         }
@@ -624,7 +650,29 @@ const MinuteInfo& Pet::tick() {
     const uint8_t before = mode_;
     // Aus dem Nachtschlaf geweckt: gilt nur in der Schonzeit (danach normale Regeln)
     if (nightWoke_ && (mode_ != kAwake || !schonWin)) nightWoke_ = false;
-    if (mode_ == kAwake) {
+    if (K.easy) {
+        // Leicht: sleeping follows the clock, the lamp (lampOn_, lightOnMin_, sleepLit_) has no effect. The pet falls asleep einschlafen
+        // minutes after the start of the quiet time (after being woken: einschlafen minutes after the wake-up), wakes up in the
+        // daylight (Taghell plus "Licht an länger als" minutes, until the quiet time starts) when its fitness is above the wake-up value.
+        const int32_t sinceQuiet = ((mod - static_cast<int32_t>(K.schonAb)) % kMinPerDay + kMinPerDay) % kMinPerDay;
+        const int32_t sinceDawn = ((mod - static_cast<int32_t>(K.taghell)) % kMinPerDay + kMinPerDay) % kMinPerDay + 1;
+        const bool daylight = inWindow(mod, K.taghell, K.schonAb);
+        if (mode_ == kAwake) {
+            if (nightWoke_) {
+                if (schonWin && i - lastAct_ >= K.einschlafen) mode_ = kNightSleep;
+            } else if (schonWin && !daylight && sinceQuiet >= K.einschlafen) {
+                mode_ = kNightSleep;
+            } else if (!schonWin && fit < K.napU && i - lastAct_ >= K.napRuhe) {
+                mode_ = kNap;
+            }
+            if (mode_ == kNightSleep) nightWoke_ = false;
+        } else if (mode_ == kNightSleep) {
+            if (fit > K.wakeFit && daylight && sinceDawn > K.wakeLight) mode_ = kAwake;
+        } else if (mode_ == kNap) {
+            if (schonWin && sinceQuiet >= K.einschlafen) mode_ = kNightSleep;
+            else if (fit >= K.napBis) mode_ = kAwake;
+        }
+    } else if (mode_ == kAwake) {
         const int32_t sinceOff = i - (lampOffAt_ > lastAct_ ? lampOffAt_ : lastAct_);
         if (nightWoke_ && !lampOn_ && K.reSleepOff > 0) {
             // wieder einschlafen bei Licht aus: seit max(Licht aus, letzte Aktion)

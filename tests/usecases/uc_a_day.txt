@@ -1,0 +1,104 @@
+usecase Ein normaler Tag: Frühstück, Spielen, Status, Sauber machen, Schule mit Betreuung, Abend und Nacht
+covers konzept_spiel#Kern-Loop
+covers konzept_spiel_bedienung#Zimmer
+covers konzept_spiel_bedienung#Betreuung und Sperrcode
+covers konzept_spiel_tag#Schlafen und Aufwachen
+
+use morning
+step Frühstück: das Kind füttert das hungrige Kätzchen
+cmd set satt 40
+expect log ^game: pet=CAT_BABY_HUNGRY
+press M
+press R
+press M
+press M
+expect log ^game: act=feed done woke=0 -> PET_EATING
+expect log ^game: arrived current_room=kitchen within 15s
+expect log ^ui: result end -> ROOM within 8s
+expect log ^game: pet=CAT_BABY_NORMAL within 2s
+
+step Danach wird gespielt
+press M
+press M
+expect log ^game: act=play done woke=0 -> PET_HAPPY
+expect log ^game: arrived current_room=playroom within 15s
+expect log ^ui: result end -> ROOM within 8s
+
+step Ein Blick auf den Status, eine Taste führt zurück
+press L
+expect log ^ui: L -> STATUS
+press M
+expect log ^ui: M -> ROOM
+state morning_done
+
+step Nach dem Vormittag liegt ein Häufchen, das Kind macht sauber
+cmd time run 240 until haeufchen
+expect log ^game: poo=1
+press M
+press R
+press R
+press M
+expect log ^game: act=clean_all done
+expect log ^game: poo=0
+expect log ^game: arrived current_room=utility within 15s
+expect log ^ui: result end -> ROOM within 8s
+
+step Das Kind geht zur Schule und gibt das Kätzchen in die Betreuung
+press M
+press L
+press L
+expect log ^ui: L -> MENU_DAYCARE
+press M
+expect log ^ui: M -> MENU_CONFIRM_NO
+press R
+press M
+expect log ^game: act=daycare_in done
+expect log ^game: daycare=in by=buttons
+expect log ^alive \S+ screen=DAYCARE .*in_transit=0 .* daycare=1 within 10s
+state at_daycare
+
+step Nach der Schule holt es das Kätzchen mit dem Code ab
+cmd time warp 5h
+press L
+press R
+press M
+expect log ^game: act=daycare_out done
+expect log ^game: daycare=out by=buttons
+expect log ^alive \S+ screen=ROOM .*shown_room=home in_transit=0 .* daycare=0 within 10s
+state picked_up
+
+step Am Abend (20:30): das Kätzchen ist hungrig und schmutzig, das Kind füttert und badet es
+cmd time warp 447
+cmd get satt
+expect log ^> ok satt=[0-2]?\d(\.\d+)?$
+press M
+press R
+press M
+press M
+expect log ^game: act=feed done
+expect log ^game: arrived current_room=kitchen within 15s
+expect log ^ui: result end -> ROOM within 8s
+press M
+press R
+press R
+press R
+press M
+expect log ^game: act=bath done
+expect log ^game: arrived current_room=bathroom within 15s
+expect log ^ui: result end -> ROOM within 8s
+
+step Licht aus, das Kätzchen schläft
+press R
+expect log ^game: lamp=off
+cmd time warp 30
+cmd get modus
+expect log ^> ok modus=1$
+state night
+
+step Am nächsten Morgen ist es hell, das Kätzchen ist wach und entwickelt sich
+cmd time warp 11h
+expect log ^game: lamp=on
+cmd time warp 30
+cmd get modus
+expect log ^> ok modus=0$
+state next_morning

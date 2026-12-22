@@ -1,0 +1,11 @@
+# Start "night": a hatched kitten in the evening (20:00 at the start, lamp on), the game clock stands (game minute 3). The life of the
+# cat egg is replaced by one from the console, which alone can set the clock.
+press M
+expect log ^game: life start species=cat seed=1
+cmd time speed 0
+cmd start seed=1 stufe=normal uhr=20:00
+expect log ^game: life start species=cat seed=1 clock=20:00 speed=0 by=console
+cmd time warp 4
+expect log ^game: pet=CAT_BABY within 10s
+expect log ^game: window -> night|^alive \S+ screen=ROOM pet=CAT_BABY within 10s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY\S* .*clock=20:0.*shown_room=home in_transit=0 within 10s

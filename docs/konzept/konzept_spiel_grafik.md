@@ -48,7 +48,7 @@ Grafik
 ├── Zimmer           Hintergrund, Fenster, Lampe, Tür, Häufchen, Dunkelheit
 ├── Symbole          Gründe einer Ablehnung, Ursache des Geist-Endes, Zustände
 ├── Menüs            Aktionsmenü, Futter, Status, Schwierigkeit, Rückfrage, Sperrcode
-├── Screens          Neu, coming soon, Reset
+├── Screens          coming soon, Reset
 ├── Schrift          Pixel-Font
 └── Minispiele       später, eigener Plan
 ```
@@ -246,9 +246,10 @@ Aktionsmenüs, das Zurück-Icon und der Auswahlrahmen heißen ohne Menü-Teil.
   - **[offen]** Was die Status-Ansicht in der Ei-Phase zeigt. Vorschlag: nur
     die verbleibende Brutzeit als Balken.
 - **Schwierigkeit** (verstecktes Menü am Eulen-Ei,
-  [[konzept_spiel_bedienung]]): `MENU_DIFFICULTY_NORMAL`,
-  `MENU_DIFFICULTY_HARD`, `MENU_DIFFICULTY_ULTRA` [S] — Vorschlag: ein, zwei,
-  drei Flammen oder Sterne.
+  [[konzept_spiel_bedienung#Schwierigkeitsgrad]]): `DIFF_EASY`, `DIFF_NORMAL`,
+  `DIFF_HARD`, `DIFF_ULTRA` [S] — Medaillons mit einem bis vier Punkten
+  (Keimling, Pfote, Flamme, Krone); groß im Ring, klein rechts unten in der
+  Ei-Auswahl und in der Status-Ansicht.
 - **Rückfrage** „Wirklich abgeben?“ mit `MENU_CONFIRM_YES` und
   `MENU_CONFIRM_NO` [S]
   ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]).
@@ -259,12 +260,11 @@ Aktionsmenüs, das Zurück-Icon und der Auswahlrahmen heißen ohne Menü-Teil.
 
 Code-Name: `SCREEN_<NAME>`.
 
-- `SCREEN_NEW` [S] [P] — Titelbild ohne Spielstand; M startet die Ei-Auswahl
-  ([[konzept_spiel_bedienung#Start und Ei-Auswahl]]).
 - `SCREEN_COMING_SOON` [S] [P] — kurz eingeblendet bei Spielen, Baden, Sauber
   machen und Medizin, solange es dort nur den Platzhalter gibt.
-- `SCREEN_RESET` — Anzeige während des Haltens beim Reset; **[offen]** wie sie
-  aussieht ([[konzept_spiel_bedienung#Reset]]).
+- `SCREEN_RESET` — Anzeige während des Haltens beim Reset: die drei Tasten, die
+  zu haltenden leuchten, dazu Hinweis und Fortschrittsbalken
+  ([[konzept_spiel_bedienung#Reset]]).
 - **Weg durch die Tür** — bei der Abgabe geht das Tier durch die Tür von
   `Home` hinaus, beim Abholen und nach der Höchstdauer kommt es herein
   ([[konzept_spiel_bedienung#Betreuung und Sperrcode]]); keine eigene
@@ -309,11 +309,11 @@ Bilder sparen):
 
 Der erste Platzhalter-Satz **[P]** ist klein: Font, drei Eier, je Art ein
 Tier mit zwei Phasen, Zimmer mit Fenster und Lampe, ein Häufchen, die
-Menü- und Status-Icons, „Neu“ und „coming soon“.
+Menü- und Status-Icons und „coming soon“.
 
 ## Offene Fragen
 
-- Krankheits-Symbol, Reset-Anzeige, Abhol-Animation (s. oben).
+- Krankheits-Symbol, Abhol-Animation (s. oben).
 - Ob jede Stufe eigene Grafiken für die Minispiele braucht.
 - Ob die Vorschläge zum Sparen gelten: gemeinsamer Verwandlungs-Effekt,
   Nacht-Palette statt dunkler Bilder.

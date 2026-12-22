@@ -1,0 +1,127 @@
+usecase Ein ganzes Leben: gepflegt bis zum Engel, in der Betreuung kommt der Engel erst nach der Rückkehr
+covers konzept_spiel_leben#Enden
+covers konzept_spiel_tag#Betreuung
+# only sil: more than seventeen game days, far too long for the device
+only sil
+
+use baby
+
+step Siebzehn Tage gut gepflegt durch alle Stufen
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+use angel_halfday
+cmd get stufe
+expect log ^> ok stufe=5$
+expect count 0 ^game: pet=CAT_GHOST
+state old_age
+
+step Am Ende der Lebenszeit fliegt das Tier als Engel davon
+cmd set hp 100
+cmd set satt 100
+cmd time warp 718
+expect nolog ^game: pet=CAT_ANGEL
+cmd time warp 1
+expect log ^game: pet=CAT_ANGEL \(PET_DEAD_ANGEL\)
+state angel
+
+step Der Engel bleibt; erst der Reset führt zur Ei-Auswahl
+press M
+expect log ^ui: M ignored in ROOM
+hold L+R 6.2s
+hold M 6.2s
+expect log ^ui: M 6s -> EGG_CAT \(reset\)
+
+step Ein zweites Leben, fast ganz in der Betreuung verbracht
+press M
+expect log ^game: life start species=cat
+cmd time speed 0
+cmd time warp 4
+expect log ^game: pet=CAT_BABY_NORMAL within 10s
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+use daycare_stay
+
+step Die Lebenszeit endet in der Betreuung: noch kein Engel
+cmd act abgabe
+cmd time warp 480
+expect log ^alive \S+ screen=DAYCARE .* min=24483 .* daycare=1 within 3s
+expect nolog ^game: pet=CAT_ANGEL for 2s
+state end_in_daycare
+
+step Abgeholt: erst jetzt, im Zimmer, kommt der Engel
+press L
+press R
+press M
+expect log ^game: daycare=out by=buttons
+expect nolog ^game: pet=CAT_ANGEL
+expect log ^alive \S+ screen=ROOM .*in_transit=0 .* daycare=0 within 12s
+cmd time warp 1
+expect log ^game: pet=CAT_ANGEL \(PET_DEAD_ANGEL\)
+state angel_after_return

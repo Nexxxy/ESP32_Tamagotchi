@@ -150,7 +150,7 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   | `bz build //...` | alle Ziele, Firmware und PC-Programme (das Test-Kommando, s. unten) |
   | `bz build //tools/sim:hello` | `bazel-bin/tools/sim/hello.exe` (PC-Programm) |
   | `bz run //tools/sim:hello` | startet das PC-Programm |
-  | `bz run //tools/pcsim:tamasim` | PC-Simulator der Firmware mit Fenster; `'--' --headless --script <Datei>` ohne Fenster ([[howto_pcsim]]) |
+  | `bz run //tools/pcsim:tamasim` | PC-Simulator der Firmware mit Fenster; `'--' --headless --script <Datei>` führt eine Usecase-Datei ohne Fenster aus ([[howto_pcsim]]) |
   | `bz build //src:image --//libs/LUXEL:pet_detail=<1\|2\|3>` | Feinheit der gezeichneten Tiere (Standard 2); die Einstellung gilt für jedes Ziel, auch `//tools/pcsim:tamasim` und `//src:flash` (das Flag vor das `'--'`), [[arch_visu]] |
   | `bz run //tools/pcsim:pixelcheck` | vergleicht ein Simulator-Bild mit dem direkt über `visu`/LUXEL gerenderten ([[arch_pcsim#Bildvergleich]]) |
   | `bz build //src:app_pc`, `//src/hal:hal_pc`, `//libs/NexLogMonitor:NexLogMonitor_host` | Bausteine des Simulators, nur PC (`HOST_ONLY`); unter der Standard-Plattform inert |
@@ -215,8 +215,9 @@ Netz; ein frischer Klon braucht einmal Netz für `vendor/`.
   Abfragen der Logs (`dbgmon handshake`, `status`, `tail`, `lines`, `sessions`,
   `wait`, `mark`, `lib check`): Es öffnet keinen Port und schickt nichts ans Board.
 - **Test-Kommando:** `.\bz.ps1 build //...` — alle Ziele müssen bauen, Firmware
-  und PC-Programme in einem Lauf. Es gibt
-  keine Unit-Tests; `bazel test` ist nicht eingerichtet (es braucht Bash).
+  und PC-Programme in einem Lauf. `bazel test` ist
+  nicht eingerichtet (es braucht Bash); Unittests und Usecases laufen optional über
+  `tools\ps\test.ps1` ([[spec_test]]).
   Optional und nicht Teil des Test-Kommandos: `bz build //src:image` gefolgt von
   `tools\ps\verify-image.ps1`. Ein Lint-Kommando ist nicht festgelegt. Die Doku
   prüft `python docs/_hooks/check_links.py`.

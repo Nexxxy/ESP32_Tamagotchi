@@ -1,0 +1,82 @@
+usecase Abgelehnte Pflege: Kopfschütteln im Zimmer der Aktion, im Ei in Home, stumm im Schlaf
+covers konzept_spiel_bedienung#Ablehnungen
+covers konzept_spiel_bedienung#Ergebnis und Ausgang
+
+use egg
+step Im Ei: Füttern wird mit dem Kreuz abgelehnt, alles bleibt in Home
+cmd time warp 1
+press M
+press R
+press M
+press M
+expect log ^game: act=feed refused=egg symbol=cross
+expect log ^game: symbol=cross
+expect nolog ^game: current_room= for 3s
+expect log ^alive \S+ screen=ROOM pet=CAT_EGG .*current_room=home shown_room=home in_transit=0 within 3s
+
+step Schlüpfen
+cmd time warp 3
+expect log ^game: pet=CAT_BABY_NORMAL within 10s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_NORMAL .*shown_room=home in_transit=0 within 10s
+
+step Satt: das Tier geht zum Kopfschütteln in die Küche
+cmd set satt 100
+press M
+press R
+press M
+press M
+expect log ^game: act=feed refused=full symbol=full
+expect log ^game: current_room=kitchen
+expect nolog ^game: arrived current_room=kitchen
+expect nolog ^game: symbol=
+
+step Unterwegs tun die Tasten nichts, das Symbol kommt erst mit der Ankunft
+press L
+expect log ^ui: L ignored in RESULT
+expect log ^game: arrived current_room=kitchen within 15s
+expect log ^game: symbol=full
+
+step Nach dem Kopfschütteln läuft das Tier heim
+expect log ^game: symbol=none within 5s
+expect log ^game: current_room=home within 5s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_NORMAL .*current_room=home shown_room=home in_transit=0 within 15s
+state after_refusal
+
+step Im Schlaf: Sauber machen ohne Häufchen bleibt stumm, das Tier schläft weiter
+cmd set satt 100
+cmd set spass 100
+cmd set fit 20
+cmd time run 20 until schlaf
+expect log ^game: pet=CAT_BABY_SLEEPING
+press M
+press R
+press R
+press M
+expect log ^game: act=clean_all refused=no_poop symbol=none
+expect nolog ^ui: result -> RESULT|^game: current_room= for 3s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_SLEEPING .*current_room=home shown_room=home in_transit=0 within 2s
+state after_silent_refusal
+
+# The core has hatched, the picture still shows the egg (the lamp is off at night): an egg does not walk.
+step Schlupf wartet im Dunkeln: das abgelehnte Füttern bleibt in Home
+cmd start seed=1 stufe=normal uhr=22:00
+expect log ^game: life start species=cat seed=1 clock=22:00 speed=0 by=console
+cmd time warp 1
+press R
+expect log ^game: lamp=off
+cmd time warp 3
+expect log ^game: evolution pending stage=1
+cmd set satt 100
+press M
+press R
+press M
+press M
+expect log ^game: act=feed refused=full symbol=full
+expect log ^game: symbol=full
+expect nolog ^game: current_room=|^game: pet=CAT_BABY for 3s
+expect log ^alive \S+ screen=ROOM pet=CAT_EGG .*current_room=home shown_room=home in_transit=0 within 2s
+
+step Licht an: jetzt schlüpft das Kätzchen
+press R
+expect log ^game: pet=CAT_BABY_NORMAL within 10s
+state hatched_in_light

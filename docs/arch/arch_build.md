@@ -54,11 +54,13 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 | `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
 | `tools/toolchain/` | Repo-Regeln `@xtensa_gcc` und `@host_gcc`, `cc_toolchain`-Konfigurationen, Plattform-Übergang für PC-Programme (`host_binary.bzl`) |
 | `tools/sim/` | PC-Programme (Simulator, Tests), gebaut mit dem MSYS2-GCC |
-| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests von Scheduler, Tasten-Entprellung, Halte-Erkenner und virtuellen Tasten, Panel-Geometrie, Zeilenleser der Konsole, Zeit-Lib, Bild-ID, Pet-Modell, Ring-Menü und Screen-Maschine, [[arch_firmware#Fachtests]]) |
+| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests von Scheduler, Tasten-Entprellung, Halte-Erkenner und virtuellen Tasten, Panel-Geometrie, Zeilenleser der Konsole, Zeit-Lib, Bild-ID, Pet-Modell, Ring-Menü und Screen-Maschine, Minuten-Zusammenfassung, [[arch_firmware#Fachtests]]) |
+| `tools/pcsim/` | PC-Simulator der Firmware und Läufer der Usecases ([[arch_pcsim]]) |
+| `tests/` | Usecases, Startzustände und Prüfdateien der Leser ([[spec_test]]) |
 | `tools/config/` | Repo-Regel `local_config`: macht Einstellungen je Rechner (`APP_WLAN_STATUS`) aus der Umgebung zu Defines ([[arch_build_umgebung#Lokale Einstellungen je Rechner]]) |
 | `tools/idf/` | Regeln `idf_headers` und `idf_link`, Provider `IdfLinkInfo` |
 | `tools/esp/` | Link-, Image-, Flash- und Monitor-Regeln (mit der debugMonitor-Anbindung), Repo-Regel `@esp_tools` |
-| `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte (u. a. `dbgmon.ps1`, der Aufruf der `dbgmon`-CLI) |
+| `tools/ps/` | PowerShell-Funktionen von `setup.ps1`, `start_env.ps1`, `bz.ps1` und Hilfsskripte (u. a. `dbgmon.ps1`, der Aufruf der `dbgmon`-CLI, und `test.ps1`, die Tests, [[howto_test]]) |
 | `tools/bazel/` | portables `bazel.exe`, git-ignoriert |
 | `tools/ref-pio/` | PlatformIO-Referenzpaket (Messlatte für Flags und Images) |
 | `tools/uv/` | portables uv samt projektlokalem Python und Cache für die Analyse-Skripte unter `helper/analysis/`, git-ignoriert |

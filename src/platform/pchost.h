@@ -80,6 +80,9 @@ void deliverLine(const char* line);
 // Color codes of the logger on stdout: on if stdout is a console that understands them (set by initOutput()).
 void initOutput();
 bool colorOutput();
+// Makes the logger write its color codes also to a stdout that is no console: the simulator reads the level of a line from them
+// (tools/pcsim/capture.h).
+void forceColorOutput();
 
 // ---- reset, restart, files ----
 
@@ -96,6 +99,10 @@ bool headless();
 // "bz run") or the current folder. setStateDir() overrides it.
 std::string stateDir();
 void setStateDir(const std::string& dir);
+// The file for the game's save data (option --save, src/hal/pc/storage_pc.cpp): empty = none, the save data then stay in memory and are
+// gone when the simulator ends. The path is used as given (the caller resolves it).
+std::string saveFile();
+void setSaveFile(const std::string& path);
 // A path as typed on the command line: absolute stays, a relative one is looked up in the current folder first, then in the
 // workspace (the working folder of "bz run" is not the folder where the user typed the command).
 std::string resolveInputPath(const std::string& path);

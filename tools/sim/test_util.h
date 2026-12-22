@@ -54,6 +54,9 @@ void configCases();  // test_config.cpp: Laden, Normalisieren, YAML-Leser
 void ruleCases();    // test_rules.cpp: Regeln, Laeufe, Statistik, Beispiel-Laeufe
 void reglerCases();  // test_regler.cpp: Regeln aus Runde G als Regler (S9)
 void consoleCases(); // test_console.cpp: Konsolen-Protokoll, Test-Kind ueber das Protokoll, Replay
+void saveCases();    // test_save.cpp: Spielstand (Console::save / restore)
+void offCases();     // test_off.cpp: Aus-Zeit (Pet::restOff, Console::catchUp, time off)
+void easyCases();    // test_easy.cpp: Stufe Leicht
 
 }  // namespace test
 }  // namespace tama

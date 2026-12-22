@@ -1,0 +1,3 @@
+# A start file with an error (err_in_start).
+press M
+use fmt_start

@@ -38,8 +38,16 @@ namespace tama {
 namespace game {
 
 constexpr int kStageCount = 5;  // Stufen 1-5 (Baby .. Alt); Stufe 0 = Ei
-constexpr int kLevelCount = 3;  // Normal, Schwer, Ultra
+constexpr int kLevelCount = 3;  // Normal (0), Schwer (1), Ultra (2): the levels with their own factors
+// Level "Leicht" (easy): the factors of Normal plus the special rules (lamp without effect, no daycare, HP guard). Number 4 because
+// 3 is "Alle" in the simulator (schwierigkeit.stufe: compiles like Normal) and the numbers 0-2 are in saved configurations.
+constexpr int kLevelEasy = 4;
+inline bool validLevel(int level) { return (level >= 0 && level < kLevelCount) || level == kLevelEasy; }
 constexpr int kMinPerDay = 1440;
+// Game minutes without a deficit costing HP after the device was off (grace period, fixed value, no parameter).
+constexpr int32_t kGraceMinutes = 30;
+// The floor of satiety and fun while the device is off (fixed value, no parameter): they do not fall below it.
+constexpr double kOffFloor = 20;
 // Plaetze der Haeufchen-Liste (Firmware und PC gleich) = Obergrenze des Reglers
 // hygiene.haeufchen_max; mehr als Rules::poopMax Haeufchen liegen nie.
 constexpr int kMaxPoops = 8;
@@ -86,7 +94,12 @@ inline bool inWindow(double m, double a, double b) {
 // Kompilierte Regeln (JS: compile(), Tierteil von K). Alle Werte wie im JS als double,
 // Index der Stufen-Felder 1-5 (0 unbenutzt).
 struct Rules {
-    int level = 0;  // gerechnete Schwierigkeitsstufe 0-2
+    int level = 0;  // calculated level: 0 Normal, 1 Schwer, 2 Ultra, kLevelEasy (4) Leicht
+    // Level Leicht (easy): sleep follows the clock (the lamp has no effect, no restless night), no daycare (the console refuses
+    // it), HP does not fall below easyHpFloor unless the guard lapses: no care for easyDays days and satiety, fitness, fun and
+    // hygiene all at most easyBelow.
+    bool easy = false;
+    double easyHpFloor = 0, easyDays = 0, easyBelow = 0;
     double eiMin = 0, eiMax = 0;
     int32_t stageDur[kStageCount + 1] = {};  // Minuten (gerundet)
     double hungerF[kStageCount + 1] = {}, spielF[kStageCount + 1] = {}, krankP[kStageCount + 1] = {};
@@ -136,14 +149,14 @@ struct Rules {
     double stHp = 0, stSatt = 0, stFit = 0, stSpass = 0, stHyg = 0;
 };
 
-// Regeln aus der Balancing-Struktur fuer die Stufe b.schwierigkeit.stufe (0-2; 3 = "Alle"
-// und andere Werte rechnen wie im JS mit Normal).
+// Regeln aus der Balancing-Struktur fuer die Stufe b.schwierigkeit.stufe (0-2 und kLevelEasy;
+// 3 = "Alle" und andere Werte rechnen wie im JS mit Normal; Leicht hat die Faktoren von Normal).
 void compile(const Balance& b, Rules& out);
 
 // Was in einer Minute passiert ist (fuer Auswertung, Trace und Kind).
 struct MinuteInfo {
     int32_t minute = -1;     // Minute seit Spielstart (JS: i)
-    int32_t abs = 0;         // Startuhrzeit + minute
+    int32_t abs = 0;         // Startuhrzeit + minute + Uhr-Versatz (Aus-Zeit)
     int32_t mod = 0;         // Uhrzeit (Minute des Tages)
     int32_t day = 0;         // Kalendertag seit Start
     bool newDay = false;     // erster Tick dieses Tages
@@ -163,10 +176,37 @@ struct MinuteInfo {
     bool nightStart = false; // Schritt 6: Nachtschlaf beginnt (auch aus dem Nickerchen)
 };
 
+// The state of a Pet as a stream of 32-bit words (everything except the pointers to the rules and the random generator, which
+// restore() attaches anew): field by field in a fixed order (Pet::io in snapshot.cpp), doubles bit exact (two words). No padding, the
+// same on every platform. Whoever adds a field to Pet adds it to Pet::io and PetLayout (snapshot.cpp) and raises the format version of
+// the save data (console.h kSaveVersion).
+constexpr int kPetSnapshotWords = 128;
+struct PetSnapshot {
+    uint32_t count;  // words used
+    uint32_t words[kPetSnapshotWords];
+};
+
+// What Pet::restOff() did (the console reports it as the event "aus").
+struct OffReport {
+    int32_t minutes = 0;       // minutes the device was off (0: nothing was done)
+    int32_t poops = 0;         // heaps that appeared
+    bool woke = false;         // the pet slept when the device went off and is awake now
+    bool daycareEnded = false; // the pet left the daycare (maximum duration over)
+};
+
 class Pet {
 public:
     // Neues Leben: Ei; die Brutdauer wird sofort gewuerfelt (erste Zufallszahl).
     void start(const Rules& rules, rng::Mulberry32& rng, int32_t startMinute);
+
+    // The device was off for <minutes> real minutes (Console::catchUp(minutes, false)): the clock offset grows, the game minute and
+    // everything that hangs on it stand (age, stage ends, timers of the pet), see game_off.cpp for the rules. Needs a living pet.
+    OffReport restOff(int32_t minutes);
+
+    // Snapshot of the whole state and the way back. restore() attaches the rules and the random generator (the caller restores its
+    // state); false (and nothing changed) when the data are not a valid state.
+    void snapshot(PetSnapshot& out) const;
+    bool restore(const PetSnapshot& in, const Rules& rules, rng::Mulberry32& rng);
 
     // Naechste Minute (Schritte 1-6). Nur aufrufen, solange alive().
     const MinuteInfo& tick();
@@ -272,6 +312,12 @@ public:
     uint8_t mode() const { return mode_; }
     int stage() const { return stage_; }
     int32_t minute() const { return minute_; }
+    // Minutes the device was off so far: the clock (start time + game minute + offset) runs on in the off time, the game minute does not.
+    int32_t clockOffset() const { return clockOffset_; }
+    // Game minute of the last care (feed, cake, play, clean, bath, medicine; looking and the lamp do not count), for the level Leicht.
+    int32_t lastCare() const { return lastCare_; }
+    // The grace period after the off time ends with this game minute: until then no deficit costs HP (-1 = none).
+    int32_t graceUntil() const { return graceUntil_; }
     bool lampOn() const { return lampOn_; }
     bool sick() const { return sick_; }
     // Heil-Buff wirkt in den Minuten-Schritten bis einschliesslich dieser Minute (-1 = nie).
@@ -300,6 +346,10 @@ private:
     void planPoop();
     void ate();
     void removePoop(int q);
+    bool easyGuardOn(int32_t i) const;  // level Leicht: the HP guard works in minute i
+    // All state fields in one fixed order, for snapshot() (A = writer) and restore() (A = reader), defined in snapshot.cpp.
+    template <class A>
+    void io(A& a);
 
     const Rules* r_ = nullptr;
     rng::Mulberry32* rng_ = nullptr;
@@ -340,6 +390,9 @@ private:
     double alFloor_ = 0;
     int32_t alUsed_ = 0;
     int32_t lastLook_ = 0;
+    int32_t clockOffset_ = 0;   // minutes the device was off: part of the clock, not of the game minute
+    int32_t lastCare_ = 0;      // game minute of the last care (level Leicht)
+    int32_t graceUntil_ = -1;   // grace period after the off time: no HP loss from deficits up to this game minute
 };
 
 }  // namespace game

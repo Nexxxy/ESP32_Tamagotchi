@@ -1,0 +1,49 @@
+usecase Nacht: Lampe aus, einschlafen, Kontroll-Blick ohne Wecken, zu langes Licht weckt, Aufwachen am Morgen
+covers konzept_spiel_tag#Das Licht
+covers konzept_spiel_tag#Schlafen und Aufwachen
+covers konzept_spiel_tag#Morgens und der Kontroll-Blick
+
+use night
+step Das Kind macht das Licht aus, das Kätzchen schläft ein
+press R
+expect log ^game: lamp=off
+cmd time warp 8
+expect log ^game: pet=CAT_BABY_SLEEPING
+state asleep
+
+step Kurz nachschauen: Licht an und wieder aus weckt nicht
+press R
+expect log ^game: lamp=on
+cmd time warp 1
+expect nolog ^game: pet=CAT_BABY_(NORMAL|HUNGRY|DIRTY) for 1s
+press R
+expect log ^game: lamp=off
+cmd time warp 5
+expect nolog ^game: pet=CAT_BABY_(NORMAL|HUNGRY|DIRTY) for 1s
+cmd get modus
+expect log ^> ok modus=1$
+state checked
+
+step Das Licht bleibt an: nach einer Weile ist das Tier wach
+press R
+expect log ^game: lamp=on
+cmd time warp 6
+expect log ^game: pet=CAT_BABY_(NORMAL|HUNGRY|DIRTY)
+cmd get modus
+expect log ^> ok modus=0$
+
+step Licht aus: es schläft wieder ein
+press R
+expect log ^game: lamp=off
+cmd time warp 40
+cmd get modus
+expect log ^> ok modus=1$
+state asleep_again
+
+step Am Morgen geht die Lampe von selbst an und das Tier wacht auf
+cmd time warp 12h
+expect log ^game: lamp=on
+expect log ^game: window -> day within 3s
+cmd get modus
+expect log ^> ok modus=0$
+state morning

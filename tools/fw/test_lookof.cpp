@@ -447,6 +447,20 @@ void lookofCases() {
         for (const Row& row : rows) {
             check(pet::roomOf(row.overlay) == row.room, std::string("roomOf(") + row.name + ")");
         }
+        // a refusal takes place in the room of the refused action; without one (or with an overlay without a room) in Home
+        const Row refusals[] = {{Overlay::Eating, pet::Room::Kitchen, "eating"},     {Overlay::Bath, pet::Room::Bathroom, "bath"},
+                                {Overlay::Medicine, pet::Room::Sickroom, "medicine"}, {Overlay::Play, pet::Room::Playroom, "play"},
+                                {Overlay::Clean, pet::Room::Utility, "clean"},        {Overlay::None, pet::Room::Home, "none"},
+                                {Overlay::DaycareInfo, pet::Room::Home, "daycare info"}, {Overlay::Hatching, pet::Room::Home, "hatching"},
+                                {Overlay::Evolution, pet::Room::Home, "evolution"},   {Overlay::Refuse, pet::Room::Home, "refusal"}};
+        for (const Row& row : refusals) {
+            check(pet::roomOf(Overlay::Refuse, row.overlay) == row.room, std::string("roomOf(refusal of ") + row.name + ")");
+        }
+        // the refused action is only read for a refusal
+        for (const Row& row : rows) {
+            if (row.overlay == Overlay::Refuse) continue;
+            check(pet::roomOf(row.overlay, Overlay::Bath) == row.room, std::string("roomOf(") + row.name + ") ignores the refused action");
+        }
         // the order of visu::Room (the app maps by value and checks it with static_asserts in src/app.cpp)
         check(static_cast<int>(pet::Room::Playroom) == 0 && static_cast<int>(pet::Room::Kitchen) == 1 && static_cast<int>(pet::Room::Home) == 2 &&
                   static_cast<int>(pet::Room::Utility) == 3 && static_cast<int>(pet::Room::Bathroom) == 4 &&
@@ -512,6 +526,27 @@ void lookofCases() {
             check(art + "_EGG_HATCH" == visu::imageName(pet::imageId(p)), art + " hatching egg");
         }
         check(pictures == 120, "3 species x 5 stages x 8 states = 120 living pictures, all present");
+    });
+
+    runCase("lookOf: shownStage keeps the old stage of a pending stage change (hatching, evolution)", [] {
+        Life life;
+        check(life.toStage(1), "to stage 1");
+        // hatching pending: the core is in stage 1, the picture still shows the egg
+        expectLook(pet::lookOf(life.core, Overlay::None, 0), Stage::Egg, State::Egg, "stage 1, shown 0: the egg");
+        expectLook(pet::lookOf(life.core, Overlay::Hatching, 0), Stage::Egg, State::EggHatch, "the hatching overlay shows the hatching egg");
+        expectLook(pet::lookOf(life.core, Overlay::None, -1), Stage::Baby, State::Normal, "-1: the core's stage");
+        check(life.toStage(2), "to stage 2");
+        // evolution pending: the state is the core's, the stage the old one
+        expectLook(pet::lookOf(life.core, Overlay::None, 1), Stage::Baby, State::Normal, "stage 2, shown 1: a baby");
+        expectLook(pet::lookOf(life.core, Overlay::Eating, 1), Stage::Baby, State::Eating, "a result picture of the old stage");
+        expectLook(pet::lookOf(life.core, Overlay::Evolution, 2), Stage::Child, State::Evolution, "the animation of the released change");
+        // the endings always show the core's stage
+        check(life.toDay(2), "daytime");
+        life.core.hp = 0;
+        life.core.satt = 0;
+        life.core.tick();
+        check(life.core.dead(), "the pet died");
+        expectLook(pet::lookOf(life.core, Overlay::None, 1), Stage::Child, State::DeadGhost, "the ghost shows the core's stage");
     });
 
     runCase("lookOf: the look of a running life always translates to a picture", [] {

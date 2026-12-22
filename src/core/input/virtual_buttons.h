@@ -1,13 +1,14 @@
 // Virtual buttons (namespace input): lets the serial console press and hold buttons the same way the real
-// buttons are read. Platform neutral, header only, no heap. The button driver (src/hal/buttons.cpp) ORs the
-// result into the real ones, so a virtual press takes the same way as a real one (driver -> events ->
-// ui::Machine, hold detection through input::HoldDetector).
+// buttons are read. Platform neutral, header only, no heap. The button drivers (src/hal/buttons.cpp,
+// src/hal/pc/buttons_pc.cpp) join them with the real ones through pollButtons(), so a virtual press takes the same
+// way as a real one (driver -> events -> ui::Machine, hold detection through input::HoldDetector).
 //
 // Mask bits are the ones of buttons::mask() (src/hal/buttons.h): L = 1, M = 2, R = 4.
 //
 //   press(mask)    remembers a press; takePresses() returns it once (at the next poll) and clears it.
-//   hold(mask, ms) holds the buttons for exactly ceil(ms / pollMs) polls; a virtual hold gives NO press events.
+//   hold(mask, ms) holds the buttons for exactly ceil(ms / pollMs) polls.
 //   step()         call once per poll: returns the mask held virtually in THIS poll and moves the hold on by one poll.
+//   pollButtons()  one driver poll; the release of a hold of one button counts as a press, as with a real button (F10).
 //
 // Text commands (parseButtonCommand), the same notation as the trigger in the button diagram, with a leading '>':
 //   >L  >M  >R            press
@@ -20,6 +21,8 @@
 
 #include <cstddef>
 #include <cstdint>
+
+#include "src/core/input/single_press.h"
 
 namespace input {
 
@@ -74,6 +77,22 @@ private:
     uint8_t holdMask_ = 0;
     uint32_t holdPolls_ = 0;
 };
+
+// One poll of a button driver: joins the real buttons and the virtual ones and returns the single presses counted now.
+// A virtual hold is part of the grip like a real button (single_press.h): a hold of one button counts as one press when it ends,
+// a combination or a second button (real or virtual) gives none, and single.swallow() drops it too. A virtual press without
+// a duration counts at once; while another button is held it is only the second button of that grip.
+// heldReal, anyDown: as for SinglePress::update() of the real buttons. virtualHeld: set to the virtual hold of this poll.
+inline uint8_t pollButtons(SinglePress& single, VirtualButtons& virt, uint8_t heldReal, bool anyDown, uint8_t& virtualHeld) {
+    virtualHeld = virt.step();
+    uint8_t held = static_cast<uint8_t>(heldReal | virtualHeld);
+    uint8_t tapped = virt.takePresses();
+    if (held != 0) {
+        held = static_cast<uint8_t>(held | tapped);
+        tapped = 0;
+    }
+    return static_cast<uint8_t>(single.update(held, anyDown || virtualHeld != 0) | tapped);
+}
 
 // Result of parseButtonCommand().
 struct ButtonCommand {

@@ -26,5 +26,6 @@ void petCases();        // test_pet.cpp: picture ID (pet, icon, menu), pet model
 void lookofCases();     // test_lookof.cpp: mapping game core -> picture state (lookOf)
 void gametimeCases();   // test_gametime.cpp: game clock (real time x factor -> game minutes)
 void uiCases();         // test_ui.cpp: ring menu, table-driven screen machine
+void healthCases();     // test_health.cpp: minute summary (window of awake time)
 
 }  // namespace fwtest

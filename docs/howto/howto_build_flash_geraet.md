@@ -16,8 +16,8 @@ Die Firmware liest die Zeit aus der RTC (DS3231); nur wenn sie fehlt oder ungül
 holt sie die Zeit per NTP über WLAN ([[arch_worldtime]]). Befehle schickt der Nutzer
 über ein Terminal oder `dbgmon send` ([[arch_firmware_konsole]]).
 
-1. Beim Start steht eine Zeile `time: boot sync: quality=<rtc|ntp|retained|none> …`; in
-   jeder `alive`-Zeile stehen `utc=`, `local=` und `tq=` ([[arch_firmware_log]]).
+1. Beim Start steht eine Zeile `time: boot sync: quality=<rtc|ntp|retained|none> …`; nach
+   `alive on` stehen `utc=`, `local=` und `tq=` in jeder `alive`-Zeile ([[arch_firmware_log]]).
 2. Der Befehl `time` gibt Zeit, Qualität, RTC-Zustand und den letzten Abgleich aus
    ([[spec_worldtime#Konsolenbefehle]]).
 3. RTC stellen (einmal nötig, oder wenn sie ungültig ist: `rtc=invalid` oder `tq=none`

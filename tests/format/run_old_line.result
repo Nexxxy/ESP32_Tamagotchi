@@ -1,0 +1,5 @@
+exit 1
+contains expected log line did not appear
+contains step\t1\tok
+contains step\t2\tfailed
+contains run_old_line.txt\t8\t

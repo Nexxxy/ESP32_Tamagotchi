@@ -1,0 +1,3 @@
+# Start "daycare_stay": one stay in day care up to its maximum duration (10 h), handed over by the console.
+cmd act abgabe
+cmd time warp 600

@@ -1,0 +1,79 @@
+usecase Gerät aus: das Leben geht weiter, die Zeit ohne Strom wird schonend nachgerechnet
+covers konzept_spiel_tag#Wenn das Gerät aus ist
+
+use baby
+
+step Füttern, dann Strom weg: alles ist noch da
+cmd set satt 40
+press M
+press R
+press M
+press M
+expect log ^game: act=feed done
+expect log ^game: current_room=home within 25s
+state before_power_cut
+restart
+expect log ^game: load ok off=0 min .*species=cat
+expect log ^game: started, screen=ROOM
+cmd time speed 0
+state after_power_cut
+
+step Drei Stunden aus: das Tier altert nicht und verliert keine HP
+cmd set hp 77
+cmd set satt 100
+cmd set spass 100
+cmd set hyg 100
+cmd evt on
+cmd time off 3h
+expect log ^#evt 3 aus dauer=180
+expect log ^> ok stop=aus lief=180 min=3 stufe=1 modus=0 hp=77 satt=\S+ fit=\S+ spass=\S+
+cmd get satt
+expect nolog ^> ok satt=100$
+state three_hours_off
+
+step Am Abend bei Licht aus eingeschlafen, die ganze Nacht aus: morgens wach, Lampe an
+cmd set satt 100
+cmd set fit 100
+cmd time warp 300
+press R
+expect log ^game: lamp=off
+cmd time warp 10
+expect log ^game: pet=CAT_BABY_SLEEPING
+cmd time off 15h
+expect log ^> ok stop=aus .* modus=0
+expect log ^game: lamp=on
+expect log ^game: pet=CAT_BABY_(NORMAL|HUNGRY|DIRTY|BORED)
+state morning_after
+
+step Zwei Tage aus: Satt und Spaß sinken nur bis 20, danach eine Schonfrist ohne HP-Verlust
+cmd set hp 77
+cmd set satt 100
+cmd set spass 100
+cmd time off 2d
+expect log ^> ok stop=aus .* hp=77 satt=20 fit=\S+ spass=20
+cmd time warp 29
+cmd get hp
+expect log ^> ok hp=77$
+cmd time warp 40
+cmd get hp
+expect log ^> ok hp=([1-6]?\d|7[0-6])(\.\d+)?$
+
+step Strom weg in der Betreuung: die Szene ist wieder da
+cmd act abgabe
+expect log ^game: daycare=in by=console
+expect log ^alive \S+ screen=DAYCARE .*in_transit=0 .* daycare=1 within 12s
+restart
+expect log ^game: load ok off=0 min .* daycare$
+expect log ^game: started, screen=DAYCARE
+cmd time speed 0
+press L
+expect log ^ui: L -> DAYCARE code=1/3
+state daycare_restored
+
+step Gut eine Minute wirklich aus: die Zeit wird nachgerechnet
+# the shortest real off time that shows: the catch-up counts whole minutes
+cmd save now
+restart after 65s
+expect log ^game: load ok off=[12] min \(run [12]\) .* daycare$
+expect log ^game: started, screen=DAYCARE
+cmd time speed 0
