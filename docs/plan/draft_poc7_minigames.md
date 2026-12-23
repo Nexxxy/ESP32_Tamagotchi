@@ -55,6 +55,8 @@ machen, Baden, Medizin) und die endgültige Grafik.
   Bildern. Die Entprellung braucht drei Abfragen; bei 50 ms je Bild wären das bis zu 150 ms
   Verzögerung.
 - LUXEL kennt keine Spielfigur, keine Haltung zum Springen oder Ducken und keine Hindernis-Bilder.
+- Aufteilung mit dem Grafik-Team samt Pseudocode und Bestellliste: `proposals/minigames/minigames_concept_team_split.md`
+  (abgestimmt). Der Entwurf wiederholt nur das Nötigste.
 
 ### Aufbau
 
@@ -62,7 +64,8 @@ machen, Baden, Medizin) und die endgültige Grafik.
 flowchart LR
     App["app.cpp"] -->|Start, Ende| Session["minigame::Session"]
     Session -->|Tasten, Zeit| Game["Minispiel-Modul"]
-    Game -->|Bildbeschreibung| Visu["visu::showMinigame"]
+    Game -->|"Stage: Ding, Aktion, Ort"| Visu["visu (Weitergabe)"]
+    Visu -->|Namen| Luxel["LUXEL-Katalog"]
     Session -->|"Ergebnis 0–100"| Gameplay["gameplay::finishPlay"]
     Registry["Liste der Spiele"] --> Session
 ```
@@ -70,7 +73,9 @@ flowchart LR
 - **`src/core/minigame/`** (plattformneutral, am PC testbar): die Schnittstelle, die Liste der
   Spiele und die `Session`.
 - **`src/minigames/<name>/`**: je Spiel ein Ordner mit `BUILD.bazel`. Ein neues Spiel heißt: neuer
-  Ordner, eine Zeile in der Liste, fehlende Bilder in `visu` ergänzen.
+  Ordner, eine Zeile in der Liste, Bestellliste ans Grafik-Team. Fehlende Grafik ersetzt LUXEL durch einen Kasten mit Namen.
+- **Abhängigkeitsregel:** Minispiele kennen weder `visu`/LUXEL noch den Spielkern, der Spielkern kennt keine Minispiele.
+  Nur `app.cpp` verbindet sie. Zwischen beiden geht eine Zahl über: der Erfolg von 0 bis 100 %.
 - **Schnittstelle** (Skizze):
 
 ```cpp
@@ -82,7 +87,7 @@ class Minigame {
 public:
     virtual void start(const Setup&) = 0;
     virtual bool step(const Input&) = 0;           // fixed step of 20 ms; false = round is over
-    virtual void describe(visu::MinigameView&) const = 0;
+    virtual void describe(Stage&) const = 0;       // actors (id, thing, action, progress, flags, box), backdrop, hearts, time
     virtual Outcome outcome() const = 0;
 };
 struct Entry { const char* id; const char* splash; Minigame* (*create)(void* arena, size_t size); };  // splash = image code name
@@ -94,9 +99,13 @@ struct Entry { const char* id; const char* splash; Minigame* (*create)(void* are
 - **Laden und Entladen:** Das gewählte Spiel wird in einem festen gemeinsamen Speicherbereich
   angelegt und danach abgeräumt. Es ist immer nur eines im Speicher, ein `static_assert` je
   Spiel prüft die Größe, kein Heap.
-- **Bild:** Das Spiel beschreibt nur, was zu sehen ist (Figur mit Haltung, Liste von Objekten
-  mit Code-Namen und Ort, Herzen, Restzeit). `visu` zeichnet es mit LUXEL. Das Spiel kennt LUXEL
-  nicht.
+- **Bild:** Das Spiel beschreibt eine `Stage` (in `src/core/minigame/`): was da ist (`Thing::Stone`), was es tut
+  (`Action::Fall`, Fortschritt) und wo (Trefferbox). `visu` reicht das mit Namen an LUXEL weiter, ohne Liste der
+  vorhandenen Grafiken. LUXEL gestaltet, animiert und hält den Animationszustand je `id`.
+- **Fehlende Grafik:** LUXEL zeichnet einen Kasten in der Größe der Trefferbox mit zentriertem Namen. Liefert das
+  Grafik-Team das Ding, verschwindet der Kasten ohne Änderung im Core.
+- **Keine Ereignisliste:** Landen und Treffer sind Aktionen der Figur. Jede Aktion dauert mindestens 100 ms, damit keine
+  zwischen zwei Bildern verloren geht.
 
 ### Exklusiver Betrieb
 
@@ -137,7 +146,7 @@ Der Konsolenbefehl `act spielen <skill>` bleibt unverändert (ohne Runde).
 | 10–20 s | dazu welche in Kopfhöhe: ducken |
 | 20–40 s | dazu Fallendes, in der Mitte und links: bremsen bzw. rechtzeitig loslassen |
 
-- **Fair:** Fallendes kündigt sich mit einem Schatten am Boden an. Der Generator setzt nur
+- **Fair:** Fallendes kündigt sich rechtzeitig an (`Announce`): Wann, wo und wie lange bestimmt der Core, das Aussehen LUXEL. Der Generator setzt nur
   Folgen, die zu schaffen sind; ein Test spielt viele Seeds mit einem automatischen Spieler durch.
 - **Treffer:** Die Figur hat zwei Herzen, jeder Treffer kostet eines, beim zweiten ist die Runde vorbei. Nach
   dem ersten ist sie kurz unverwundbar und blinkt.
@@ -151,11 +160,17 @@ Ein Druck zählt sofort beim Drücken. Abgefragt wird in festem Takt, auch währ
 wird (eigener kurzer Timer in `src/hal`, kein Umweg über den Scheduler). Mehrere Tasten gleichzeitig
 sind erlaubt. Nach der Runde wird eine noch gehaltene Taste verschluckt.
 
+### Getrennt testen
+
+- **Spielkern:** `minigame result <0-100>` legt das Ergebnis fest, „Spielen“ gelingt dann sofort ohne Splash und Runde;
+  `minigame result real` ist der Normalbetrieb. Der Schalter liegt nur im RAM, nach jedem Neustart gilt `real`.
+- **Minispiel:** Unittests ohne Bild und ohne Kern. `minigame run <spiel> seed=<n>` startet eine Runde ohne Tier und
+  ohne Wirkung, `minigame demo <spiel>` lässt einen Automaten spielen.
+- **Naht:** genau ein Usecase (`minigame`) mit echten Runden.
+
 ### Platzhalter-Grafik
 
-Bis zur Lieferung aus vorhandenen LUXEL-Elementen in `visu`: schlichter Himmel und Boden, Hindernisse
-aus Rechtecken, Herzen aus vorhandenen Bildern oder Text. Auch Splash-Bild und Spielfigur sind Platzhalter
-aus LUXEL-Elementen. Das endgültige Aussehen kommt aus LUXEL (Grafik-Entwickler).
+Bis zur Lieferung zeichnet LUXEL Kästen mit Namen, auch für Splash und Kulisse. Herzen und Zeitbalken zeichnet `visu`.
 
 ### Verworfen
 
@@ -163,6 +178,7 @@ aus LUXEL-Elementen. Das endgültige Aussehen kommt aus LUXEL (Grafik-Entwickler
   nicht das Nachladen von Code; Interpreter oder Lader kosten RAM und Aufwand.
 - **Minispiele zeichnen direkt mit LUXEL:** verletzt die Regel, dass die Firmware LUXEL nur über
   `src/visu` nutzt.
+- **Ein Painter je Spiel in `visu`:** Er müsste wissen, was die Dinge im Spiel bedeuten, das Spielwissen läge in der Grafik.
 - **Runde als weiterer Timer im Scheduler:** Die anderen Timer liefen weiter dazwischen.
 
 ## Entscheidungen (vorläufig)
@@ -195,6 +211,14 @@ aus LUXEL-Elementen. Das endgültige Aussehen kommt aus LUXEL (Grafik-Entwickler
   ändern.
 - **Das Aussehen der Spielfigur ist Sache von LUXEL**, bis dahin steht ein LUXEL-Platzhalter – Entscheidung des
   Nutzers.
+- **Der Core benennt Ding, Aktion und Ort, LUXEL gestaltet und animiert** – mit dem Grafik-Team abgestimmt. So
+  wandert kein Spielwissen in die Grafik. Warnungen: wann und wo der Core, Aussehen LUXEL.
+- **LUXEL hält den Animationszustand je `id`**, die Figur entsteht bevorzugt mit Skelett – Antwort des Grafik-Teams.
+- **Hintergrund, Bildzeit und Speicher der Grafik entscheidet das Grafik-Team selbst** – Antwort des Grafik-Teams.
+- **Fehlende Grafik wird in LUXEL ein Kasten mit Namen** – Vorgabe des Nutzers: Core und Grafik sollen unabhängig
+  arbeiten können. Den leeren Katalog schreibt der Core als Patch, das Grafik-Team übernimmt ihn.
+- **Minispiele und Spielkern werden getrennt getestet**, in den Game-Tests gelingt Spielen mit festem Ergebnis –
+  Vorgabe des Nutzers.
 - **Kein 3-2-1 nach dem Splash** – Empfehlung übernommen, weil der Splash schon 3 s dauert.
 
 **Annahmen** (bitte widersprechen, wenn etwas nicht passt):
@@ -202,8 +226,6 @@ aus LUXEL-Elementen. Das endgültige Aussehen kommt aus LUXEL (Grafik-Entwickler
 - Beim Bremsen läuft die Welt gleich schnell weiter, nur die Figur fällt zurück. Hält man M, bleibt sie
   am linken Rand stehen, sie fällt nicht aus dem Bild.
 - Die Sprunghöhe ist fest, egal wie lange L gedrückt wird. Springen und Ducken gehen auch beim Bremsen.
-- Der Platzhalter der Spielfigur besteht aus wenigen LUXEL-Formen (Kopf, Körper, zwei Beine), damit sie sich
-  richtig ducken kann und schnell gezeichnet ist.
 - „Zufällig ein Minispiel“ gibt es schon, wählt aber vorerst immer den Hindernislauf.
 - Zeiten und Tempo des Spiels stehen als Konstanten im Spiel, nicht in `params.json`: Der
   Balancing-Simulator braucht sie nicht.
@@ -223,9 +245,11 @@ Schatten in Bewegung). 50 Bilder/s sind die Obergrenze, weil nur nach einem 20-m
 | 1: bewegte Bodenmarken, weiche Schatten | 50 | 3,6 ms | 6 ms |
 | 2: dazu ziehende Hügel und Wolken | 49,6 | 13,5 ms | 33 ms |
 
-- Auch ein ziehender Hintergrund ist möglich. Vereinfachen oder das Teilzeichnen aus `feature/anti-flicker` ist für das
-  Minispiel nicht nötig.
-- Nicht gemessen: mehr als drei bewegte Hindernisse. Ab mehr als 8 geänderten Rechtecken sendet LUXEL das ganze Bild.
+- Auch ein ziehender Hintergrund ist möglich.
+- Mit dem gemergten Teilzeichnen aus `feature/anti-flicker` bleiben diese Werte am Board gleich. Viele Hindernisse lösen kein
+  Vollbild mehr aus. Am Board nicht gemessen: mehr als drei bewegte Hindernisse.
+- **Der Speicher wird knapp:** Das Teilzeichnen kostet knapp 3 KB. Bis zur Grenze `min_heap` 220000 bleiben rund 4,4 KB für
+  Spiel, `Stage` und LUXEL-Katalog zusammen.
 - Der exklusive Betrieb in `app::run()` funktioniert: Danach laufen Zimmer, Timer und Spieluhr weiter.
 
 ## Doku-Impact
@@ -237,8 +261,8 @@ Schatten in Bewegung). 50 Bilder/s sind die Obergrenze, weil nur nach einem 20-m
   (`showMinigame`), [[spec_test]] (Katalog); neue Note für die Minispiel-Schnittstelle.
 - Architektur: [[arch_spielablauf]], [[arch_firmware]] (exklusiver Betrieb, Tasten), [[arch_firmware_konsole]],
   [[arch_firmware_log]], [[arch_visu]].
-- [[todo]]: Bestellung ans Grafikteam (Spielfigur mit Laufen, Springen und Ducken, Splash-Bild je Spiel,
-  Hindernisse, Fallendes mit Schatten, Herz, Hintergrund); Entscheidungen nach [[decisions]].
+- [[todo]]: offene Lieferungen des Grafik-Teams (Bestellliste im Konzept unter `proposals/minigames/`);
+  Entscheidungen nach [[decisions]].
 - Neues Diagramm `tools/html-helper/poc7_state_machine.md`.
 
 ## Tasks
@@ -248,8 +272,11 @@ Task 1 ist erledigt. Die weiteren nicht starten vor dem Go des Nutzers.
 1. **Bild und Messung: erledigt.** `visu::MinigameView`, `visu::showMinigame()` mit Platzhalter-Grafik
    (`src/visu/minigame_view.*`) und der Konsolenbefehl `minigame bench [s]` (`src/minigame_bench.*`, entfällt mit dem
    echten Hindernislauf). Ziel von 20 Bildern pro Sekunde erreicht, s. Erkenntnisse.
-2. **Minispiel-System:** `src/core/minigame/` mit Schnittstelle, Liste, Speicherbereich und `Session` (fester
-   Schritt, 40-s-Grenze, Abbruch, Ergebnis); Unittests in `tools/fw` mit einem Test-Spiel.
+   Wird mit Task 2 durch `Stage` und den LUXEL-Katalog ersetzt.
+2. **Minispiel-System:** Voraussetzung: Das Grafik-Team hat den Patch für den leeren Katalog übernommen
+   (`proposals/minigames/`). `src/core/minigame/` mit Schnittstelle, `Stage`, Liste, Speicherbereich und `Session` (fester
+   Schritt, 40-s-Grenze, Abbruch, Ergebnis); Weitergabe der `Stage` in `src/visu`; Konsolenbefehle `minigame run`,
+   `demo` und `result`; Test, der Namen ohne Grafik auflistet; Unittests in `tools/fw` mit einem Test-Spiel.
 3. **Hindernislauf:** `src/minigames/obstacle_run/`, reine Logik mit Generator, Treffern und Ergebnis; Unittests:
    gleiche Eingabe gibt gleiches Ergebnis, jede Taste wirkt, automatischer Spieler schafft viele Seeds,
    Nichtstun und Dauerbremsen scheitern.
@@ -259,8 +286,7 @@ Task 1 ist erledigt. Die weiteren nicht starten vor dem Go des Nutzers.
    `finishPlay`, `cancelPlay`); Werte und Hashes des Simulators bleiben unverändert.
 6. **Verdrahtung:** neuer Screen `Minigame` in `src/core/ui/machine.*`, exklusiver Betrieb in `src/app.cpp`,
    Ruhezeit und Abbruch, Nachrechnen danach; Rahmen im `Playroom` (Splash, Sterne).
-7. **Konsole und Usecases:** Befehl zum Starten mit Seed und zum Beenden mit festem Ergebnis; neuer Usecase
-   `minigame` für beide Stufen (Ergebnis wirkt, Abbruch zählt nicht, nachgerechnet); `a_day`, `care` und
-   `rooms` anpassen, weil „Spielen“ dort sofort wirkt.
+7. **Usecases:** neuer Usecase `minigame` für beide Stufen (Ergebnis wirkt, Abbruch zählt nicht, nachgerechnet);
+   `a_day` und `care` setzen `minigame result 100`.
 8. **Abnahme am Board:** Spielgefühl und Bildrate durch den Nutzer; `health`-Grenzen für
    Bildzeit und Speicher prüfen.

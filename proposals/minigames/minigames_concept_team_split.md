@@ -1,10 +1,10 @@
 # Minispiele: Konzept und Aufteilung zwischen Core- und Grafik-Team
 
-Stand 23.12.2026 · Branch `feature/poc7_minigames` · **Vorschlag des Core-Teams, bitte reviewen**
+Stand 23.12.2026 · Branch `feature/poc7_minigames` · **mit dem Grafik-Team abgestimmt**
 
 ## Kurz gesagt
 
-„Spielen“ startet künftig ein echtes Minispiel. Das erste ist ein Hindernislauf. Wir schlagen diese Aufteilung vor:
+„Spielen“ startet künftig ein echtes Minispiel. Das erste ist ein Hindernislauf. Die Aufteilung:
 
 - **Der Core sagt, was da ist, wo es ist und was es gerade tut:** „Stein, fällt, 40 %, an dieser Stelle.“
 - **LUXEL weiß, wie das aussieht und sich bewegt:** wie sich der Stein dreht, wie er zerbricht, wie es dabei staubt.
@@ -13,7 +13,7 @@ Das ist dasselbe Prinzip wie beim Tier: Der Core meldet `CAT_BABY_HUNGRY`, LUXEL
 
 **Fehlt eine Grafik noch, zeichnet LUXEL einen Kasten mit dem Namen darin.** So können wir neue Ideen sofort einbauen und spielen, und eure Grafik kommt nach, wann es euch passt.
 
-**Von euch brauchen wir** Antworten auf die sieben Fragen im Abschnitt [Was wir von euch wissen wollen](#was-wir-von-euch-wissen-wollen). Aller Code hier ist Pseudocode. Außer dem Platzhalter-Bild und seiner Messung ist noch nichts davon gebaut.
+Aller Code hier ist Pseudocode. Was die Teams festgelegt haben, steht im Abschnitt [Abgestimmt](#abgestimmt).
 
 ## Das erste Spiel: Hindernislauf
 
@@ -207,7 +207,7 @@ Das Spiel ist in beiden Fällen dasselbe, denn Ort, Größe und Tempo kommen vom
 
 ## Bestellliste für den Hindernislauf
 
-Größen und Zeiten sind erste Werte aus unserem Platzhalter und noch verhandelbar. Welche Dinge es konkret werden, ist unser Vorschlag.
+Größen und Zeiten sind erste Werte aus unserem Platzhalter. Beim Einstellen des Spielgefühls können sie sich noch etwas ändern.
 
 | Thing | Box (Pixel) | Actions |
 |---|---|---|
@@ -234,8 +234,10 @@ Gemessen am Board mit unserem Platzhalter, einer Figur und bis zu drei Hindernis
 | bewegte Bodenmarken, weiche Schatten | 3,6 ms | 5,6 ms |
 | dazu ziehende Hügel und Wolken | 13,7 ms | 31,6 ms |
 
-- **Zeit:** Unser Ziel sind höchstens 20 ms je Bild, denn so lang ist ein Rechenschritt. Figuren und Dinge sind billig, **große ziehende Flächen sind teuer**. Gleichmäßig kurze Bilder helfen außerdem gegen das Flackern.
-- **RAM:** Bis zu unserer Sicherheitsgrenze sind nur noch rund 4,4 KB frei. Unser Vorschlag für den gesamten Zustand des Katalogs ist höchstens 1 KB, statisch und ohne Heap.
+Wie viel Hintergrund ihr zeigt und wie ihr Zeit und Speicher aufteilt, entscheidet ihr. Zur Orientierung:
+
+- **Zeit:** Ein Rechenschritt dauert 20 ms. Braucht ein Bild länger, sinkt die Bildrate, das Spiel läuft aber gleich schnell weiter. Figuren und Dinge sind billig, **große ziehende Flächen sind teuer**. Gleichmäßig kurze Bilder helfen außerdem gegen das Flackern.
+- **RAM:** Bis zu unserer Sicherheitsgrenze sind nur noch rund 4,4 KB frei, für Spiel und Grafik zusammen. Wird es mehr, sprechen wir uns vorher ab. Bitte statisch und ohne Heap.
 - **Elemente:** `Scene` fasst höchstens 64 Elemente. Ein Ding aus zehn einzelnen Rechtecken verbraucht zehn davon, ein `image()` nur eines.
 
 ## Getrennt entwickeln und testen
@@ -256,28 +258,39 @@ Die Konsolenbefehle sind geplant. Heute gibt es nur `minigame bench [s]`, die Me
 
 ## Wer macht was in welcher Reihenfolge
 
-1. **Beide:** dieses Konzept abstimmen, vor allem Namen und Boxen.
-2. **Grafik:** leerer Katalog mit dem Kasten für Fehlendes. Das ist der einzige Schritt, auf den der Core wartet (siehe G7).
+1. **Core:** leerer Katalog mit dem Kasten für Fehlendes, als Patch für LUXEL.
+2. **Grafik:** Patch prüfen und übernehmen. Das ist der einzige Schritt, auf den der Core wartet.
 3. **Core:** `Stage`, Hindernislauf und Demo-Modus. Danach ist das Spiel mit Kästen spielbar.
 4. **Grafik, unabhängig davon:** eine Grafik nach der anderen liefern, am besten die Figur zuerst. Jede ersetzt ihren Kasten von selbst.
 5. **Beide:** Spielgefühl und Bildzeit am Board abnehmen.
 
 Für jedes weitere Spiel wiederholen sich nur die Schritte 3 bis 5. Vorhandene Dinge lassen sich sofort wiederverwenden.
 
-## Was wir von euch wissen wollen
+## Der Patch für den leeren Katalog
 
-**G1 – Passt die Aufteilung?** Der Core benennt Ding und Aktion, ihr gestaltet beides. Fehlt euch dabei eine Freiheit oder eine Information?
+[luxel-actors.patch](luxel-actors.patch) bringt `ActorSet` und `buildSplash()` in LUXEL, noch ohne eine einzige Grafik. Er fügt `LUXEL/Actors.h` und `Actors.cpp` hinzu, dazu einen Abschnitt in `API.md` und zwei Szenen in `preview_scene.cpp`. An `Scene` ändert sich nichts.
 
-**G2 – Soll LUXEL den Animationszustand je `id` halten?** Wir empfehlen das, etwa als `ActorSet` wie oben. Dann bleibt alles zur Animation bei euch. Die Alternative wäre, nur aus `action` und `progress` zu zeichnen: einfacher, aber ohne Nachschwingen und Partikel.
+Ausprobieren im Repo-Ordner auf dem Branch `feature/poc7_minigames`, aus der aktivierten Umgebung (`. .\start_env.ps1`):
 
-**G3 – Wie baut ihr die Figur?** Mit Skelett wie `Creature` oder aus wenigen Formen mit Phasen wie die Bilder? Wir haben keine Vorliebe, solange Zeit und RAM reichen.
+```powershell
+git apply proposals/minigames/luxel-actors.patch      # anwenden
+.\bz.ps1 build //...                                  # bauen
+.\tools\ps\test.ps1                                   # Tests im Simulator
+git apply -R proposals/minigames/luxel-actors.patch   # zurücknehmen
+```
 
-**G4 – Passen Boxen und Aktionen der Bestellliste?** Was ist zu klein, was fehlt, was könnt ihr zusammenlegen?
+**Eine Grafik ergänzen:** Zeichenfunktion in `Actors.cpp` schreiben und eine Zeile in die Tabelle setzen, zum Beispiel `{"Stone", drawStone},`. Ab dann ist der Kasten weg.
 
-**G5 – Wie viel Hintergrund ist drin?** Wir empfehlen, mit stehendem Himmel und bewegtem Boden anzufangen. Seht ihr einen günstigen Weg für eine ziehende Kulisse?
+- **Geprüft:** Build und Simulator-Tests laufen mit Patch fehlerfrei. Am PC stimmen 900 Bilder eines bewegten Ablaufs mit dem jeweils ganz neu gezeichneten Bild überein. `ActorSet` belegt auf dem ESP32 452 Byte.
+- **Nicht geprüft:** am Board. Dort ruft den Katalog noch niemand auf, das kommt mit dem Spiel.
+- **Euch überlassen:** Partikel, eine eigene Ebene für Schatten und die Katalogseite in der Galerie sind nicht enthalten.
+- **Nebenbei aufgefallen:** `preview_scene.cpp` stürzt auch ohne den Patch ab, weil in `kStates` zwei Zustandsnamen fehlen. Und `API.md` nennt noch die alte Grenze von 8 Rechtecken, seit dem Teilzeichnen sind es 32.
 
-**G6 – Sind 20 ms je Bild und 1 KB RAM realistisch?** Wenn nicht: Welche Grenze braucht ihr, und wofür?
+## Abgestimmt
 
-**G7 – Wer baut den leeren Katalog mit dem Kasten?** Er gehört in LUXEL, also zu euch. Er ist klein, und wir können damit sofort anfangen. Auf Wunsch schreiben wir ihn als Patch zum Übernehmen, wie beim Flackern.
-
-Schreibt eure Antworten gern direkt unter die Fragen oder als Kommentar zum Commit. Danach übernehmen wir das Ergebnis in unsere Planung und fangen mit dem Hindernislauf an.
+- **Aufteilung:** Der Core benennt Ding und Aktion, das Grafik-Team gestaltet beides.
+- **Animationszustand:** LUXEL hält ihn je `id`.
+- **Figur:** bevorzugt mit Skelett, ähnlich wie `Creature`.
+- **Bestellliste:** Boxen und Aktionen passen so.
+- **Hintergrund, Bildzeit und Speicher der Grafik:** entscheidet das Grafik-Team selbst.
+- **Leerer Katalog mit dem Kasten:** Der Core liefert ihn als Patch, das Grafik-Team übernimmt ihn in LUXEL.
