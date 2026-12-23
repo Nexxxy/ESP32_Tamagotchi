@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include <LUXEL/Actors.h>
 #include <LUXEL/Scene.h>
 
 namespace {
@@ -80,6 +81,20 @@ void status() {
     }
 }
 
+// The stage of the obstacle run; what the catalog does not have shows as a labelled box.
+void obstacleRun() {
+    static luxel::ActorSet actors;
+    gScene.begin(luxel::Color::Black, 0);
+    actors.begin("Meadow", 0, 192);
+    actors.set(1, "Crate", "Idle", 0, 0, luxel::SceneRect{210, 164, 24, 28});
+    actors.set(2, "Bird", "Fly", 0, 0, luxel::SceneRect{150, 126, 36, 24});
+    actors.set(3, "Stone", "Fall", 102, 0, luxel::SceneRect{112, 80, 22, 22});
+    actors.set(0, "Runner", "Run", 0, 0, luxel::SceneRect{56, 144, 28, 48});
+    actors.update(0);
+    actors.build(gScene);
+    luxel::buildHud(gScene, 1, 2, 60);
+}
+
 // Six creatures in a 3 x 2 grid, each with a label.
 void grid(luxel::Color bg, const char* const* labels) {
     gScene.begin(bg, 0);
@@ -112,6 +127,20 @@ int main(int argc, char** argv) {
     shot("room");
     status();
     shot("status");
+    obstacleRun();
+    shot("actors_stage");
+    gScene.begin(luxel::Color::Black, 0);
+    luxel::buildSplash(gScene, "ObstacleRun");
+    shot("actors_splash");
+    for (int p = 0; p < luxel::actorGalleryPageCount(); ++p) {
+        char name[24];
+        snprintf(name, sizeof(name), "actors%d", p + 1);
+        luxel::buildActorGallery(gScene, p, 500);
+        shot(name);
+    }
+    gScene.begin(luxel::Color::Black, 0);
+    luxel::buildResult(gScene, 2, 3000);
+    shot("actors_result");
 
     // Life stages per species.
     static const char* const kStages[6] = {"Ei", "Baby", "Kind", "Teen", "Erwachsen", "Alt"};
@@ -129,7 +158,9 @@ int main(int argc, char** argv) {
 
     // States, six per image, each in its second phase.
     static const char* const kStates[] = {"Normal", "Lying", "Sick", "Tired",   "Bored",    "Hungry",   "Sleeping", "Falling",   "Waking", "Eating",
-                                          "Shake",  "Happy", "Pill", "Bathing", "Evolving", "Hatching", "Dead",     "Ascending", "Angel"};
+                                          "Shake",  "Happy", "Pill", "Bathing", "Evolving", "Hatching", "Dead",     "Ascending", "Angel",
+                                          "Dirty",  "Ghost"};
+    static_assert(sizeof(kStates) / sizeof(kStates[0]) == static_cast<int>(luxel::PetState::Count), "a label per state");
     const int n = static_cast<int>(luxel::PetState::Count);
     for (int s = 0; s < static_cast<int>(luxel::SpeciesId::Count); ++s) {
         for (int base = 1; base < n; base += 6) {

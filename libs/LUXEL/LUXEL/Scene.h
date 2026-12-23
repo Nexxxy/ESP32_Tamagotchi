@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 
+#include "LUXEL/Art.h"
 #include "LUXEL/Assets.h"
 #include "LUXEL/Blend.h"
 #include "LUXEL/Creature.h"
@@ -49,6 +50,12 @@ protected:
 struct SceneRect {
     int16_t x, y, w, h;
 };
+
+// Shapes of a figure (Scene::figure()): writes at most max shapes (Art.h) to out and returns how many. Their coordinates are
+// relative to the top left corner of the element, in units of its scale. It has to be pure: the same parameters give the same
+// shapes, because the scene compares only the parameters and calls the function again for every strip it draws.
+constexpr int kFigureShapes = 48;
+using FigureFn = int (*)(uint32_t p0, uint32_t p1, ArtShape* out, int max);
 
 struct SceneStats {
     uint32_t frames = 0;  // draw() calls with output
@@ -92,6 +99,10 @@ public:
     // Like image(), but with a fixed phase (e.g. controlled by the game).
     void imagePhase(ImageId id, int x, int y, int phase);
 
+    // A drawing built from shapes at the time of drawing (no bitmap, no buffer): the element covers (x, y, w, h), one shape unit is
+    // scale pixels (so w and h up to 255 * scale). fn must stay valid until draw().
+    void figure(int x, int y, int w, int h, FigureFn fn, uint32_t p0 = 0, uint32_t p1 = 0, int scale = 1);
+
     // Creature: renders it into canvas and draws the buffer with factor scale, top-left
     // corner (x, y). canvas must stay valid until draw() and be separate for each creature.
     // shadow: color of the ground shadow (blended over the floor, softer at the rim), None = none.
@@ -134,7 +145,7 @@ public:
     const SceneStats& stats() const { return stats_; }
 
 private:
-    enum class Kind : uint8_t { Rect, Text, Bar, Image, Pet, Shade, Glow, Particles };
+    enum class Kind : uint8_t { Rect, Text, Bar, Image, Pet, Shade, Glow, Particles, Figure };
 
     struct Item {
         Kind kind;
@@ -142,7 +153,10 @@ private:
         int16_t x, y, w, h;
         int16_t v0, v1, v2;  // scale, percent, marks, phase, text offset
         const PetCanvas* canvas;
-        const ParticleSystem* particles;
+        union {
+            const ParticleSystem* particles;
+            FigureFn fn;  // Figure: p0 = v0, v1; p1 = v2, oy; scale = ox
+        };
         int16_t ox, oy;  // Pet: origin of the buffer
     };
     struct Shown {
@@ -162,6 +176,8 @@ private:
     uint32_t hashOf(const Item& it) const;
     void drawItem(const Item& it, Strip& s) const;
     void drawArt(Strip& s, ImageId id, int x, int y, int phase) const;
+    void drawShapes(Strip& s, const ArtDef& art, int x, int y, int w, int h, int phase) const;
+    void drawFigure(const Item& it, Strip& s) const;
     void drawText(Strip& s, int x, int y, const char* t, int scale, uint16_t fg) const;
     void drawPet(const Item& it, Strip& s) const;
     void drawGlow(const Item& it, Strip& s) const;

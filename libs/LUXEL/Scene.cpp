@@ -235,6 +235,18 @@ void Scene::particles(const ParticleSystem& system) {
     if (Item* it = add(Kind::Particles, x, y, w, h)) it->particles = &system;
 }
 
+void Scene::figure(int x, int y, int w, int h, FigureFn fn, uint32_t p0, uint32_t p1, int scale) {
+    if (fn == nullptr || scale < 1) return;
+    if (Item* it = add(Kind::Figure, x, y, w, h)) {
+        it->fn = fn;
+        it->v0 = static_cast<int16_t>(p0 & 0xFFFF);
+        it->v1 = static_cast<int16_t>(p0 >> 16);
+        it->v2 = static_cast<int16_t>(p1 & 0xFFFF);
+        it->oy = static_cast<int16_t>(p1 >> 16);
+        it->ox = i16(scale);
+    }
+}
+
 uint32_t Scene::hashOf(const Item& it) const {
     uint32_t h = 2166136261u;
     h = fnv(h, static_cast<uint32_t>(it.kind) | (static_cast<uint32_t>(it.a) << 8) | (static_cast<uint32_t>(it.b) << 16) |
@@ -248,6 +260,7 @@ uint32_t Scene::hashOf(const Item& it) const {
     }
     if (it.kind == Kind::Pet) h = fnv(h, canvasHash(*it.canvas));
     if (it.kind == Kind::Particles) h = fnv(h, it.particles->hash());
+    if (it.kind == Kind::Figure) h = fnv(h, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(it.fn)));
     return h;
 }
 
@@ -265,13 +278,31 @@ void Scene::drawText(Strip& s, int x, int y, const char* t, int scale, uint16_t 
     }
 }
 
-// Draw the shapes of an image scaled to its size, clipped to the image and
-// the strip. Calculation is in half pixels (pixel center = 2x + 1).
 void Scene::drawArt(Strip& s, ImageId id, int ix, int iy, int phase) const {
     const ImageInfo& info = imageInfo(id);
-    const ArtDef& art = imageArt(id);
-    const int clipX0 = pvMax(ix, s.x), clipX1 = pvMin(ix + static_cast<int>(info.w), s.x + s.w);
-    const int clipY0 = pvMax(iy, s.y), clipY1 = pvMin(iy + static_cast<int>(info.h), s.y + s.h);
+    drawShapes(s, imageArt(id), ix, iy, info.w, info.h, phase);
+}
+
+void Scene::drawFigure(const Item& it, Strip& s) const {
+    ArtShape shapes[kFigureShapes];
+    const uint32_t p0 = static_cast<uint16_t>(it.v0) | (static_cast<uint32_t>(static_cast<uint16_t>(it.v1)) << 16);
+    const uint32_t p1 = static_cast<uint16_t>(it.v2) | (static_cast<uint32_t>(static_cast<uint16_t>(it.oy)) << 16);
+    const int n = pvClamp(it.fn(p0, p1, shapes, kFigureShapes), 0, kFigureShapes);
+    const int scale = it.ox;
+    // A grid of the size of the element divided by the scale; rounded up, so that one unit is exactly scale pixels.
+    const int gw = pvClamp((it.w + scale - 1) / scale, 1, 255), gh = pvClamp((it.h + scale - 1) / scale, 1, 255);
+    const ArtDef art{shapes, static_cast<uint8_t>(n), static_cast<uint8_t>(gw), static_cast<uint8_t>(gh)};
+    drawShapes(s, art, it.x, it.y, gw * scale, gh * scale, 0);
+}
+
+// Draw shapes scaled to a size of dw x dh, clipped to it and to the strip.
+// Calculation is in half pixels (pixel center = 2x + 1).
+void Scene::drawShapes(Strip& s, const ArtDef& art, int ix, int iy, int dw, int dh, int phase) const {
+    const struct {
+        int w, h;
+    } info{dw, dh};
+    const int clipX0 = pvMax(ix, s.x), clipX1 = pvMin(ix + info.w, s.x + s.w);
+    const int clipY0 = pvMax(iy, s.y), clipY1 = pvMin(iy + info.h, s.y + s.h);
     if (clipX0 >= clipX1 || clipY0 >= clipY1) return;
     auto gx = [&](int v) { return ix + v * info.w / art.gridW; };
     auto gy = [&](int v) { return iy + v * info.h / art.gridH; };
@@ -585,6 +616,9 @@ void Scene::drawItem(const Item& it, Strip& s) const {
             break;
         case Kind::Particles:
             drawParticles(it, s);
+            break;
+        case Kind::Figure:
+            drawFigure(it, s);
             break;
     }
 }
