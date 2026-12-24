@@ -1,8 +1,8 @@
 // A round of a minigame on the device (namespace minigame_run): joins the fast buttons (src/hal/buttons), the round itself
 // (src/core/minigame/session) and the picture (src/visu) and takes the figures of the frames. While a round runs, app::run() calls step()
-// instead of the scheduler, like for the frame rate measurement; the serial commands of the round (src/commands) reach it through stop()
-// and setBoxes(). The round itself books nothing: the pet and the game core are not touched. A round of the menu entry Play (mode play) is
-// booked by the app from lastResult() (src/gameplay: finishPlay() / cancelPlay()).
+// instead of the scheduler; the serial commands of the round (src/commands) reach it through stop() and setBoxes(). The round itself books
+// nothing: the pet and the game core are not touched. A round of the menu entry Play (mode play) is booked by the app from lastResult()
+// (src/gameplay: finishPlay() / cancelPlay()).
 //
 // Splash: the title picture. Play: the stage of the game, drawn only when something moved (at most one frame per 20 ms step). Stars: the
 // result. Then the round is over. Before every frame the buttons are read anew, so a press is as fresh as the last frame allows.

@@ -254,7 +254,7 @@ sind erlaubt. Nach der Runde wird eine noch gehaltene Taste verschluckt.
 
 ## Erkenntnisse
 
-**Die Bildrate reicht auch mit der gelieferten Grafik** (Messung am Board mit `minigame bench 10`, Figur und Hindernisse beim
+**Die Bildrate reicht auch mit der gelieferten Grafik** (Messung am Board mit einem inzwischen entfernten Messbefehl, Figur und Hindernisse beim
 Höchsttempo 200 px/s, je 10 s). 50 Bilder/s sind die Obergrenze, weil nur nach einem 20-ms-Rechenschritt gezeichnet wird:
 
 | Kulisse | Hindernisse | Bilder/s | Bildzeit Mittel | längstes Bild |
@@ -297,9 +297,9 @@ Höchsttempo 200 px/s, je 10 s). 50 Bilder/s sind die Obergrenze, weil nur nach 
 ## Tasks
 
 Tasks 1 bis 9 (Etappen A bis C) sind umgesetzt und am PC und am Board geprüft: „Spielen“ im Menü startet den Hindernislauf, das
-Ergebnis wirkt aufs Tier. Es fehlt die Abnahme.
+Ergebnis wirkt aufs Tier. Von der Abnahme ist der technische Teil erledigt.
 
 ### Etappe D: Abnahme
 
-10. `minigame bench` entfernen, `health`-Grenzen am Board prüfen, voller Lauf `-Hil -All`, Spielgefühl durch den Nutzer, dann
-    `/feature-finish`.
+10. Offen: `/feature-finish`. Erledigt: Tempo, Schwierigkeit und Ablauf vom Nutzer abgenommen, Messbefehl entfernt, voller Lauf
+    `-Hil -All` ohne Fehler, `health`-Grenzen eingehalten.

@@ -26,13 +26,10 @@
 //   minigame run [game] [seed=<n>]    a round of a minigame (src/minigame_run): without a game one of the registry, without seed a random
 //                 one. minigame demo [game] [seed=<n>]: the same, the game plays itself. Reply "> ok minigame run game=<id> seed=<n>" at
 //                 once, then the lines "minigame: ..."; "> err minigame: ..." for an unknown game, without a display, with the display off,
-//                 while a round or a measurement runs or while "play" runs (the walk to the Playroom and its round: "Spielen laeuft"). Works
-//                 without a pet; nothing is booked.
+//                 while a round runs or while "play" runs (the walk to the Playroom and its round: "Spielen laeuft"). Works without a pet;
+//                 nothing is booked.
 //   minigame stop       ends the round ("> err minigame: kein Minispiel laeuft" without one)
 //   minigame boxes on|off  draws the hit boxes of the actors over the stage, until changed
-//   minigame bench [s]  frame rate measurement of the minigame stage (src/minigame_bench), s seconds per load (1-20, default 6).
-//                 Reply "> ok minigame bench s=6" at once, then the lines "minigame bench: ..."; "> err minigame: ..." without a display, with
-//                 the display off or while a measurement, a round or "play" runs
 //   minigame result [<0-100>|real]  a fixed result for the menu entry Play (no round then, booked at once) or real (the default: the round is
 //                 played); without an argument the state only. In RAM, real again after every start. Reply "> ok minigame result=<n>|real"
 //

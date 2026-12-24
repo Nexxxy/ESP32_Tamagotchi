@@ -17,7 +17,6 @@
 #include "src/hal/display.h"
 #include "src/hal/power.h"
 #include "src/hal/system.h"
-#include "src/minigame_bench.h"
 #include "src/minigame_run.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
@@ -96,14 +95,13 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // goes home. The display going off on the way drops it too. With a fixed result ("minigame result <n>") the entry books at once like an
 // action without a minigame; without a display it counts as fully succeeded.
 //
-// Exclusive mode: a round of a minigame ("minigame run|demo" or the menu entry Play, src/minigame_run) and the frame rate measurement
-// ("minigame bench", src/minigame_bench) own the loop: run() calls only their step, no timer runs (no frames, no game minutes,
-// no idle time: the display stays on), the health window is paused. A round also reads the serial line itself (commands::pollSerial(),
-// which refuses all but the commands of the round) and the buttons through the fast mode of src/hal/buttons. At the start a walk of the
-// pet counts as over, a hatching or evolution as shown (their timers must not fire late). At the end the screen of before comes back,
-// the idle time starts anew, the holds count from zero, and the due timers run once (the "gameminute" timer catches the game up by all
-// minutes of the round, the result picture of an action ends if its time is over). Of the rounds only those of the menu entry Play are
-// booked in the game.
+// Exclusive mode: a round of a minigame ("minigame run|demo" or the menu entry Play, src/minigame_run) owns the loop: run() calls only its
+// step, no timer runs (no frames, no game minutes, no idle time: the display stays on), the health window is paused. A round also reads
+// the serial line itself (commands::pollSerial(), which refuses all but the commands of the round) and the buttons through the fast mode
+// of src/hal/buttons. At the start a walk of the pet counts as over, a hatching or evolution as shown (their timers must not fire late).
+// At the end the screen of before comes back, the idle time starts anew, the holds count from zero, and the due timers run once (the
+// "gameminute" timer catches the game up by all minutes of the round, the result picture of an action ends if its time is over). Of the
+// rounds only those of the menu entry Play are booked in the game.
 //
 // Log lines of the app:
 //   game: started, screen=EGG_CAT idle=20 s speed=1 start=10:00 seed=1    at the start (start=local, seed=hw: see app_config.h)
@@ -1194,19 +1192,6 @@ void leaveExclusive() {
     settleArrival();
 }
 
-// One pass in the exclusive mode: no timers. The health window is paused, so neither the frame times of the mode nor the gap count.
-// step() returns false when the mode is over; returns that. over (optional) is called then, before the screen of before comes back.
-bool exclusivePass(bool (*step)(), void (*over)() = nullptr) {
-    g_health.pause(timeNowUs());  // no effect while paused
-    const bool running = step();
-    if (!running) {
-        if (over != nullptr) over();
-        leaveExclusive();
-    }
-    power::idle(1);  // lets the idle task run (in the simulator this also moves the time on and serves the window)
-    return running;
-}
-
 // Before the first step of a round: nothing may wait for frames of the room, as when the display goes off (see enterSleep()).
 void enterRound() {
     if (g_visu.on) visu::finishWalk();
@@ -1228,13 +1213,21 @@ void roundOver() {
     }
 }
 
+// One pass in the exclusive mode: no timers. The health window is paused, so neither the frame times of the round nor the gap count. When
+// the round is over it is booked first, then the screen of before comes back.
 void roundPass() {
     if (!g_roundEntered) {
         g_roundEntered = true;
         enterRound();
     }
     commands::pollSerial();
-    if (!exclusivePass(&minigame_run::step, &roundOver)) g_roundEntered = false;
+    g_health.pause(timeNowUs());  // no effect while paused
+    if (!minigame_run::step()) {
+        roundOver();
+        leaveExclusive();
+        g_roundEntered = false;
+    }
+    power::idle(1);  // lets the idle task run (in the simulator this also moves the time on and serves the window)
 }
 
 // The pet has arrived to play (gameplay::playRoundDue()): a round of a game of the registry. Without a display there is no round: the
@@ -1272,21 +1265,10 @@ void writeHealth() {
     if (g_health.flush(timeNowUs(), platform::freeHeap(), s)) logHealth(s);
 }
 
-BenchStart startMinigameBench(uint32_t secondsPerStage) {
-    if (!g_visu.on) return BenchStart::NoDisplay;
-    if (g_ui.screen() == ui::Screen::DisplayOff) return BenchStart::DisplayOff;
-    if (minigame_bench::active()) return BenchStart::Busy;
-    if (minigame_run::active()) return BenchStart::RoundRunning;
-    if (gameplay::playing()) return BenchStart::Playing;
-    minigame_bench::request(secondsPerStage);
-    return BenchStart::Ok;
-}
-
 RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo) {
     if (!g_visu.on) return RoundStart::NoDisplay;
     if (g_ui.screen() == ui::Screen::DisplayOff) return RoundStart::DisplayOff;
     if (minigame_run::active()) return RoundStart::RoundRunning;
-    if (minigame_bench::active()) return RoundStart::BenchRunning;
     if (gameplay::playing()) return RoundStart::Playing;
     minigame_run::request(entry, seed, demo ? minigame_run::Mode::Demo : minigame_run::Mode::Run);
     return RoundStart::Ok;
@@ -1364,13 +1346,9 @@ void boot() {
 
 void run() {
     // The round of the menu entry Play starts here, not from inside a frame step or a hook.
-    if (gameplay::playRoundDue() && !minigame_run::active() && !minigame_bench::active()) startPlayRound();
+    if (gameplay::playRoundDue() && !minigame_run::active()) startPlayRound();
     if (minigame_run::active()) {
         roundPass();
-        return;
-    }
-    if (minigame_bench::active()) {
-        exclusivePass(&minigame_bench::step);
         return;
     }
     g_sched.run();

@@ -58,16 +58,10 @@ void setAliveLog(bool on);
 // new window.
 void writeHealth();
 
-// Command "minigame bench": requests the frame rate measurement (src/minigame_bench). From the next pass of run() on it has the loop
-// to itself (no timers) until it is over; then the screen of before comes back. Busy: the measurement runs; RoundRunning: a round of a
-// minigame runs; Playing: the menu entry Play runs (the walk to the Playroom and its round).
-enum class BenchStart : uint8_t { Ok, NoDisplay, DisplayOff, Busy, RoundRunning, Playing };
-BenchStart startMinigameBench(uint32_t secondsPerStage);
-
-// Command "minigame run|demo": requests a round (src/minigame_run) of the game, which has the loop to itself like the measurement. The
-// entry must stay valid (an entry of the registry). RoundRunning: a round runs already; BenchRunning: the measurement runs; Playing: the
-// menu entry Play runs.
-enum class RoundStart : uint8_t { Ok, NoDisplay, DisplayOff, RoundRunning, BenchRunning, Playing };
+// Command "minigame run|demo": requests a round (src/minigame_run) of the game. From the next pass of run() on it has the loop to itself
+// (no timers) until it is over; then the screen of before comes back. The entry must stay valid (an entry of the registry).
+// RoundRunning: a round runs already; Playing: the menu entry Play runs (the walk to the Playroom and its round).
+enum class RoundStart : uint8_t { Ok, NoDisplay, DisplayOff, RoundRunning, Playing };
 RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo);
 
 // Command "minigame result": a fixed result (0-100) for the menu entry Play, which then books it at once like without a minigame (no

@@ -1436,12 +1436,6 @@ void setStageBoxes(bool on) {
     s.actors.setShowBoxes(on);
 }
 
-void drawTotals(uint32_t& rects, uint32_t& pixels) {
-    const luxel::SceneStats& stats = g_state.scene.stats();
-    rects = stats.rects;
-    pixels = stats.pixels;
-}
-
 bool setDifficulty(Difficulty difficulty) {
     g_state.changed = true;
     g_state.difficulty = difficulty;

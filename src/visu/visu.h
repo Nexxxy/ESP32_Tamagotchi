@@ -226,9 +226,6 @@ bool showStars(uint8_t stars);
 // Draws the hit boxes of the actors over the stage (to check that pictures and boxes fit). Stays until it is changed; off at the start.
 void setStageBoxes(bool on);
 
-// Totals since the start: rectangles sent and pixels sent by tick() (for measurements, both may wrap).
-void drawTotals(uint32_t& rects, uint32_t& pixels);
-
 // Debug text: one small line (scale 1, white on black) at a fixed place at the bottom, right of
 // the heaps and below the pet box, in the room and on the other screens. At most 24 characters
 // are shown. nullptr or "" removes it. Stays until it is changed.
