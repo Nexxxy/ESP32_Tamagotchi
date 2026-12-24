@@ -1,10 +1,10 @@
 #include "src/visu/visu.h"
 
+#include <LUXEL/Actors.h>
 #include <LUXEL/Particles.h>
 #include <LUXEL/Scene.h>
 
 #include "src/hal/panel.h"
-#include "src/visu/minigame_view.h"
 
 // Layout of the room on the 280 x 240 screen (drawing order = covering order):
 //
@@ -61,6 +61,9 @@
 //   hint of the phase  scale 2 (y 114)
 //   progress bar       200 x 28 at (40, 140); the percent label only while a hold runs (waiting for M counts down without it)
 //   foot               how to give up (y 180, scale 2)
+//
+// Minigame screens (showStage(), showSplash(), showStars()): the whole screen as LUXEL lays it out (Actors.h: actor catalog, HUD, title
+// picture, result). Only the plain ground of a stage without backdrop is drawn here. No debug text.
 
 namespace visu {
 
@@ -292,6 +295,16 @@ static_assert(rectVisible((panel::kWidth - 6 * 6 * kResetTitleScale) / 2, kReset
 // Longest wait between two ticks: the creature animation wants steps of at most 256 ms (luxel::Creature::update).
 constexpr uint32_t kMaxTickGapMs = 250;
 
+// Minigame screens. The drawings of the actors do not report their next change, so a stage is built every kStageTickMs (the step of a
+// game). The stars of a result pop in during the first kResultPopMs, after that they only twinkle every kResultTwinkleMs.
+constexpr uint32_t kStageTickMs = 20;
+constexpr uint32_t kResultPopMs = 1500;
+constexpr uint32_t kResultStepMs = 40;
+constexpr uint32_t kResultTwinkleMs = 250;
+
+static_assert(static_cast<int>(minigame::Stage::kMaxActors) <= luxel::ActorSet::kMax, "the library must take every actor of a stage");
+static_assert(minigame::kInvulnerable == luxel::kActorInvulnerable, "the flags of a stage are those of the library");
+
 // Walks between the rooms: the pet leaves the screen at one edge and enters the next room at the other; through the door it goes to the
 // door and out of sight. The speed is what is asked of the pet; a slow species or a baby stays below it. While it walks the picture is built
 // every kTripTickMs.
@@ -302,7 +315,7 @@ constexpr uint32_t kTripTimeoutMs = kRoomWalkMaxMs;  // a walk that would take l
 constexpr int kBrakeMarginPercent = 115;         // brake a little earlier than the measured way, the pet stops slightly later
 
 // Ring: action menu, food menu, day care question, difficulty ring
-enum class View : uint8_t { Room, EggSelect, Ring, Status, Reset, Minigame };
+enum class View : uint8_t { Room, EggSelect, Ring, Status, Reset, GameStage, Splash, Result };
 // Walk of the pet: out of the old room and into the new one (Leave, Enter), or out of the home through the door and back in again.
 enum class Trip : uint8_t { None, Leave, Enter, DoorOut, DoorIn };
 
@@ -349,7 +362,16 @@ struct State {
     const char* eggName = "";                   // egg selection: name below the egg (string literal)
     ImageId menuEntry = ImageId::MENU_PLAY;     // menus: the entry shown
     StatusView status = {};                     // status view: what is shown
-    MinigameView minigame = {};                 // minigame screen: what is shown
+    luxel::ActorSet actors;                     // minigame stage: the actors with their animation state ...
+    int16_t stageGroundY = 0;                   // ... the ground line ...
+    bool stagePlain = false;                    // ... whether there is no backdrop (plain ground drawn here) ...
+    uint8_t stageHearts = 0;                    // ... and the HUD
+    uint8_t stageMaxHearts = 0;
+    int8_t stageTimePercent = -1;
+    bool stageBoxes = false;                    // setStageBoxes()
+    uint8_t resultStars = 0;                    // result screen: the stars ...
+    uint32_t resultStartMs = 0;                 // ... and since when it is shown (nowMs)
+    const char* splashName = nullptr;           // title picture of a game (static text)
     Difficulty difficulty = Difficulty::Normal; // the small symbol of the egg selection and the status view
     ResetPhase resetPhase = ResetPhase::HoldLR;  // reset screen: the hint ...
     uint8_t resetPercent = 0;                   // ... and the bar
@@ -796,14 +818,52 @@ void addDebugText(State& s) {
     s.scene.text(kDebugX, kDebugY, s.debug, 1, Color::White);
 }
 
+// ---- Minigame screens --------------------------------------------------------------------------
+
+bool isGameView(View view) { return view == View::GameStage || view == View::Splash || view == View::Result; }
+
+// Leaves whatever is shown for one of the minigame screens: nothing of the room goes on there.
+void enterGameView(State& s, View view) {
+    s.view = view;
+    s.lockDots = -1;
+    refreshEmitter(s);
+}
+
+// The actors of the stage as handed over by showStage(), with sky and ground here if there is no backdrop, and the HUD on top.
+void buildStage(State& s) {
+    using luxel::Color;
+    s.scene.begin(Color::LightBlue, s.nowMs);
+    if (s.stagePlain) {
+        const int ground = s.stageGroundY < 0 ? 0 : (s.stageGroundY > panel::kHeight ? panel::kHeight : s.stageGroundY);
+        s.scene.rect(0, ground, panel::kWidth, panel::kHeight - ground, Color::None, Color::Brown);
+    }
+    s.actors.build(s.scene);
+    if (s.stageMaxHearts > 0 || s.stageTimePercent >= 0) luxel::buildHud(s.scene, s.stageHearts, s.stageMaxHearts, s.stageTimePercent);
+}
+
+// Time until the next picture of the result screen.
+uint32_t resultWaitMs(const State& s) {
+    const uint32_t shown = s.nowMs - s.resultStartMs;
+    return shown < kResultPopMs ? kResultStepMs : kResultTwinkleMs - shown % kResultTwinkleMs;
+}
+
 void buildScene(State& s) {
+    using luxel::Color;
     switch (s.view) {
         case View::EggSelect: buildEggSelect(s); break;
         case View::Ring: buildRing(s); break;
         case View::Status: buildStatus(s); break;
         case View::Reset: buildReset(s); break;
         case View::Room: buildRoom(s); break;
-        case View::Minigame: buildMinigame(s.scene, s.minigame, s.nowMs); return;  // no debug text
+        case View::GameStage: buildStage(s); return;  // no debug text on the minigame screens
+        case View::Splash:
+            s.scene.begin(Color::Black, s.nowMs);
+            luxel::buildSplash(s.scene, s.splashName);
+            return;
+        case View::Result:
+            s.scene.begin(Color::Black, s.nowMs);
+            luxel::buildResult(s.scene, s.resultStars, s.nowMs - s.resultStartMs);
+            return;
     }
     addDebugText(s);
 }
@@ -1114,7 +1174,8 @@ bool tick(uint32_t dtMs) {
     State& s = g_state;
     if (s.output == nullptr) return false;
     s.nowMs += dtMs;
-    if (s.view == View::Minigame) {  // the whole time goes to the game: pet, walks and effects stand still
+    if (isGameView(s.view)) {  // the whole time goes to the game: pet, walks and effects stand still
+        if (s.view == View::GameStage) s.actors.update(dtMs);
         buildScene(s);
         s.changed = false;
         return s.scene.draw(*s.output);
@@ -1146,6 +1207,9 @@ bool tick(uint32_t dtMs) {
 uint32_t nextTickMs() {
     const State& s = g_state;
     if (s.output == nullptr || s.changed) return 0;
+    if (s.view == View::GameStage) return kStageTickMs;
+    if (s.view == View::Result) return resultWaitMs(s);
+    if (s.view == View::Splash) return kMaxTickGapMs;  // a still picture; pending walks wait
     uint32_t ms = s.scene.nextChangeMs();
     if (ms > kMaxTickGapMs) ms = kMaxTickGapMs;
     if (inTransit() && ms > kTripTickMs) ms = kTripTickMs;  // the pet moves across the screen
@@ -1322,17 +1386,54 @@ bool setResetProgress(ResetPhase phase, uint8_t percent) {
     return true;
 }
 
-bool showMinigame(const MinigameView& view) {
+// The actors go straight to the library (it keeps the list of the frame until the next one), so no copy of the stage is held here.
+bool showStage(const minigame::Stage& stage) {
     State& s = g_state;
     s.changed = true;
-    s.minigame = view;
-    if (s.minigame.objectCount > kMaxMinigameObjects) s.minigame.objectCount = kMaxMinigameObjects;
-    if (s.view != View::Minigame) {
-        s.view = View::Minigame;
-        s.lockDots = -1;
-        refreshEmitter(s);
+    if (s.view != View::GameStage) {
+        enterGameView(s, View::GameStage);
+        s.actors.clear();  // a new run: no animation state of an earlier one; clear() also turns the boxes off
+        s.actors.setShowBoxes(s.stageBoxes);
+    }
+    const char* backdrop = minigame::nameOf(stage.backdrop);
+    s.stagePlain = backdrop == nullptr;
+    s.stageGroundY = stage.groundY;
+    s.stageHearts = stage.hearts;
+    s.stageMaxHearts = stage.maxHearts;
+    s.stageTimePercent = stage.timePercent;
+    s.actors.begin(backdrop, stage.scroll, stage.groundY);
+    const uint8_t count = stage.count < minigame::Stage::kMaxActors ? stage.count : minigame::Stage::kMaxActors;
+    for (uint8_t i = 0; i < count; ++i) {
+        const minigame::Actor& a = stage.actors[i];
+        s.actors.set(a.id, minigame::nameOf(a.thing), minigame::nameOf(a.action), a.progress, a.flags,
+                     luxel::SceneRect{a.box.x, a.box.y, a.box.w, a.box.h});
     }
     return true;
+}
+
+bool showSplash(const char* name) {
+    State& s = g_state;
+    s.changed = true;
+    s.splashName = name;
+    if (s.view != View::Splash) enterGameView(s, View::Splash);
+    return true;
+}
+
+bool showStars(uint8_t stars) {
+    State& s = g_state;
+    if (s.view == View::Result && s.resultStars == stars) return true;  // goes on
+    s.changed = true;
+    enterGameView(s, View::Result);
+    s.resultStars = stars;
+    s.resultStartMs = s.nowMs;
+    return true;
+}
+
+void setStageBoxes(bool on) {
+    State& s = g_state;
+    s.changed = true;
+    s.stageBoxes = on;
+    s.actors.setShowBoxes(on);
 }
 
 void drawTotals(uint32_t& rects, uint32_t& pixels) {

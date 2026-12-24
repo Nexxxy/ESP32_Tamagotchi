@@ -54,7 +54,9 @@ machen, Baden, Medizin) und die endgültige Grafik.
 - **Tasten:** Ein Druck zählt heute erst beim Loslassen, abgefragt wird nur zwischen zwei
   Bildern. Die Entprellung braucht drei Abfragen; bei 50 ms je Bild wären das bis zu 150 ms
   Verzögerung.
-- LUXEL kennt keine Spielfigur, keine Haltung zum Springen oder Ducken und keine Hindernis-Bilder.
+- **LUXEL hat geliefert** (`LUXEL/Actors.h`): `ActorSet` mit Figur, Kiste, Vogel und Stein in allen bestellten Aktionen,
+  Kulisse `Meadow`, Splash `ObstacleRun`, dazu `buildHud()` (Herzen, Zeitbalken), `buildResult()` (Sterne), eine Galerie und
+  die Anzeige der Trefferboxen. Für den Hindernislauf fehlt keine Grafik.
 - Aufteilung mit dem Grafik-Team samt Pseudocode und Bestellliste: `proposals/minigames/minigames_concept_team_split.md`
   (abgestimmt). Der Entwurf wiederholt nur das Nötigste.
 
@@ -105,7 +107,8 @@ struct Entry { const char* id; const char* splash; Minigame* (*create)(void* are
 - **Fehlende Grafik:** LUXEL zeichnet einen Kasten in der Größe der Trefferbox mit zentriertem Namen. Liefert das
   Grafik-Team das Ding, verschwindet der Kasten ohne Änderung im Core.
 - **Keine Ereignisliste:** Landen und Treffer sind Aktionen der Figur. Jede Aktion dauert mindestens 100 ms, damit keine
-  zwischen zwei Bildern verloren geht.
+  zwischen zwei Bildern verloren geht. Ausnahme: Ein Tastendruck, ein Treffer und das Ende der Runde schneiden die laufende
+  Aktion sofort ab, sonst reagiert die Figur verzögert.
 
 ### Exklusiver Betrieb
 
@@ -115,20 +118,23 @@ Runde laufen fällige Timer genau einmal nach, wie heute nach dem Light Sleep. D
 die Echtzeit weiter; das Tier wird über den vorhandenen Weg `gameplay::catchUp()` nachgerechnet,
 **nachdem** das Ergebnis verbucht ist.
 
-Aktiv bleibt nur die serielle Konsole mit wenigen Befehlen (virtuelle Tasten, Abbruch), sonst ließe
-sich eine Runde nicht testen.
+Die Ruhezeit steht mit: In einer Runde geht das Display nicht aus. Eine Runde endet von selbst, wer nichts drückt, verliert
+schnell beide Herzen. Aktiv bleibt nur die serielle Konsole mit wenigen Befehlen (virtuelle Tasten, Abbruch), sonst ließe sich
+eine Runde nicht testen.
 
 ### Ablauf
 
-1. M auf „Spielen“: Der Kern prüft wie heute, ob gespielt werden kann (Ablehnungen bleiben gleich)
-   und weckt ein schlafendes Tier. Gewirkt hat noch nichts.
-2. Das Tier läuft in den `Playroom`; dann erscheint 3 s lang das Splash-Bild des gewählten Spiels (ohne Text).
-   Danach startet der Lauf ohne 3-2-1, das erste Hindernis kommt erst nach kurzer Zeit.
-3. Runde, höchstens 40 s.
-4. Ergebnis verbuchen: `act(Play, skill)`, Spaß und Fitness wie im Konzept, dann nachrechnen und
-   speichern.
-5. Kurz ein bis drei Sterne, dann freut sich das Tier im `Playroom` und läuft heim.
-6. Geht das Display in der Runde aus oder fällt der Strom aus, zählt die Runde nicht.
+1. M auf „Spielen“: Der Kern prüft wie heute, ob gespielt werden kann (Ablehnungen bleiben gleich), und weckt ein schlafendes
+   Tier. Gewirkt hat noch nichts.
+2. Das Tier läuft in den `Playroom` (Scheduler läuft normal). Der Bildschirm ist dabei schon `Result`: Tasten wirken nicht, ein
+   eigener Screen in der Screen-Maschine ist nicht nötig.
+3. Mit der Ankunft beginnt der exklusive Betrieb: 3 s Splash, dann der Lauf ohne 3-2-1, höchstens 40 s. Das erste Hindernis kommt
+   erst nach kurzer Zeit.
+4. Kurz `Win` oder `Lose` der Figur, dann 3 s die Sterne.
+5. Verbuchen: `act(Play, skill)`, **danach** nachrechnen und speichern. Weil der Kern in der Runde stillstand, gilt die Prüfung vom
+   Start noch.
+6. Das Tier freut sich im `Playroom` (`PET_HAPPY`, wie heute) und läuft heim.
+7. Fällt der Strom in der Runde aus, zählt sie nicht.
 
 Der Konsolenbefehl `act spielen <skill>` bleibt unverändert (ohne Runde).
 
@@ -148,6 +154,9 @@ Der Konsolenbefehl `act spielen <skill>` bleibt unverändert (ohne Runde).
 
 - **Fair:** Fallendes kündigt sich rechtzeitig an (`Announce`): Wann, wo und wie lange bestimmt der Core, das Aussehen LUXEL. Der Generator setzt nur
   Folgen, die zu schaffen sind; ein Test spielt viele Seeds mit einem automatischen Spieler durch.
+- **Machbar bei jedem Tempo:** Mit den Werten des Platzhalters (Sprung 0,6 s, 62 px hoch) ist die Kiste unter etwa 120 px/s gar nicht
+  zu überspringen. Startwerte deshalb: Sprung 0,75 s und rund 74 px, Boden 130 px/s am Anfang bis 200 px/s am Ende. Der Automat
+  muss jede Strecke auch schaffen, wenn er 100 ms zu spät drückt.
 - **Treffer:** Die Figur hat zwei Herzen, jeder Treffer kostet eines, beim zweiten ist die Runde vorbei. Nach
   dem ersten ist sie kurz unverwundbar und blinkt.
 - **Erfolg:** überstandene Zeit geteilt durch 40 s (20 s = 50 %). Jede Runde bringt den Grundwert Spaß
@@ -168,9 +177,10 @@ sind erlaubt. Nach der Runde wird eine noch gehaltene Taste verschluckt.
   ohne Wirkung, `minigame demo <spiel>` lässt einen Automaten spielen.
 - **Naht:** genau ein Usecase (`minigame`) mit echten Runden.
 
-### Platzhalter-Grafik
+### Anzeige
 
-Bis zur Lieferung zeichnet LUXEL Kästen mit Namen, auch für Splash und Kulisse. Herzen und Zeitbalken zeichnet `visu`.
+`visu` bekommt drei neue Ansichten und reicht sie an LUXEL weiter: die Bühne (`ActorSet`, `buildHud`), den Splash
+(`buildSplash`) und die Sterne (`buildResult`). Was LUXEL nicht kennt, erscheint als Kasten mit Namen.
 
 ### Verworfen
 
@@ -202,7 +212,7 @@ Bis zur Lieferung zeichnet LUXEL Kästen mit Namen, auch für Splash und Kulisse
   es zu den übrigen Aktionen passt.
 - **Splash statt Tastenhilfe:** 3 s lang ein Bild des gewählten Spiels, ohne Text, vorerst als Platzhalter –
   Entscheidung des Nutzers: Die Tasten sind intuitiv, und nicht alle Kinder können schon lesen.
-- **Kein Abbruch durch den Spieler:** Nur Display aus bricht ab, die Runde zählt dann nicht – Empfehlung
+- **Kein Abbruch durch den Spieler:** Nur ein Stromausfall beendet eine Runde ohne Wertung – Empfehlung
   übernommen, weil L und R im Spiel gleichzeitig vorkommen können und eine Runde kurz ist.
 - **Schwaches Tier (unter `aktionen.spielen_ab_hp`): derselbe Lauf**, nur die Wirkung ist halb – Empfehlung
   übernommen, weil ein ruhigerer Lauf eine zweite Schwierigkeit wäre. Das „ruhige Spiel“ aus dem Konzept
@@ -220,6 +230,12 @@ Bis zur Lieferung zeichnet LUXEL Kästen mit Namen, auch für Splash und Kulisse
 - **Minispiele und Spielkern werden getrennt getestet**, in den Game-Tests gelingt Spielen mit festem Ergebnis –
   Vorgabe des Nutzers.
 - **Kein 3-2-1 nach dem Splash** – Empfehlung übernommen, weil der Splash schon 3 s dauert.
+- **Ein bis drei Sterne:** einer unter 40 % Erfolg, zwei bis 99 %, drei für die vollen 40 s – Empfehlung übernommen: Auch kleine
+  Kinder gehen nie leer aus, drei Sterne bleiben ein Ziel.
+- **Das Display bleibt in der Runde an**, die Ruhezeit steht still – Empfehlung übernommen: Die Runde endet nach höchstens 40 s von
+  selbst, ein eigener Abbruch lohnt nicht.
+- **Der erste Prototyp ist gemütlich:** Boden 130 bis 200 px/s, der Automat schafft jede Strecke auch 100 ms zu spät – Empfehlung
+  übernommen, weil auch kleinere Kinder spielen. Nachgestellt wird nach dem ersten Spielen.
 
 **Annahmen** (bitte widersprechen, wenn etwas nicht passt):
 
@@ -236,20 +252,25 @@ Bis zur Lieferung zeichnet LUXEL Kästen mit Namen, auch für Splash und Kulisse
 
 ## Erkenntnisse
 
-**Die Bildrate reicht** (Messung am Board mit `minigame bench`, Platzhalter-Grafik, Figur und bis zu drei Hindernisse mit
-Schatten in Bewegung). 50 Bilder/s sind die Obergrenze, weil nur nach einem 20-ms-Rechenschritt gezeichnet wird:
+**Die Bildrate reicht auch mit der gelieferten Grafik** (Messung am Board mit `minigame bench 10`, Figur und Hindernisse beim
+Höchsttempo 200 px/s, je 10 s). 50 Bilder/s sind die Obergrenze, weil nur nach einem 20-ms-Rechenschritt gezeichnet wird:
 
-| Hintergrund | Bilder/s | Bildzeit Mittel | längstes Bild |
-|---|---|---|---|
-| 0: einfarbig | 50 | 2,2 ms | 27 ms |
-| 1: bewegte Bodenmarken, weiche Schatten | 50 | 3,6 ms | 6 ms |
-| 2: dazu ziehende Hügel und Wolken | 49,6 | 13,5 ms | 33 ms |
+| Kulisse | Hindernisse | Bilder/s | Bildzeit Mittel | längstes Bild |
+|---|---|---|---|---|
+| `Meadow` | 3 | 35 | 27 ms | 56 ms |
+| `Meadow` | 6 | 24 | 40 ms | 50 ms |
+| keine | 3 | 50 | 12 ms | 30 ms |
+| keine | 6 | 50 | 17 ms | 22 ms |
 
-- Auch ein ziehender Hintergrund ist möglich.
-- Mit dem gemergten Teilzeichnen aus `feature/anti-flicker` bleiben diese Werte am Board gleich. Viele Hindernisse lösen kein
-  Vollbild mehr aus. Am Board nicht gemessen: mehr als drei bewegte Hindernisse.
-- **Der Speicher wird knapp:** Das Teilzeichnen kostet knapp 3 KB. Bis zur Grenze `min_heap` 220000 bleiben rund 4,4 KB für
-  Spiel, `Stage` und LUXEL-Katalog zusammen.
+- Die Kulisse kostet etwa 15 bis 23 ms je Bild. Im Lauf sind selten mehr als drei Hindernisse zu sehen, `Meadow` bleibt deshalb an.
+- **Ganze Runde am Board** (`minigame demo`, 40 s): 43 Bilder/s, Bildzeit im Mittel 21 ms, längstes Bild 52 ms. Ergebnis wie im
+  Simulator (gleicher Seed: 100 %, kein Treffer). Ohne Tasten sind beide Herzen nach 5,5 s weg.
+- `min_heap` ist mit einer Runde 223856, bis zur Grenze 220000 bleiben rund 3,8 KB für Etappe C.
+- **Tastenverzögerung** gerechnet, nicht gemessen: im Mittel rund 45 ms, höchstens rund 65 ms bei drei Hindernissen.
+- **Knappstes Zeitfenster zum Springen:** rund 280 bis 300 ms (am Anfang der Runde), Ducken gut 500 ms, Ausweichen über 1,7 s.
+- **Vor einem Stein in der Mitte liegen mindestens 2,3 s Abstand:** Wer bei der Warnung sofort bremst, wird sonst noch von der Kiste
+  davor getroffen.
+- Inkrementell gezeichnete Bilder stimmen am PC mit ganz neu gezeichneten überein.
 - Der exklusive Betrieb in `app::run()` funktioniert: Danach laufen Zimmer, Timer und Spieluhr weiter.
 
 ## Doku-Impact
@@ -261,32 +282,27 @@ Schatten in Bewegung). 50 Bilder/s sind die Obergrenze, weil nur nach einem 20-m
   (`showMinigame`), [[spec_test]] (Katalog); neue Note für die Minispiel-Schnittstelle.
 - Architektur: [[arch_spielablauf]], [[arch_firmware]] (exklusiver Betrieb, Tasten), [[arch_firmware_konsole]],
   [[arch_firmware_log]], [[arch_visu]].
-- [[todo]]: offene Lieferungen des Grafik-Teams (Bestellliste im Konzept unter `proposals/minigames/`);
-  Entscheidungen nach [[decisions]].
+- [[todo]]: „Schwieriger Lauf je Grad“, Highscore und weitere Spiele als Ideen; Entscheidungen nach [[decisions]].
+- `proposals/minigames/`: Der Patch ist übernommen und kann entfallen.
 - Neues Diagramm `tools/html-helper/poc7_state_machine.md`.
 
 ## Tasks
 
-Task 1 ist erledigt. Die weiteren nicht starten vor dem Go des Nutzers.
+Tasks 1 bis 6 sind umgesetzt, der Lauf ist am PC und am Board spielbar (`minigame run`). Offen ist das Spielgefühl: Der Nutzer
+spielt am Board mit den echten Tasten, danach werden Tempo und Abstände eingestellt. Etappe C startet erst nach seinem Go.
+Reihenfolge: erst die Anzeige am Board absichern, dann ein für sich spielbares Spiel, erst danach der Einbau ins Tierleben.
 
-1. **Bild und Messung: erledigt.** `visu::MinigameView`, `visu::showMinigame()` mit Platzhalter-Grafik
-   (`src/visu/minigame_view.*`) und der Konsolenbefehl `minigame bench [s]` (`src/minigame_bench.*`, entfällt mit dem
-   echten Hindernislauf). Ziel von 20 Bildern pro Sekunde erreicht, s. Erkenntnisse.
-   Wird mit Task 2 durch `Stage` und den LUXEL-Katalog ersetzt.
-2. **Minispiel-System:** Voraussetzung: Das Grafik-Team hat den Patch für den leeren Katalog übernommen
-   (`proposals/minigames/`). `src/core/minigame/` mit Schnittstelle, `Stage`, Liste, Speicherbereich und `Session` (fester
-   Schritt, 40-s-Grenze, Abbruch, Ergebnis); Weitergabe der `Stage` in `src/visu`; Konsolenbefehle `minigame run`,
-   `demo` und `result`; Test, der Namen ohne Grafik auflistet; Unittests in `tools/fw` mit einem Test-Spiel.
-3. **Hindernislauf:** `src/minigames/obstacle_run/`, reine Logik mit Generator, Treffern und Ergebnis; Unittests:
-   gleiche Eingabe gibt gleiches Ergebnis, jede Taste wirkt, automatischer Spieler schafft viele Seeds,
-   Nichtstun und Dauerbremsen scheitern.
-4. **Schnelle Tasten:** in `src/hal/buttons` (Board und PC) Abfrage in festem Takt während der Runde, mit
-   sofortigem Druck, virtuellen Tasten und Verschlucken am Ende.
-5. **Kern und `gameplay`:** „Spielen“ in Prüfen/Wecken und Verbuchen mit Geschick teilen (`beginPlay`,
-   `finishPlay`, `cancelPlay`); Werte und Hashes des Simulators bleiben unverändert.
-6. **Verdrahtung:** neuer Screen `Minigame` in `src/core/ui/machine.*`, exklusiver Betrieb in `src/app.cpp`,
-   Ruhezeit und Abbruch, Nachrechnen danach; Rahmen im `Playroom` (Splash, Sterne).
-7. **Usecases:** neuer Usecase `minigame` für beide Stufen (Ergebnis wirkt, Abbruch zählt nicht, nachgerechnet);
-   `a_day` und `care` setzen `minigame result 100`.
-8. **Abnahme am Board:** Spielgefühl und Bildrate durch den Nutzer; `health`-Grenzen für
-   Bildzeit und Speicher prüfen.
+### Etappe C: Teil des Tierlebens
+
+7. **Verbuchen.** Im Kern Prüfen und Ausführen von „Spielen“ trennen (`Console::check`), in `gameplay` `beginPlay()` (prüfen, wecken,
+   Weg in den `Playroom`) und `finishPlay(skill)` (verbuchen, nachrechnen, speichern, freuen). Werte und Hashes des
+   Balancing-Simulators bleiben gleich.
+8. **Einbau.** M auf „Spielen“ startet Weg, Runde, Sterne, Freude, Heimweg. `minigame result <0-100>|real` legt für Game-Tests das
+   Ergebnis fest, dann läuft „Spielen“ wie heute ohne Runde.
+9. **Usecases.** `a_day` und `care` setzen `minigame result 100`. Neuer Usecase `minigame` für beide Stufen: gute Runde bringt mehr Spaß
+   als schlechte, Ablehnung startet keine Runde, danach wird nachgerechnet, Tasten und Ruhezeit gehen wieder.
+
+### Etappe D: Abnahme
+
+10. `minigame bench` entfernen, `health`-Grenzen am Board prüfen, voller Lauf `-Hil -All`, Spielgefühl durch den Nutzer, dann
+    `/feature-finish`.

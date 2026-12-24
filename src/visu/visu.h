@@ -14,6 +14,7 @@
 
 #include <cstdint>
 
+#include "src/core/minigame/stage.h"  // minigame::Stage, plain data
 #include "src/visu/image_id.h"
 #include "src/visu/symbol.h"  // enum class Symbol
 
@@ -80,37 +81,6 @@ struct StatusView {
 enum class Food : uint8_t { Meal, Cake };
 
 constexpr uint8_t kMaxPoo = 3;
-
-// ---- Minigame picture ----------------------------------------------------------------------
-// What a minigame shows (showMinigame()): the whole 280 x 240 screen, all coordinates in screen pixels. Plain data, no library
-// types, no heap. The drawing is a placeholder built from LUXEL shapes (minigame_view.cpp).
-
-enum class RunnerPose : uint8_t { Run, Jump, Duck };
-// Low: obstacle on the ground, High: obstacle at head height, Falling: comes from above, Shadow: on the ground, announces it.
-enum class MinigameObjectKind : uint8_t { Low, High, Falling, Shadow };
-
-struct MinigameObject {
-    MinigameObjectKind kind;
-    int16_t x, y, w, h;  // top left corner and size; may lie partly or wholly outside the screen
-};
-
-constexpr uint8_t kMaxMinigameObjects = 12;
-constexpr uint8_t kMaxMinigameHearts = 2;
-constexpr int kMinigameGroundY = 192;  // top edge of the ground: the feet of the runner while it runs
-
-struct MinigameView {
-    int16_t runnerX;        // centre of the runner
-    int16_t runnerFootY;    // feet (bottom edge of the figure), kMinigameGroundY on the ground
-    RunnerPose pose;
-    bool runnerVisible;     // false: not drawn (blinking after a hit)
-    uint8_t objectCount;    // used entries of objects
-    MinigameObject objects[kMaxMinigameObjects];
-    uint32_t groundScroll;  // pixels the ground has moved to the left so far (also drives the legs and the background)
-    uint8_t hearts;         // left
-    uint8_t maxHearts;      // at most kMaxMinigameHearts
-    uint8_t timeLeftPercent;
-    uint8_t detail;         // background: 0 plain, 1 moving ground marks and soft shadows, 2 also a drifting background
-};
 
 // ---- Frame ---------------------------------------------------------------------------------
 
@@ -238,10 +208,23 @@ bool setDifficulty(Difficulty difficulty);
 // until it is changed and is not shown on the other screens.
 bool showInfoBox(const char* utf8);
 
-// The minigame screen (the whole screen, no room): copies the description and shows it from the next tick() on. Call again for
-// every change. Neither the pet nor the effects of the room are advanced while it is shown. Back with showPetImage() or
-// showScreen(Screen::Room) like from the other screens. The debug text is not drawn on it. Always true.
-bool showMinigame(const MinigameView& view);
+// ---- Minigame screens ----------------------------------------------------------------------
+// showStage(), showSplash() and showStars() take the whole 280 x 240 screen (no room, no debug text). Neither the pet nor its walks
+// nor the effects of the room are advanced while one of them is shown. Back with showPetImage() or showScreen(Screen::Room) like from
+// the other screens. All three always return true.
+
+// The stage of a running minigame: backdrop, actors in drawing order, hearts and time bar (hidden without hearts and time). The
+// graphics catalog (luxel::ActorSet) gets the names of the stage; a name without a graphic shows as a box with the name. Without a
+// backdrop (Backdrop::None) a plain sky and a plain ground from groundY on are drawn. The data is taken over at once (the stage need
+// not live on) and drawn from the next tick() on. Call again for every change; every tick() advances the animations of the actors.
+bool showStage(const minigame::Stage& stage);
+// The title picture of a game; name is a static text (not copied).
+bool showSplash(const char* name);
+// The result of a round: 0..3 stars, popping in one after the other. The animation starts when the result is first shown; calling
+// again with the same number does not restart it.
+bool showStars(uint8_t stars);
+// Draws the hit boxes of the actors over the stage (to check that pictures and boxes fit). Stays until it is changed; off at the start.
+void setStageBoxes(bool on);
 
 // Totals since the start: rectangles sent and pixels sent by tick() (for measurements, both may wrap).
 void drawTotals(uint32_t& rects, uint32_t& pixels);

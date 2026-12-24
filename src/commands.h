@@ -23,9 +23,19 @@
 //   alive on|off  writes the line "alive #n ..." once a second or not, until the restart (after the boot: APP_ALIVE_LOG, h/app_config.h).
 //                 Reply "> ok alive on" / "> ok alive off"; else "> err alive: Aufruf alive on | off". The line "health: ..." once a
 //                 minute is not affected (src/app.cpp)
-//   minigame bench [s]  frame rate measurement of the minigame picture (src/minigame_bench), s seconds per detail level (1-20, default 6).
+//   minigame run [game] [seed=<n>]    a round of a minigame (src/minigame_run): without a game one of the registry, without seed a random
+//                 one. minigame demo [game] [seed=<n>]: the same, the game plays itself. Reply "> ok minigame run game=<id> seed=<n>" at
+//                 once, then the lines "minigame: ..."; "> err minigame: ..." for an unknown game, without a display, with the display off,
+//                 while a round or a measurement runs. Works without a pet; nothing is booked.
+//   minigame stop       ends the round ("> err minigame: kein Minispiel laeuft" without one)
+//   minigame boxes on|off  draws the hit boxes of the actors over the stage, until changed
+//   minigame bench [s]  frame rate measurement of the minigame stage (src/minigame_bench), s seconds per load (1-20, default 6).
 //                 Reply "> ok minigame bench s=6" at once, then the lines "minigame bench: ..."; "> err minigame: ..." without a display, with
-//                 the display off or while a measurement runs
+//                 the display off or while a measurement or a round runs
+//
+// While a round runs, the loop belongs to it: the line is read by pollSerial() and only ">...", the button commands "B_L", "B_M", "B_R",
+// "B_LR", "minigame stop" and "minigame boxes on|off" are executed; every other line is answered with "> err <command>: Minispiel laeuft"
+// (the command word only if it is one of the known ones, else "command") and is not executed, neither by the game console.
 //   reboot        esp_restart() (software reset), for the proof of concept: does the system time survive? Saves the game first
 //                 ("game: save reboot"), so the time since the last save point is not counted as off time
 //   panic         deliberate abort() (panic reset), same purpose
@@ -54,6 +64,9 @@ tama::console::Host& host();
 
 // Starts the timer "serial" (it does not wake the device from light sleep).
 void init(sched::Scheduler& scheduler);
+
+// Reads and executes the lines that have arrived (what the timer "serial" does), for the loop of a minigame round, which runs no timers.
+void pollSerial();
 
 // The device was just woken by the serial port: for 200 ms an unknown line (the cut rest of the line that woke the
 // chip) gets an extra debug line saying so; a half line in the reader is dropped.

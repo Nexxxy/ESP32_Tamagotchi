@@ -18,6 +18,11 @@
 // Light sleep (src/hal/power): the three pins wake the device while it sleeps (GPIO wakeup, LOW level); the timer
 // "buttons" does not wake the device (its polls pile up and run once after the wake). swallowPress() keeps the waking press from counting as a button,
 // also when it is released.
+//
+// Fast mode (minigames): between beginFast() and endFast() the raw pins are sampled every input::kFastPollMs (ESP32: a periodic
+// esp_timer of its own, so a slow frame does not delay the sampling; the simulator samples in takeFast()) and a press counts at
+// once, not on release (src/core/input/fast_buttons.h). poll() is not called meanwhile; takeFast() takes the state. The virtual
+// buttons of the console arrive there, too. A button that is still down (or virtually held) at endFast() counts for nothing afterwards.
 #pragma once
 
 #include <cstdint>
@@ -55,6 +60,22 @@ void swallowPress();
 // counts as its press. Call from the scheduler task only (the same one that calls poll()).
 void injectPress(uint8_t buttonMask);
 void injectHold(uint8_t buttonMask, uint32_t ms);
+
+// Fast mode (see above). Call from the loop task only.
+struct FastState {
+    uint8_t held;     // buttons down now (mask(Button))
+    uint8_t pressed;  // buttons that went down since the last takeFast()
+};
+// Starts the sampling; a button that is down now is held, without a press. Does nothing if it runs already.
+void beginFast();
+// Ends the sampling and hands back to poll(): pending virtual buttons are dropped, a button that is still down is swallowed (no press,
+// no part of a hold) until it is let go. Does nothing without beginFast().
+void endFast();
+// The state of the fast mode now; all zero without beginFast().
+FastState takeFast();
+// Buttons that are still down since endFast() and therefore count for nothing (mask(Button)), as of the last poll(). The player is at
+// the device nevertheless: for the idle time they are activity.
+uint8_t swallowed();
 
 // Name ("L", "M", "R") and GPIO number of a button, for log lines.
 const char* name(Button b);

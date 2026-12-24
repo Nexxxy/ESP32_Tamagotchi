@@ -5,15 +5,27 @@
 #
 #   bz build //tools/fw:test
 #   bz run //tools/fw:test                         tests (exit 0 = all green)
+#   bz run //tools/fw:catalog                      names of the minigame screens without a LUXEL graphic (informs only, exit 0)
 
 load("//src/core:core.bzl", "CORE_COPTS")
 load("//tools/toolchain:host_binary.bzl", "host_cc_binary")
+
+host_cc_binary(
+    name = "catalog",
+    srcs = ["catalog.cpp"],
+    copts = CORE_COPTS,
+    deps = [
+        "//libs/LUXEL",
+        "//src/core/minigame:stage",
+    ],
+)
 
 # Tests: panel geometry (test_panel.cpp, rounded corners), scheduler (test_sched.cpp, fake
 # clock), button debouncer, hold detector and virtual buttons (test_input.cpp), WorldTime lib core
 # (test_worldtime.cpp, fake sources), command line reader (test_cmdline.cpp), picture ID and pet
 # model (test_pet.cpp), mapping of the game core to the picture state (test_lookof.cpp), game clock
-# (test_gametime.cpp), UI ring menu and the table-driven screen machine (test_ui.cpp) and the minute summary (test_health.cpp).
+# (test_gametime.cpp), UI ring menu and the table-driven screen machine (test_ui.cpp), the minute summary (test_health.cpp), the
+# minigame session and list of games (test_minigame.cpp) and the obstacle run (test_obstacle_run.cpp).
 host_cc_binary(
     name = "test",
     srcs = [
@@ -23,6 +35,8 @@ host_cc_binary(
         "test_health.cpp",
         "test_input.cpp",
         "test_lookof.cpp",
+        "test_minigame.cpp",
+        "test_obstacle_run.cpp",
         "test_panel.cpp",
         "test_pet.cpp",
         "test_sched.cpp",
@@ -40,12 +54,15 @@ host_cc_binary(
         "//src/core/gametime",
         "//src/core/health",
         "//src/core/input",
+        "//src/core/minigame:registry",
+        "//src/core/minigame:session",
         "//src/core/pet",
         "//src/core/pet:from_game",
         "//src/core/rng",
         "//src/core/sched",
         "//src/core/ui",
         "//src/hal:panel",
+        "//src/minigames/obstacle_run",
         "//src/visu:image_id",
         "//src/visu:symbol",
     ],

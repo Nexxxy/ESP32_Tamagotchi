@@ -71,6 +71,18 @@ public:
     // True while a virtual hold has polls left.
     bool holding() const { return holdPolls_ > 0; }
 
+    // Hands a running hold over to a caller that counts time instead of polls (fast_buttons.h): its mask and the time left in ms; the
+    // hold ends here. false: none is running.
+    bool takeHold(uint8_t& mask, uint32_t& ms) {
+        if (holdPolls_ == 0) return false;
+        mask = holdMask_;
+        const uint64_t left = static_cast<uint64_t>(holdPolls_) * pollMs_;
+        ms = left > 0xFFFFFFFFu ? 0xFFFFFFFFu : static_cast<uint32_t>(left);
+        holdMask_ = 0;
+        holdPolls_ = 0;
+        return true;
+    }
+
 private:
     uint32_t pollMs_;
     uint8_t presses_ = 0;

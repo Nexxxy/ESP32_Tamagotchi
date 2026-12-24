@@ -1,0 +1,40 @@
+usecase Minispiel Hindernislauf: eine Runde hat das Gerät für sich
+covers konzept_spiel_minispiele#Regeln für alle Minispiele
+covers konzept_spiel_minispiele#Hindernislauf
+
+# Started from the console, without a pet at first (the egg selection): nothing is booked. About 75 s of real time on the board.
+
+step Ohne Sprung verliert die Figur beide Herzen; fremde Befehle werden abgelehnt
+cmd minigame run seed=7
+expect log ^minigame: start game=obstacle_run seed=7 mode=run
+expect log ^minigame: play within 5s
+cmd_err save now
+cmd_err minigame run
+# M is held over the end of the round: it must not count afterwards, neither as a press nor as a hold
+hold M 11s
+expect log ^minigame: result game=obstacle_run seed=7 .* where hits == 2
+expect log ^minigame: end reason=done
+expect nolog ^ui: for 1s
+
+step Danach gehen die Tasten wieder
+press M
+expect log ^ui: M -> ROOM pet=CAT_EGG
+
+step Das Spiel spielt sich selbst: 40 Sekunden, drei Sterne, danach wieder das Zimmer
+cmd time speed 0
+cmd minigame demo obstacle_run seed=7
+expect log ^minigame: play within 5s
+expect log ^minigame: result game=obstacle_run seed=7 score=100 survived_ms=40000 hits=0 stars=3 within 45s
+expect log ^minigame: end reason=done within 8s
+
+step Abbrechen
+cmd minigame run
+expect log ^minigame: start game=obstacle_run seed=\d+ mode=run
+cmd minigame boxes on
+cmd >L
+cmd minigame boxes off
+cmd minigame stop
+expect log ^minigame: end reason=stop
+cmd_err minigame stop
+press L
+expect log ^ui: L -> STATUS

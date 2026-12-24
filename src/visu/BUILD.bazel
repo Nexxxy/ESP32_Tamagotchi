@@ -30,11 +30,7 @@ cc_library(
 
 cc_library(
     name = "visu",
-    srcs = [
-        "minigame_view.cpp",
-        "minigame_view.h",
-        "visu.cpp",
-    ],
+    srcs = ["visu.cpp"],
     hdrs = ["visu.h"],
     copts = CORE_COPTS,
     visibility = ["//visibility:public"],
@@ -42,6 +38,7 @@ cc_library(
         ":image_id",
         ":symbol",
         "//libs/LUXEL",
+        "//src/core/minigame:stage",
         "//src/hal:panel",
     ],
 )

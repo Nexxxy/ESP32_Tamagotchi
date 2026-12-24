@@ -17,6 +17,7 @@
 #include "src/hal/power.h"
 #include "src/hal/system.h"
 #include "src/minigame_bench.h"
+#include "src/minigame_run.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
 #include "src/visu/image_id.h"
@@ -87,6 +88,14 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //   "serial"   the command line (src/commands); "rtcpoll"/"timesync": src/timekeeping
 // After every handle() with an effect: the state goes to visu and exactly one "ui:" log line is
 // written (an event without effect is a debug line).
+//
+// Exclusive mode: a round of a minigame ("minigame run|demo", src/minigame_run) and the frame rate measurement ("minigame bench",
+// src/minigame_bench) own the loop: run() calls only their step, no timer runs (no frames, no game minutes, no idle time: the display
+// stays on), the health window is paused. A round also reads the serial line itself (commands::pollSerial(), which refuses all but the
+// commands of the round) and the buttons through the fast mode of src/hal/buttons. At the start a walk of the pet counts as over, a
+// hatching or evolution as shown (their timers must not fire late). At the end the screen of before comes back, the idle time starts
+// anew, the holds count from zero, and the due timers run once (the "gameminute" timer catches the game up by all minutes of the
+// round, the result picture of an action ends if its time is over). Nothing of a round is booked in the game.
 //
 // Log lines of the app:
 //   game: started, screen=EGG_CAT idle=20 s speed=1 start=10:00 seed=1    at the start (start=local, seed=hw: see app_config.h)
@@ -210,6 +219,7 @@ sched::Handle g_wakeCheckTimer = sched::kInvalidHandle;  // diagnostics: pin lev
 uint64_t g_wakeAtUs = 0;       // esp_time of the wake of the display
 bool g_backlightPending = false;  // the display woke with the backlight off; the first frame after the wake turns it on
 constexpr uint32_t kWakeCheckMs = 1000;
+bool g_roundEntered = false;      // the round of a minigame has taken over the loop (see roundPass())
 
 struct Visu {
     bool on = false;                         // visu is bound to the display
@@ -1022,7 +1032,7 @@ void sleepStep() {
 
 void buttonsTick(void*) {
     const uint8_t pressed = buttons::poll();
-    if (pressed != 0 || buttons::held() != 0) resetIdle();
+    if (pressed != 0 || buttons::held() != 0 || buttons::swallowed() != 0) resetIdle();
     if (pressed != 0) {
         constexpr ui::Event kEvents[buttons::kCount] = {ui::Event::L, ui::Event::M, ui::Event::R};
         for (int i = 0; i < buttons::kCount; ++i) {
@@ -1152,18 +1162,46 @@ void bootDisplay() {
     Log::info << "display: heap free=" << ul(platform::freeHeap()) << " free_dma=" << ul(platform::freeDmaMemory()) << Log::endd;
 }
 
-// One pass while the frame rate measurement runs: no timers. The health window is paused, so neither the frame times of the
-// measurement nor the gap count. At the end the screen of before comes back; due timers then run once (the game clock catches up).
-void benchPass() {
+// ---- the exclusive mode (see the top of this file) ----
+
+// The loop is back: the screen of before, the idle time anew.
+void leaveExclusive() {
+    g_health.resume(timeNowUs());
+    g_visu.lastFrameUs = timeNowUs();  // no jump of the animations by the time away
+    g_holdDifficulty.reset();          // the time away is no time of a hold
+    g_holdResetArm.reset();
+    g_holdResetConfirm.reset();
+    resetIdle();
+    showState();
+    settleArrival();
+}
+
+// One pass in the exclusive mode: no timers. The health window is paused, so neither the frame times of the mode nor the gap count.
+// step() returns false when the mode is over; returns that.
+bool exclusivePass(bool (*step)()) {
     g_health.pause(timeNowUs());  // no effect while paused
-    if (!minigame_bench::step()) {
-        g_health.resume(timeNowUs());
-        g_visu.lastFrameUs = timeNowUs();  // no jump of the animations by the time of the measurement
-        resetIdle();
-        showState();
-        settleArrival();
+    const bool running = step();
+    if (!running) leaveExclusive();
+    power::idle(1);  // lets the idle task run (in the simulator this also moves the time on and serves the window)
+    return running;
+}
+
+// Before the first step of a round: nothing may wait for frames of the room, as when the display goes off (see enterSleep()).
+void enterRound() {
+    if (g_visu.on) visu::finishWalk();
+    g_doorWalk = false;
+    gameplay::petArrived();
+    if (gameplay::waitingForImage()) gameplay::imageDone();
+    flushPoo();
+}
+
+void roundPass() {
+    if (!g_roundEntered) {
+        g_roundEntered = true;
+        enterRound();
     }
-    power::idle(1);  // lets the idle task run (in the simulator this also moves the time on)
+    commands::pollSerial();
+    if (!exclusivePass(&minigame_run::step)) g_roundEntered = false;
 }
 
 }  // namespace
@@ -1193,8 +1231,18 @@ BenchStart startMinigameBench(uint32_t secondsPerStage) {
     if (!g_visu.on) return BenchStart::NoDisplay;
     if (g_ui.screen() == ui::Screen::DisplayOff) return BenchStart::DisplayOff;
     if (minigame_bench::active()) return BenchStart::Busy;
+    if (minigame_run::active()) return BenchStart::RoundRunning;
     minigame_bench::request(secondsPerStage);
     return BenchStart::Ok;
+}
+
+RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo) {
+    if (!g_visu.on) return RoundStart::NoDisplay;
+    if (g_ui.screen() == ui::Screen::DisplayOff) return RoundStart::DisplayOff;
+    if (minigame_run::active()) return RoundStart::RoundRunning;
+    if (minigame_bench::active()) return RoundStart::BenchRunning;
+    minigame_run::request(entry, seed, demo);
+    return RoundStart::Ok;
 }
 
 void setDebugRoom(pet::Room room) {
@@ -1264,8 +1312,12 @@ void boot() {
 }
 
 void run() {
+    if (minigame_run::active()) {
+        roundPass();
+        return;
+    }
     if (minigame_bench::active()) {
-        benchPass();
+        exclusivePass(&minigame_bench::step);
         return;
     }
     g_sched.run();

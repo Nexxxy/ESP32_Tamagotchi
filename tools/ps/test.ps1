@@ -14,8 +14,8 @@
       test.ps1 -Hil -All            the final run: everything on the PC (tool checks included), then all usecases on the board
 
     The PC run:
-      1  builds //tools/pcsim:tamasim, //tools/fw:test and //tools/sim:test (".\bz.ps1 build ...")
-      2  runs the unit tests (tools/fw:test, tools/sim:test)
+      1  builds //tools/pcsim:tamasim, //tools/fw:test, //tools/fw:catalog and //tools/sim:test (".\bz.ps1 build ...")
+      2  runs the unit tests (tools/fw:test, tools/sim:test) and shows the graphics order list (tools/fw:catalog, informs only)
       3  only with -Tools or -All, the checks of the test tool: the format check of the usecase reader (tests/format): the canonical form
          of "tamasim --check" (*.expected), the parse errors (*.error: exit code 2 and the messages), small runs that show that checks can
          fail (*.result: "exit <n>" and "contains <text>" lines on stderr and the report; "\t" stands for a tab), the same result of the
@@ -348,7 +348,7 @@ $toolChecks = $Tools -or $All
 
 $total = [System.Diagnostics.Stopwatch]::StartNew()
 $targets = @('//tools/pcsim:tamasim')
-if ($fullRun) { $targets += @('//tools/fw:test', '//tools/sim:test') }
+if ($fullRun) { $targets += @('//tools/fw:test', '//tools/fw:catalog', '//tools/sim:test') }
 & (Join-Path $repoRoot 'bz.ps1') build @targets
 if ($LASTEXITCODE -ne 0) {
     Write-Host '[test] FEHLER: der Build ist fehlgeschlagen' -ForegroundColor Red
@@ -369,6 +369,15 @@ if ($fullRun) {
         $job = New-TestJob "unit/$unit" (New-RunDir "unit/$unit") (Join-Path $repoRoot "bazel-bin\tools\$unit\test.exe") @() $onUnitDone
         Invoke-TestProcesses @($job)
     }
+    # the order list of the graphics: the names without a graphic are shown, they are no failure
+    $onCatalogDone = {
+        param($job)
+        $seconds = $job.Clock.Elapsed.TotalSeconds
+        $status = if (-not $job.TimedOut -and $job.Process.ExitCode -eq 0) { 'OK' } else { 'FEHLER' }
+        Write-TestResult $status $job.Name $seconds @(Read-TextLines (Join-Path $job.Dir 'log.txt'))
+    }
+    $catalog = Join-Path $repoRoot 'bazel-bin\tools\fw\catalog.exe'
+    Invoke-TestProcesses @(New-TestJob 'info/catalog' (New-RunDir 'info/catalog') $catalog @() $onCatalogDone)
 }
 
 if ($toolChecks) {

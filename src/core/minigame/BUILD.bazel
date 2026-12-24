@@ -1,0 +1,47 @@
+# Minigames (namespace minigame): the platform neutral part of the core. stage is the plain data a minigame hands to the
+# visualization (no LUXEL, no visu dependency). Builds under //... for the ESP32 (default) and, through host_cc_binary, for the PC.
+#
+#   :stage     what is to be seen (Stage, Actor)
+#   :minigame  the interface of a game (minigame.h)
+#   :session   one round: fixed memory, phases, fixed step; gets a game as an Entry, does not know the games
+#   :registry  the list of the games; depends on them (src/minigames/...), they depend only on :minigame
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "stage",
+    srcs = ["stage.cpp"],
+    hdrs = ["stage.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "minigame",
+    hdrs = ["minigame.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [":stage"],
+)
+
+cc_library(
+    name = "session",
+    srcs = ["session.cpp"],
+    hdrs = ["session.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [":minigame"],
+)
+
+cc_library(
+    name = "registry",
+    srcs = ["registry.cpp"],
+    hdrs = ["registry.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":minigame",
+        "//src/minigames/obstacle_run",
+    ],
+)

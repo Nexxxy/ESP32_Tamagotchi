@@ -8,6 +8,10 @@ namespace display {
 class Display;
 }
 
+namespace minigame {
+struct Entry;
+}
+
 namespace app {
 
 // Once from setup(): serial port, logger (boot marker), memory report, display (cleared to
@@ -55,9 +59,15 @@ void setAliveLog(bool on);
 void writeHealth();
 
 // Command "minigame bench": requests the frame rate measurement (src/minigame_bench). From the next pass of run() on it has the loop
-// to itself (no timers) until it is over; then the screen of before comes back.
-enum class BenchStart : uint8_t { Ok, NoDisplay, DisplayOff, Busy };
+// to itself (no timers) until it is over; then the screen of before comes back. Busy: the measurement runs; RoundRunning: a round of a
+// minigame runs.
+enum class BenchStart : uint8_t { Ok, NoDisplay, DisplayOff, Busy, RoundRunning };
 BenchStart startMinigameBench(uint32_t secondsPerStage);
+
+// Command "minigame run|demo": requests a round (src/minigame_run) of the game, which has the loop to itself like the measurement. The
+// entry must stay valid (an entry of the registry). RoundRunning: a round runs already; BenchRunning: the measurement runs.
+enum class RoundStart : uint8_t { Ok, NoDisplay, DisplayOff, RoundRunning, BenchRunning };
+RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo);
 
 // Debug (command "room"): shows the pet in this room instead of current_room of the game until clearDebugRoom() (a result of the game
 // waits for no walk then: its time starts at once). Shows the state again at once.
