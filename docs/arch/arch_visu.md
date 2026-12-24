@@ -127,8 +127,9 @@ Anzeige ([[spec_visu]]).
 - **Schlüpfen:** `showPetImage(<ART>_EGG_HATCH)` zeigt im Zimmer die LUXEL-Animation
   `PetState::Hatching` der Stufe Ei (drei Phasen); sie läuft einmal von vorn, wenn das Bild
   dorthin wechselt.
-- **Ansichten und Namensliste:** Es gibt fünf Ansichten (`View`): Ei-Auswahl, Ring (Menüs),
-  Status-Ansicht, Reset-Screen und Zimmer; `tick` baut die der gewählten Ansicht neu auf. Die flache Bild-ID
+- **Ansichten und Namensliste:** Es gibt acht Ansichten (`View`): Ei-Auswahl, Ring (Menüs),
+  Status-Ansicht, Reset-Screen, Zimmer und drei für Minispiele (Bühne, Titelbild, Sterne;
+  [[#Minispiel-Ansichten]]); `tick` baut die der gewählten Ansicht neu auf. Die flache Bild-ID
   (`src/visu/image_id.h`) ist die führende Liste aller Code-Namen des Spiels; für alles, was
   kein Tierbild ist (Icons, Menü-Einträge), hält `visu.cpp` eine Tabelle
   `kOtherImages`: Code-Name → LUXEL-Bild (und der deutsche Name eines Menü-Eintrags), eine Zeile
@@ -197,6 +198,18 @@ Der Weg von Zimmer zu Zimmer ist eine kleine Ablaufsteuerung in `visu.cpp` (`Tri
 
 **Weg durch die Tür (Tagesbetreuung):** `setDoorNote` merkt sich, ob das Tier weg ist; `tick` startet im Wohnzimmer den Weg, sobald das Bild davon abweicht (aus einem anderen Zimmer geht das Tier zuerst heim). Hinaus läuft das Tier nach rechts, steigt dabei vom Boden auf die Höhe der Türschwelle, wird ab der halben Tiefe kleiner, falls es höher als die Öffnung ist, und wird am Türrahmen abgeschnitten (`Scene::pet`, `clipRight`); herein läuft es umgekehrt und bremst. Während des Wegs steht die Tür offen, danach hängt der Zettel bzw. ist sie zu.
 
+## Minispiel-Ansichten
+
+`showStage`, `showSplash` und `showStars` ([[spec_visu#Minispiel-Bildschirme]]) schalten in eigene
+Ansichten, in denen nur die Uhr und die Akteure weiterlaufen, weder Tier noch Zimmer. Die Bühne
+(`minigame::Stage`) wird ohne Zwischenkopie an ein statisches `luxel::ActorSet` gereicht: je Akteur
+`set(id, Ding, Aktion, …)` mit den Namen aus `minigame::nameOf`, dazu Kulisse, Scroll und Bodenlinie;
+`ActorSet` hält die Animationsuhr je `id`. Beim Wechsel in die Bühnen-Ansicht wird das `ActorSet`
+geleert (neue Runde) und die Trefferbox-Anzeige wieder gesetzt. `buildStage` legt darüber die Anzeige
+aus Herzen und Zeitbalken; ohne Kulisse zeichnet es Himmel und Boden selbst. Zwei `static_assert`s
+binden die Grenze der Akteure (`Stage::kMaxActors` höchstens `ActorSet::kMax`) und die Bits für
+„unverwundbar“ an LUXEL. Titelbild und Sterne kommen von `luxel::buildSplash` und `buildResult`.
+
 ## Takt
 
 LUXEL kann sagen, wann es wieder etwas zu zeichnen gibt (`nextChangeMs`); `visu::nextTickMs()` gibt das
@@ -214,7 +227,9 @@ Hat sich seit dem letzten Bild nichts geändert, sendet `tick` nichts und liefer
 `false`. Der Timer zählt die gesendeten Bilder und die längste Dauer eines Takts
 für die Sekundenzeile ([[arch_firmware_log]]). Solange das Display aus ist, hält
 der Timer an; beim Wecken erzwingt `invalidate()` das ganze Bild
-([[arch_spielablauf#Ruhezustand und Light Sleep]]).
+([[arch_spielablauf#Ruhezustand und Light Sleep]]). Während einer Runde eines Minispiels läuft
+der App-Timer nicht: Die Runde ruft `tick` selbst, für die Bühne nur, wenn sich im Spiel etwas
+bewegt hat ([[arch_minigame#Eine Runde]]).
 
 ## Speicher
 
@@ -233,7 +248,7 @@ und keine Ausnahmen. Die Bauziele:
 | Ziel | Inhalt |
 |---|---|
 | `//libs/LUXEL` | `cc_library` mit allen `*.cpp` und Headern der Bibliothek, `-std=gnu++17`; baut für den ESP32 und als Abhängigkeit eines `host_cc_binary` für den PC ([[arch_build_libs#LUXEL]]) |
-| `//src/visu` | `cc_library` mit `CORE_COPTS`, hängt an `//src/visu:image_id`, `//libs/LUXEL` und `//src/hal:panel` |
+| `//src/visu` | `cc_library` mit `CORE_COPTS`, hängt an `//src/visu:image_id`, `//src/core/minigame:stage`, `//libs/LUXEL` und `//src/hal:panel` |
 | `//src/visu:image_id` | `cc_library` für die flache Bild-ID (`image_id.h`, `.cpp`), **ohne** LUXEL-Abhängigkeit: der Spielkern (`//src/core/pet`) und die PC-Tests nutzen sie ([[spec_state_machine#Bild-ID und Übersetzer]]) |
 | `//src/hal:panel` | nur Header (`panel.h`), plattformneutral |
 

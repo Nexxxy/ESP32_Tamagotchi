@@ -117,6 +117,17 @@ längsten Bildtakt, Zahl der Bilder und kleinsten freien Speicher stehen als `ex
 in `tests/usecases/uc_health.txt` (Dauerlauf, nur HIL) und `uc_board.txt` (kurzer Lauf). Der
 Simulator hat keine Heap-Zahl (`min_heap=0`).
 
+## Spielkern und Minispiele getrennt
+
+- **Abläufe des Spiels** (Menü, Zimmer, Werte) hängen nicht am Minispiel: Ein Usecase, der
+  nebenbei spielt, setzt zuerst `cmd minigame result 100`; dann verbucht Spielen sofort und ohne
+  Runde (`a_day`, `care`, `rooms`).
+- **Das Minispiel** prüfen die Fachtests von Sitzung und Spiel (fester Schritt, Seeds,
+  Demo-Spieler, [[spec_minigame]]) und die Usecases `minigame` (Weg über das Menü samt
+  Verbuchung) und `minigame_run` (Runde per Konsole, ohne Wertung).
+- **Fehlende Grafiken** listet der volle PC-Lauf mit (`bz run //tools/fw:catalog`); die Liste
+  informiert nur und ist kein Fehler.
+
 ## Exit-Codes
 
 | Programm | Code | Bedeutung |
@@ -138,6 +149,7 @@ Jeder Lauf leert und füllt seinen Ordner unter `_build/tests/`:
 | `<name>/` (ohne `uc_`) | SIL: `log.txt` (serielles Log), `err.txt`, `report.txt` (Ergebnis, Schritte, `state`-Punkte), Spielstand, Screenshots |
 | `<name>/hil/` | HIL: `log.txt` (Zeilen mit ID, Quelle, Level), `report.txt` |
 | `unit/`, `format/`, `parity/` | Unittests und Prüfungen des Testwerkzeugs |
+| `info/catalog/` | Liste der Namen der Minispiel-Bühne ohne LUXEL-Grafik (nur Information) |
 
 ## Katalog
 
@@ -170,3 +182,5 @@ laufen dort im Abschlusslauf (`-Hil -All`) oder einzeln (`-Hil -Usecase`).
 | `display_off_keys` | die weckende Taste zählt als Blick | ja | – | – |
 | `core_console` | Kern-Konsole bitgleich auf Simulator und Board, Firmware-Befehle | ja | ja | – |
 | `health` | Dauerlauf: Bildtakt und Speicher gegen Grenzen | – | ja | – |
+| `minigame` | Spielen über das Menü: Ablehnung, echte Runde mit Nachrechnen, festes Ergebnis, Abbruch | ja | ja | – |
+| `minigame_run` | Runde des Hindernislaufs per Konsole: Verlieren, fremde Befehle, gehaltene Taste am Ende, Demo, Abbruch | ja | ja | – |

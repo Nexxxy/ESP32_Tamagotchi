@@ -72,6 +72,10 @@ noch stdio.
   Kuchen, Baden, Spielen und Medizin sowie eine ausgeführte Reinigung (`Pet::clean`, bei
   `CleanAll` nur die erste), nicht aber die Ablehnung der Reinigung). `cmdAct` baut daraus die Antworttexte des Protokolls; die
   Firmware ruft dieselbe Funktion für ihre Tasten auf ([[arch_spielablauf#Aktionen mit den Tasten]]).
+  Für Spielen mit Minispiel gibt es daneben `check(Action, Index)`, dieselben Prüfungen ohne Ausführung
+  (nichts ändert sich, niemand wird geweckt), und `bookPlay(Geschick)`, das nur noch prüft, ob es ein
+  lebendes, geschlüpftes Tier gibt, dann wie `act(Play)` wirkt und die Werte sofort begrenzt
+  ([[arch_minigame#Spielen über das Menü]]).
   Neben den Menü-Aktionen kennt `act` `licht_an` und `licht_aus` (jederzeit, je nach
   Lampenzustand), auch im Ei; `abholen` prüft die Mindestdauer
   der Betreuung und antwortet davor mit einem Fehler. Auf Leicht lehnt `abgabe` ab (`NoDaycare`). Die Buchstaben von `kann`

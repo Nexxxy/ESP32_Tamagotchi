@@ -52,13 +52,20 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      oder Kuchen), Sauber machen, Baden, Medizin schickt das Tier in ihr Zimmer: Es geht aus dem Bild, das Zimmer
      wechselt (`Playroom`, `Kitchen`, `Utility`, `Bathroom`, `Sickroom`), das Tier kommt herein. Ab
      der Ankunft zeigt das Zimmer etwa 5 s das Ergebnis (Fressen, Baden, Medizin und Spielen mit ihrem
-     Bild, Sauber machen mit dem normalen Zustand); danach läuft das Tier nach `Home`
+     Bild, Sauber machen mit dem normalen Zustand; bei Spielen läuft vorher die Runde, nächster Punkt); danach läuft das Tier nach `Home`
      zurück. Eine Ablehnung schickt das Tier ebenso in das Zimmer der Aktion und zeigt dort ab der Ankunft
      etwa 2 s das Kopfschütteln mit dem Symbol des Grundes; danach läuft es nach `Home`. Im Ei sowie bei
      Licht und Betreuung bleibt die Ablehnung in `Home`. Während des Ergebnisses, auch auf dem Hinweg, tun die Tasten nichts; auf dem Heimweg
      wirken sie. Beim Sauber machen liegen die Häufchen noch, wenn das Tier hinausgeht, und sind
      weg, wenn es zurückkommt ([[arch_spielablauf#Aktionen mit den Tasten]]). Ohne Aktion schickt
      der Debug-Befehl `room <name>` das Tier in ein Zimmer ([[#Zimmer und Display per Befehl prüfen]]).
+   - Spielen: Ist das Tier im Playroom angekommen, beginnt die Runde eines Minispiels
+     ([[arch_minigame]]): 3 s Titelbild, dann der Hindernislauf. L springt, R halten duckt, M halten bremst
+     ([[spec_minigame#Hindernislauf]]). Danach 3 s Sterne, dann die Freude des Tieres und der Heimweg. Während
+     der Runde bleibt das Display an und die Ruhezeit läuft nicht. Im Log stehen `game: play begin …`,
+     `minigame: start …`, `minigame: result …`, `minigame: end reason=done …`, `game: play skill=…` und
+     `game: act=play done … -> PET_HAPPY`. Ein Abbruch (`minigame stop`, oder das Display geht auf dem Hinweg
+     aus) wird nicht verbucht.
    - Betreuung: Nach „Ja“ geht das Tier durch die Tür hinaus, das Zimmer ist leer, an der Tür hängt ein
      Zettel, drei Punkte zeigen den Sperrcode. Dort zählen alle drei Tasten nur für den Code **L, R, M**;
      während das Tier durch die Tür geht, tun sie nichts. Der erste falsche Druck und der richtige Code vor
@@ -85,7 +92,7 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      `game: …` ins Log; bleibt sie aus, stimmt die Zuordnung der Pins nicht
      ([[arch_hardware#Pinbelegung]]). Die Status-Icons sind LUXEL-Platzhalter.
 5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
-   `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|health:|alive" --last 50`. Erwartet:
+   `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|health:|alive|minigame:" --last 50`. Erwartet:
    beim Start `game: started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>` samt den
    Zeilen `game: level=…` und `game: load …` zum Spielstand ([[arch_firmware_log]]),
    nach jedem Druck bzw. Ereignis des Kerns eine `ui: …`- bzw. `game: …`-Zeile und je Minute
@@ -117,6 +124,13 @@ Der Nutzer sendet sie über ein Terminal oder `dbgmon send` ([[arch_firmware_kon
 - Schläft das Gerät, weckt eine Zeile über die serielle Schnittstelle: `.\tools\ps\dbgmon.ps1
   send "wake"`. Die ersten Zeichen gehen beim Wecken verloren; `wake` tut selbst nichts, danach
   kommen die echten Befehle ([[arch_spielablauf#Ruhezustand und Light Sleep]]).
+
+## Minispiel per Befehl prüfen
+
+Ohne Tier und ohne Wertung ([[arch_firmware_konsole]]): `minigame run obstacle_run seed=7` startet eine
+Runde, `minigame demo` lässt das Spiel selbst spielen, `minigame boxes on` zeigt die Trefferboxen,
+`minigame stop` bricht ab. `minigame result 100` lässt den Menü-Eintrag Spielen ohne Runde sofort mit
+diesem Ergebnis buchen (`real` stellt die Runde wieder ein).
 
 ## Zimmer und Display per Befehl prüfen
 

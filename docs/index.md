@@ -38,6 +38,8 @@ als eine handgepflegte Liste es je könnte.
   [[arch_firmware]], [[arch_spielablauf]], [[arch_display]], Scheduler [[spec_sched]]; Visualisierung
   (LUXEL und `visu`) [[arch_visu]], [[spec_visu]]; Spielablauf am Gerät prüfen
   [[howto_build_flash_spielablauf]], Fachtests [[howto_build_flash]]
+- Minispiele (Vertrag, Hindernislauf, ein neues Spiel hinzufügen)? → [[spec_minigame]],
+  Runde am Gerät [[arch_minigame]], Spielregeln [[konzept_spiel_minispiele]]
 - Firmware ohne Board am PC ausprobieren (Simulator mit Fenster und Skripten)? →
   [[howto_pcsim]], Aufbau und Grenzen [[arch_pcsim]]
 - Tests laufen lassen, Usecase schreiben? → [[howto_test]], Stufen, Format und Katalog [[spec_test]]

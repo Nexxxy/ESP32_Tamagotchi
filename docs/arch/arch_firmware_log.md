@@ -23,8 +23,20 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `time: …` | beim Start (mit `reset=` und `boot_id=`), bei den Abgleichen samt Termin des nächsten, bei Ereignissen der Zeit-Lib und für den Befehl `time world` ([[arch_worldtime#Verdrahtung im Projekt]]) |
 | `WLAN: …` | nur während einer Verbindung oder Abfrage ([[arch_wlan]]) |
 | `command: …` | Befehle der Firmware (Tasten, `reboot`, `panic`, `wake`; [[arch_firmware_konsole]]) |
+| `> err <befehl>: Minispiel laeuft` | ein Befehl während einer Runde, der dort nicht erlaubt ist ([[arch_firmware_konsole]]) |
 | `> ok …`, `> err …`, `#evt <min> <name> …` | die Antwortzeilen und Ereignisse der Spiel-Konsole, je eine Info-Zeile mit dem Wortlaut des Protokolls (`PROTOCOL.md`) |
 | `buttons: L=GPIO35 M=GPIO34 R=GPIO39 (poll 10 ms, pressed = LOW)` | einmal beim Start |
+| `buttons: esp_timer_create failed: <Fehler>`, `buttons: esp_timer_start_periodic failed: <Fehler>` (error) | der Timer der schnellen Tasten ließ sich nicht anlegen oder starten; die Runde tastet selbst ab |
+| `minigame: start game=<id> seed=<n> mode=run\|demo\|play` | eine Runde beginnt (Titelbild); `play`: über den Menü-Eintrag Spielen ([[arch_minigame]]) |
+| `minigame: play` | das Titelbild ist vorbei, das Spiel läuft |
+| `minigame: hit hits=<n>` (debug) | ein Treffer |
+| `minigame: result game=<id> seed=<n> score=<0-100> survived_ms=<ms> hits=<n> stars=<1-3>` | mit dem Wechsel zu den Sternen |
+| `minigame: end reason=done\|stop frames=<n> fps_x10=<n> avg_us=<n> max_us=<n> min_heap=<n>` | die Runde ist vorbei (`stop`: abgebrochen). `frames`, `fps_x10`, `avg_us`, `max_us` gelten der Spielphase (Zeit für Bühne zeichnen und senden je Bild; ohne Spielphase 0, `fps_x10` auch unter 1 s 0); `min_heap` ist der kleinste freie Heap der ganzen Runde (im Simulator 0) |
+| `minigame: game=<id> cannot be created` (error) | das Spiel passt nicht in den Speicher der Sitzung; es gibt keine Runde |
+| `game: play begin woke=<0\|1>` | M auf Spielen ist erlaubt, das Tier geht in den Playroom (`woke=1`: es wurde geweckt) |
+| `game: play skill=<0-100>` | die Runde wird verbucht; danach `game: act=play done …` |
+| `game: play catch-up min=<n>` | die während der Runde fälligen Spielminuten werden nachgerechnet (nur wenn mehr als 0) |
+| `game: play cancelled <stop\|display off>` | die Aktion wird ohne Wertung verworfen |
 | `game: started, screen=<screen> idle=<n> s speed=<f> start=<hh:mm\|local> seed=<n\|hw>` | einmal beim Start des Spielablaufs, mit Ruhezeit, Faktor und den Konstanten für Startuhrzeit und Seed |
 | `game: display not ready, visualization not started` (warn) | Display nicht bereit; der Spielablauf läuft ohne Anzeige |
 | `game: life start species=<cat\|dog\|owl> seed=<n> clock=<hh:mm> speed=<f>` (mit ` by=console` bei `start`/`reset`) | ein Leben beginnt |

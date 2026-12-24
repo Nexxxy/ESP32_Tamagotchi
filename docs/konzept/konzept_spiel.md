@@ -280,10 +280,10 @@ diesen Grad, nicht über andere HP-Verluste.
 
 ## Minispiele und Beschäftigung
 
-Spielen heißt: ein zufälliges Minispiel von höchstens 40 Sekunden, z. B. ein
-Hindernislauf oder ein Flatterflug. Jede Runde bringt Spaß, ein gutes
-Ergebnis bringt einen Bonus. Satt macht nur das Füttern. Auch Sauber machen
-und Baden sind kurze Minispiele. Details: [[konzept_spiel_minispiele]].
+Spielen heißt: ein zufälliges Minispiel von höchstens 40 Sekunden. Das erste ist
+der Hindernislauf, weitere wie der Flatterflug sollen folgen. Jede Runde bringt
+Spaß, ein gutes Ergebnis bringt einen Bonus. Satt macht nur das Füttern. Auch
+Sauber machen und Baden sollen kurze Minispiele werden. Details: [[konzept_spiel_minispiele]].
 
 ## Präsentation
 

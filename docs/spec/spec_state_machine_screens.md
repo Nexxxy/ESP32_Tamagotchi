@@ -28,7 +28,7 @@ Zeile gilt, ein Ereignis ohne Zeile tut nichts.
 | `FoodMenu` | `MENU_FOOD_MEAL`, `MENU_FOOD_CAKE`, `MENU_FOOD_BACK` (je nach Cursor, unabhängig von der Art) | Futter-Menü als Ring (`showMenu(Food, Cursor)`) |
 | `Confirm` | `MENU_CONFIRM_NO`, `MENU_CONFIRM_YES` (je nach Cursor) | die Rückfrage „Wirklich abgeben?“ als Ring (`showMenu(Confirm, Cursor)`) |
 | `Daycare` | `DAYCARE` | die Betreuungs-Szene: das Zimmer ohne Tier mit dem Zettel an der Tür und den Punkten des Sperrcodes (`setDoorNote`, `showMenu(Lock, Fortschritt)`); der Fortschritt steht im Log (`code=<n>/3`) |
-| `Result` | `RESULT` | das Ergebnis einer Aktion: das Zimmer der Aktion mit dem Tier im Ergebnis-Zustand (Fressen, Baden, Medizin, Spielen, Ablehnung; bei Sauber machen der normale Zustand) und dem Symbol des Grundes; auch während des Hinwegs. In der Betreuung die Restzeit-Box (`showInfoBox`) in der Szene |
+| `Result` | `RESULT` | das Ergebnis einer Aktion: das Zimmer der Aktion mit dem Tier im Ergebnis-Zustand (Fressen, Baden, Medizin, Spielen, Ablehnung; bei Sauber machen der normale Zustand) und dem Symbol des Grundes; auch während des Hinwegs. Beim Spielen dazwischen die Runde eines Minispiels ([[#Spielen]]). In der Betreuung die Restzeit-Box (`showInfoBox`) in der Szene |
 | `DisplayOff` | `DISPLAY_OFF` | nichts: Display aus, Gerät im Light Sleep |
 
 **Ereignisse** (`ui::Event`): `L`, `M`, `R` (Druck), `HoldLR` (L und R zusammen
@@ -164,6 +164,22 @@ Jeder Druck, die 10 s ohne M, Ruhezeit (Display aus), ein von außen begonnenes 
 und ein zu frühes Loslassen brechen ab, nichts passiert
 (`ui: reset cancelled <released|blocked|timeout|button|idle|life|daycare>`).
 
+## Spielen
+
+M auf `MENU_PLAY` führt ins Zimmer und, wenn die Aktion erlaubt ist, sofort in den Screen `Result`
+(`ResultShown`). Er bleibt `Result` vom Druck bis zum Ende, die Screen-Maschine kennt dafür weder einen
+eigenen Screen noch ein eigenes Ereignis:
+
+1. Overlay `PlayWalk`: Das Tier geht in den Playroom. Die Tasten tun nichts, sie zählen als Blick.
+2. Die Runde eines Minispiels ([[spec_minigame]]): Die Tasten steuern das Spiel und erreichen die
+   Screen-Maschine nicht. Das Display bleibt an, die Ruhezeit läuft nicht.
+3. Nach der Runde verbucht der Kern, das Tier freut sich (Overlay `Play`, `PET_HAPPY`) und geht mit
+   `ResultDone` heim.
+
+Geht das Display auf dem Hinweg aus oder wird die Runde abgebrochen, ist die Aktion nicht verbucht.
+Eine Ablehnung läuft wie bei jeder anderen Aktion, ohne Runde. Ablauf und Verbuchung:
+[[arch_minigame#Spielen über das Menü]].
+
 ## Nachberechnung nach dem Schlaf
 
 Im Light Sleep rechnet der Kern nicht von selbst weiter (der Timer „gameminute“ weckt
@@ -237,3 +253,7 @@ Auslöser im [[spec_tasten_diagramm|Tasten-Diagramm]] mit einem führenden `>`
 - **Fehler:** ungültige Eingabe antwortet `> err button: Aufruf >L | >M | >R | >L+R 5s`.
 - **Konsolenbefehle `B_L`, `B_M`, `B_R`, `B_LR [ms]` und `btn <L|M|R|LR> [ms]`:** gleicher
   Weg; bis 500 ms ein Druck, länger ein Halten ([[arch_firmware_konsole]]).
+- **In der Runde eines Minispiels** zählt ein Druck beim Drücken, nicht beim Loslassen; `>…` und
+  `B_…` steuern dann das Spiel, ein Druck ohne Dauer gilt mindestens 20 ms als gehalten, ein Halten
+  genau seine Dauer ([[arch_firmware#Schnelle Tasten in der Runde]]). `btn` ist in der Runde nicht
+  erlaubt.

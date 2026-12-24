@@ -28,7 +28,8 @@ visu::tick(50);                            // Zeit seit dem letzten Aufruf in ms
 ```
 
 - **Nur sagen, was zu sehen ist.** Das Spiel kennt keinen LUXEL-Typ; `visu.h`
-  deklariert die Ausgabe nur vor (`luxel::SceneOutput`). Wie etwas aussieht,
+  deklariert die Ausgabe nur vor (`luxel::SceneOutput`) und nimmt für Minispiele
+  die Bühne als reine Daten (`src/core/minigame/stage.h`). Wie etwas aussieht,
   entscheidet LUXEL.
 - **Ein Bildschirm, ein globaler Zustand**, nicht threadsicher: alle Aufrufe
   kommen aus dem Loop-Task. Plattformneutral, kein Heap.
@@ -54,7 +55,7 @@ Alle Aufrufe der Gruppen Tier, Zimmer, Overlays und Screens liefern `bool`:
 | `init(output)` | bindet die Ausgabe (`luxel::SceneOutput&`, muss alle späteren Aufrufe überleben); der nächste `tick` zeichnet das ganze Bild |
 | `invalidate()` | erzwingt das ganze Bild beim nächsten `tick` (etwas anderes hat in das Display geschrieben) |
 | `tick(dtMs)` | lässt Uhr und Tier um `dtMs` Millisekunden weiterlaufen und sendet, was sich geändert hat; `true`, wenn Pixel gesendet wurden; `false`, wenn nichts zu senden war, `init` fehlt oder die Ausgabe keinen Puffer lieferte |
-| `nextTickMs()` | gleich nach `tick`: Millisekunden bis zum nächsten sinnvollen `tick`; 0, sobald seit dem letzten `tick` etwas gesetzt oder gezeigt wurde (und vor dem ersten), sonst die Zeit bis zur nächsten Animationsänderung, höchstens 250 ms (das Tier verlangt Schritte unter 256 ms) |
+| `nextTickMs()` | gleich nach `tick`: Millisekunden bis zum nächsten sinnvollen `tick`; 0, sobald seit dem letzten `tick` etwas gesetzt oder gezeigt wurde (und vor dem ersten), sonst die Zeit bis zur nächsten Animationsänderung, höchstens 250 ms (das Tier verlangt Schritte unter 256 ms); auf den Minispiel-Bildschirmen: Bühne 20 ms, Sterne 40 ms in den ersten 1,5 s, danach bis zum nächsten Funkeln (höchstens 250 ms), Titelbild 250 ms |
 
 `tick` wird gerufen, wenn `nextTickMs()` es verlangt (nach jedem `set…`/`show…` sofort);
 `dtMs` ist die echte vergangene Zeit seit dem letzten Aufruf. LUXEL verlangt für die
@@ -124,6 +125,20 @@ Die Aufzählungen (`Species`, `Stage`, `PetState`, `Facing`, `EggPhase`,
 in `src/visu/visu.h` (`Symbol` in `src/visu/symbol.h`); sie sind vollständig für das, was das Konzept verlangt
 ([[konzept_spiel_grafik]]), auch wenn LUXEL noch nicht alles zeigt.
 
+## Minispiel-Bildschirme
+
+`showStage`, `showSplash` und `showStars` nehmen den ganzen Bildschirm (kein Zimmer, kein Debug-Text);
+solange einer davon gezeigt wird, laufen weder Tier noch Wege noch Zimmer-Effekte. Zurück geht es wie
+von den anderen Bildschirmen mit `showPetImage` oder `showScreen(Room)`. Alle drei liefern immer
+`true`. Was eine Bühne ist: [[spec_minigame#Bühne]].
+
+| Aufruf | Bedeutung |
+|---|---|
+| `showStage(stage)` | die Bühne eines laufenden Spiels: Kulisse, Akteure in Zeichenreihenfolge, Herzen und Zeitbalken (ohne Herzen und Zeit ausgeblendet). Die Daten werden sofort übernommen; für jede Änderung neu rufen. Ohne Kulisse (`Backdrop::None`) Himmel und Boden ab `groundY` einfarbig. Jeder `tick` schreitet die Animationen der Akteure fort; das erste Zeigen nach einem anderen Bildschirm beginnt sie neu |
+| `showSplash(name)` | das Titelbild eines Spiels; `name` ist ein fester Text (wird nicht kopiert) |
+| `showStars(stars)` | das Ergebnis einer Runde, 0 bis 3 Sterne, nacheinander aufspringend; dieselbe Zahl erneut startet nicht von vorn |
+| `setStageBoxes(on)` | Trefferboxen der Akteure über der Bühne; am Anfang aus, bleibt bis zur Änderung |
+
 ## Abbildung auf LUXEL
 
 Welches LUXEL-Element zu welchem Aufruf gehört, legt `visu.cpp` fest; die Namen der
@@ -165,6 +180,9 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Box | `Scene::rect` und `text` |
 | Tier | `Scene::petInBox` mit Schatten in der Standardfarbe |
 | `showSymbol` | LUXEL-Bilder `SymHunger`, `SymBored`, `SymDirty`, `SymFull`, `SymTired`, `SymWeak`, `SymAlreadyClean`, `SymNoPoop`, `SymStillDay`, `SymClock`, `SymIllnessDeath`, `SymSick`, `SymZzz`, `SymCross` bei (236, 44) |
+| `showStage` | `luxel::ActorSet` mit den Namen der Bühne (Ding, Aktion, Kulisse; fehlt eine Grafik, der Kasten mit dem Namen), dazu `luxel::buildHud` (Herzen, Zeitbalken) |
+| `showSplash`, `showStars` | `luxel::buildSplash`, `luxel::buildResult` |
+| `setStageBoxes` | `luxel::ActorSet::setShowBoxes` |
 
 Die Zuordnung der Bild-IDs, die keine Tierbilder sind, steht als Tabelle in
 `visu.cpp` (Code-Name → LUXEL-Bild, dazu der deutsche Name eines Menü-Eintrags); die

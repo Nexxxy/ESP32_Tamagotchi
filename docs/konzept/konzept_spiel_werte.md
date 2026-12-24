@@ -203,7 +203,7 @@ schnell etwas Spaß ([[#Futter]]).
 
 **Ruhiges Spiel:** Unter HP `aktionen.spielen_ab_hp` (krank) ist das Tier zum
 Spielen zu schwach, darf aber ein ruhiges Spiel machen, solange Fitness und
-Satt reichen: Die Runde bringt nur einen Teil des Spaßes
+Satt reichen: Das Minispiel ist dasselbe, die Runde bringt aber nur einen Teil des Spaßes
 (`aktionen.spielen_krank_spass`) und kostet nur einen Teil der Fitness
 (`aktionen.spielen_krank_fitness`). So kommt Spaß auch bei niedriger HP wieder
 hoch, und die Langeweile wird keine Falle (Hintergrund:

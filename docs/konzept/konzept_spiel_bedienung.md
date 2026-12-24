@@ -105,9 +105,9 @@ flowchart LR
 
 | Eintrag | M führt zu |
 |---|---|
-| Spielen | ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); vorerst ein Platzhalter ([[#Platzhalter „coming soon“]]) |
+| Spielen | ein zufälliges Minispiel ([[konzept_spiel_minispiele#Ablauf einer Runde]]) |
 | Füttern | das Futter-Menü ([[#Futter-Menü]]) |
-| Sauber machen | das Saubermach-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]); vorerst ein Platzhalter |
+| Sauber machen | das Saubermach-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]); vorerst ein Platzhalter ([[#Platzhalter „coming soon“]]) |
 | Baden | das Bade-Minispiel ([[konzept_spiel_minispiele#Pflege-Minispiele]]); vorerst ein Platzhalter |
 | Medizin | „Pille anbieten“; vorerst ein Platzhalter |
 | Betreuung | gibt das Tier in die Betreuung ([[#Betreuung und Sperrcode]]) |
@@ -153,13 +153,15 @@ Symbol noch Ergebnis-Bild ([[konzept_spiel_tag#Aktionen in der Nacht]]).
 
 ### Ergebnis und Ausgang
 
-Eine Aktion wirkt sofort beim Auswählen. Danach geht das Tier in das Zimmer
+Eine Aktion wirkt sofort beim Auswählen, nur das Spielen erst nach der Runde
+([[konzept_spiel_minispiele#Ablauf einer Runde]]). Danach geht das Tier in das Zimmer
 der Aktion: Spielen in den `Playroom`, Füttern in die `Kitchen`, Sauber machen
 in den `Utility`, Baden in den `Bathroom`, Medizin in den `Sickroom`. Es läuft
 aus dem Bild, das Zimmer wechselt, es kommt herein. Erst **ab der Ankunft**
 läuft das Ergebnis-Bild, 5 s für alle fünf Aktionen, wie lange der Weg auch
 dauert (langsame Arten und Babys laufen länger): Das Kind soll das Ergebnis
-sehen und wartet dafür. Fressen (mit der Mahlzeit bzw. dem Kuchen im Napf),
+sehen und wartet dafür. Beim Spielen folgt auf die Ankunft zuerst die Runde, das
+Ergebnis-Bild läuft nach den Sternen. Fressen (mit der Mahlzeit bzw. dem Kuchen im Napf),
 Baden und die Pille haben ihr Pflege-Bild, beim Spielen ist das Tier fröhlich;
 bei Sauber machen zeigt es im Zimmer seinen normalen Zustand
 ([[konzept_spiel_grafik#Welcher Zustand zu sehen ist]]). Beim Sauber machen
@@ -174,7 +176,7 @@ die Abgabe in die Betreuung und das Licht (R), das nie ein Bild zeigt.
 
 Solange das Ergebnis-Bild steht, auch auf dem Hinweg, tun die Tasten nichts
 (auch L und R zusammen nicht): Das Kind soll das Ergebnis sehen, statt es
-wegzudrücken. Danach geht es zurück auf den Screen Zimmer, nicht ins Menü, und
+wegzudrücken. In der Runde selbst gehören die Tasten dem Minispiel. Danach geht es zurück auf den Screen Zimmer, nicht ins Menü, und
 das Tier läuft nach `Home`. Auf dem Heimweg wirken die Tasten schon wieder;
 wählt das Kind eine neue Aktion, geht das Tier nach der Ankunft in `Home` weiter
 in deren Zimmer. Nach dem Heimweg zeigt `Home`, was die Aktion bewirkt hat (nach
@@ -186,12 +188,11 @@ das Ergebnis-Bild, und das Tier ist sofort wieder in `Home`.
 
 ### Platzhalter „coming soon“
 
-Bis die Minispiele feststehen, gibt es für Spielen, Baden, Sauber machen und
-Medizin kein Minispiel: Die Aktion wirkt sofort und gelingt. Spielen zählt als
-voll gelungen, Sauber machen entfernt alle Häufchen auf einmal. Alle vier
-zeigen ihr Ergebnis im Zimmer der Aktion ([[#Ergebnis und Ausgang]]); Baden und
-Medizin mit ihrem Pflege-Bild (Baden, Pille), Spielen mit dem fröhlichen Tier,
-Sauber machen ohne eigenes Bild. Ein eigenes „coming soon“ erscheint nicht.
+Bis die Pflege-Minispiele feststehen, haben Baden, Sauber machen und Medizin
+keinen eigenen Ablauf: Die Aktion wirkt sofort und gelingt, Sauber machen
+entfernt alle Häufchen auf einmal. Alle drei zeigen ihr Ergebnis im Zimmer der
+Aktion ([[#Ergebnis und Ausgang]]); Baden und Medizin mit ihrem Pflege-Bild
+(Baden, Pille), Sauber machen ohne eigenes Bild. Ein eigenes „coming soon“ erscheint nicht.
 Lehnt das Tier ab, gilt die Ablehnung unverändert (Kopfschütteln und Symbol).
 
 ## Futter-Menü
@@ -243,8 +244,9 @@ Engel und Geist deren eigene Szene); dieser erste Druck löst sonst nichts aus
 (er zählt aber als Blick), ein offenes Menü ist danach geschlossen, ein
 angefangener Sperrcode steht wieder am Anfang.
 
-Das gilt in jedem Screen, auch in einem Minispiel: Es wird dann abgebrochen
-und zählt nicht (kein Spaß, keine Fitness-Kosten).
+Das gilt in jedem Screen. Nur in einem Minispiel bleibt das Display an: Die Runde
+ist nach kurzer Zeit von selbst vorbei. Geht das Display schon auf dem Weg ins
+Spielzimmer aus, gibt es keine Runde (kein Spaß, keine Fitness-Kosten).
 
 ## Reset
 
@@ -265,4 +267,5 @@ bleibt ([[#Schwierigkeitsgrad]]).
 
 ## Offene Fragen
 
-- **Minispiele:** die Belegung von L, M und R je Spiel.
+- **Minispiele:** die Belegung von L, M und R für Wolken-Schießen und Flatterflug;
+  beim Hindernislauf steht sie fest ([[konzept_spiel_minispiele#Hindernislauf]]).

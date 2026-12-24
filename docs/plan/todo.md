@@ -55,11 +55,15 @@ _(leer)_
 
 ## Bugs
 
-- `[Bug]` Leichtes Flackern des ganzen Bildes im animierten Zimmer, im Menü nicht. Ursache: Die Rechenlast je Bild schwankt und mit ihr die Helligkeit (vermutlich gibt die 3,3-V-Versorgung nach, nicht gemessen). Vorschlag ans Grafik-Team, in LUXEL nur die geänderten Stellen zu zeichnen: Branch `feature/anti-flicker`, `proposals/anti-flicker/` (Messwerte und Patch); das mildert das Flackern, beseitigt es nicht. Reicht das nicht: festes Raster von 30 Bildern pro Sekunde in `src/app.cpp` prüfen (kostet mehr Strom), 3,3 V am Display messen.
+- `[Bug]` Leichtes Flackern im animierten Zimmer, im Menü und im Hindernislauf nicht (Eindruck des Nutzers am Board). Auslöser ist die schwankende Rechenlast je Bild (vermutlich gibt die 3,3-V-Versorgung nach, nicht gemessen). LUXEL zeichnet nur noch die geänderten Stellen, das reicht nicht. Weitere Vermutung: Im Zimmer kommt ein großes Rechteck ums Tier in langsam gerechneten Streifen an, bei wenigen Bildern pro Sekunde; im Lauf sind es viele kleine Stellen bei gut 40 Bildern pro Sekunde. Idee fürs Grafik-Team: das Rechteck erst im Speicher fertig zeichnen, dann in einem Stück senden (braucht geschätzt 35 KB RAM). Sonst: festes Raster von 30 Bildern pro Sekunde in `src/app.cpp` prüfen (kostet mehr Strom), 3,3 V am Display messen. Messwerte: `proposals/anti-flicker/`.
 - `[Bug]` PC-Simulator: Bei dunklem Display weckt eine Konsolenzeile in virtueller Zeit nicht, am Gerät schon (`src/hal/pc/power_pc.cpp`); die Usecases wecken deshalb mit einer Taste.
 
 ## Ideen
 
+- `[Idee]` Minispiele, Schwierigkeit je Grad: Tempo und Abstände des Hindernislaufs an Leicht bis Ultra koppeln (`minigame::obstacle`, `src/minigames/obstacle_run/obstacle_run.h`); für alle gleich ist eine bewusste Entscheidung für den Anfang ([[decisions]]).
+- `[Idee]` Minispiele, Highscore: je Spiel im NVS; die Schnittstelle meldet den Erfolg schon ([[spec_minigame]]).
+- `[Idee]` Weitere Minispiele: Flatterflug, Wolken-Schießen, Pflege-Minispiele für Sauber machen, Baden und Medizin ([[konzept_spiel_minispiele]]).
+- `[Idee]` Eigenes ruhigeres Minispiel für schwache Tiere; sie spielen denselben Lauf mit halber Wirkung ([[konzept_spiel_werte#Spaß]]).
 - `[Idee]` Zielbild des ganzen Spiels als Diagramm im erweiterten Format; dabei die Abweichungen von `tools/html-helper/spielablauf_tasten_diagramm.md` zum Konzept beheben (Ei-Auswahl ohne Ring, Schwierigkeit und Eulen-Ei ohne Übergänge, Anbieten-Screens, Betreuung ohne Rückfrage, Licht ohne Rückweg; es fehlen Display aus, Reset, Ergebnis, Ablehnung, Spiel-Ereignisse).
 - `[Idee]` Weitere Arduino-Libs als eigene `libs/`-Ordner: eingecheckte Original-Struktur plus `BUILD.bazel` und `VENDOR.md` wie beim Core; dazu `_FRAMEWORK_PREFIX_MAP` in `tools/toolchain/cc_toolchain_config.bzl` um deren Ordner erweitern und die `filegroup` `//libs` in `libs/BUILD.bazel` ergänzen.
 - `[Idee]` Laufzeit-Autoerkennung des COM-Ports im Flash-Ziel (`tools/esp/flash_monitor.py.tpl`); bisher nur `ESP_PORT` aus `setup.ps1` oder `--port`.
@@ -79,6 +83,8 @@ _(leer)_
 
 ## UI / Anzeige
 
+- `[UI]` Titelbild, Hindernislauf und Sterne sind auch nachts und bei ausgeschaltetem Licht taghell; eine Nacht-Fassung mit dem Grafik-Team klären.
+- `[UI]` Längstes Bild am Board: rund 140 ms bei der Entwicklung Baby → Kind, die Grenze im Usecase `health` ist 150 ms (dort läuft diese Szene nicht). Mit dem Grafik-Team ansehen.
 - `[UI]` Monitor-Optionen (DTR/RTS, `--raw`, `--eol`) nur bei Bedarf ergänzen; weitere esptool-Optionen (`--verify`, `erase_flash`) gibt es bewusst nicht (`tools/esp/flash.bzl`).
 
 ## Fragen

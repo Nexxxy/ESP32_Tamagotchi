@@ -13,6 +13,7 @@ Grafik-Bibliothek LUXEL, prozedural und ohne gespeicherte Bitmaps; die Liste
 ist der Katalog für den Grafik-Entwickler ([[konzept_spiel#Präsentation]]); bestellt wird je Bild in [[todo#Bestellungen]].
 Was LUXEL noch nicht kann, zeigt die Firmware als Platzhalter aus
 LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]); derzeit gibt es keinen.
+In den Minispielen zeichnet LUXEL diesen Kasten selbst ([[spec_minigame]]).
 
 ## Zusammenfassung
 
@@ -21,8 +22,8 @@ Palette und wenigen Phasen je Bewegung, prozedural aus LUXEL
 ([[konzept_spiel#Präsentation]]). Der größte Block sind die Tiere: drei Arten
 in fünf Altersstufen, jede mit einem Satz Animationen. Dazu kommen Eier,
 Engel, Geist, das Zimmer mit seinen Varianten, Symbole für Gründe und Ursachen,
-Menü-Icons und einfache Screens. Die Minispiele brauchen eigene Grafiken,
-sobald sie geplant sind.
+Menü-Icons und einfache Screens. Jedes Minispiel bringt eigene Grafiken mit; die
+des Hindernislaufs sind vorhanden ([[#Minispiele]]).
 
 **Legende:**
 
@@ -50,7 +51,7 @@ Grafik
 ├── Menüs            Aktionsmenü, Futter, Status, Schwierigkeit, Rückfrage, Sperrcode
 ├── Screens          coming soon, Reset
 ├── Schrift          Pixel-Font
-└── Minispiele       später, eigener Plan
+└── Minispiele       Hindernislauf: Figur, Hindernisse, Wiese, Titelbild, Herzen, Sterne; weitere später
 ```
 
 ## Tiere
@@ -260,7 +261,7 @@ Aktionsmenüs, das Zurück-Icon und der Auswahlrahmen heißen ohne Menü-Teil.
 
 Code-Name: `SCREEN_<NAME>`.
 
-- `SCREEN_COMING_SOON` [S] [P] — kurz eingeblendet bei Spielen, Baden, Sauber
+- `SCREEN_COMING_SOON` [S] [P] — kurz eingeblendet bei Baden, Sauber
   machen und Medizin, solange es dort nur den Platzhalter gibt.
 - `SCREEN_RESET` — Anzeige während des Haltens beim Reset: die drei Tasten, die
   zu haltenden leuchten, dazu Hinweis und Fortschrittsbalken
@@ -279,17 +280,21 @@ Code-Name: `SCREEN_<NAME>`.
 
 ## Minispiele
 
-Kommen mit einem eigenen Plan ([[konzept_spiel_minispiele]]); hier nur, was
-das Konzept schon nennt:
+Das Spiel benennt nur Ding, Aktion und Ort, das Aussehen und die Bewegung
+gestaltet LUXEL ([[spec_minigame]]). Regeln der Spiele: [[konzept_spiel_minispiele]].
 
 - **Wolken-Schießen:** Wolkendecke mit Lücken, Schuss, Ziel unter den Wolken
   (**[offen]**, was genau).
-- **Hindernislauf:** das Tier läuft, springt und duckt sich (je Art und
-  Stufe oder eine gemeinsame Spiel-Figur: **[offen]**); Hindernisse, Boden.
+- **Hindernislauf** (vorhanden): eine gemeinsame Spielfigur für alle Arten und
+  Stufen (`Runner`: läuft, springt, landet, duckt sich, bremst, holt auf, wird
+  getroffen, jubelt, ist enttäuscht), die Hindernisse Kiste (`Crate`), Vogel
+  (`Bird`) und Stein (`Stone`: kündigt sich an, fällt, zerbricht), die Kulisse
+  Wiese (`Meadow`) und das Titelbild (`ObstacleRun`).
 - **Flatterflug:** das Tier fliegt bzw. flattert; Hindernisse mit Lücken.
 - **Pflege-Minispiele** Sauber machen und Baden: **[offen]**, wie sie
   aussehen.
-- Ergebnis: Punkte bzw. Distanz als Zahl (s. [[#Schrift]]).
+- **Gemeinsam** (vorhanden): zwei Herzen und Zeitbalken in der Runde, ein bis drei
+  Sterne als Ergebnis; beides ohne Text und Zahlen.
 
 ## Umfang
 
@@ -314,6 +319,5 @@ Menü- und Status-Icons und „coming soon“.
 ## Offene Fragen
 
 - Krankheits-Symbol, Abhol-Animation (s. oben).
-- Ob jede Stufe eigene Grafiken für die Minispiele braucht.
 - Ob die Vorschläge zum Sparen gelten: gemeinsamer Verwandlungs-Effekt,
   Nacht-Palette statt dunkler Bilder.

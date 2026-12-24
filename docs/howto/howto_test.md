@@ -34,6 +34,9 @@ Anleitung. Format, Katalog und Grenzen: [[spec_test]]. Befehle in PowerShell im 
 `-All` ohne `-Hil` entspricht `-Tools`. `-TimeoutS` begrenzt die echte Zeit je Prozess am PC
 (Standard 180). Das verbindliche Test-Kommando bleibt `.\bz.ps1 build //...`.
 
+Der volle PC-Lauf zeigt nach den Unittests unter `info/catalog` die Namen der Minispiel-Bühne,
+für die LUXEL noch keine Grafik hat (Bestellliste, kein Fehler).
+
 Einen Usecase einzeln im Fenster ansehen:
 
 ```powershell
@@ -64,6 +67,9 @@ bz run //tools/pcsim:tamasim '--' --script tests/usecases/uc_care.txt
 4. Kurz halten: keine festen Wartezeiten, wo `expect log … within` genügt; `press` und
    `hold` bringen ihre Pause mit.
 5. Bei Wegen des Tieres keine feste Dauer annehmen (`within 15s`).
+   Spielt der Ablauf nebenbei, vorher `cmd minigame result 100`: Spielen verbucht dann ohne Runde
+   ([[spec_test#Spielkern und Minispiele getrennt]]). Die Runde selbst prüft man mit `cmd minigame
+   run <spiel> seed=<n>` bzw. `minigame demo`.
 6. `state <name>` an Stellen setzen, an denen der Kern am Board mit dem SIL übereinstimmen
    muss, nicht bei laufender Spielzeit.
 7. Im SIL grün bekommen (`test.ps1 -Usecase <name>`), dann am Board prüfen.

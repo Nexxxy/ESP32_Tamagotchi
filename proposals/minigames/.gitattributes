@@ -1,2 +1,0 @@
-# git apply needs the exact bytes of the patch.
-*.patch -text

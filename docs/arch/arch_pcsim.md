@@ -28,7 +28,7 @@ tools/pcsim/usecase*      Leser (usecase_parse.cpp) und Läufer (usecase_run.cpp
 tools/pcsim/capture.*     fängt stdout ab, um das Level jeder Log-Zeile zu lesen
 tools/pcsim/shot.*        Screenshots (PPM, BMP)
 tools/pcsim/pixelcheck.cpp  Bildvergleich
-src/app.*, commands.*, timekeeping.*   unverändert die Firmware-Verdrahtung (//src:app_pc)
+src/app.*, commands.*, timekeeping.*, gameplay.*, minigame_run.*   unverändert die Firmware-Verdrahtung (//src:app_pc)
 src/hal/pc/               PC-Fassung der Hardware-Schicht
 src/platform/             Plattform-Naht platform.h, PC-Zustand pchost, Arduino-Ersatz shim
 libs/NexLogMonitor        Logger, Kern unverändert (//libs/NexLogMonitor:NexLogMonitor_host)
@@ -84,7 +84,7 @@ plattformneutral, [[arch_display]]), Ziel `//src/hal:hal_pc`:
 | Datei | Verhalten |
 |---|---|
 | `display_pc.*` | `display::Display` schreibt die RGB565-Streifen (Bytes vertauscht, wie am SPI) in einen Bildpuffer 280×240; wie der ST7789 behält er das Bild bei `sleep()` |
-| `buttons_pc.cpp` | die „Pins“ sind die Tasten des Fensters bzw. des Usecases; Entprellung, Einzeldruck beim Loslassen (`input::SinglePress`), virtuelle Tasten der Konsole und Verschlucken des weckenden Drucks sind derselbe Code wie am Gerät |
+| `buttons_pc.cpp` | die „Pins“ sind die Tasten des Fensters bzw. des Usecases; Entprellung, Einzeldruck beim Loslassen (`input::SinglePress`), virtuelle Tasten der Konsole und Verschlucken des weckenden Drucks sind derselbe Code wie am Gerät; im schnellen Betrieb der Minispiele ([[arch_firmware#Schnelle Tasten in der Runde]]) läuft kein Timer, `takeFast()` tastet die seit dem letzten Aufruf fälligen Werte ab (in virtueller Zeit deterministisch) |
 | `power_pc.cpp` | `idle` und `lightSleep` sind Wartezeiten, in denen Fenster, Konsole und Zeit bedient werden; Weckgrund Taste, Konsole (`Uart`) oder Timer |
 | `system_pc.cpp` | NVS als Textdatei `_build/pcsim/nvs.txt` (Ordner mit `--state-dir`), Boot-Zähler darin; Reset-Grund POWERON beim ersten Start, SW nach `reboot` (der Simulator startet sich neu) |
 | `storage_pc.cpp` | Blobs (Spielstand, gewählter Grad) im Speicher; mit `--save <datei>` zusätzlich in dieser Textdatei (`namespace/key=<hex>`), ein neuer Start findet sie |

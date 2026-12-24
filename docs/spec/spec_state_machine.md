@@ -23,7 +23,7 @@ und nach einem Neustart fortgesetzt ([[arch_spielablauf_speicher]]). Die Verdrah
 Spielkonzept, das die State Machine einmal ganz abbilden soll, in [[konzept_spiel]]
 und [[konzept_spiel_bedienung]]. Das Diagramm des Ablaufs liegt im Format
 [[spec_tasten_diagramm]] als
-[`poc6_state_machine.md`](../../tools/html-helper/poc6_state_machine.md) vor
+[`poc7_state_machine.md`](../../tools/html-helper/poc7_state_machine.md) vor
 (Bedienung des Editors: [[howto_tasten_diagramm]]); die Screen-Tabelle in
 `src/core/ui/machine.cpp` ist darauf abgestimmt.
 
@@ -106,7 +106,8 @@ Medizin, Spielen, Sauber machen und die Restzeit-Box der Betreuung) und `kRefuse
 Ablehnung). Beide laufen erst ab der Ankunft des Tieres im Zimmer der Aktion
 ([[#Zimmer des Tieres]]). Die LUXEL-Animationen „Hatching“ und „Evolving“, die die Firmware nach einem
 Stufenwechsel zeigt, haben keine feste Dauer: Sie enden, wenn `visu` das Bild als fertig meldet
-([[#Schlüpfen und Entwicklung]]).
+([[#Schlüpfen und Entwicklung]]). Auch das Overlay `PlayWalk` (Weg in den Playroom und Runde beim
+Spielen) hat keine Dauer: Es endet mit der Runde bzw. ihrem Abbruch ([[spec_state_machine_screens#Spielen]]).
 
 ## Vom Spielkern zum Bild
 
@@ -117,7 +118,7 @@ Kerns) ist die Stufe, die das Bild zeigt, solange ein Stufenwechsel vorgemerkt i
 ([[#Schlüpfen und Entwicklung]]); 0 heißt Ei. Die Enden zeigen immer die Stufe des Kerns. Die Firmware ruft sie nach
 jeder Spielminute und nach jeder Aktion (Konsole oder Tasten) und setzt das Ergebnis mit
 `Pet::set`. Der **Overlay** (`None`, `Hatching`, `Evolution`, `Eating`, `Bath`,
-`Medicine`, `Play`, `Clean`, `Refuse`, `DaycareInfo`) ist ein kurzes Bild, das die Firmware in Echtzeit hält: nach einem
+`Medicine`, `Play`, `Clean`, `Refuse`, `DaycareInfo`, `PlayWalk`) ist ein kurzes Bild, das die Firmware in Echtzeit hält: nach einem
 Stufenwechsel die Animation (bis „Bild fertig“, der Kern ist dann schon in
 der nächsten Stufe), nach einer Aktion mit den Tasten das Ergebnis (Fressen, Baden,
 Medizin, Spielen, Sauber machen, Ablehnung; Dauern oben) und in der Betreuung die Restzeit-Box. `Clean` und
@@ -133,7 +134,7 @@ Medizin, Spielen, Sauber machen, Ablehnung; Dauern oben) und in der Betreuung di
 | 4 | Kern-Stufe 0 (Ei) | `Egg`, `PET_EGG` |
 | 5 | Overlay `Evolution` | aktuelle Stufe, `PET_EVOLUTION` |
 | 5b | Overlay `Eating`, `Bath`, `Medicine`, `Play` oder `Refuse` (Ergebnis einer Aktion; das Ei zeigt weiter das Ei, Nr. 4) | aktuelle Stufe, `PET_EATING`, `PET_BATH`, `PET_MEDICINE`, `PET_HAPPY`, `PET_REFUSE` |
-| 5c | Overlay `Clean` oder `DaycareInfo` | kein eigener Zustand: weiter mit Nr. 6 bis 9 |
+| 5c | Overlay `Clean`, `DaycareInfo` oder `PlayWalk` | kein eigener Zustand: weiter mit Nr. 6 bis 9 |
 | 6 | Nachtschlaf oder Nickerchen (`mode()`) | `PET_SLEEPING` |
 | 7 | krank | `PET_SICK` |
 | 8 | Mangel aus den aktuellen Werten (`deficitNow()`), in dieser Reihenfolge Hunger, Müdigkeit, Schmutz, Langeweile | `PET_HUNGRY`, `PET_TIRED`, `PET_DIRTY`, `PET_BORED` |
@@ -168,7 +169,7 @@ der abgelehnten Aktion:
 
 | Overlay (bei `Refuse`: die abgelehnte Aktion) | `current_room` |
 |---|---|
-| `Play` (Spielen) | `Playroom` |
+| `PlayWalk`, `Play` (Spielen) | `Playroom` |
 | `Eating` (Füttern, Kuchen) | `Kitchen` |
 | `Clean` (Sauber machen) | `Utility` |
 | `Bath` (Baden) | `Bathroom` |
@@ -183,7 +184,8 @@ Ein Ergebnis beginnt im Zustand „wartet auf Ankunft“: Das Tier geht aus dem 
 wechselt, das Tier kommt herein ([[spec_visu#Zimmer]]). Das gilt auch für die Ablehnung im Zimmer
 der Aktion. Erst ab der Ankunft läuft die Zeit des Ergebnisses (`kResultMs` bzw. `kRefuseMs`) und
 erscheint das Symbol einer Ablehnung (`gameplay::resultSymbol()`); wie lange der Weg dauert, ist
-gleichgültig. Ohne laufende Frames (kein Display, Display aus) gilt das Tier sofort als angekommen.
+gleichgültig. Beim Spielen beginnt mit der Ankunft die Runde eines Minispiels; die Zeit des Ergebnisses läuft
+erst danach. Ohne laufende Frames (kein Display, Display aus) gilt das Tier sofort als angekommen.
 Schlüpfen und Entwicklung zeigen keinen Weg: Sie beginnen sofort, das Tier ist in `Home`.
 Das Ei, der Engel und der Geist laufen nie; das Zimmer wechselt dann sofort.
 

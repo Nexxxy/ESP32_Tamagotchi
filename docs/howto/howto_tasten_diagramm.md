@@ -115,8 +115,9 @@ Es gibt keinen Zoom.
   exportieren und die `.md`-Datei importieren.
 - **Beispiele zum Ausprobieren:** `beispiel_tasten_diagramm.md`,
   `spielablauf_tasten_diagramm.md`, `poc1_state_machine.md`, `poc3_state_machine.md`,
-  `poc4_state_machine.md` und `poc5_state_machine.md` (Pet-Knoten, Halten, Timer, Bedingungen;
-  `poc5` ist das aktuelle Diagramm der Maschine am Gerät, `poc4` bleibt als früherer Stand) in
+  `poc4_state_machine.md`, `poc5_state_machine.md`, `poc6_state_machine.md` und `poc7_state_machine.md`
+  (Pet-Knoten, Halten, Timer, Bedingungen; `poc7` ist das aktuelle Diagramm der Maschine am Gerät,
+  `poc4` bis `poc6` bleiben als frühere Stände) in
   `tools/html-helper/` ([[spec_tasten_diagramm#Beispieldateien]]).
 
 ## Konzept-Übersicht für Reviewer
