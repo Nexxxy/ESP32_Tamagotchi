@@ -82,6 +82,7 @@ bool g_running = false;                      // a life runs (the pet exists and 
 pet::Overlay g_overlay = pet::Overlay::None;
 bool g_waitingForArrival = false;            // a result overlay is set but its time has not started: the pet is on its way to the room
 bool g_eatingCake = false;                   // the running Eating overlay comes from the action Cake (not Feed)
+bool g_playWoke = false;                     // beginPlay() woke the sleeping pet (for the log line of the booking)
 pet::Overlay g_refused = pet::Overlay::None;  // the running Refuse overlay: the overlay of the refused action (its room), None = Home
 pet::Room g_room = pet::Room::Home;          // current_room as last logged and reported
 bool g_resultShown = false;                  // a result picture runs and the app knows it (act() reported picture = true)
@@ -327,7 +328,7 @@ pet::Overlay actionOverlay(tama::console::Action action) {
 bool isResultOverlay(pet::Overlay overlay) {
     return overlay == pet::Overlay::Eating || overlay == pet::Overlay::Bath || overlay == pet::Overlay::Medicine ||
            overlay == pet::Overlay::Play || overlay == pet::Overlay::Clean || overlay == pet::Overlay::Refuse ||
-           overlay == pet::Overlay::DaycareInfo;
+           overlay == pet::Overlay::DaycareInfo || overlay == pet::Overlay::PlayWalk;
 }
 
 uint32_t overlayMs(pet::Overlay overlay) {
@@ -341,6 +342,7 @@ uint32_t overlayMs(pet::Overlay overlay) {
         case pet::Overlay::Clean:
         case pet::Overlay::DaycareInfo: return pet::kResultMs;
         case pet::Overlay::Refuse: return pet::kRefuseMs;
+        case pet::Overlay::PlayWalk:  // no time of its own: the round of the minigame ends it (finishPlay(), cancelPlay())
         case pet::Overlay::None: break;
     }
     return 0;
@@ -567,6 +569,50 @@ void onOverlay(void*) {
     refresh();
 }
 
+// ---- actions ----
+
+// The result picture and the log line of an action the core has just answered (r): the common part of act() and finishPlay(). wokeBefore:
+// the pet was woken for this action already (beginPlay()), it counts in "woke=".
+ActOutcome showResult(tama::console::Action action, const tama::console::ActResult& r, bool wokeBefore) {
+    using tama::console::Action;
+    ActOutcome out;
+    out.done = r.done;
+    out.reason = r.reason;
+
+    pet::Overlay overlay = pet::Overlay::None;
+    pet::Overlay refused = pet::Overlay::None;
+    visu::Symbol symbol = visu::Symbol::None;
+    if (r.done) {
+        overlay = actionOverlay(action);
+    } else {
+        const ui::RefusalView view = ui::refusalView(r.reason, r.cause, r.asleep && !r.woke);  // a refusal that left the pet asleep shows nothing
+        if (view.picture) {
+            overlay = pet::Overlay::Refuse;
+            symbol = view.symbol;
+            refused = actionOverlay(action);
+        }
+    }
+    // A running hatching or evolution is not replaced by a result picture (the other way round it is, see refresh()).
+    if (overlay != pet::Overlay::None && (g_overlay == pet::Overlay::None || isResultOverlay(g_overlay))) {
+        startOverlay(overlay);
+        g_eatingCake = overlay == pet::Overlay::Eating && action == Action::Cake;
+        g_refused = refused;
+        g_resultShown = true;
+        g_symbol = symbol;
+        out.picture = true;
+    }
+
+    if (r.done) {
+        const pet::Look look = pet::lookOf(g_console.pet(), g_overlay, shownStageArg());
+        Log::info << "game: act=" << actionName(action) << " done woke=" << (r.woke || wokeBefore ? 1 : 0) << " -> " << pet::stateName(look.state)
+                  << Log::endd;
+    } else {
+        Log::info << "game: act=" << actionName(action) << " refused=" << refusalName(r.reason)
+                  << " symbol=" << symbolName(out.picture ? symbol : visu::Symbol::None) << (r.woke ? " woke=1" : "") << Log::endd;
+    }
+    return out;
+}
+
 }  // namespace
 
 void init(sched::Scheduler& scheduler, pet::Pet& pet, Hooks& hooks) {
@@ -638,50 +684,68 @@ void startLife() {
     replan();
 }
 
-ActOutcome act(tama::console::Action action) {
-    using tama::console::Action;
-    ActOutcome out;
-    if (!g_running) return out;
-    const tama::console::ActResult r = g_console.act(action, 1.0);  // playing counts as fully succeeded
-    out.done = r.done;
-    out.reason = r.reason;
-
-    pet::Overlay overlay = pet::Overlay::None;
-    pet::Overlay refused = pet::Overlay::None;
-    visu::Symbol symbol = visu::Symbol::None;
-    if (r.done) {
-        overlay = actionOverlay(action);
-    } else {
-        const ui::RefusalView view = ui::refusalView(r.reason, r.cause, r.asleep && !r.woke);  // a refusal that left the pet asleep shows nothing
-        if (view.picture) {
-            overlay = pet::Overlay::Refuse;
-            symbol = view.symbol;
-            refused = actionOverlay(action);
-        }
-    }
-    // A running hatching or evolution is not replaced by a result picture (the other way round it is, see refresh()).
-    if (overlay != pet::Overlay::None && (g_overlay == pet::Overlay::None || isResultOverlay(g_overlay))) {
-        startOverlay(overlay);
-        g_eatingCake = overlay == pet::Overlay::Eating && action == Action::Cake;
-        g_refused = refused;
-        g_resultShown = true;
-        g_symbol = symbol;
-        out.picture = true;
-    }
-
-    if (r.done) {
-        const pet::Look look = pet::lookOf(g_console.pet(), g_overlay, shownStageArg());
-        Log::info << "game: act=" << actionName(action) << " done woke=" << (r.woke ? 1 : 0) << " -> " << pet::stateName(look.state)
-                  << Log::endd;
-    } else {
-        Log::info << "game: act=" << actionName(action) << " refused=" << refusalName(r.reason)
-                  << " symbol=" << symbolName(out.picture ? symbol : visu::Symbol::None) << (r.woke ? " woke=1" : "") << Log::endd;
-    }
+ActOutcome act(tama::console::Action action, double skill) {
+    if (!g_running) return ActOutcome{};
+    const tama::console::ActResult r = g_console.act(action, skill);
+    const ActOutcome out = showResult(action, r, false);
     syncDaycare("buttons");  // a hand-over or a pick-up
     refresh();
     if (r.done || r.woke) saveGame("act");  // a refusal that changed nothing is no save point
     replan();
     return out;
+}
+
+ActOutcome beginPlay() {
+    using tama::console::Action;
+    if (!g_running) return ActOutcome{};
+    const tama::console::ActResult allowed = g_console.check(Action::Play);
+    if (!allowed.done) return act(Action::Play);  // refused like ever: head shake with the reason, it wakes a sleeping pet
+    imageDone();  // a hatching or an evolution that still runs is over
+    g_playWoke = allowed.asleep && g_console.act(Action::Wake).woke;
+    startOverlay(pet::Overlay::PlayWalk);
+    g_resultShown = true;
+    g_symbol = visu::Symbol::None;
+    Log::info << "game: play begin woke=" << (g_playWoke ? 1 : 0) << Log::endd;
+    refresh();
+    if (g_playWoke) saveGame("act");  // the wake counts, the game not yet
+    replan();
+    ActOutcome out;
+    out.done = true;
+    out.picture = true;
+    return out;
+}
+
+bool playing() { return g_running && g_overlay == pet::Overlay::PlayWalk; }
+
+bool playRoundDue() { return playing() && !g_waitingForArrival; }
+
+void finishPlay(double skill) {
+    if (!playing()) return;
+    if (!(skill > 0)) skill = 0;
+    if (skill > 1) skill = 1;
+    Log::info << "game: play skill=" << static_cast<int>(skill * 100 + 0.5) << Log::endd;
+    // What was allowed when "play" was chosen counts: the rules are not asked again (the wake, the walk and the round may have used up
+    // what they need).
+    showResult(tama::console::Action::Play, g_console.bookPlay(skill), g_playWoke);
+    if (g_overlay == pet::Overlay::PlayWalk) stopOverlay();  // no result picture at all (only if the core had no pet to book on)
+    // The game time went on during the round, the core did not: the due minutes now, after the booking.
+    const uint32_t n = g_clock.take(nowUs());
+    if (n > 0) {
+        g_console.catchUp(n > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(n), true);
+        Log::info << "game: play catch-up min=" << ul(n) << Log::endd;
+    }
+    syncDaycare("max");
+    refresh();
+    saveGame("act");
+    replan();
+}
+
+void cancelPlay(const char* reason) {
+    if (!playing()) return;
+    Log::info << "game: play cancelled " << reason << Log::endd;
+    stopOverlay();
+    refresh();  // the pet goes home, Hooks::resultEnded()
+    replan();
 }
 
 void look() {
@@ -757,8 +821,9 @@ bool waitingForArrival() { return g_waitingForArrival; }
 void petArrived() {
     if (!g_waitingForArrival) return;
     g_waitingForArrival = false;
-    startOverlayTimer();
     Log::info << "game: arrived current_room=" << roomName(currentRoom()) << Log::endd;
+    if (g_overlay == pet::Overlay::PlayWalk) return;  // no time of its own: the app starts the round (playRoundDue())
+    startOverlayTimer();
     refresh();  // the symbol of a refusal shows from now on (Hooks::changed(kSymbol))
 }
 

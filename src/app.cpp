@@ -9,6 +9,7 @@
 #include "src/core/balance/balance_gen.h"
 #include "src/core/health/health.h"
 #include "src/core/input/hold.h"
+#include "src/core/minigame/registry.h"
 #include "src/core/pet/pet.h"
 #include "src/core/ui/machine.h"
 #include "src/gameplay.h"
@@ -89,13 +90,20 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // After every handle() with an effect: the state goes to visu and exactly one "ui:" log line is
 // written (an event without effect is a debug line).
 //
-// Exclusive mode: a round of a minigame ("minigame run|demo", src/minigame_run) and the frame rate measurement ("minigame bench",
-// src/minigame_bench) own the loop: run() calls only their step, no timer runs (no frames, no game minutes, no idle time: the display
-// stays on), the health window is paused. A round also reads the serial line itself (commands::pollSerial(), which refuses all but the
-// commands of the round) and the buttons through the fast mode of src/hal/buttons. At the start a walk of the pet counts as over, a
-// hatching or evolution as shown (their timers must not fire late). At the end the screen of before comes back, the idle time starts
-// anew, the holds count from zero, and the due timers run once (the "gameminute" timer catches the game up by all minutes of the
-// round, the result picture of an action ends if its time is over). Nothing of a round is booked in the game.
+// Playing: M on the menu entry Play calls gameplay::beginPlay(); the screen is Result, the pet walks to the Playroom. When it has arrived
+// (gameplay::playRoundDue()), run() starts a round of a minigame (mode play, game and seed by chance); its end books the result
+// (gameplay::finishPlay()) resp. drops it (cancelPlay(): stopped) before the room is shown again, then the pet is happy in the Playroom and
+// goes home. The display going off on the way drops it too. With a fixed result ("minigame result <n>") the entry books at once like an
+// action without a minigame; without a display it counts as fully succeeded.
+//
+// Exclusive mode: a round of a minigame ("minigame run|demo" or the menu entry Play, src/minigame_run) and the frame rate measurement
+// ("minigame bench", src/minigame_bench) own the loop: run() calls only their step, no timer runs (no frames, no game minutes,
+// no idle time: the display stays on), the health window is paused. A round also reads the serial line itself (commands::pollSerial(),
+// which refuses all but the commands of the round) and the buttons through the fast mode of src/hal/buttons. At the start a walk of the
+// pet counts as over, a hatching or evolution as shown (their timers must not fire late). At the end the screen of before comes back,
+// the idle time starts anew, the holds count from zero, and the due timers run once (the "gameminute" timer catches the game up by all
+// minutes of the round, the result picture of an action ends if its time is over). Of the rounds only those of the menu entry Play are
+// booked in the game.
 //
 // Log lines of the app:
 //   game: started, screen=EGG_CAT idle=20 s speed=1 start=10:00 seed=1    at the start (start=local, seed=hw: see app_config.h)
@@ -220,6 +228,7 @@ uint64_t g_wakeAtUs = 0;       // esp_time of the wake of the display
 bool g_backlightPending = false;  // the display woke with the backlight off; the first frame after the wake turns it on
 constexpr uint32_t kWakeCheckMs = 1000;
 bool g_roundEntered = false;      // the round of a minigame has taken over the loop (see roundPass())
+int g_fixedPlayResult = -1;       // command "minigame result": 0-100 books Play without a round, -1 = a round is played
 
 struct Visu {
     bool on = false;                         // visu is bound to the display
@@ -760,6 +769,7 @@ void enterSleep() {
     // on), a running hatching or evolution is done, the buttons are free again and the heaps go to visu.
     if (g_visu.on) visu::finishWalk();
     g_doorWalk = false;
+    if (gameplay::playing()) gameplay::cancelPlay("display off");  // no round with a dark display
     gameplay::petArrived();
     settleImage();
     flushPoo();
@@ -881,9 +891,17 @@ void feedResultShown() {
     if (shown.any()) logChange(ui::Event::ResultShown, shown);
 }
 
-// One care action of the game (gameplay::act); a result picture puts the machine on the result screen.
+// One care action of the game (gameplay::act); a result picture puts the machine on the result screen. Play goes its own way: the pet walks
+// to the Playroom first, then run() starts a round (gameplay::beginPlay()); with a fixed result ("minigame result") it is booked at once.
 gameplay::ActOutcome performAction(tama::console::Action action) {
-    const gameplay::ActOutcome outcome = gameplay::act(action);
+    gameplay::ActOutcome outcome;
+    if (action != tama::console::Action::Play) {
+        outcome = gameplay::act(action);
+    } else if (g_fixedPlayResult >= 0) {
+        outcome = gameplay::act(action, g_fixedPlayResult / 100.0);
+    } else {
+        outcome = gameplay::beginPlay();
+    }
     if (outcome.picture) feedResultShown();
     return outcome;
 }
@@ -1177,11 +1195,14 @@ void leaveExclusive() {
 }
 
 // One pass in the exclusive mode: no timers. The health window is paused, so neither the frame times of the mode nor the gap count.
-// step() returns false when the mode is over; returns that.
-bool exclusivePass(bool (*step)()) {
+// step() returns false when the mode is over; returns that. over (optional) is called then, before the screen of before comes back.
+bool exclusivePass(bool (*step)(), void (*over)() = nullptr) {
     g_health.pause(timeNowUs());  // no effect while paused
     const bool running = step();
-    if (!running) leaveExclusive();
+    if (!running) {
+        if (over != nullptr) over();
+        leaveExclusive();
+    }
     power::idle(1);  // lets the idle task run (in the simulator this also moves the time on and serves the window)
     return running;
 }
@@ -1195,13 +1216,37 @@ void enterRound() {
     flushPoo();
 }
 
+// The end of a round of the menu entry Play books it (or drops it) before the room comes back, so no outdated picture shows. A round of the
+// console books nothing.
+void roundOver() {
+    const minigame_run::Result result = minigame_run::lastResult();
+    if (result.mode != minigame_run::Mode::Play) return;
+    if (result.done) {
+        gameplay::finishPlay(result.score / 100.0);
+    } else {
+        gameplay::cancelPlay("stop");
+    }
+}
+
 void roundPass() {
     if (!g_roundEntered) {
         g_roundEntered = true;
         enterRound();
     }
     commands::pollSerial();
-    if (!exclusivePass(&minigame_run::step)) g_roundEntered = false;
+    if (!exclusivePass(&minigame_run::step, &roundOver)) g_roundEntered = false;
+}
+
+// The pet has arrived to play (gameplay::playRoundDue()): a round of a game of the registry. Without a display there is no round: the
+// action counts as fully succeeded, as ever.
+void startPlayRound() {
+    if (!g_visu.on) {
+        gameplay::finishPlay(1.0);
+        settleArrival();
+        return;
+    }
+    const minigame::Entry& entry = minigame::pick(platform::random32());
+    minigame_run::request(entry, platform::random32(), minigame_run::Mode::Play);
 }
 
 }  // namespace
@@ -1232,6 +1277,7 @@ BenchStart startMinigameBench(uint32_t secondsPerStage) {
     if (g_ui.screen() == ui::Screen::DisplayOff) return BenchStart::DisplayOff;
     if (minigame_bench::active()) return BenchStart::Busy;
     if (minigame_run::active()) return BenchStart::RoundRunning;
+    if (gameplay::playing()) return BenchStart::Playing;
     minigame_bench::request(secondsPerStage);
     return BenchStart::Ok;
 }
@@ -1241,9 +1287,14 @@ RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo)
     if (g_ui.screen() == ui::Screen::DisplayOff) return RoundStart::DisplayOff;
     if (minigame_run::active()) return RoundStart::RoundRunning;
     if (minigame_bench::active()) return RoundStart::BenchRunning;
-    minigame_run::request(entry, seed, demo);
+    if (gameplay::playing()) return RoundStart::Playing;
+    minigame_run::request(entry, seed, demo ? minigame_run::Mode::Demo : minigame_run::Mode::Run);
     return RoundStart::Ok;
 }
+
+void setFixedPlayResult(int percent) { g_fixedPlayResult = percent < 0 ? -1 : (percent > 100 ? 100 : percent); }
+
+int fixedPlayResult() { return g_fixedPlayResult; }
 
 void setDebugRoom(pet::Room room) {
     g_debugRoomSet = true;
@@ -1312,6 +1363,8 @@ void boot() {
 }
 
 void run() {
+    // The round of the menu entry Play starts here, not from inside a frame step or a hook.
+    if (gameplay::playRoundDue() && !minigame_run::active() && !minigame_bench::active()) startPlayRound();
     if (minigame_run::active()) {
         roundPass();
         return;

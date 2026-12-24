@@ -24,7 +24,8 @@ Room roomOf(Overlay overlay, Overlay refused) {
         case Overlay::Eating: return Room::Kitchen;
         case Overlay::Bath: return Room::Bathroom;
         case Overlay::Medicine: return Room::Sickroom;
-        case Overlay::Play: return Room::Playroom;
+        case Overlay::Play:
+        case Overlay::PlayWalk: return Room::Playroom;
         case Overlay::Clean: return Room::Utility;
         case Overlay::None:
         case Overlay::Hatching:
@@ -50,8 +51,8 @@ Look lookOf(const tama::game::Pet& core, Overlay overlay, int shownStage) {
     if (shown == 0) return {Stage::Egg, State::Egg};
     // 5. evolution
     if (overlay == Overlay::Evolution) return {stage, State::Evolution};
-    // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened); Clean has
-    // none (only its room, see roomOf()): it falls through to the normal priority
+    // 5b. the result picture of an action (above sleeping: an action wakes the pet, and the picture shows what happened); Clean,
+    // DaycareInfo and PlayWalk have none (only their room, see roomOf()): they fall through to the normal priority
     if (overlay == Overlay::Eating) return {stage, State::Eating};
     if (overlay == Overlay::Bath) return {stage, State::Bath};
     if (overlay == Overlay::Medicine) return {stage, State::Medicine};

@@ -265,7 +265,7 @@ void healthCommand(int argc, Console& c) {
     c.replyOk("health");
 }
 
-constexpr const char* kMinigameUsage = "Aufruf minigame run|demo [spiel] [seed=n] | stop | boxes on|off | bench [1-20]";
+constexpr const char* kMinigameUsage = "Aufruf minigame run|demo [spiel] [seed=n] | stop | boxes on|off | bench [1-20] | result [0-100|real]";
 
 // "minigame bench [s]": the frame rate measurement of the minigame stage (src/minigame_bench), s = seconds per load (1-20,
 // default 6). The reply comes at once, the measurement then has the device to itself and logs "minigame bench: ..." lines.
@@ -286,6 +286,7 @@ void minigameBenchCommand(int argc, char** argv, Console& c) {
         case app::BenchStart::DisplayOff: c.replyErr("minigame", "Display ist aus"); break;
         case app::BenchStart::Busy: c.replyErr("minigame", "Messung laeuft schon"); break;
         case app::BenchStart::RoundRunning: c.replyErr("minigame", "Minispiel laeuft"); break;
+        case app::BenchStart::Playing: c.replyErr("minigame", "Spielen laeuft"); break;
     }
 }
 
@@ -325,7 +326,34 @@ void minigameRoundCommand(int argc, char** argv, bool demo, Console& c) {
         case app::RoundStart::DisplayOff: c.replyErr("minigame", "Display ist aus"); break;
         case app::RoundStart::RoundRunning: c.replyErr("minigame", "Minispiel laeuft"); break;
         case app::RoundStart::BenchRunning: c.replyErr("minigame", "Messung laeuft"); break;
+        case app::RoundStart::Playing: c.replyErr("minigame", "Spielen laeuft"); break;
     }
+}
+
+// "minigame result [<0-100>|real]": a fixed result for the menu entry Play (no round then) resp. the round again; without an argument the
+// state is only shown.
+void minigameResultCommand(int argc, char** argv, Console& c) {
+    if (argc == 3) {
+        uint32_t percent = 0;
+        if (cmdline::equals(argv[2], "real")) {
+            app::setFixedPlayResult(-1);
+        } else if (tama::console::parseU32(argv[2], percent) && percent <= 100) {
+            app::setFixedPlayResult(static_cast<int>(percent));
+        } else {
+            c.replyErr("minigame", kMinigameUsage);
+            return;
+        }
+    } else if (argc != 2) {
+        c.replyErr("minigame", kMinigameUsage);
+        return;
+    }
+    char reply[32];
+    if (app::fixedPlayResult() < 0) {
+        snprintf(reply, sizeof(reply), "minigame result=real");
+    } else {
+        snprintf(reply, sizeof(reply), "minigame result=%d", app::fixedPlayResult());
+    }
+    c.replyOk(reply);
 }
 
 // "minigame ...": see commands.h.
@@ -335,6 +363,8 @@ void minigameCommand(int argc, char** argv, Console& c) {
         minigameRoundCommand(argc, argv, cmdline::equals(sub, "demo"), c);
     } else if (cmdline::equals(sub, "bench")) {
         minigameBenchCommand(argc, argv, c);
+    } else if (cmdline::equals(sub, "result")) {
+        minigameResultCommand(argc, argv, c);
     } else if (cmdline::equals(sub, "stop") && argc == 2) {
         if (!minigame_run::active()) {
             c.replyErr("minigame", "kein Minispiel laeuft");
@@ -460,6 +490,7 @@ public:
         c.line("minigame run|demo [spiel] [seed=n]  Runde eines Minispiels (demo: spielt selbst), Ende mit minigame stop (Firmware)");
         c.line("minigame stop | boxes on|off Runde abbrechen | Trefferflaechen zeigen (Firmware)");
         c.line("minigame bench [s]           Bildraten-Messung des Minispiel-Bildes, s Sekunden je Laststufe (1-20, sonst 6) (Firmware)");
+        c.line("minigame result [n|real]     Spielen ohne Runde mit festem Ergebnis 0-100 | real: Runde spielen; bis zum Neustart (Firmware)");
         c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
         c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");
     }

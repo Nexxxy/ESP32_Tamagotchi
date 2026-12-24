@@ -24,14 +24,15 @@ enum class Overlay : uint8_t {
     Play,       // result of Play: state Happy (the pet plays in the Playroom)
     Clean,      // result of CleanAll: no picture of its own, the normal priority applies (the pet is in the Utility room)
     Refuse,     // an action was refused: state Refuse (head shake)
-    DaycareInfo // the remaining day care time box (wrong code, code too early): no picture of its own, the normal priority applies (Home)
+    DaycareInfo, // the remaining day care time box (wrong code, code too early): no picture of its own, the normal priority applies (Home)
+    PlayWalk    // "play" chosen: the way to the Playroom and the round of the minigame there; no picture of its own, the normal priority applies
 };
 
 // The rooms of the home (the same names and the same order as visu::Room, without depending on visu). The room the pet is in while a
 // result runs is current_room; Home is where it lives.
 enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
 
-// current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play -> Playroom, Clean -> Utility; every
+// current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play and PlayWalk -> Playroom, Clean -> Utility; every
 // other overlay (none, hatching, evolution, day care info) -> Home. A refusal (Refuse) takes place in the room of the refused action:
 // refused is the overlay that action would have had (Eating, Bath, ...), None (an action without a room) -> Home.
 // refused is ignored for every other overlay.
@@ -52,7 +53,8 @@ struct Look {
 //   5b. overlay Eating, Bath, Medicine, Play or Refuse (result of an action; the egg shows the egg, see 4) -> current stage / Eating,
 //      Bath, Medicine, Happy, Refuse (above sleeping, sick and the deficits; a hatching or an evolution has priority: it replaces the
 //      result picture). The overlay Clean has no picture of its own: it only changes the room (roomOf()), the picture follows the normal
-//      priority below (6 to 9); the overlay DaycareInfo has none either (the pet is in day care, shown like an awake pet, room Home)
+//      priority below (6 to 9); the overlay DaycareInfo has none either (the pet is in day care, shown like an awake pet, room Home),
+//      nor has PlayWalk (the pet walks to the Playroom as it is; it has been woken before)
 //   6. sleeping (night sleep or nap)                         -> Sleeping
 //   7. sick                                                  -> Sick
 //   8. deficit hunger, tired, dirt, bored (in this order; the core's deficitNow() rates the CURRENT values, so

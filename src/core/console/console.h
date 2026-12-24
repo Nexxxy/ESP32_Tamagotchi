@@ -204,6 +204,7 @@ enum class Refusal : uint8_t {
 // the action woke it (also a refused feed, cake, bath, play or medicine does: the awake pet then shakes its head).
 // asleep: the pet was asleep when the action came (after it, woke tells whether it still is: asleep && !woke). cause:
 // game::Cause for MedicineDeficit, else -1.
+// Result of Console::check(): the same, but done = the action would be allowed and woke is always false (nothing is changed).
 struct ActResult {
     bool done = false;
     Refusal reason = Refusal::None;
@@ -259,6 +260,13 @@ public:
     // are allowed - then the rules of the action) and carries the action out. Writes no reply line. skill: Play, the skill of
     // the mini game 0-1; index: Clean, the heap (-1 = the youngest). The caller refreshes the picture and replans.
     ActResult act(Action action, double skill = 1.0, int index = -1);
+    // The checks of act() without carrying anything out: the same refusals in the same order with the same reason, cause and asleep;
+    // done = act() would take effect. Changes nothing and wakes nobody (act() wakes a sleeping pet on some refusals).
+    ActResult check(Action action, int index = -1) const;
+    // Books a round of play that was allowed when it began (check(Action::Play)): only the gate of act() (a life, its first game minute, not
+    // dead, no egg), not the rules of the action - the pet may have been woken for the round and time has passed since. Carries out like
+    // act(Action::Play, skill) and limits the values to 0-100 at once (the fitness may not be enough for the round any more).
+    ActResult bookPlay(double skill);
 
     // Seed and start time (minute of the day) of the running or next life.
     uint32_t seed() const { return seed_; }

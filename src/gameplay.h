@@ -19,7 +19,8 @@
 //                 it is done (see "Hatching and evolution" below); the timer is only a guard of 10 s (a warning in the log). After an
 //                 action of the buttons (the result: feeding, cake, bathing, medicine, playing, cleaning, or a refusal, or the remaining
 //                 day care time box) kResultMs / kRefuseMs, but only from the moment the pet has
-//                 arrived in the room of the action (see below), not from the action. At its end the picture goes back to the state
+//                 arrived in the room of the action (see below), not from the action. The overlay PlayWalk (see "Playing") has no time.
+//                 At its end the picture goes back to the state
 //                 of the core and the pet goes home. A hatching or an evolution replaces a running result (the app is told:
 //                 Hooks::resultEnded()); an action does not replace a running hatching or evolution (it takes effect, but shows no
 //                 result). A change of the day care mode (hand-over, return) ends a running result as well.
@@ -28,6 +29,15 @@
 // (visu::petImageDone() after showing it), not after a fixed time. waitingForImage() says one runs; the app calls imageDone() when visu says so, or at once when nothing can show it (no frames,
 // display off, the room is not on the screen: menu, status, egg selection). Cake and feeding both use the overlay Eating: eatingCake()
 // tells the app which one runs (the cake in the bowl).
+//
+// Playing (the menu entry Play with a round of a minigame): beginPlay() checks the rules of the action (Console::check()). Refused: the
+// same as ever (act(Play)). Allowed: a sleeping pet is woken (that alone is saved), and the result overlay PlayWalk begins: the pet walks
+// to the Playroom. Nothing of the game is booked yet. PlayWalk counts as a result (the death of the pet, a new life, the reset and the day
+// care end it like any result) but has no timer. What was allowed at beginPlay() counts: the rules are not asked again, even if the wake or
+// the game time of the way has used up what they need. When the pet has arrived (petArrived()) playRoundDue() is true and the app runs the
+// round; the core stands still while it does (no timers). At its end finishPlay(skill) books the round like act(Play, skill)
+// (Console::bookPlay(); overlay Play in the Playroom, then home), runs the game minutes that are due and saves; cancelPlay() drops it (the
+// round does not count, the pet goes home). A power cut during the walk or the round: not counted.
 //
 // Rooms: while a result runs the pet is in the room of the action, current_room (currentRoom(): Playroom for playing, Kitchen
 // for feeding and cake, Utility for cleaning, Bathroom for bathing, Sickroom for medicine; Home for everything else, also for a
@@ -51,6 +61,10 @@
 // Log lines (formats in src/gameplay.cpp): "game: life start ...","game: pet=<picture> (<state>) min=.. clock=..",
 // "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", "game: current_room=<room>" when current_room changes,
 // "game: arrived current_room=<room>" when the pet has arrived (rooms: playroom kitchen home utility bathroom sickroom),
+//   game: play begin woke=0                           "play" chosen and allowed: the way to the Playroom (woke=1: the pet was asleep)
+//   game: play skill=14                               the round is over (result 0-100), "game: act=play done ..." follows
+//   game: play catch-up min=12                        the game minutes that were due after the round (only when there are any)
+//   game: play cancelled stop                         the round does not count (stop, "display off")
 //   game: symbol=full                                 (debug) the shown symbol of a refusal changed, from the arrival on; none when it goes
 //   game: daycare=in by=buttons                       the pet went into day care / came back (by=buttons|console|max)
 //   game: daycare info=wrong_code return_in=09:12     the remaining time box starts (info=wrong_code|too_short; time to the return, hh:mm)
@@ -217,15 +231,28 @@ struct ActOutcome {
     tama::console::Refusal reason = tama::console::Refusal::None;  // why it was refused (None when done)
 };
 
-// One care action of the player with the buttons (menu entry or R in the room): Console::act() with the skill 1 (playing counts as
-// fully succeeded), then the picture follows (refresh) and the timers are planned anew. Starts the result for feeding, bathing, medicine,
+// One care action of the player with the buttons (menu entry or R in the room): Console::act(), then the picture follows (refresh) and
+// the timers are planned anew. Starts the result for feeding, bathing, medicine,
 // playing, cleaning (all heaps, Action::CleanAll) and every refusal that has a reason the buttons can reach (not for the lamp, which
 // shows none); the symbol of a refusal shows from the arrival of the pet (resultSymbol()). The result waits for the arrival of the pet in
 // its room (petArrived()). An executed cleaning wakes a sleeping pet and shows its result (the pet is awake then). A refusal that left a
 // sleeping pet asleep (cleaning without a heap) shows nothing; one that woke it (feed, cake, bath, play, medicine) shows the head shake as
 // usual. The lamp (R) is always done or refused only when it is on/off already (not reachable with the toggle). One log line (see above).
-// Without a life it does nothing.
-ActOutcome act(tama::console::Action action);
+// skill: the result of the minigame 0-1, only read for Play (1 = fully succeeded). Without a life it does nothing.
+ActOutcome act(tama::console::Action action, double skill = 1.0);
+
+// The menu entry Play with a round (see "Playing" above). Refused: exactly act(Play). Allowed: done = picture = true (the app puts the
+// screen machine on the result screen like for every result), a hatching or evolution picture that still runs is over. Without a life it
+// does nothing.
+ActOutcome beginPlay();
+// The overlay PlayWalk runs: the pet is on its way to play or the round is on.
+bool playing();
+// ... and the pet has arrived: the app runs the round now.
+bool playRoundDue();
+// The round is over with the result skill (0-1): books it, catches up the due game minutes and saves. Only while playing().
+void finishPlay(double skill);
+// The round does not count: the overlay ends, the pet goes home (Hooks::resultEnded()). Only while playing().
+void cancelPlay(const char* reason);
 
 // The pet is in day care (the game's remembered state, see "Day care" above): the core is in the day care mode and the life goes on.
 // False without a life. The app asks it after Hooks::changed(kDaycareChange).

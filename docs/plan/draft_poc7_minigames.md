@@ -131,10 +131,10 @@ eine Runde nicht testen.
 3. Mit der Ankunft beginnt der exklusive Betrieb: 3 s Splash, dann der Lauf ohne 3-2-1, höchstens 40 s. Das erste Hindernis kommt
    erst nach kurzer Zeit.
 4. Kurz `Win` oder `Lose` der Figur, dann 3 s die Sterne.
-5. Verbuchen: `act(Play, skill)`, **danach** nachrechnen und speichern. Weil der Kern in der Runde stillstand, gilt die Prüfung vom
-   Start noch.
+5. Verbuchen (`Console::bookPlay(skill)`), **danach** nachrechnen und speichern. Es gilt die Prüfung vom Start: Was beim Druck auf
+   „Spielen“ erlaubt war, wird nicht noch einmal geprüft, auch wenn die Werte auf dem Weg gesunken sind.
 6. Das Tier freut sich im `Playroom` (`PET_HAPPY`, wie heute) und läuft heim.
-7. Fällt der Strom in der Runde aus, zählt sie nicht.
+7. Eine abgebrochene Runde (Stromausfall, `minigame stop`, Display geht auf dem Weg aus) zählt nicht.
 
 Der Konsolenbefehl `act spielen <skill>` bleibt unverändert (ohne Runde).
 
@@ -236,6 +236,8 @@ sind erlaubt. Nach der Runde wird eine noch gehaltene Taste verschluckt.
   selbst, ein eigener Abbruch lohnt nicht.
 - **Der erste Prototyp ist gemütlich:** Boden 130 bis 200 px/s, der Automat schafft jede Strecke auch 100 ms zu spät – Empfehlung
   übernommen, weil auch kleinere Kinder spielen. Nachgestellt wird nach dem ersten Spielen.
+- **Tempo, Sprung und Abstände bleiben für PoC 7, wie sie sind** – Entscheidung des Nutzers nach dem Probespiel am Board („guter
+  erster Wurf“). Acht Runden mit echten Tasten lagen zwischen 13 und 60 %.
 
 **Annahmen** (bitte widersprechen, wenn etwas nicht passt):
 
@@ -265,12 +267,18 @@ Höchsttempo 200 px/s, je 10 s). 50 Bilder/s sind die Obergrenze, weil nur nach 
 - Die Kulisse kostet etwa 15 bis 23 ms je Bild. Im Lauf sind selten mehr als drei Hindernisse zu sehen, `Meadow` bleibt deshalb an.
 - **Ganze Runde am Board** (`minigame demo`, 40 s): 43 Bilder/s, Bildzeit im Mittel 21 ms, längstes Bild 52 ms. Ergebnis wie im
   Simulator (gleicher Seed: 100 %, kein Treffer). Ohne Tasten sind beide Herzen nach 5,5 s weg.
-- `min_heap` ist mit einer Runde 223856, bis zur Grenze 220000 bleiben rund 3,8 KB für Etappe C.
+- `min_heap` ist mit einer Runde 223856, bis zur Grenze 220000 bleiben rund 3,7 KB (Menü-Runde: 223712).
 - **Tastenverzögerung** gerechnet, nicht gemessen: im Mittel rund 45 ms, höchstens rund 65 ms bei drei Hindernissen.
 - **Knappstes Zeitfenster zum Springen:** rund 280 bis 300 ms (am Anfang der Runde), Ducken gut 500 ms, Ausweichen über 1,7 s.
 - **Vor einem Stein in der Mitte liegen mindestens 2,3 s Abstand:** Wer bei der Warnung sofort bremst, wird sonst noch von der Kiste
   davor getroffen.
 - Inkrementell gezeichnete Bilder stimmen am PC mit ganz neu gezeichneten überein.
+- **Im Lauf flackert am Board nichts, im Zimmer schon** (Eindruck des Nutzers), obwohl ein Bild fast gleich lang braucht (21 gegen
+  28 ms). Vermutung: Im Zimmer kommt ein großes Rechteck ums Tier in langsam gerechneten Streifen an, bei nur 4 bis 9 Bildern/s; im
+  Lauf sind es rund zwölf kleine Stellen bei 43 Bildern/s. Idee fürs Grafik-Team: das Rechteck erst im Speicher fertig zeichnen,
+  dann in einem Stück senden (geschätzt 35 KB).
+- **Spielen über das Menü läuft am Board:** Weg, Runde, Sterne, Freude und Heimweg, Ablehnung bei müdem Tier, Abbruch und festes
+  Ergebnis, alles ohne Warnung. Längstes Bild im Zimmer dabei rund 113 ms (Grenze 150 ms).
 - Der exklusive Betrieb in `app::run()` funktioniert: Danach laufen Zimmer, Timer und Spieluhr weiter.
 
 ## Doku-Impact
@@ -288,19 +296,8 @@ Höchsttempo 200 px/s, je 10 s). 50 Bilder/s sind die Obergrenze, weil nur nach 
 
 ## Tasks
 
-Tasks 1 bis 6 sind umgesetzt, der Lauf ist am PC und am Board spielbar (`minigame run`). Offen ist das Spielgefühl: Der Nutzer
-spielt am Board mit den echten Tasten, danach werden Tempo und Abstände eingestellt. Etappe C startet erst nach seinem Go.
-Reihenfolge: erst die Anzeige am Board absichern, dann ein für sich spielbares Spiel, erst danach der Einbau ins Tierleben.
-
-### Etappe C: Teil des Tierlebens
-
-7. **Verbuchen.** Im Kern Prüfen und Ausführen von „Spielen“ trennen (`Console::check`), in `gameplay` `beginPlay()` (prüfen, wecken,
-   Weg in den `Playroom`) und `finishPlay(skill)` (verbuchen, nachrechnen, speichern, freuen). Werte und Hashes des
-   Balancing-Simulators bleiben gleich.
-8. **Einbau.** M auf „Spielen“ startet Weg, Runde, Sterne, Freude, Heimweg. `minigame result <0-100>|real` legt für Game-Tests das
-   Ergebnis fest, dann läuft „Spielen“ wie heute ohne Runde.
-9. **Usecases.** `a_day` und `care` setzen `minigame result 100`. Neuer Usecase `minigame` für beide Stufen: gute Runde bringt mehr Spaß
-   als schlechte, Ablehnung startet keine Runde, danach wird nachgerechnet, Tasten und Ruhezeit gehen wieder.
+Tasks 1 bis 9 (Etappen A bis C) sind umgesetzt und am PC und am Board geprüft: „Spielen“ im Menü startet den Hindernislauf, das
+Ergebnis wirkt aufs Tier. Es fehlt die Abnahme.
 
 ### Etappe D: Abnahme
 

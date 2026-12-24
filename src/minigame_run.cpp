@@ -1,5 +1,7 @@
 #include "src/minigame_run.h"
 
+#include <string.h>
+
 #include <Log/Log.h>
 
 #include "src/core/minigame/session.h"
@@ -22,7 +24,8 @@ struct State {
     minigame::Session session;
     const minigame::Entry* entry = nullptr;
     uint32_t seed = 0;
-    bool demo = false;
+    Mode mode = Mode::Run;
+    Result last;
     bool active = false;
     bool begun = false;
     bool stopRequested = false;
@@ -42,6 +45,15 @@ State g;
 void sampleHeap() {
     const uint32_t heap = platform::freeHeap();
     if (heap < g.minHeap) g.minHeap = heap;
+}
+
+const char* modeName(Mode mode) {
+    switch (mode) {
+        case Mode::Run: return "run";
+        case Mode::Demo: return "demo";
+        case Mode::Play: return "play";
+    }
+    return "?";
 }
 
 uint32_t elapsedMs(uint64_t nowUs) {
@@ -89,6 +101,9 @@ void finish(const char* reason) {
     const uint64_t endUs = g.playEndUs != 0 ? g.playEndUs : platform::nowUs();
     const uint32_t playMs = g.playStartUs != 0 ? static_cast<uint32_t>((endUs - g.playStartUs) / 1000) : 0;
     const uint32_t frames = g.playStartUs != 0 ? g.frames : 0;
+    g.last.mode = g.mode;
+    g.last.done = strcmp(reason, "done") == 0;
+    g.last.score = g.last.done ? g.session.outcome().scorePercent : 0;  // before stop(): the outcome is gone then
     g.session.stop();
     buttons::endFast();
     g.active = false;
@@ -108,13 +123,15 @@ bool begin(uint64_t nowUs) {
     g.sumUs = 0;
     g.maxUs = 0;
     g.minHeap = platform::freeHeap();
-    if (!g.session.start(*g.entry, g.seed, g.demo, nowUs)) {
+    if (!g.session.start(*g.entry, g.seed, g.mode == Mode::Demo, nowUs)) {
         Log::error << "minigame: game=" << g.entry->id << " cannot be created" << Log::endd;
+        g.last = Result{};
+        g.last.mode = g.mode;
         g.active = false;
         return false;
     }
     buttons::beginFast();
-    Log::info << "minigame: start game=" << g.entry->id << " seed=" << ul(g.seed) << " mode=" << (g.demo ? "demo" : "run") << Log::endd;
+    Log::info << "minigame: start game=" << g.entry->id << " seed=" << ul(g.seed) << " mode=" << modeName(g.mode) << Log::endd;
     visu::showSplash(g.entry->splash);
     tickStill(nowUs);
     return true;
@@ -141,16 +158,18 @@ bool enterPhase(Phase before, Phase phase, uint64_t nowUs) {
 
 }  // namespace
 
-void request(const minigame::Entry& entry, uint32_t seed, bool demo) {
+void request(const minigame::Entry& entry, uint32_t seed, Mode mode) {
     g.entry = &entry;
     g.seed = seed;
-    g.demo = demo;
+    g.mode = mode;
     g.begun = false;
     g.stopRequested = false;
     g.active = true;
 }
 
 bool active() { return g.active; }
+
+Result lastResult() { return g.last; }
 
 void stop() {
     if (g.active) g.stopRequested = true;

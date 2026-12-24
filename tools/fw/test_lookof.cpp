@@ -407,6 +407,31 @@ void lookofCases() {
             expectLook(look(dead, o), Stage::Child, State::DeadGhost, "ghost with the overlay " + std::to_string(static_cast<int>(o)));
     });
 
+    runCase("lookOf: the overlay PlayWalk has no picture of its own (normal priority, room Playroom)", [] {
+        // the way to the Playroom and the round there: the pet is shown as it is
+        Life life;
+        check(life.toDay(2), "daytime");
+        life.tickWith(100, 100, 100, 100, 100);
+        expectLook(look(life, Overlay::PlayWalk), Stage::Child, State::Normal, "well pet on its way to play");
+        // sick and hungry: the picture is the one without the overlay
+        life.tickWith(30, 10, 5, 10, 10);
+        check(life.core.sick() && life.core.deficitNow(game::kCauseHunger), "sick and hungry");
+        expectLook(look(life, Overlay::PlayWalk), Stage::Child, State::Sick, "sick pet with PlayWalk");
+        // the egg and the ghost stay what they are
+        Life egg;
+        egg.tickWell();
+        check(egg.core.stage() == 0, "still an egg");
+        expectLook(look(egg, Overlay::PlayWalk), Stage::Egg, State::Egg, "egg with PlayWalk");
+        Life dead;
+        check(dead.toDay(2), "daytime");
+        dead.core.hp = 0;
+        dead.core.satt = 0;
+        dead.core.tick();
+        check(dead.core.dead(), "dead");
+        expectLook(look(dead, Overlay::PlayWalk), Stage::Child, State::DeadGhost, "ghost with PlayWalk");
+        check(pet::roomOf(Overlay::PlayWalk) == pet::Room::Playroom, "the room of PlayWalk is the Playroom");
+    });
+
     runCase("lookOf: the overlay DaycareInfo has no picture of its own (normal priority, room Home)", [] {
         // the day care time box: the pet is shown like an awake pet, the box itself is the display's business
         Life life;
@@ -443,7 +468,8 @@ void lookofCases() {
                             {Overlay::Evolution, pet::Room::Home, "evolution"}, {Overlay::Refuse, pet::Room::Home, "refusal"},
                             {Overlay::Eating, pet::Room::Kitchen, "eating"},    {Overlay::Bath, pet::Room::Bathroom, "bath"},
                             {Overlay::Medicine, pet::Room::Sickroom, "medicine"}, {Overlay::Play, pet::Room::Playroom, "play"},
-                            {Overlay::Clean, pet::Room::Utility, "clean"},        {Overlay::DaycareInfo, pet::Room::Home, "daycare info"}};
+                            {Overlay::Clean, pet::Room::Utility, "clean"},        {Overlay::DaycareInfo, pet::Room::Home, "daycare info"},
+                            {Overlay::PlayWalk, pet::Room::Playroom, "play walk"}};
         for (const Row& row : rows) {
             check(pet::roomOf(row.overlay) == row.room, std::string("roomOf(") + row.name + ")");
         }
@@ -452,7 +478,8 @@ void lookofCases() {
                                 {Overlay::Medicine, pet::Room::Sickroom, "medicine"}, {Overlay::Play, pet::Room::Playroom, "play"},
                                 {Overlay::Clean, pet::Room::Utility, "clean"},        {Overlay::None, pet::Room::Home, "none"},
                                 {Overlay::DaycareInfo, pet::Room::Home, "daycare info"}, {Overlay::Hatching, pet::Room::Home, "hatching"},
-                                {Overlay::Evolution, pet::Room::Home, "evolution"},   {Overlay::Refuse, pet::Room::Home, "refusal"}};
+                                {Overlay::Evolution, pet::Room::Home, "evolution"},   {Overlay::Refuse, pet::Room::Home, "refusal"},
+                                {Overlay::PlayWalk, pet::Room::Playroom, "play walk"}};
         for (const Row& row : refusals) {
             check(pet::roomOf(Overlay::Refuse, row.overlay) == row.room, std::string("roomOf(refusal of ") + row.name + ")");
         }

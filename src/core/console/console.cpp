@@ -1196,22 +1196,17 @@ ActResult Console::refuse(Refusal reason, int cause) const {
     return r;
 }
 
-ActResult Console::act(Action action, double skill, int index) {
+ActResult Console::check(Action action, int index) const {
     const bool lamp = action == Action::LightOff || action == Action::LightOn || action == Action::LightToggle;
     const Refusal gateReason = gate(lamp);  // the egg takes no care, only the lamp is a state of the room
     if (gateReason != Refusal::None) return refuse(gateReason);
-    game::Pet& p = pet_;
+    const game::Pet& p = pet_;
     if (action == Action::LightToggle) action = p.lampOn() ? Action::LightOff : Action::LightOn;
     if (action == Action::Clean && index < 0) index = p.poopCount() - 1;
-    // A sleeping pet (nap or night sleep) is woken by feed, cake, bath, play and medicine even when the action is refused (the awake
-    // pet then shakes its head). An executed cleaning wakes it too (Pet::clean), but a refused cleaning (no heap) leaves it asleep.
     const bool asleep = p.asleep();
-    const bool wakesWhenRefused = action == Action::Feed || action == Action::Cake || action == Action::Bath || action == Action::Play ||
-                                  action == Action::Medicine;
     auto deny = [&](Refusal reason, int cause = -1) {
         ActResult d = refuse(reason, cause);
         d.asleep = asleep;
-        if (asleep && wakesWhenRefused) d.woke = p.wake();
         return d;
     };
     // Refusals of the rules of the action
@@ -1266,6 +1261,23 @@ ActResult Console::act(Action action, double skill, int index) {
     ActResult r;
     r.done = true;
     r.asleep = asleep;
+    return r;
+}
+
+ActResult Console::act(Action action, double skill, int index) {
+    ActResult r = check(action, index);
+    game::Pet& p = pet_;
+    if (!r.done) {
+        // A sleeping pet (nap or night sleep) is woken by feed, cake, bath, play and medicine even when the action is refused (the awake
+        // pet then shakes its head). An executed cleaning wakes it too (Pet::clean), but a refused cleaning (no heap) leaves it asleep.
+        // asleep is false for a refusal of the gate.
+        const bool wakesWhenRefused = action == Action::Feed || action == Action::Cake || action == Action::Bath || action == Action::Play ||
+                                      action == Action::Medicine;
+        if (r.asleep && wakesWhenRefused) r.woke = p.wake();
+        return r;
+    }
+    if (action == Action::LightToggle) action = p.lampOn() ? Action::LightOff : Action::LightOn;
+    if (action == Action::Clean && index < 0) index = p.poopCount() - 1;
     switch (action) {
         case Action::Look:
             p.noteLook();
@@ -1309,6 +1321,17 @@ ActResult Console::act(Action action, double skill, int index) {
         case Action::LightToggle:  // resolved above
             break;
     }
+    return r;
+}
+
+ActResult Console::bookPlay(double skill) {
+    const Refusal gateReason = gate(false);
+    if (gateReason != Refusal::None) return refuse(gateReason);
+    ActResult r;
+    r.done = true;
+    r.asleep = pet_.asleep();
+    r.woke = pet_.play(skill);
+    pet_.clampAll();  // unlike the actions of act(): no rule has made sure that the values stay in range
     return r;
 }
 
