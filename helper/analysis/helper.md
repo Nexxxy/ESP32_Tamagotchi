@@ -129,6 +129,25 @@ Runde 4 (Paket A = `PAKET_U` + `hp.mittel_unter=50 schlaf.aufwachen_licht=3` + K
 
 Vorgehen für "vorher"-exe bei Regeländerung: die geänderte Quelldatei sichern (Kopie + SHA-256; bei mehreren Dateien Kopien unter `out/<x>/src_backup/`), nur die betroffene Stelle bzw. Datei temporär zurücksetzen (ganze Datei: `git restore --source=<Basis-Commit> --worktree -- <pfade>`, nur diese Pfade), `.\bz.ps1 build //tools/sim:pflege_sim`, exe kopieren, Datei aus der Sicherung zurückspielen (SHA-256 prüfen), neu bauen. Die Bazel-exe ist nicht byte-reproduzierbar (zwei Builds desselben Quelltexts liefern verschiedene SHA-256, gleiche Ausgabe); exes beider Stände deshalb immer als Kopie im Ergebnisordner ablegen (`exe/`) und über `--exe` bzw. `--vorher/--nachher` aufrufen.
 
+### Kinder-Profile gegen die vier Schwierigkeitsgrade (inkl. Leicht)
+
+`pflege_sim --level` kennt nur 0-3; Leicht (`game::kLevelEasy` = 4) läuft über `level_sim` (direkter Lauf mit den unveränderten Quellen von `tools/sim` und `src/core`, vom PC-Compiler `HOST_CC_BIN` gebaut, braucht `. .\start_env.ps1` und vorher `.\bz.ps1 build //tools/sim:pflege_sim //tools/sim:testkind`) bzw. zur Gegenprobe über das Konsolen-Protokoll (`testkind` → `level_proxy.py` → `pflege_sim --console`). Auf Leicht gibt es keine Betreuung: immer `profile.<p>.verhalten.betreuung=0` setzen (sonst lehnt die Konsole `act abgabe` ab).
+
+| Skript | Zweck | Aufruf |
+|---|---|---|
+| `native/level_sim.cpp` + `level_sim.py` | Baut und startet den direkten Lauf für jede Stufe (0, 1, 2, 4): je Profil `summary`/`agg` wie `pflege_sim --json --agg`, dazu den Profil-Hash wie `testkind` und HP-/Krankheits-Minuten aus allen Leben (`hp`) | `level_sim.py --level 4 --runs 500 --seed 1 --set profile.normal.verhalten.betreuung=0` · als Modul `build(dir)`, `run(exe, level, runs, seed, sets)` |
+| `level_proxy.py` | Stellvertreter für `pflege_sim --console`: ersetzt in `start` die Stufe 0 durch den Namen aus `LEVEL_PROXY_LEVEL` (leer = unverändert), fragt nach jedem `start` `get schwierigkeit` ab und zählt (`LEVEL_PROXY_STATS`); Start durch `testkind --target` über eine erzeugte `.cmd` (siehe `profile_grades.py`) | nicht direkt aufrufen |
+| `profile_grades.py` | Prüfungen (sim-config.yml, level_sim = pflege_sim, Protokollweg), Teil 1 Normal/Schwer/Ultra x Profile, Teil 2 Leicht und Normal mit betreuung=0, Teil 3 Minispiel-Empfindlichkeit (Zeit je Runde, Geschick), Teil 4 Zwischenprofile (Blick-Abstände über die Rate gemischt); schreibt `bericht.md`, `cells.csv/.json`, `mixed_profiles.csv`, `checks.json`, `raw/`, `exe/` | `profile_grades.py --seeds 1,2,3,4,5,6 --runs 500 --out helper/analysis/out/<Datum>-profile-grade` (Berichtsdateien nur, wenn alle `--parts` laufen; vorhandene `exe/` im Ergebnisordner wird weiterverwendet, `--force` rechnet neu) |
+
+Messwerte aus dem Lauf: Mangel-Anteile = `defMinStage` / Minuten nach dem Ei (Ursachen überlappen); `pool.py`/`basis.py` kennen Leicht nicht.
+
+| Skript | Zweck | Aufruf |
+|---|---|---|
+| `grade_common.py` | Modul: Kennzahlen einer Zelle über mehrere Seeds (`cell`, inkl. HP-Werten aus `level_sim`), Zwischenprofile (`mix_profile`, `mix_sets`, Blick-Abstände über die Rate, Rundung auf die Schema-Schrittweite) | `from grade_common import cell, mix_profile, mix_sets` |
+| `leicht_grid.py` | Raster Abbau / HP-Verlust für Leicht (R1 Abbau 80-30, R2 hp_verlust 50, R3 Schultag 7:30 und 13:00 je Lebensstufe, R4 spielen=1.5), Kriterien K1-K6 gegen Normal Standard; schreibt `bericht.md`, `cells.csv`, `school.csv`, `checks.json` | `leicht_grid.py --seeds 1,2,3,4,5,6 --runs 500 --out helper/analysis/out/<Datum>-leicht-abbau --previous <Ordner von profile_grades.py>` (ca. 2,5 min, davon Protokoll-Stichprobe 80 s) |
+
+`level_sim` zusätzlich: `--raw-abbau` / `--raw-hp-verlust` setzen die Faktoren der Stufe nach dem Laden (auch unter dem Schema-Minimum 50; Leicht nutzt die Faktoren `schwierigkeit.normal`, im Spiel gibt es keine eigenen), `--school <profil>` liefert die Werte des Tieres Mo-Fr in der letzten Minute vor Schulbeginn und vor Mittag je Lebensstufe aus allen Leben.
+
 ### Optionen pflegefrequenz.py
 
 `--profile` (Komma-Liste aus aktiv,normal,faul), `--runs` (Standard: Konfiguration, 100), `--seed` (Standard: Konfiguration, 1), `--level` (normal|schwer|ultra|0|1|2, Standard normal; „alle“ nicht unterstützt), `--config pfad.yml`, `--set pfad=wert` (mehrfach), `--source agg|trace|both` (Standard both), `--lives N` (Zahl der Trace-Leben je Profil, Standard = Läufe; Seeds `--seed` bis `--seed+N-1`, Summe höchstens 9999), `--exe pfad`, `--out ordner`, `--tag thema` (Ordnername-Suffix).
