@@ -24,18 +24,24 @@ enum class Overlay : uint8_t {
     Play,       // result of Play: state Happy (the pet plays in the Playroom)
     Clean,      // result of CleanAll: no picture of its own, the normal priority applies (the pet is in the Utility room)
     Refuse,     // an action was refused: state Refuse (head shake)
-    DaycareInfo // the remaining day care time box (wrong code, code too early): no picture of its own, the normal priority applies (Home)
+    DaycareInfo, // the remaining day care time box (wrong code, code too early): no picture of its own, the normal priority applies (Home)
+    PlayWalk    // "play" chosen: the way to the Playroom and the round of the minigame there; no picture of its own, the normal priority applies
 };
 
-// The rooms of the home (the same names and the same order as visu::Room, without depending on visu). The room the pet is in while a
-// result runs is current_room; Home is where it lives.
+// The rooms of the home (the same names and the same order as visu::Room, without depending on visu). The room the pet is in is
+// current_room; it lives in Home and rests in the sickroom while the medicine works (restsInSickroom()).
 enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
 
-// current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play -> Playroom, Clean -> Utility; every
-// other overlay (none, hatching, evolution, day care info) -> Home. A refusal (Refuse) takes place in the room of the refused action:
-// refused is the overlay that action would have had (Eating, Bath, ...), None (an action without a room) -> Home.
-// refused is ignored for every other overlay.
-Room roomOf(Overlay overlay, Overlay refused = Overlay::None);
+// current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play and PlayWalk -> Playroom, Clean -> Utility; every
+// other overlay (none, hatching, evolution, day care info) -> resting, the room the pet rests in (Home or Sickroom). A refusal (Refuse) takes
+// place in the room of the refused action: refused is the overlay that action would have had (Eating, Bath, ...), None (an action without a
+// room) -> resting. refused is ignored for every other overlay.
+Room roomOf(Overlay overlay, Overlay refused = Overlay::None, Room resting = Room::Home);
+
+// Whether the pet rests in the sickroom between the results: while the medicine works (Pet::medicineActive()), and after that for as long as
+// it goes on sleeping there (it does not walk in its sleep). before: the answer of the minute step before; the caller keeps it. False without a
+// game minute, after the end, in the egg and in day care.
+bool restsInSickroom(const tama::game::Pet& core, bool before);
 
 // Stage and state of the picture.
 struct Look {
@@ -52,7 +58,8 @@ struct Look {
 //   5b. overlay Eating, Bath, Medicine, Play or Refuse (result of an action; the egg shows the egg, see 4) -> current stage / Eating,
 //      Bath, Medicine, Happy, Refuse (above sleeping, sick and the deficits; a hatching or an evolution has priority: it replaces the
 //      result picture). The overlay Clean has no picture of its own: it only changes the room (roomOf()), the picture follows the normal
-//      priority below (6 to 9); the overlay DaycareInfo has none either (the pet is in day care, shown like an awake pet, room Home)
+//      priority below (6 to 9); the overlay DaycareInfo has none either (the pet is in day care, shown like an awake pet, room Home),
+//      nor has PlayWalk (the pet walks to the Playroom as it is; it has been woken before)
 //   6. sleeping (night sleep or nap)                         -> Sleeping
 //   7. sick                                                  -> Sick
 //   8. deficit hunger, tired, dirt, bored (in this order; the core's deficitNow() rates the CURRENT values, so

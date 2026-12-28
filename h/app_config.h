@@ -50,8 +50,13 @@
 /* Game clock start (src/gameplay.cpp): the minute of the day (0-1439) the game clock starts at when the egg is taken.
  * 600 = 10:00, always the same, so that the device test is repeatable. -1 = the local_time of that moment (and without
  * a valid world_time the default of the balancing parameter simulation.start_uhrzeit, 15:00). The game time then runs at
- * real time x factor (factor 1 after the boot, serial command "time speed <n>"). */
+ * real time x factor (APP_GAME_SPEED after the boot, serial command "time speed <n>"). */
 #define APP_GAME_START_CLOCK 600
+
+/* Game speed after every boot (src/gameplay.cpp): game time = real time x factor, 0 = paused, at most 1440. 1 is the value of the
+ * game; a larger one (e.g. 5) is for trying it out. The serial command "time speed <n>" changes it until the restart. The time with the
+ * device off always counts as real time. */
+#define APP_GAME_SPEED 1
 
 /* Seed of the random numbers of a life (the game core, src/core/game). 1, always the same, so that a life is
  * repeatable and can be compared with the simulator (tests/usecases). -1 = a hardware random number

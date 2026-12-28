@@ -44,7 +44,8 @@ std::string getText(const SimConfig& c, const std::string& path);
 // Morgen-Ritual, kein Kontroll-Blick, Schwierigkeit 100/100/100, 110/165/200, 115/200/200, Jugend
 // Hunger und Spieltrieb je 200 % (vor Runde K); Regeln
 // aus Runde J aus (Langeweile zaehlt immer, keine Medizin-Ablehnung, unruhige Nacht nur wach,
-// Medizin weckt nicht, Wiedereinschlafen wie Einschlafen bzw. bei Licht an nie). Das
+// Medizin weckt nicht, Wiedereinschlafen wie Einschlafen bzw. bei Licht an nie). The random
+// illness costs 60 % of the HP (default before the medicine rework). Das
 // Licht-Fenster (Licht aus bis Taghell) und die Heil-Buff-Dauer (Bugfix N1) sind keine Regler und
 // bleiben neu.
 void setPreBalancing(SimConfig& c);

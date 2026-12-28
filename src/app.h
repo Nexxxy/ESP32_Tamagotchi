@@ -8,6 +8,10 @@ namespace display {
 class Display;
 }
 
+namespace minigame {
+struct Entry;
+}
+
 namespace app {
 
 // Once from setup(): serial port, logger (boot marker), memory report, display (cleared to
@@ -53,6 +57,17 @@ void setAliveLog(bool on);
 // Command "health": writes the line "health: ..." of the running window at once (same format, span and awake = the time so far) and starts a
 // new window.
 void writeHealth();
+
+// Command "minigame run|demo": requests a round (src/minigame_run) of the game. From the next pass of run() on it has the loop to itself
+// (no timers) until it is over; then the screen of before comes back. The entry must stay valid (an entry of the registry).
+// RoundRunning: a round runs already; Playing: the menu entry Play runs (the walk to the Playroom and its round).
+enum class RoundStart : uint8_t { Ok, NoDisplay, DisplayOff, RoundRunning, Playing };
+RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo);
+
+// Command "minigame result": a fixed result (0-100) for the menu entry Play, which then books it at once like without a minigame (no
+// round); -1 = real (the round is played). In RAM only: real after every start.
+void setFixedPlayResult(int percent);
+int fixedPlayResult();
 
 // Debug (command "room"): shows the pet in this room instead of current_room of the game until clearDebugRoom() (a result of the game
 // waits for no walk then: its time starts at once). Shows the state again at once.

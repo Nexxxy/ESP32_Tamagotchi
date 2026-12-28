@@ -12,7 +12,9 @@ Stelle, an der es sie verlangt. Alle Bilder entstehen in der
 Grafik-Bibliothek LUXEL, prozedural und ohne gespeicherte Bitmaps; die Liste
 ist der Katalog für den Grafik-Entwickler ([[konzept_spiel#Präsentation]]); bestellt wird je Bild in [[todo#Bestellungen]].
 Was LUXEL noch nicht kann, zeigt die Firmware als Platzhalter aus
-LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]); derzeit gibt es keinen.
+LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]); derzeit sind es die
+grünen Plus-Zeichen der wirkenden Medizin (`EFFECT_HEALING`, [[#Symbole]]).
+In den Minispielen zeichnet LUXEL diesen Kasten selbst ([[spec_minigame]]).
 
 ## Zusammenfassung
 
@@ -21,8 +23,8 @@ Palette und wenigen Phasen je Bewegung, prozedural aus LUXEL
 ([[konzept_spiel#Präsentation]]). Der größte Block sind die Tiere: drei Arten
 in fünf Altersstufen, jede mit einem Satz Animationen. Dazu kommen Eier,
 Engel, Geist, das Zimmer mit seinen Varianten, Symbole für Gründe und Ursachen,
-Menü-Icons und einfache Screens. Die Minispiele brauchen eigene Grafiken,
-sobald sie geplant sind.
+Menü-Icons und einfache Screens. Jedes Minispiel bringt eigene Grafiken mit; die
+des Hindernislaufs sind vorhanden ([[#Minispiele]]).
 
 **Legende:**
 
@@ -50,7 +52,7 @@ Grafik
 ├── Menüs            Aktionsmenü, Futter, Status, Schwierigkeit, Rückfrage, Sperrcode
 ├── Screens          coming soon, Reset
 ├── Schrift          Pixel-Font
-└── Minispiele       später, eigener Plan
+└── Minispiele       Hindernislauf: Figur, Hindernisse, Wiese, Titelbild, Herzen, Sterne; weitere später
 ```
 
 ## Tiere
@@ -159,10 +161,13 @@ Es gibt sechs Zimmer, in der Reihenfolge des Aktionsmenüs: `Playroom`,
 und geht für das Ergebnis einer Aktion in deren Zimmer und zurück
 ([[konzept_spiel_bedienung#Ergebnis und Ausgang]]): Es läuft aus dem Bild, das
 Zimmer wechselt, es kommt herein (die Zimmer dazwischen werden nicht gezeigt).
-Ei, Schlupf, Entwicklung, Engel und Geist laufen nicht, sie sind sofort in
-`Home`. Die Teile unten (Fenster, Lampe, Sterne, Häufchen) gehören nur zu
-`Home`; die anderen Zimmer haben ihre Einrichtung samt Lampe im Bild. Die Nacht
-dunkelt jedes Zimmer ab.
+Solange die Medizin wirkt, ruht es statt in `Home` im `Sickroom`
+([[konzept_spiel_bedienung#Zimmer]]). Ei, Schlupf, Engel und Geist laufen nicht,
+sie sind sofort in `Home`; die Entwicklung läuft dort, wo das Tier ruht. Die
+Teile unten (Fenster, Lampe, Sterne) gehören nur zu `Home`, die Häufchen zu
+`Home` und `Sickroom`; die anderen Zimmer haben ihre Einrichtung samt Lampe im
+Bild. Die Nacht dunkelt jedes Zimmer ab, `Home` und `Sickroom` bei Licht aus
+stärker.
 
 - **Hintergrund**
   - `ROOM_BACKGROUND` [S] [P] — Wand, Boden, Platz für Tier und Häufchen.
@@ -214,6 +219,10 @@ erscheinen. Code-Name: `ICON_<NAME>`.
   - `ICON_SICK` [S] [P] — Fieberthermometer: am kranken Tier und in der
     Status-Ansicht ([[konzept_spiel_werte#Krankheit]]).
   - `ICON_ZZZ` [A 2] — zum Schlafen; kann `ICON_TIRED` sein.
+  - `EFFECT_HEALING` [A] — grüne Plus-Zeichen, die um das Tier aufsteigen,
+    solange die Medizin wirkt, in jedem Zimmer, außer während eines Wegs
+    ([[konzept_spiel_bedienung#Zimmer]]); ohne Bild-ID, derzeit ein Platzhalter.
+    Ein grünes Plus steht dazu in der Status-Ansicht (s. [[#Menüs]]).
 
 ## Menüs
 
@@ -240,7 +249,7 @@ Aktionsmenüs, das Zurück-Icon und der Auswahlrahmen heißen ohne Menü-Teil.
   - `ICON_STAT_FITNESS` [S] [P] — Batterie mit Füllstand oder Blitz.
   - `ICON_STAT_FUN` [S] [P] — Musiknote.
   - `ICON_SICK` (s. [[#Symbole]]) steht unter den Balken, solange das Tier
-    krank ist.
+    krank ist; links daneben ein grünes Plus, solange die Medizin wirkt.
   - Die Balken und ihre Marken an den Grenzen für starken und leichten
     Mangel ([[konzept_spiel_werte]]) sind gezeichnete Formen, keine Bilder.
   - **[offen]** Was die Status-Ansicht in der Ei-Phase zeigt. Vorschlag: nur
@@ -260,7 +269,7 @@ Aktionsmenüs, das Zurück-Icon und der Auswahlrahmen heißen ohne Menü-Teil.
 
 Code-Name: `SCREEN_<NAME>`.
 
-- `SCREEN_COMING_SOON` [S] [P] — kurz eingeblendet bei Spielen, Baden, Sauber
+- `SCREEN_COMING_SOON` [S] [P] — kurz eingeblendet bei Baden, Sauber
   machen und Medizin, solange es dort nur den Platzhalter gibt.
 - `SCREEN_RESET` — Anzeige während des Haltens beim Reset: die drei Tasten, die
   zu haltenden leuchten, dazu Hinweis und Fortschrittsbalken
@@ -279,17 +288,21 @@ Code-Name: `SCREEN_<NAME>`.
 
 ## Minispiele
 
-Kommen mit einem eigenen Plan ([[konzept_spiel_minispiele]]); hier nur, was
-das Konzept schon nennt:
+Das Spiel benennt nur Ding, Aktion und Ort, das Aussehen und die Bewegung
+gestaltet LUXEL ([[spec_minigame]]). Regeln der Spiele: [[konzept_spiel_minispiele]].
 
 - **Wolken-Schießen:** Wolkendecke mit Lücken, Schuss, Ziel unter den Wolken
   (**[offen]**, was genau).
-- **Hindernislauf:** das Tier läuft, springt und duckt sich (je Art und
-  Stufe oder eine gemeinsame Spiel-Figur: **[offen]**); Hindernisse, Boden.
+- **Hindernislauf** (vorhanden): eine gemeinsame Spielfigur für alle Arten und
+  Stufen (`Runner`: läuft, springt, landet, duckt sich, bremst, holt auf, wird
+  getroffen, jubelt, ist enttäuscht), die Hindernisse Kiste (`Crate`), Vogel
+  (`Bird`) und Stein (`Stone`: kündigt sich an, fällt, zerbricht), die Kulisse
+  Wiese (`Meadow`) und das Titelbild (`ObstacleRun`).
 - **Flatterflug:** das Tier fliegt bzw. flattert; Hindernisse mit Lücken.
 - **Pflege-Minispiele** Sauber machen und Baden: **[offen]**, wie sie
   aussehen.
-- Ergebnis: Punkte bzw. Distanz als Zahl (s. [[#Schrift]]).
+- **Gemeinsam** (vorhanden): zwei Herzen und Zeitbalken in der Runde, ein bis drei
+  Sterne als Ergebnis; beides ohne Text und Zahlen.
 
 ## Umfang
 
@@ -314,6 +327,5 @@ Menü- und Status-Icons und „coming soon“.
 ## Offene Fragen
 
 - Krankheits-Symbol, Abhol-Animation (s. oben).
-- Ob jede Stufe eigene Grafiken für die Minispiele braucht.
 - Ob die Vorschläge zum Sparen gelten: gemeinsamer Verwandlungs-Effekt,
   Nacht-Palette statt dunkler Bilder.

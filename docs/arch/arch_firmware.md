@@ -11,7 +11,8 @@ Wie die Firmware am Gerät verdrahtet ist: Einstieg, Hauptschleife, Scheduler,
 Warten, Speicherbericht, Zeit, serielle Befehle, Tasten und das Log. Der Spielablauf
 (Ei wählen, Zimmer, Menü, Status; der Spielkern mit Spielzeit; Anzeige; Ruhezustand mit
 Light Sleep) steht in [[arch_spielablauf]], Spielstand, Aus-Zeit und Reset in
-[[arch_spielablauf_speicher]].
+[[arch_spielablauf_speicher]]; eine Runde eines Minispiels in [[arch_minigame]]
+(Vertrag [[spec_minigame]]).
 Ist-Stand, datumsfrei. Die Zustandsmaschine des
 Spiels steht in [[spec_state_machine]]. Das Display steht in [[arch_display]], die
 Visualisierung in [[arch_visu]] (Vertrag [[spec_visu]]); die Uhrzeit in
@@ -30,6 +31,9 @@ src/app.*           Verdrahtung: Serial, Logger, Speicherbericht, Display, Zeit,
 src/gameplay.*      der Spielkern am Gerät: Konsole, Spieluhr, Timer „gameminute“ und „overlay“, Bild aus dem Kern (plattformneutral über src/platform)
 src/timekeeping.*   Verdrahtung der Zeit-Lib: Quellen, Abgleich-Timer, Log (plattformneutral über src/platform)
 src/commands.*      serielle Befehle der Firmware, Gastgeber der Spiel-Konsole (plattformneutral über src/platform)
+src/minigame_run.*  eine Runde eines Minispiels am Gerät: schnelle Tasten, Sitzung, Anzeige (plattformneutral über src/platform)
+src/core/minigame/  Minispiel-Vertrag: Bühne, Schnittstelle eines Spiels, Sitzung, Liste der Spiele (plattformneutral)
+src/minigames/      die Minispiele, je Spiel ein Ordner (reine Spiellogik, plattformneutral)
 src/platform/       Plattform-Naht platform.h: Zeit, Speicherzahlen, Konsole, Zufall, Zeitquellen; je Plattform eine Implementierung (ESP32, PC-Simulator)
 src/core/sched/     Scheduler (plattformneutral, Zeitquelle von außen)
 src/core/input/     Entprellung einer Taste, Einzeldruck beim Loslassen, Halte-Erkenner für eine Tastenkombination, virtuelle Tasten und Tastenbefehl-Parser (plattformneutral, nur Header)
@@ -49,14 +53,15 @@ h/app_config.h      Baudrate, Pins von Display, Tasten und RTC, Werte des Displa
 ```
 
 `src/core/sched`, `src/core/input`, `src/core/cmdline`, `src/core/pet`,
-`src/core/ui`, `src/core/game`, `src/core/console`, `src/core/gametime`, `src/visu`,
+`src/core/ui`, `src/core/game`, `src/core/console`, `src/core/gametime`,
+`src/core/minigame`, `src/minigames`, `src/visu`,
 `src/hal/panel.h`, `libs/LUXEL` und der Kern von
 `libs/WorldTime` enthalten weder
 Arduino- noch IDF-Header und bauen auch als PC-Programm (Tests);
 `src/hal/*` (außer `panel.h`), `src/platform/platform_esp32.cpp` sowie die Adapter von
 `libs/WorldTime` (`:esp32`) gibt es nur für den ESP32 (`target_compatible_with`);
 `src/hal/*` hat zusätzlich eine PC-Fassung in `src/hal/pc/`. `src/app.*`, `src/gameplay.*`,
-`src/timekeeping.*` und `src/commands.*` binden weder Arduino- noch IDF-Header ein:
+`src/timekeeping.*`, `src/minigame_run.*` und `src/commands.*` binden weder Arduino- noch IDF-Header ein:
 Sie bauen für den ESP32 (`//src:app`) und für den PC-Simulator (`//src:app_pc`,
 [[arch_pcsim]]).
 
@@ -70,12 +75,15 @@ Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 |---|---|
 | `src/main.cpp` | Arduino-Einstieg: `setup()` ruft `app::boot()`, `loop()` ruft `app::run()` |
 | `src/app.h`, `app.cpp` | `boot`, `run`, `scheduler()`, `displayReady()`, `noteActivity()` (setzt die Ruhezeit zurück); hält den einen `sched::Scheduler`, das `display::Display`, das Bild-Modell des Tieres (`pet::Pet`) und die Screen-Maschine (`ui::Machine`); Speicherbericht, Timer, Tasten, Screens und Anzeige |
-| `src/gameplay.h`, `gameplay.cpp` | Namespace `gameplay`: hält Balancing (Standardwerte), `tama::console::Console`, `gametime::GameClock` und die Overlays; `init`, `execute`, `startLife`, `stopLife`, `load`, `resume`, `save`, `eraseSave`, `releaseEvolution`, `setChosenLevel`, `catchUp`, `act` (Aktion mit den Tasten über `Console::act`), `look` (Blick), `resultSymbol`, `setSpeed`/`speed`, `status`, `info`, `lampOn`, `poopCount`; meldet Änderungen über `Hooks` an die App ([[arch_spielablauf#Spielablauf]], [[arch_spielablauf#Aktionen mit den Tasten]]) |
+| `src/gameplay.h`, `gameplay.cpp` | Namespace `gameplay`: hält Balancing (Standardwerte), `tama::console::Console`, `gametime::GameClock` und die Overlays; `init`, `execute`, `startLife`, `stopLife`, `load`, `resume`, `save`, `eraseSave`, `releaseEvolution`, `setChosenLevel`, `catchUp`, `act` (Aktion mit den Tasten über `Console::act`), `look` (Blick), `resultSymbol`, `setSpeed`/`speed`, `status`, `info`, `lampOn`, `poopCount`, `medicineActive`, `currentRoom`; meldet Änderungen über `Hooks` an die App ([[arch_spielablauf#Spielablauf]], [[arch_spielablauf#Aktionen mit den Tasten]]) |
 | `src/hal/power.h`, `power.cpp` | `power::idle(ms)`: Warten bis zur nächsten Fälligkeit; `power::lightSleep(maxMs)`: Light Sleep bis zu einer Weckquelle, `WakeCause`, `kNoTimer` ([[arch_spielablauf#Ruhezustand und Light Sleep]]) |
 | `src/hal/display.h`, `display.cpp` | Display-HAL, implementiert `luxel::SceneOutput`; `sleep()`/`wake()` ([[arch_display]]) |
 | `src/platform/platform.h`, `platform_esp32.cpp` | Plattform-Naht (`platform::nowUs`, Heap-Zahlen, Konsole, Zeitquellen); ESP32-Fassung mit `esp_timer`, `heap_caps`, `Serial`, DS3231, SNTP; die PC-Fassung beschreibt [[arch_pcsim]] |
 | `src/hal/panel.h` | Größe und runde Ecken des Bildes ([[spec_visu#Panel-Geometrie]]) |
-| `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Einzeldruck beim Loslassen melden und Haltezustand (`held`) liefern; `injectPress`/`injectHold` für virtuelle Tasten, `swallowPress` für den weckenden Druck ([[#Tasten]]) |
+| `src/hal/buttons.h`, `buttons.cpp` | Tasten L, M, R: GPIO einlesen, entprellen, Einzeldruck beim Loslassen melden und Haltezustand (`held`) liefern; `injectPress`/`injectHold` für virtuelle Tasten, `swallowPress` für den weckenden Druck ([[#Tasten]]); `beginFast`/`takeFast`/`endFast` für Minispiele, `swallowed` ([[#Schnelle Tasten in der Runde]]) |
+| `src/minigame_run.h`, `minigame_run.cpp` | eine Runde eines Minispiels: Tasten, `minigame::Session`, `visu`, Bildzahlen und Log ([[arch_minigame]]) |
+| `src/core/minigame/`, `src/minigames/obstacle_run/` | Vertrag der Minispiele und der Hindernislauf ([[spec_minigame]]) |
+| `src/core/input/fast_buttons.h` | schnelle Tasten der Minispiele: `FastButtons`, `FastVirtual`, `SampleClock`, `blockKeys` ([[#Schnelle Tasten in der Runde]]) |
 | `src/hal/wlan.h`, `wlan.cpp` | WLAN-Station auf Anfrage von `src/timekeeping`, eigene API `wlan::Link` ohne Lib-Schnittstelle ([[arch_wlan]]) |
 | `src/hal/system.h`, `system.cpp` | System-Modul `sys`: `init`, `nvsReady`, `bootId`, `resetReason`, `resetReasonName`, `restart` ([[#System-Modul]]) |
 | `src/timekeeping.h`, `timekeeping.cpp` | `timekeeping::init`, `clock`, `describe`, `logStatus`, `setRtcFromNtp`: setzt die Quellen der Zeit-Lib ein, hält für NTP die WLAN-Verbindung (anfordern, freigeben), Abgleich-Timer, Log ([[arch_worldtime]]) |
@@ -87,7 +95,7 @@ Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 | `src/hal/storage.h`, `storage.cpp` | `storage::read/write/erase`: kleine Blobs in einem NVS-Namensraum (Spielstand, gewählter Grad) ([[arch_spielablauf_speicher#Spielstand]]) |
 | `src/core/input/virtual_buttons.h` | `input::VirtualButtons` (Druck und Halten, die die Konsole einspeist) und `input::parseButtonCommand` (Tastenbefehl-Parser, [[spec_state_machine_screens#Virtuelle Tasten]]) |
 | `src/core/pet/pet.h`, `pet.cpp` | `pet::Pet` (Art, Stufe, Zustand, `set`), `Species`, `Stage`, `State`, Dauer der Ergebnisse `kResultMs`/`kRefuseMs` (Schlüpfen und Entwicklung haben keine feste Dauer, sie enden mit „Bild fertig“), Übersetzer `imageId` ([[spec_state_machine#Pet-Zustände]]) |
-| `src/core/pet/from_game.h`, `from_game.cpp` | `pet::lookOf(Spielkern, Overlay, gezeigte Stufe)`: Stufe und Pet-Zustand des Bildes aus dem Zustand des Spielkerns, `Overlay`, `Look`; `pet::Room` und `pet::roomOf(Overlay, abgelehnt)` (das Zimmer des Tieres) ([[spec_state_machine#Vom Spielkern zum Bild]], [[spec_state_machine#Zimmer des Tieres]]) |
+| `src/core/pet/from_game.h`, `from_game.cpp` | `pet::lookOf(Spielkern, Overlay, gezeigte Stufe)`: Stufe und Pet-Zustand des Bildes aus dem Zustand des Spielkerns, `Overlay`, `Look`; `pet::Room`, `pet::roomOf(Overlay, abgelehnt, Ruheort)` und `pet::restsInSickroom` (das Zimmer des Tieres) ([[spec_state_machine#Vom Spielkern zum Bild]], [[spec_state_machine#Zimmer des Tieres]]) |
 | `src/core/gametime/gametime.h`, `gametime.cpp` | `gametime::GameClock`: Echtzeit mal Faktor zu ganzen Spielminuten (`reset`, `setFactor`, `factor`, `take`, `usToNextMinute`, `kNever`; Faktor 0 bis 1440) ([[arch_spielablauf#Spielzeit]]) |
 | `src/core/game/`, `src/core/console/` | Spielkern (`tama::game`) und Spiel-Konsole (`tama::console::Console`), dieselben Quellen wie im Simulator ([[arch_sim]], [[arch_sim_konsole]]); `Console::act(Action, …)` ist der gemeinsame Weg für den Konsolenbefehl `act` und die Tasten (`ActResult`, `Refusal`) |
 | `src/core/ui/ring_menu.h`, `machine.h`, `machine.cpp` | `ui::RingMenu`, `ui::Machine` mit `Screen`, `Event`, `MenuItem`, `FoodItem`, `ConfirmItem`, `Result` und der Tabelle der Übergänge ([[spec_state_machine_screens]]) |
@@ -96,12 +104,13 @@ Reset-Grund, Boot-Zähler, NVS und Neustart vom Modul `sys` ([[#System-Modul]]).
 | `src/visu/image_id.h`, `image_id.cpp` | flache Bild-ID `visu::ImageId`: Tierbilder, Icons, Menü-Einträge ([[spec_state_machine#Bild-ID und Übersetzer]]) |
 | `src/core/sched/sched.h`, `sched.cpp` | Scheduler „MicroTimerLib 2“ ([[spec_sched]]) |
 | `src/visu/visu.h`, `visu.cpp` | Schnittstelle des Spiels zur Anzeige ([[arch_visu]]) |
-| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R`, `APP_IDLE_TIMEOUT_S` (Ruhezeit, [[arch_spielablauf#Ruhezustand und Light Sleep]]), `APP_GAME_START_CLOCK` (Startuhrzeit der Spieluhr als Minute des Tages, Standard 600 = 10:00; -1 = `local_time`) und `APP_GAME_SEED` (Seed eines Lebens, Standard 1; -1 = `esp_random`) ([[arch_spielablauf#Spielzeit]]), `APP_RTC_*` (Pins, Adresse, I²C-Port, Takt, Zeitlimit, Prüfintervall), `APP_TIME_SYNC_HOUR`/`_MINUTE`/`_INTERVAL_S`, `APP_TIME_JUMP_THRESHOLD_S`, `APP_NTP_*`, `APP_WLAN_*` ([[arch_worldtime]], [[arch_wlan]]) |
+| `h/app_config.h` | `APP_SERIAL_BAUD`, `APP_DISPLAY_*` (Pins, Takt, Größe, Zeilen-Offset, Farbreihenfolge, Invertierung), `APP_BUTTON_PIN_L/M/R`, `APP_IDLE_TIMEOUT_S` (Ruhezeit, [[arch_spielablauf#Ruhezustand und Light Sleep]]), `APP_GAME_START_CLOCK` (Startuhrzeit der Spieluhr als Minute des Tages, Standard 600 = 10:00; -1 = `local_time`), `APP_GAME_SPEED` (Faktor der Spieluhr nach dem Boot, Standard 1 = Echtzeit) und `APP_GAME_SEED` (Seed eines Lebens, Standard 1; -1 = `esp_random`) ([[arch_spielablauf#Spielzeit]]), `APP_RTC_*` (Pins, Adresse, I²C-Port, Takt, Zeitlimit, Prüfintervall), `APP_TIME_SYNC_HOUR`/`_MINUTE`/`_INTERVAL_S`, `APP_TIME_JUMP_THRESHOLD_S`, `APP_NTP_*`, `APP_WLAN_*` ([[arch_worldtime]], [[arch_wlan]]) |
 
 Bauziele: `//src:app` (`cc_library`, `-std=gnu++17`) hängt an `//src/core/sched`,
 `//src/core/cmdline`, `//src/core/input`, `//src/core/pet`, `//src/core/pet:from_game`,
 `//src/core/ui`, `//src/core/game`, `//src/core/console`, `//src/core/gametime`,
-`//src/core/health`, `//src/core/balance` (Standardwerte des Balancings), `//src/visu`, `//src/visu:image_id`,
+`//src/core/health`, `//src/core/balance` (Standardwerte des Balancings), `//src/core/minigame` mit
+`:registry`, `:session` und `:stage`, `//src/visu`, `//src/visu:image_id`,
 `//src/hal`, `//src/platform:platform_esp32`, `//libs/WorldTime`,
 `//h:headers`, `@local_config//:config` (WLAN-Einstellung, [[arch_wlan#Einstellung WLAN ein oder aus]]),
 dem Arduino-Core und dem Logger;
@@ -137,7 +146,7 @@ Reihenfolge in `setup()`:
    ohne gültigen RTC und mit WLAN auch Verbinden, Abfrage der Zugangsdaten und NTP,
    [[arch_wlan#Blockieren]]); das Display bleibt bis dahin schwarz.
 6. **Spielkern** (`gameplay::init`): die Spiel-Konsole bekommt den Ereignisstrom, die
-   Spieluhr den Faktor 1 ([[arch_spielablauf#Spielzeit]]), der zuletzt gewählte Grad wird gelesen.
+   Spieluhr den Faktor `APP_GAME_SPEED` ([[arch_spielablauf#Spielzeit]]), der zuletzt gewählte Grad wird gelesen.
    Vor der ersten seriellen Zeile. **Spielstand** (`gameplay::load`): ein gespeichertes Leben wird
    geladen, die Aus-Zeit nachgerechnet und die Screen-Maschine auf Zimmer bzw. Betreuung gesetzt
    ([[arch_spielablauf_speicher#Boot mit Spielstand]]); sonst gibt es noch kein Leben, das beginnt mit
@@ -189,6 +198,10 @@ Tasten, Energie noch Netz sind; andere Module rufen sie statt der IDF:
 `app::run()` ist ein Durchlauf von `loop()`:
 
 ```text
+if (Spielen: Tier im Playroom angekommen)       // Runde vormerken
+    startPlayRound();
+if (minigame_run::active())                     // exklusiver Betrieb: nur die Runde
+    { roundPass(); return; }
 g_sched.run();                                  // fällige Timer ausführen
 if (Screen == DisplayOff)
     sleepStep();                                // Light Sleep bis zu einer Weckquelle
@@ -205,6 +218,9 @@ Timer; der Parameter `wakes` der Timer wirkt nur im Light Sleep
 
 Eine Bildausgabe in `main` gibt es nicht; gezeichnet wird im Timer „frame“, der sich nach
 `visu::nextTickMs()` richtet ([[arch_visu#Takt]]).
+
+Während einer Runde eines Minispiels läuft der Scheduler nicht: kein Timer feuert,
+die fälligen holt er danach einmal nach ([[arch_minigame#Exklusiver Betrieb]]).
 
 ## Timer
 
@@ -278,8 +294,26 @@ als einfache Eingänge ohne Pull-up/-down und ohne Interrupt ein.
   Dauer zählen weiter). Als Blick des Spielers zählt der
   weckende Druck trotzdem ([[arch_spielablauf#Aktionen mit den Tasten]]).
 
-Entprellung, Einzeldruck beim Loslassen, Halte-Erkenner, virtuelle Tasten und der Tastenbefehl-Parser sind Teil der
+Entprellung, Einzeldruck beim Loslassen, Halte-Erkenner, virtuelle Tasten, die schnellen Tasten und der Tastenbefehl-Parser sind Teil der
 Fachtests ([[#Fachtests]]).
+
+### Schnelle Tasten in der Runde
+
+Ein Spiel braucht den Druck sofort, nicht beim Loslassen. Zwischen
+`buttons::beginFast()` und `endFast()` gilt deshalb (`src/core/input/fast_buttons.h`):
+
+- Ein eigener periodischer `esp_timer` („fastbtn“, alle 5 ms) tastet die Pins ab,
+  unabhängig von der Bildzeit; `buttons::poll` wird nicht gerufen. Kann der Timer
+  nicht angelegt oder gestartet werden, tastet `takeFast()` selbst ab.
+- **Der erste LOW-Wert ist sofort ein Druck**; losgelassen ist eine Taste erst
+  nach 20 ms HIGH (kein zweiter Druck durch Prellen). Die Tasten sind voneinander
+  unabhängig.
+- `takeFast()` liefert den Haltezustand und die seit dem letzten Aufruf neu
+  gedrückten Tasten. Die virtuellen Tasten der Konsole kommen ebenfalls hier an;
+  ein virtueller Druck ohne Dauer gilt mindestens 20 ms als gehalten.
+- `endFast()` verwirft offene virtuelle Drücke. Eine noch gehaltene echte Taste
+  zählt nicht (kein Druck, kein Teil eines Haltens), bis sie losgelassen ist;
+  `buttons::swallowed()` nennt sie, damit der Spieler nicht als untätig gilt.
 
 
 ## Spielablauf
@@ -303,11 +337,12 @@ Heap über den Betrieb stabil bleibt.
 Der Scheduler, die Entprellung, der Einzeldruck beim Loslassen, der Halte-Erkenner, die virtuellen Tasten samt
 Tastenbefehl-Parser, die Panel-Geometrie, der Zeilenleser der Konsole, der Kern der Zeit-Lib
 ([[spec_worldtime]]), die Bild-ID, das Pet-Modell, die Abbildung Spielkern → Bild (`lookOf`),
-die Spieluhr, die Minuten-Zusammenfassung (`src/core/health`), Ring-Menü, Screen-Maschine und die
-Abbildung der Ablehnung auf ihr Symbol ([[spec_state_machine]]) haben Fachtests in
+die Spieluhr, die Minuten-Zusammenfassung (`src/core/health`), Ring-Menü, Screen-Maschine, die
+Abbildung der Ablehnung auf ihr Symbol ([[spec_state_machine]]) sowie Sitzung, Liste der Spiele
+und Hindernislauf ([[spec_minigame]]) haben Fachtests in
 `//tools/fw:test` (`bz run //tools/fw:test`, [[howto_build_flash#Fachtests ausführen]]); die
 Spiel-Konsole testet der Simulator (`//tools/sim:test`, [[arch_sim_konsole#Tests]]).
-`src/app.*`, `src/gameplay.*`, `src/timekeeping.*`, `src/commands.*`, `src/visu` (außer der Bild-ID)
+`src/app.*`, `src/gameplay.*`, `src/timekeeping.*`, `src/commands.*`, `src/minigame_run.*`, `src/visu` (außer der Bild-ID)
 und `src/hal/*` (außer `panel.h`) sowie die ESP32-Adapter der Zeit-Lib sind nicht in Fachtests;
 sie prüft der Nutzer am Gerät, den Spielablauf auch automatisch mit den Usecases im
 Simulator und am Board ([[spec_test]], [[howto_test]]). Das Wecken

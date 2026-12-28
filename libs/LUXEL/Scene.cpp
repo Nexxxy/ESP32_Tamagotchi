@@ -22,8 +22,16 @@ uint32_t fnv(uint32_t h, uint32_t v) {
     return h;
 }
 
+// Merge two rectangles when they overlap or when the common one is hardly larger than both together.
 bool touches(const SceneRect& a, const SceneRect& b) {
-    return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+    if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) return true;
+    const int w = pvMax<int>(a.x + a.w, b.x + b.w) - pvMin<int>(a.x, b.x), h = pvMax<int>(a.y + a.h, b.y + b.h) - pvMin<int>(a.y, b.y);
+    return w * h <= a.w * a.h + b.w * b.h + 128;
+}
+
+SceneRect unite(const SceneRect& a, const SceneRect& b) {
+    const int x = pvMin<int>(a.x, b.x), y = pvMin<int>(a.y, b.y);
+    return SceneRect{i16(x), i16(y), i16(pvMax<int>(a.x + a.w, b.x + b.w) - x), i16(pvMax<int>(a.y + a.h, b.y + b.h) - y)};
 }
 
 // Covering of the ground shadow of the creature (0..255); the rim of the shadow gets half of it.
@@ -227,6 +235,18 @@ void Scene::particles(const ParticleSystem& system) {
     if (Item* it = add(Kind::Particles, x, y, w, h)) it->particles = &system;
 }
 
+void Scene::figure(int x, int y, int w, int h, FigureFn fn, uint32_t p0, uint32_t p1, int scale) {
+    if (fn == nullptr || scale < 1) return;
+    if (Item* it = add(Kind::Figure, x, y, w, h)) {
+        it->fn = fn;
+        it->v0 = static_cast<int16_t>(p0 & 0xFFFF);
+        it->v1 = static_cast<int16_t>(p0 >> 16);
+        it->v2 = static_cast<int16_t>(p1 & 0xFFFF);
+        it->oy = static_cast<int16_t>(p1 >> 16);
+        it->ox = i16(scale);
+    }
+}
+
 uint32_t Scene::hashOf(const Item& it) const {
     uint32_t h = 2166136261u;
     h = fnv(h, static_cast<uint32_t>(it.kind) | (static_cast<uint32_t>(it.a) << 8) | (static_cast<uint32_t>(it.b) << 16) |
@@ -240,6 +260,7 @@ uint32_t Scene::hashOf(const Item& it) const {
     }
     if (it.kind == Kind::Pet) h = fnv(h, canvasHash(*it.canvas));
     if (it.kind == Kind::Particles) h = fnv(h, it.particles->hash());
+    if (it.kind == Kind::Figure) h = fnv(h, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(it.fn)));
     return h;
 }
 
@@ -257,13 +278,31 @@ void Scene::drawText(Strip& s, int x, int y, const char* t, int scale, uint16_t 
     }
 }
 
-// Draw the shapes of an image scaled to its size, clipped to the image and
-// the strip. Calculation is in half pixels (pixel center = 2x + 1).
 void Scene::drawArt(Strip& s, ImageId id, int ix, int iy, int phase) const {
     const ImageInfo& info = imageInfo(id);
-    const ArtDef& art = imageArt(id);
-    const int clipX0 = pvMax(ix, s.x), clipX1 = pvMin(ix + static_cast<int>(info.w), s.x + s.w);
-    const int clipY0 = pvMax(iy, s.y), clipY1 = pvMin(iy + static_cast<int>(info.h), s.y + s.h);
+    drawShapes(s, imageArt(id), ix, iy, info.w, info.h, phase);
+}
+
+void Scene::drawFigure(const Item& it, Strip& s) const {
+    ArtShape shapes[kFigureShapes];
+    const uint32_t p0 = static_cast<uint16_t>(it.v0) | (static_cast<uint32_t>(static_cast<uint16_t>(it.v1)) << 16);
+    const uint32_t p1 = static_cast<uint16_t>(it.v2) | (static_cast<uint32_t>(static_cast<uint16_t>(it.oy)) << 16);
+    const int n = pvClamp(it.fn(p0, p1, shapes, kFigureShapes), 0, kFigureShapes);
+    const int scale = it.ox;
+    // A grid of the size of the element divided by the scale; rounded up, so that one unit is exactly scale pixels.
+    const int gw = pvClamp((it.w + scale - 1) / scale, 1, 255), gh = pvClamp((it.h + scale - 1) / scale, 1, 255);
+    const ArtDef art{shapes, static_cast<uint8_t>(n), static_cast<uint8_t>(gw), static_cast<uint8_t>(gh)};
+    drawShapes(s, art, it.x, it.y, gw * scale, gh * scale, 0);
+}
+
+// Draw shapes scaled to a size of dw x dh, clipped to it and to the strip.
+// Calculation is in half pixels (pixel center = 2x + 1).
+void Scene::drawShapes(Strip& s, const ArtDef& art, int ix, int iy, int dw, int dh, int phase) const {
+    const struct {
+        int w, h;
+    } info{dw, dh};
+    const int clipX0 = pvMax(ix, s.x), clipX1 = pvMin(ix + info.w, s.x + s.w);
+    const int clipY0 = pvMax(iy, s.y), clipY1 = pvMin(iy + info.h, s.y + s.h);
     if (clipX0 >= clipX1 || clipY0 >= clipY1) return;
     auto gx = [&](int v) { return ix + v * info.w / art.gridW; };
     auto gy = [&](int v) { return iy + v * info.h / art.gridH; };
@@ -578,6 +617,9 @@ void Scene::drawItem(const Item& it, Strip& s) const {
         case Kind::Particles:
             drawParticles(it, s);
             break;
+        case Kind::Figure:
+            drawFigure(it, s);
+            break;
     }
 }
 
@@ -602,7 +644,59 @@ void Scene::addDirty(SceneRect r) {
         i = 0;
     }
     dirty_[dirtyCount_++] = u;
-    if (dirtyCount_ > kMaxDirty) full_ = true;
+    if (dirtyCount_ <= kMaxDirty) return;
+    // One too many: merge the pair that adds the least area (sending the whole screen would be the longest frame there is).
+    int best = 0x7FFFFFFF, bi = 0, bj = 1;
+    for (int i = 0; i < dirtyCount_; ++i) {
+        for (int j = i + 1; j < dirtyCount_; ++j) {
+            const SceneRect m = unite(dirty_[i], dirty_[j]);
+            const int extra = m.w * m.h - dirty_[i].w * dirty_[i].h - dirty_[j].w * dirty_[j].h;
+            if (extra < best) best = extra, bi = i, bj = j;
+        }
+    }
+    const SceneRect m = unite(dirty_[bi], dirty_[bj]);
+    dirty_[bj] = dirty_[--dirtyCount_];  // bj > bi: the higher index first
+    dirty_[bi] = dirty_[--dirtyCount_];
+    addDirty(m);  // the common rectangle may overlap others now
+}
+
+// The pet is drawn at the same place with the same colours as last time: only cells of its canvas can differ.
+bool Scene::petMovedOnly(const Item& it) const {
+    if (!petValid_ || it.ox != petItem_.ox || it.oy != petItem_.oy || it.v0 != petItem_.v0 || it.v1 != petItem_.v1 || it.a != petItem_.a) return false;
+    for (int i = 0; i < PetCanvas::kPaletteSize; ++i) {
+        if (petPalette_[i] != it.canvas->palette[i]) return false;
+    }
+    return true;
+}
+
+void Scene::addPetChanges(const Item& it) {
+    constexpr int W = PetCanvas::kWidth, H = PetCanvas::kHeight, kBand = 2;
+    const int scale = it.v0;
+    for (int band = 0; band < H; band += kBand) {
+        int x0 = W, x1 = -1, y0 = H, y1 = -1;
+        for (int j = band; j < pvMin(band + kBand, H); ++j) {
+            const uint8_t* now = it.canvas->pixels + j * W;
+            const uint8_t* old = petPixels_ + j * W;
+            for (int i = 0; i < W; ++i) {
+                if (now[i] == old[i]) continue;
+                x0 = pvMin(x0, i);
+                x1 = pvMax(x1, i);
+                y0 = pvMin(y0, j);
+                y1 = pvMax(y1, j);
+            }
+        }
+        if (x1 < 0) continue;
+        // One cell more on every side: smoothed edges and the rim of the shadow look at the neighbours.
+        const int cx = it.ox + (x0 - 1) * scale, cw = pvMin<int>((x1 - x0 + 3) * scale, it.v1 - cx);
+        if (cw > 0) addDirty(SceneRect{i16(cx), i16(it.oy + (y0 - 1) * scale), i16(cw), i16((y1 - y0 + 3) * scale)});
+    }
+}
+
+void Scene::rememberPet(const Item& it) {
+    for (int i = 0; i < PetCanvas::kPixels; ++i) petPixels_[i] = it.canvas->pixels[i];
+    for (int i = 0; i < PetCanvas::kPaletteSize; ++i) petPalette_[i] = it.canvas->palette[i];
+    petItem_ = it;
+    petValid_ = true;
 }
 
 bool Scene::draw(SceneOutput& out) {
@@ -614,9 +708,41 @@ bool Scene::draw(SceneOutput& out) {
     // changed (removed, new or reordered).
     Shown now[kMaxItems];
     int next = 0;
+    // Partial redraw knows one pet and one particle system per scene; with more of them their whole rectangles are drawn.
+    int pets = 0, particles = 0;
+    for (int i = 0; i < count_; ++i) {
+        pets += items_[i].kind == Kind::Pet;
+        particles += items_[i].kind == Kind::Particles;
+    }
     for (int i = 0; i < count_; ++i) {
         const Item& it = items_[i];
-        now[i] = Shown{hashOf(it), SceneRect{it.x, it.y, it.w, it.h}};
+        now[i] = Shown{hashOf(it), SceneRect{it.x, it.y, it.w, it.h}, it.kind};
+        if ((it.kind == Kind::Particles && particles == 1 && fxValid_) || (it.kind == Kind::Pet && pets == 1 && petMovedOnly(it))) {
+            int j = next;
+            while (j < shownCount_ && shown_[j].kind != it.kind) ++j;
+            if (it.kind == Kind::Particles) {
+                const bool changed = j >= shownCount_ || shown_[j].hash != now[i].hash;
+                if (changed) {
+                    for (int k = 0; k < fxCount_; ++k) addDirty(fxRects_[k]);
+                    ParticleDraw d;
+                    for (int k = 0; k < it.particles->count(); ++k) {
+                        if (!it.particles->describe(k, d)) continue;
+                        addDirty(SceneRect{d.x, d.y, i16(d.sprite->w), i16(d.sprite->h)});
+                    }
+                }
+                if (j < shownCount_) {
+                    while (next < j) addDirty(shown_[next++].rect);
+                    next = j + 1;
+                }
+                continue;
+            }
+            if (j < shownCount_) {
+                while (next < j) addDirty(shown_[next++].rect);
+                next = j + 1;
+                if (shown_[j].hash != now[i].hash) addPetChanges(it);
+                continue;
+            }
+        }
         int j = next;
         while (j < shownCount_ && !(shown_[j].hash == now[i].hash && shown_[j].rect.x == it.x && shown_[j].rect.y == it.y &&
                                     shown_[j].rect.w == it.w && shown_[j].rect.h == it.h)) {
@@ -630,7 +756,19 @@ bool Scene::draw(SceneOutput& out) {
         }
     }
     while (next < shownCount_) addDirty(shown_[next++].rect);
-    for (int i = 0; i < count_; ++i) shown_[i] = now[i];
+    petValid_ = false;
+    fxValid_ = particles == 1;
+    fxCount_ = 0;
+    for (int i = 0; i < count_; ++i) {
+        shown_[i] = now[i];
+        if (items_[i].kind == Kind::Pet && pets == 1) rememberPet(items_[i]);
+        if (items_[i].kind == Kind::Particles && particles == 1) {
+            ParticleDraw d;
+            for (int k = 0; k < items_[i].particles->count(); ++k) {
+                if (items_[i].particles->describe(k, d)) fxRects_[fxCount_++] = SceneRect{d.x, d.y, i16(d.sprite->w), i16(d.sprite->h)};
+            }
+        }
+    }
     shownCount_ = count_;
     shownBackground_ = background_;
 

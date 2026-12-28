@@ -54,6 +54,10 @@ Ab dem Taghell ist es hell genug: Die Lampe geht von selbst an, und das
 Tageslicht zählt wie eingeschaltetes Licht. Abends brennt sie wieder, bis der
 Spieler sie ausschaltet.
 
+Ruht das Tier im `Sickroom`, weil die Medizin wirkt
+([[konzept_spiel_bedienung#Zimmer]]), dunkelt das ausgeschaltete Licht nachts
+auch dieses Zimmer so stark ab wie `Home`; dort schläft es auch ein.
+
 ## Schlafen und Aufwachen
 
 Auf Leicht gilt statt der Lampe die Uhr ([[#Schlaf auf Leicht]]).

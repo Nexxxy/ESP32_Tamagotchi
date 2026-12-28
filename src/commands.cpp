@@ -9,10 +9,12 @@
 #include "src/core/cmdline/cmdline.h"
 #include "src/core/gametime/gametime.h"
 #include "src/core/input/virtual_buttons.h"
+#include "src/core/minigame/registry.h"
 #include "src/gameplay.h"
 #include "src/hal/buttons.h"
 #include "src/hal/display.h"
 #include "src/hal/system.h"
+#include "src/minigame_run.h"
 #include "src/platform/platform.h"
 #include "src/timekeeping.h"
 
@@ -262,6 +264,100 @@ void healthCommand(int argc, Console& c) {
     c.replyOk("health");
 }
 
+constexpr const char* kMinigameUsage = "Aufruf minigame run|demo [spiel] [seed=n] | stop | boxes on|off | result [0-100|real]";
+
+// "minigame run|demo [game] [seed=n]": a round (src/minigame_run); without a game one of the registry, without seed a random one.
+void minigameRoundCommand(int argc, char** argv, bool demo, Console& c) {
+    const char* game = nullptr;
+    bool haveSeed = false;
+    uint32_t seed = 0;
+    for (int i = 2; i < argc; ++i) {
+        if (strncmp(argv[i], "seed=", 5) == 0) {
+            if (haveSeed || !tama::console::parseU32(argv[i] + 5, seed)) {
+                c.replyErr("minigame", kMinigameUsage);
+                return;
+            }
+            haveSeed = true;
+        } else if (game == nullptr) {
+            game = argv[i];
+        } else {
+            c.replyErr("minigame", kMinigameUsage);
+            return;
+        }
+    }
+    if (!haveSeed) seed = platform::random32();
+    const minigame::Entry* entry = game != nullptr ? minigame::find(game) : &minigame::pick(platform::random32());
+    if (entry == nullptr) {
+        c.replyErr("minigame", "unbekanntes Spiel");  // the typed word is not echoed
+        return;
+    }
+    switch (app::startMinigame(*entry, seed, demo)) {
+        case app::RoundStart::Ok: {
+            char reply[80];
+            snprintf(reply, sizeof(reply), "minigame %s game=%s seed=%lu", demo ? "demo" : "run", entry->id, static_cast<unsigned long>(seed));
+            c.replyOk(reply);
+            break;
+        }
+        case app::RoundStart::NoDisplay: c.replyErr("minigame", "Display nicht bereit"); break;
+        case app::RoundStart::DisplayOff: c.replyErr("minigame", "Display ist aus"); break;
+        case app::RoundStart::RoundRunning: c.replyErr("minigame", "Minispiel laeuft"); break;
+        case app::RoundStart::Playing: c.replyErr("minigame", "Spielen laeuft"); break;
+    }
+}
+
+// "minigame result [<0-100>|real]": a fixed result for the menu entry Play (no round then) resp. the round again; without an argument the
+// state is only shown.
+void minigameResultCommand(int argc, char** argv, Console& c) {
+    if (argc == 3) {
+        uint32_t percent = 0;
+        if (cmdline::equals(argv[2], "real")) {
+            app::setFixedPlayResult(-1);
+        } else if (tama::console::parseU32(argv[2], percent) && percent <= 100) {
+            app::setFixedPlayResult(static_cast<int>(percent));
+        } else {
+            c.replyErr("minigame", kMinigameUsage);
+            return;
+        }
+    } else if (argc != 2) {
+        c.replyErr("minigame", kMinigameUsage);
+        return;
+    }
+    char reply[32];
+    if (app::fixedPlayResult() < 0) {
+        snprintf(reply, sizeof(reply), "minigame result=real");
+    } else {
+        snprintf(reply, sizeof(reply), "minigame result=%d", app::fixedPlayResult());
+    }
+    c.replyOk(reply);
+}
+
+// "minigame ...": see commands.h.
+void minigameCommand(int argc, char** argv, Console& c) {
+    const char* sub = argc >= 2 ? argv[1] : "";
+    if (cmdline::equals(sub, "run") || cmdline::equals(sub, "demo")) {
+        minigameRoundCommand(argc, argv, cmdline::equals(sub, "demo"), c);
+    } else if (cmdline::equals(sub, "result")) {
+        minigameResultCommand(argc, argv, c);
+    } else if (cmdline::equals(sub, "stop") && argc == 2) {
+        if (!minigame_run::active()) {
+            c.replyErr("minigame", "kein Minispiel laeuft");
+            return;
+        }
+        minigame_run::stop();
+        c.replyOk("minigame stop");
+    } else if (cmdline::equals(sub, "boxes") && argc == 3 && (cmdline::equals(argv[2], "on") || cmdline::equals(argv[2], "off"))) {
+        if (!app::displayReady()) {
+            c.replyErr("minigame", "Display nicht bereit");
+            return;
+        }
+        const bool on = cmdline::equals(argv[2], "on");
+        minigame_run::setBoxes(on);
+        c.replyOk(on ? "minigame boxes on" : "minigame boxes off");
+    } else {
+        c.replyErr("minigame", kMinigameUsage);
+    }
+}
+
 // "save now|erase|erase all": the save data of the game (src/gameplay.h). The reply says what happened.
 void saveCommand(int argc, char** argv, Console& c) {
     constexpr const char* kUsage = "Aufruf save now | erase | erase all";
@@ -309,6 +405,8 @@ public:
             saveCommand(argc, argv, c);
         } else if (cmdline::equals(word, "alive")) {
             aliveCommand(argc, argv, c);
+        } else if (cmdline::equals(word, "minigame")) {
+            minigameCommand(argc, argv, c);
         } else if (cmdline::equals(word, "health")) {
             healthCommand(argc, c);
         } else if (cmdline::equals(word, "reboot")) {
@@ -362,10 +460,63 @@ public:
         c.line("save now | erase [all]       Spielstand jetzt speichern | loeschen, mit all auch den Grad (das Leben geht weiter) (Firmware)");
         c.line("alive on | off               Sekundenzeile \"alive #n\" ein | aus, bis zum Neustart (Firmware)");
         c.line("health                       Zeile \"health: ...\" des laufenden Fensters sofort schreiben, neues Fenster beginnt (Firmware)");
+        c.line("minigame run|demo [spiel] [seed=n]  Runde eines Minispiels (demo: spielt selbst), Ende mit minigame stop (Firmware)");
+        c.line("minigame stop | boxes on|off Runde abbrechen | Trefferflaechen zeigen (Firmware)");
+        c.line("minigame result [n|real]     Spielen ohne Runde mit festem Ergebnis 0-100 | real: Runde spielen; bis zum Neustart (Firmware)");
         c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
         c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");
     }
 };
+
+// The words of the commands, for the refusal during a round: a typed word is only repeated if it is one of these.
+constexpr const char* kKnownCommands[] = {"help", "info", "start", "reset", "state", "get", "set", "fmt", "act", "time", "evt", "btn",
+                                          "B_L", "B_M", "B_R", "B_LR", "disp", "room", "save", "alive", "health", "reboot", "panic",
+                                          "wake", "minigame"};
+
+// The words of a line (separated by blanks or tabs): the first three, each cut to fit.
+int splitWords(const char* line, char (&words)[3][12], int& total) {
+    int n = 0;
+    total = 0;
+    while (*line != '\0') {
+        while (*line == ' ' || *line == '\t') ++line;
+        if (*line == '\0') break;
+        size_t len = 0;
+        while (line[len] != '\0' && line[len] != ' ' && line[len] != '\t') ++len;
+        if (n < 3) {
+            const size_t copy = len < sizeof(words[0]) - 1 ? len : sizeof(words[0]) - 1;
+            memcpy(words[n], line, copy);
+            words[n][copy] = '\0';
+            ++n;
+        }
+        ++total;
+        line += len;
+    }
+    return n;
+}
+
+// While a round runs, only the commands of the round are executed: true = the line goes to the game console as usual; false = it was
+// answered here and is dropped. Nothing typed is written to the log.
+bool allowedInRound(const char* line) {
+    char words[3][12] = {};
+    int total = 0;
+    const int n = splitWords(line, words, total);
+    if (n == 0 || words[0][0] == '#' || words[0][0] == '>') return true;
+    const char* first = words[0];
+    for (const char* button : {"B_L", "B_M", "B_R", "B_LR"}) {
+        if (cmdline::equals(first, button)) return true;
+    }
+    if (cmdline::equals(first, "minigame") &&
+        ((total == 2 && cmdline::equals(words[1], "stop")) || (total == 3 && cmdline::equals(words[1], "boxes")))) {
+        return true;
+    }
+    const char* name = "command";
+    for (const char* known : kKnownCommands) {
+        if (cmdline::equals(first, known)) name = known;
+    }
+    Log::info << "> err " << name << ": Minispiel laeuft" << Log::endd;
+    memset(words, 0, sizeof(words));
+    return false;
+}
 
 void poll(void*) {
     while (platform::serialAvailable() > 0) {
@@ -380,7 +531,7 @@ void poll(void*) {
             line[i] = '\0';
             if (g_reader.truncated()) Log::warn << "command: line too long, cut" << Log::endd;
             app::noteActivity();  // a person typing is active: the idle time starts anew
-            gameplay::execute(line);
+            if (!minigame_run::active() || allowedInRound(line)) gameplay::execute(line);
             memset(line, 0, sizeof(line));   // a password typed by mistake must not linger in memory
             g_reader.wipe();
         }
@@ -399,6 +550,8 @@ void noteUartWake() {
     g_graceStartMs = platform::nowMs();
     g_reader.wipe();  // whatever half line was there
 }
+
+void pollSerial() { poll(nullptr); }
 
 void init(sched::Scheduler& scheduler) {
     sched::Options opt;

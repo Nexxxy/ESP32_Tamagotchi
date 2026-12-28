@@ -1,0 +1,18 @@
+# Minigame "obstacle run" (PoC 7): the game logic only, no graphics and no game core. Platform neutral: builds under //... for the
+# ESP32 (default) and, through //tools/fw (host_cc_binary), for the PC. Listed in //src/core/minigame:registry.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//src/core:core.bzl", "CORE_COPTS")
+
+cc_library(
+    name = "obstacle_run",
+    srcs = ["obstacle_run.cpp"],
+    hdrs = ["obstacle_run.h"],
+    copts = CORE_COPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/core/input",
+        "//src/core/minigame",
+        "//src/core/rng",
+    ],
+)

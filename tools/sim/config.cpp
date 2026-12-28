@@ -228,29 +228,30 @@ bool migrateDifficulty(const Value& input, SimConfig& out, std::vector<std::stri
     if (coerce(numParam, *raw, info, n, text) != Coerced::Num) {
         const Param* st = findParam("schwierigkeit.stufe");
         warnings.push_back(what + ": " + (info.reason.empty() ? rawText(raw) : info.reason) + " – ignoriert, es gilt Stufe " +
-                           schema::kLevelLabels[static_cast<int>(st->def)] + ".");
+                           schema::findLevel(static_cast<int>(st->def))->label + ".");
         return false;
     }
-    int best = 0;
-    for (int i = 0; i < schema::kLevelCount; i++) {
-        if (std::fabs(n - schema::kLevelLegacy[i]) < std::fabs(n - schema::kLevelLegacy[best])) best = i;
+    // only the levels that had a factor in the old setting (Leicht has none)
+    const schema::Level* best = nullptr;
+    for (const schema::Level& l : schema::kLevels) {
+        if (l.legacy > 0 && (!best || std::fabs(n - l.legacy) < std::fabs(n - best->legacy))) best = &l;
     }
-    setNum(out, "schwierigkeit.stufe", best);
+    setNum(out, "schwierigkeit.stufe", best->number);
     for (size_t i = 0; i < missing.size(); i++) {
         if (missing[i] == "schwierigkeit.stufe") {
             missing.erase(missing.begin() + static_cast<long>(i));
             break;
         }
     }
-    const std::string k = schema::kLevelKeys[best];
+    const std::string k = best->key;
     const std::string fp[3] = {"schwierigkeit." + k + ".abbau", "schwierigkeit." + k + ".hp_verlust",
                                "schwierigkeit." + k + ".krankheit"};
     bool stdVals = true;
     for (const std::string& p : fp) stdVals = stdVals && contains(missing, p);
     warnings.push_back("simulation.schwierigkeit: " + fmtNum(n) +
                        " % ist die alte Einstellung (ein Faktor für alle Strafen) – übernommen als " +
-                       (n == schema::kLevelLegacy[best] ? "" : "nächstliegende ") + "Stufe " + schema::kLevelLabels[best] +
-                       " (schwierigkeit.stufe: " + std::to_string(best) + ") mit " +
+                       (n == best->legacy ? "" : "nächstliegende ") + "Stufe " + best->label +
+                       " (schwierigkeit.stufe: " + std::to_string(best->number) + ") mit " +
                        (stdVals ? "deren Standardwerten " : "den Faktoren ") + "Abbau " + js::numberToString(getNum(out, fp[0])) +
                        " %, HP-Verlust " + js::numberToString(getNum(out, fp[1])) + " %, Krankheit " +
                        js::numberToString(getNum(out, fp[2])) +

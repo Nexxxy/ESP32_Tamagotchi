@@ -3,13 +3,16 @@
 // And of the hold detector (src/core/input/hold.h): fires once per grip of an exact button
 // combination, restart after interruption, again only after release. And of the virtual buttons
 // (src/core/input/virtual_buttons.h): the serial button commands and their hold timing. And of the single press
-// counted on release (src/core/input/single_press.h) fed by debouncers like src/hal/buttons.cpp does.
+// counted on release (src/core/input/single_press.h) fed by debouncers like src/hal/buttons.cpp does. And of the fast
+// sampling of the minigames (src/core/input/fast_buttons.h): press at once, release after 20 ms, virtual buttons in real
+// time, the swallowing of what is still held at the end.
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "src/core/input/debounce.h"
+#include "src/core/input/fast_buttons.h"
 #include "src/core/input/hold.h"
 #include "src/core/input/single_press.h"
 #include "src/core/input/virtual_buttons.h"
@@ -58,6 +61,44 @@ struct Pad {
 };
 
 std::string rep(char c, int n) { return std::string(static_cast<size_t>(n), c); }
+
+// Feeds raw states ('0'..'7', one per sample) into the fast sampling; returns the presses of each sample that had one.
+std::string fastRun(input::FastButtons& f, const std::string& raws) {
+    std::string out;
+    for (char c : raws) {
+        f.sample(static_cast<uint8_t>(c - '0'));
+        const uint8_t p = f.takePressed();
+        if (p != 0) out += static_cast<char>('0' + p);
+    }
+    return out;
+}
+
+// The hand-over to the normal path and its polls: debouncers, single press, blocked buttons, as src/hal/buttons.cpp.
+struct AfterFast {
+    input::Debouncer d[3];
+    input::SinglePress single;
+    input::BlockedKeys blocked;
+    uint8_t held = 0;
+
+    std::string run(const std::string& raws) {
+        std::string out;
+        for (char c : raws) {
+            const uint8_t raw = static_cast<uint8_t>(c - '0');
+            uint8_t debounced = 0;
+            bool anyDown = false;
+            for (int i = 0; i < 3; ++i) {
+                const bool low = (raw >> i & 1) != 0;
+                d[i].update(low);
+                if (d[i].pressed()) debounced |= static_cast<uint8_t>(1u << i);
+                if (low || d[i].pressed()) anyDown = true;
+            }
+            held = blocked.filter(debounced);
+            const uint8_t p = single.update(held, anyDown);
+            if (p != 0) out += static_cast<char>('0' + p);
+        }
+        return out;
+    }
+};
 
 // A whole driver poll (input::pollButtons) with no real debouncing: the real buttons are given as a held mask. run() does n polls and
 // returns the single presses reported, as Pad::run().
@@ -549,6 +590,181 @@ void inputCases() {
         }
         check(!input::parseButtonCommand(nullptr, c), "null");
         check(c.mask == 7 && c.holdMs == 123, "untouched after errors");
+    });
+
+    // ---- fast sampling of the minigames (fast_buttons.h) ----
+
+    runCase("fast: the first low sample is a press and held at once", [] {
+        input::FastButtons f;
+        f.reset(0);
+        check(fastRun(f, "000") == "" && f.held() == 0, "nothing");
+        f.sample(M);
+        check(f.held() == M && f.takePressed() == M, "one sample: pressed and held");
+        check(f.takePressed() == 0 && f.held() == M, "a press is taken once");
+        check(fastRun(f, rep('2', 100)) == "", "held: no repeat");
+    });
+
+    runCase("fast: released only after 20 ms high, bounces give no second press", [] {
+        static_assert(input::FastButtons::kReleaseSamples == 4, "4 samples of 5 ms");
+        input::FastButtons f;
+        f.reset(0);
+        check(fastRun(f, "2") == "2", "press");
+        fastRun(f, "000");
+        check(f.held() == M, "15 ms high: still held");
+        fastRun(f, "0");
+        check(f.held() == 0, "20 ms high: released");
+        check(fastRun(f, "2020002000220") == "2", "bouncing press: one press");
+        check(f.held() == M, "a short dropout does not release");
+        fastRun(f, "0020002000");
+        check(f.held() == M, "bouncing release: still held");
+        check(fastRun(f, "0000") == "" && f.held() == 0, "then released without a second press");
+        check(fastRun(f, "2") == "2", "the next press counts");
+    });
+
+    runCase("fast: several buttons are independent", [] {
+        input::FastButtons f;
+        f.reset(0);
+        check(fastRun(f, "1") == "1" && f.held() == L, "L");
+        check(fastRun(f, "5") == "4" && f.held() == (L | R), "R while L is held");
+        check(fastRun(f, "7777") == "2" && f.held() == (L | M | R), "M, too");
+        check(fastRun(f, "2222") == "" && f.held() == M, "L and R released, M stays");
+        check(fastRun(f, "0000") == "" && f.held() == 0, "all up");
+        check(fastRun(f, "7") == "7", "all three at once");
+    });
+
+    runCase("fast: a button held at the start is held, but no press; presses add up until taken", [] {
+        input::FastButtons f;
+        f.reset(M);
+        check(f.held() == M && f.takePressed() == 0, "held without a press");
+        check(fastRun(f, "222") == "", "still none");
+        fastRun(f, "0000");
+        check(f.held() == 0, "released");
+        f.sample(L);
+        f.sample(R | L);
+        check(f.takePressed() == (L | R), "two presses before they are taken");
+        f.reset(0);
+        check(f.held() == 0 && f.takePressed() == 0, "reset forgets everything");
+    });
+
+    runCase("fast: virtual press is pressed once and held for at least one game step", [] {
+        input::FastVirtual v;
+        uint8_t held = 0, pressed = 0;
+        auto take = [&](uint64_t us) {
+            held = 0;
+            pressed = 0;
+            v.take(us, held, pressed);
+        };
+        v.press(M, 1000);
+        take(1000);
+        check(held == M && pressed == M, "at once");
+        take(2000);
+        check(held == M && pressed == 0, "held on, not pressed again");
+        take(20999);
+        check(held == M, "just under 20 ms");
+        take(60000);
+        check(held == M, "the first call after its time still sees it");
+        take(61000);
+        check(held == 0 && pressed == 0, "then it is over");
+    });
+
+    runCase("fast: virtual hold lasts its time in real time, its begin is a press", [] {
+        input::FastVirtual v;
+        uint8_t held = 0, pressed = 0;
+        auto take = [&](uint64_t us) {
+            held = 0;
+            pressed = 0;
+            v.take(us, held, pressed);
+        };
+        v.hold(M, 2000, 0, true);
+        take(0);
+        check(held == M && pressed == M, "begin: pressed");
+        take(1999999);
+        check(held == M && pressed == 0, "1.999999 s: held, however few the calls");
+        take(2000000);
+        check(held == M, "at the end once more");
+        take(2000001);
+        check(held == 0, "over");
+        v.hold(L | R, 1000, 0, true);
+        take(0);
+        check(held == (L | R) && pressed == (L | R), "two buttons");
+        v.hold(L, 1000, 0, true);
+        take(0);
+        check(held == L && pressed == 0, "a new hold replaces it; L was held already");
+        v.hold(M, 1000, 0, false);
+        take(0);
+        check(held == M && pressed == 0, "a hold from before the start: no press");
+        v.hold(0, 0, 0, true);
+        take(0);
+        check(held == 0 && pressed == 0, "mask 0 ends it");
+        v.press(R, 0);
+        v.clear();
+        take(0);
+        check(held == 0 && pressed == 0, "clear drops everything");
+    });
+
+    runCase("fast: the console buttons are taken over, a running hold with its time left", [] {
+        input::VirtualButtons source(10);
+        input::FastVirtual v;
+        uint8_t held = 0, pressed = 0;
+        source.hold(M, 100);
+        for (int i = 0; i < 3; ++i) source.step();  // 30 ms used up by the normal path
+        source.press(L);
+        input::feedVirtual(source, v, 0);
+        check(!source.holding() && source.takePresses() == 0, "both are gone from the source");
+        v.take(0, held, pressed);
+        check(held == (L | M) && pressed == (L | M), "taken over");
+        uint8_t mask = 0;
+        uint32_t ms = 0;
+        check(!source.takeHold(mask, ms), "no hold left");
+        source.hold(R, 100);
+        for (int i = 0; i < 3; ++i) source.step();
+        check(source.takeHold(mask, ms) && mask == R && ms == 70, "70 ms left");
+    });
+
+    runCase("fast: sample clock: one sample per 5 ms, a long gap is cut short", [] {
+        input::SampleClock c;
+        c.reset(1000);
+        check(c.due(1000) == 0 && c.due(5999) == 0, "not yet");
+        check(c.due(6000) == 1 && c.due(6000) == 0, "5 ms: one");
+        check(c.due(21000) == 3, "15 ms later: three");
+        check(c.due(1000000) == input::SampleClock::kMaxSamples, "a long gap");
+        check(c.due(1004999) == 0 && c.due(1005000) == 1, "and counts on from there");
+    });
+
+    runCase("fast: a button held at the end of the fast mode is swallowed until let go", [] {
+        AfterFast a;
+        a.run("000");
+        check(a.run("2222") == "" && a.held == M, "M pressed before the fast mode (grip going on)");
+        input::blockKeys(a.d, a.single, a.blocked, M);
+        check(a.run(rep('2', 900)) == "" && a.held == 0, "still down afterwards: neither press nor hold");
+        check(a.run("000") == "" && a.held == 0, "release: no press");
+        check(a.run("2222") == "" && a.held == M, "the next press is held again");
+        check(a.run("000") == "2", "and counts");
+    });
+
+    runCase("fast: the end drops the grip of before, and a second button with a blocked one gives no press", [] {
+        AfterFast a;
+        a.run("000");
+        a.run("2222");  // M down, the fast mode begins and M is let go meanwhile
+        input::blockKeys(a.d, a.single, a.blocked, 0);
+        check(a.run("000") == "" && a.held == 0, "no press from the grip of before");
+        check(a.run("1111" "000") == "1", "the next press counts");
+        input::blockKeys(a.d, a.single, a.blocked, L);  // L still down at the end
+        check(a.run("5555") == "" && a.held == R, "R next to the blocked L: only R is held (no L+R)");
+        check(a.run("1111" "000") == "", "no press of either");
+        check(a.run("4444" "000") == "4", "free again");
+    });
+
+    runCase("fast: a blocked button never reaches the hold detector", [] {
+        AfterFast a;
+        input::HoldDetector h(L | R, 1000);
+        input::blockKeys(a.d, a.single, a.blocked, L);
+        int fired = 0;
+        for (int i = 0; i < 300; ++i) {
+            a.run("5");
+            if (h.update(a.held, 10)) ++fired;
+        }
+        check(fired == 0, "L blocked + R: no L+R");
     });
 }
 

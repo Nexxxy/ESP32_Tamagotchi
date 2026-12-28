@@ -117,6 +117,17 @@ längsten Bildtakt, Zahl der Bilder und kleinsten freien Speicher stehen als `ex
 in `tests/usecases/uc_health.txt` (Dauerlauf, nur HIL) und `uc_board.txt` (kurzer Lauf). Der
 Simulator hat keine Heap-Zahl (`min_heap=0`).
 
+## Spielkern und Minispiele getrennt
+
+- **Abläufe des Spiels** (Menü, Zimmer, Werte) hängen nicht am Minispiel: Ein Usecase, der
+  nebenbei spielt, setzt zuerst `cmd minigame result 100`; dann verbucht Spielen sofort und ohne
+  Runde (`a_day`, `care`, `rooms`).
+- **Das Minispiel** prüfen die Fachtests von Sitzung und Spiel (fester Schritt, Seeds,
+  Demo-Spieler, [[spec_minigame]]) und die Usecases `minigame` (Weg über das Menü samt
+  Verbuchung) und `minigame_run` (Runde per Konsole, ohne Wertung).
+- **Fehlende Grafiken** listet der volle PC-Lauf mit (`bz run //tools/fw:catalog`); die Liste
+  informiert nur und ist kein Fehler.
+
 ## Exit-Codes
 
 | Programm | Code | Bedeutung |
@@ -138,6 +149,7 @@ Jeder Lauf leert und füllt seinen Ordner unter `_build/tests/`:
 | `<name>/` (ohne `uc_`) | SIL: `log.txt` (serielles Log), `err.txt`, `report.txt` (Ergebnis, Schritte, `state`-Punkte), Spielstand, Screenshots |
 | `<name>/hil/` | HIL: `log.txt` (Zeilen mit ID, Quelle, Level), `report.txt` |
 | `unit/`, `format/`, `parity/` | Unittests und Prüfungen des Testwerkzeugs |
+| `info/catalog/` | Liste der Namen der Minispiel-Bühne ohne LUXEL-Grafik (nur Information) |
 
 ## Katalog
 
@@ -147,7 +159,7 @@ laufen dort im Abschlusslauf (`-Hil -All`) oder einzeln (`-Hil -Usecase`).
 | Usecase | Inhalt | SIL | HIL | kurzer Lauf |
 |---|---|---|---|---|
 | `board` | was der SIL nicht prüfen kann: Boot, virtuelle Tasten, ein Weg in echter Zeit, `state`-Vergleich, Neustart mit Flash, Schlafen und Wecken, Speicher und Bildzeit | ja | ja | ja |
-| `new_life` | Ei wählen (alle drei Arten), Schlüpfen, erstes Füttern, Reset dazwischen | ja | ja | – |
+| `new_life` | Ei wählen (alle drei Arten), Schlüpfen, erstes Füttern, Reset dazwischen, Baby-Mahlzeiten bis zur Ablehnung | ja | ja | – |
 | `a_day` | ein Tag: Füttern, Spielen, Status, Sauber machen, Betreuung, Abend und Nacht | ja | ja | – |
 | `care` | Pflege in ihren Zimmern, Häufchen verschwinden | ja | ja | – |
 | `refusal` | Ablehnung im Zimmer der Aktion, im Ei in `Home`, stumm im Schlaf | ja | ja | – |
@@ -155,6 +167,8 @@ laufen dort im Abschlusslauf (`-Hil -All`) oder einzeln (`-Hil -Usecase`).
 | `light` | Licht am Tag aus und an, auch im Ei | ja | ja | – |
 | `rooms` | Wege zwischen allen sechs Zimmern, auch unterbrochen und nachts | ja | ja | – |
 | `sick` | krank, Medizin, zweite Pille abgelehnt, gesund | ja | ja | – |
+| `medicine_room` | Ruhezimmer `Sickroom`, solange die Medizin wirkt: Pflege in ihren Zimmern und zurück, Plus im Status, Betreuung, Ende der Wirkung | ja | ja | – |
+| `medicine_sleep` | die Medizin in der Nacht: abgedunkelt, Schlaf über das Ende der Wirkung hinaus, Neustart, morgens wieder `Home` | ja | ja | – |
 | `nap_and_wake` | Nickerchen, Wecken durch Pflege, Wiedereinschlafen | ja | ja | – |
 | `wake_by_care` | Sauber machen, Kuchen und abgelehntes Füttern wecken | ja | ja | – |
 | `night` | Lampe, Einschlafen, Kontroll-Blick, Aufwachen | ja | ja | – |
@@ -163,10 +177,12 @@ laufen dort im Abschlusslauf (`-Hil -All`) oder einzeln (`-Hil -Usecase`).
 | `neglect` | ohne Pflege zum Geist, dann Reset | ja | ja | – |
 | `angel` | gepflegtes Leben bis zum Engel, auch aus der Betreuung | ja | – | – |
 | `evolution` | Entwicklung wartet auf den Blick und läuft genau einmal | ja | ja | – |
-| `easy` | verstecktes Menü, Grad Leicht, keine Betreuung | ja | ja | – |
+| `easy` | verstecktes Menü, Grad Leicht mit eigenen Faktoren, keine Betreuung | ja | ja | – |
 | `reset` | Rückfrage, Abbrüche, Reset, Grad bleibt | ja | ja | – |
 | `power_off` | Spielstand, Aus-Zeit, Schonfrist | ja | ja | – |
 | `display_off` | Ruhezeit, Wecken, Nachrechnen, weckender Druck ohne Wirkung | ja | ja | – |
 | `display_off_keys` | die weckende Taste zählt als Blick | ja | – | – |
 | `core_console` | Kern-Konsole bitgleich auf Simulator und Board, Firmware-Befehle | ja | ja | – |
 | `health` | Dauerlauf: Bildtakt und Speicher gegen Grenzen | – | ja | – |
+| `minigame` | Spielen über das Menü: Ablehnung, echte Runde mit Nachrechnen, festes Ergebnis, Abbruch | ja | ja | – |
+| `minigame_run` | Runde des Hindernislaufs per Konsole: Verlieren, fremde Befehle, gehaltene Taste am Ende, Demo, Abbruch | ja | ja | – |

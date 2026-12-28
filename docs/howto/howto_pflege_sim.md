@@ -15,7 +15,7 @@ Das Werkzeug [`pflege_sim.html`](../../tools/html-helper/pflege_sim.html)
 beantwortet für das Spielkonzept die Fragen: Wie oft und wann muss sich ein
 Kind um das Tier kümmern, wie oft stirbt es bei verschiedenen Kinder-Profilen,
 wie viel Zeit kostet es täglich? Es simuliert viele Leben im Minutentakt für
-drei Profile (Aktiv, Normal, Faul) und drei Schwierigkeitsstufen (Normal,
+drei Profile (Aktiv, Normal, Faul) und vier Schwierigkeitsstufen (Leicht, Normal,
 Schwer, Ultra) und zeigt die Ergebnisse als Kennzahlen und Diagramme. Gerechnet
 wird im PC-Programm `pflege_sim.exe`; die Seite zeigt nur an und braucht dafür
 den lokalen Server aus `pflege_sim.ps1`.
@@ -96,18 +96,19 @@ HP-Stufen).
 
 ### Schwierigkeitsstufe wählen
 
-1. Die Stufe steht als Vier-Wege-Schalter **Normal | Schwer | Ultra | Alle**
+1. Die Stufe steht als Fünf-Wege-Schalter **Leicht | Normal | Schwer | Ultra | Alle**
    in der Toolbar und in **Allgemein → Schwierigkeit → Stufe**. Beide sind
    dieselbe Einstellung und bleiben synchron.
-2. Eine einzelne Stufe rechnet nur diese Stufe. **Alle** rechnet alle drei
-   Stufen mit denselben Seeds und braucht die dreifache Rechenzeit. Ein
+2. Eine einzelne Stufe rechnet nur diese Stufe. **Alle** rechnet alle vier
+   Stufen mit denselben Seeds und braucht die vierfache Rechenzeit. Ein
    Stufenwechsel rechnet immer sofort neu, auch bei ausgeschaltetem **Live**.
 3. Je Stufe stehen in der Gruppe **Schwierigkeit** drei Faktoren: **Abbau**
    (Abbauraten und Schmutz je Häufchen), **HP-Verlust** (aus
    Mängeln) und **Krankheit** (Chance der Zufallskrankheit), jeweils in
-   Prozent. Standard: Normal 80/70/100, Schwer 120/85/100, Ultra 165/85/100
-   (die Stufen unterscheiden sich über Abbau und HP-Verlust). Kuchen-HP, Wecken,
-   Aktionswirkungen und Erholung bleiben von den Stufen unberührt.
+   Prozent. Standard: Leicht 50/50/100, Normal 80/70/300, Schwer 120/85/300,
+   Ultra 165/90/300. Kuchen-HP, Wecken, Aktionswirkungen und Erholung bleiben
+   von den Stufen unberührt. Leicht hat dazu die HP-Sicherung, kein Licht am
+   Schlaf und keine Betreuung (das Kind-Modell gibt dort nie ab).
 4. Bei **Alle** zeigt die erste Karte den **Vergleich der
    Schwierigkeitsstufen** (Profil mal Stufe: Tod, Engel, Lebensdauer, Zeit je
    Tag, Baby-Takt). Darunter wählt der Schalter **Diagramme zeigen**, welche

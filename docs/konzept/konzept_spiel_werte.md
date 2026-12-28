@@ -112,22 +112,16 @@ Dazu kommt selten ein Zufall: Das Tier wird krank, obwohl es gut gepflegt ist
 - **Medizin:** Ist das Tier krank, gibt Medizin einen **Heil-Buff**:
   `hp.medizin_dauer` Minuten lang regeneriert das Tier zusätzlich
   (`hp.medizin_hp`) deutlich schneller HP. Der Heil-Buff ist nicht stapelbar.
-  Medizin ersetzt die Pflege aber nicht, solange ein Mangel besteht
-  (`hp.medizin_ablehnen`, `hp.medizin_modus`):
-  - Bei starkem Mangel (Satt, Spaß oder Hygiene unter der Schwelle der starken
-    Zone) **lehnt das Tier die Pille ab** und zeigt, was ihm fehlt: Hunger,
-    Langeweile oder Schmutz. Die Pille wird nicht verbraucht; erst die Pflege,
-    dann Medizin. Ruhende Langeweile (müdes Tier) zählt nicht. Entsteht der
-    starke Mangel erst während eines laufenden Heil-Buffs, gleicht der nichts
-    aus; HP sinkt weiter.
-  - Müdigkeit und liegende Häufchen gleicht der Heil-Buff höchstens bis zum
-    Stillstand aus: HP steigt nicht, solange sie bestehen.
-  - Ein Mangel nur der mittleren Zone sperrt den Heil-Buff nicht: Er wirkt
-    voll, die kleinen Verluste dieser Zone gehen normal ab.
-  - Ohne Mangel wirkt der Heil-Buff voll.
-
-  Medizin allein rettet das Tier also nicht. Erst Füttern, Baden, Spielen und
-  Sauber machen, dann hilft Medizin.
+  Ein krankes Tier **nimmt die Pille immer**, außer die letzte wirkt noch, und
+  der Heil-Buff wirkt immer voll zusätzlich; die Verluste aus Mängeln gehen
+  normal weiter ab. Medizin ersetzt die Pflege also nicht. Die Reihenfolge ist
+  Medizin vor Futter vor Spielen ([[konzept_spiel#Bedürfnisse und Werte]]).
+  Die Parameter `hp.medizin_ablehnen` und `hp.medizin_modus` können die Regel
+  strenger stellen (bei starkem Mangel die Pille ablehnen bzw. HP höchstens
+  anhalten); im Spiel ist das aus.
+- **Krankenzimmer:** Solange die Medizin wirkt, ruht das Tier im `Sickroom` und
+  grüne Plus-Zeichen steigen um es auf, damit das Kind die Wirkung sieht
+  ([[konzept_spiel_bedienung#Zimmer]]).
 
 **[offen]** „Medizin und Schlaf“ bei HP unter `hp.sterben_unter`: Braucht es
 beides, oder hilft jedes allein nur langsamer?
@@ -203,7 +197,7 @@ schnell etwas Spaß ([[#Futter]]).
 
 **Ruhiges Spiel:** Unter HP `aktionen.spielen_ab_hp` (krank) ist das Tier zum
 Spielen zu schwach, darf aber ein ruhiges Spiel machen, solange Fitness und
-Satt reichen: Die Runde bringt nur einen Teil des Spaßes
+Satt reichen: Das Minispiel ist dasselbe, die Runde bringt aber nur einen Teil des Spaßes
 (`aktionen.spielen_krank_spass`) und kostet nur einen Teil der Fitness
 (`aktionen.spielen_krank_fitness`). So kommt Spaß auch bei niedriger HP wieder
 hoch, und die Langeweile wird keine Falle (Hintergrund:
@@ -255,11 +249,11 @@ Krankheit ist kein eigener Wert, sondern ein Zustand, der sich aus HP ergibt:
 **Unter HP `hp.krank_unter` ist das Tier krank.** Krank wird es also vor allem
 durch schlechte Pflege ([[#Was HP kostet]]).
 
-**Zufallskrankheit:** Sehr selten wird das Tier auch krank, obwohl es gut
+**Zufallskrankheit:** Selten wird das Tier auch krank, obwohl es gut
 gepflegt ist. Dann verliert es auf einen Schlag einen Teil seiner aktuellen HP
 (`hp.krankheit_verlust`). So ist es danach immer krank, aber der Zufall
 führt nie zum Geist. Gewürfelt wird in festen Abständen (`hp.krankheit_intervall`), nicht in
-der Betreuung und nicht im Nachtschlaf der Schonzeit. Die Chance ist sehr klein
+der Betreuung und nicht im Nachtschlaf der Schonzeit. Die Chance ist klein
 (`hp.krankheit_chance`) und hängt von der Altersstufe ab
 (`alter.<stufe>.krankheit`), Jugendliche und alte Tiere trifft es öfter
 ([[konzept_spiel_leben#Stufen]]); die Schwierigkeitsstufe skaliert sie
@@ -277,8 +271,7 @@ damit das Tier nicht an der Grenze ständig zwischen krank und gesund wechselt.
 Alle Raten und Beträge sind einstellbar, damit sich das Spiel ohne neue Regeln
 nachjustieren lässt. Die Tabelle ordnet jedem Wert und jeder Regel die
 Parameter zu, in denen die Zahlen stehen; `<stufe>` ist baby, kind, jugend,
-erwachsen oder alt, `<grad>` ist normal, schwer oder ultra. Leicht rechnet mit
-den Faktoren von Normal.
+erwachsen oder alt, `<grad>` ist leicht, normal, schwer oder ultra.
 
 | Wert / Regel | Parameter |
 |---|---|

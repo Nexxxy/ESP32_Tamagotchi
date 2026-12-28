@@ -29,7 +29,7 @@ Gebaut wird mit `bz build //tools/sim:pflege_sim`, gestartet mit
 | `--config <datei\|->` | Konfiguration lesen; `-` ist stdin. Ohne Option gelten die Standardwerte. |
 | `--runs <n>` | Leben je Profil (`simulation.laeufe`) |
 | `--seed <n>` | Startwert (`simulation.seed`) |
-| `--level <stufe>` | `0` bis `3` bzw. `normal`, `schwer`, `ultra`, `alle` (`schwierigkeit.stufe`) |
+| `--level <stufe>` | `0` bis `4` bzw. `leicht` (4), `normal` (0), `schwer` (1), `ultra` (2), `alle` (3) (`schwierigkeit.stufe`) |
 | `--profile <name>` | nur dieses Profil (`aktiv`, `normal`, `faul`); mehrfach oder mit Komma getrennt |
 | `--set <pfad>=<wert>` | einen Parameter setzen; Pfad ist der YAML-Pfad des Schemas (z. B. `hp.erholung`), der Wert wird als YAML-Skalar gelesen |
 | `--json <datei\|->` | Ergebnis als JSON in eine Datei bzw. auf stdout (`-`) |
@@ -81,7 +81,7 @@ Oberste Ebene (`format` ist immer `pflege_sim`):
 | `format`, `version` | `"pflege_sim"` und `1` |
 | `config` | die normalisierte Konfiguration als Objekt (Schema-Reihenfolge, Uhrzeiten als Minuten) |
 | `errors`, `warnings` | Meldungen als Textlisten |
-| `levels` | die gerechneten Stufen als Zahlen (`0` bis `2`) |
+| `levels` | die gerechneten Stufen als Zahlen (`schwierigkeit.stufe`: `0`, `1`, `2`, `4`), bei „Alle“ in der Reihenfolge Leicht, Normal, Schwer, Ultra |
 | `profiles` | die gerechneten Profile (`aktiv`, `normal`, `faul`) |
 | `byLevel` | `{ "<stufe>": { "<profil>": { summary, traces, agg? } } }` |
 | `comparison` | bei Stufe „Alle“ der Vergleich (`{ levels: [{ stufe, profiles, factors }] }`), sonst `null` |
@@ -139,7 +139,7 @@ erzeugt daraus drei Dateien; die Bazel-Regel `sim_schema_gen` ruft ihn auf
 |---|---|
 | `version` | Format des Schemas (`1`) |
 | `labels` | Beschriftungen der Auswertung (Wochentage, Tagesabschnitte, Altersstufen, Aktionen, Todesursachen, Bedarfe, Zustände) und `stage_help`, die Erklärung der Spalten der Altersstufen |
-| `levels` | Schlüssel, Namen und Auswahlwörter der Schwierigkeitsstufen, dazu die Bezugswerte (`legacy`) für den nicht mehr gültigen Schlüssel `simulation.schwierigkeit` ([[spec_pflege_sim#Laden]]) |
+| `levels` | die Schwierigkeitsstufen: `list` in Anzeige- und Rechen-Reihenfolge (`key`, `label`, `number` = Wert von `schwierigkeit.stufe`, `legacy` = Bezugswert für den nicht mehr gültigen Schlüssel `simulation.schwierigkeit`, [[spec_pflege_sim#Laden]], bzw. `null`) und `all` (`number`, `label` der Auswahl „Alle“) |
 | `profiles` | Schlüssel und Beschreibung der Kinder-Profile |
 | `targets` | welche Wurzel-Schlüssel in `Balance` (Spiellogik, Firmware) und welche in `SimParams` (nur Simulator) landen |
 | `ctypes` | C++-Typnamen für gleich gebaute Unterbäume (`*` steht für einen beliebigen Schlüssel) |
@@ -156,7 +156,10 @@ oder `text`.
 Der Generator prüft: jeder Pfad kommt nur einmal vor, jeder Pfadteil ist ein
 gültiger C++-Name (`[a-z_][a-z0-9_]*`, kein Schlüsselwort), der Typ ist bekannt,
 Standard, Grenzen und Schritt sind Zahlen (bei `text` ist der Standard ein
-String). Ein Fehler bricht mit `gen_schema: FEHLER: …` ab. Zahlen sind überall
+String). In `levels` sind die Schlüssel eindeutig, `legacy` ist angegeben, die
+`number`-Werte (mit `all`) sind ab 0 lückenlos, und `choices`, `min` und `max`
+von `schwierigkeit.stufe` passen dazu (Namen in der Reihenfolge der Zahlen).
+Ein Fehler bricht mit `gen_schema: FEHLER: …` ab. Zahlen sind überall
 `double`; Standardwerte werden mit der kürzesten exakten Darstellung
 übernommen.
 
@@ -219,7 +222,7 @@ JSON-Objekt:
 |---|---|
 | `config` | Pflicht: ein Objekt (wird als JSON-Text durchgereicht) oder ein String mit YAML- bzw. JSON-Text |
 | `runs`, `seed` | Zahl bzw. Text, wie die Kommandozeilen-Optionen |
-| `level` | `0` bis `3` oder ein Stufenwort |
+| `level` | `0` bis `4` oder ein Stufenwort |
 | `profile` | String mit Kommas oder Liste von Profilnamen |
 | `agg` | `true` schaltet `--agg` ein |
 | `trace` | `false` schaltet `--no-trace` ein |
@@ -287,8 +290,8 @@ Verbindliche im Überblick. Aufbau der Umsetzung: [[arch_sim_konsole]].
   YAML-Pfad wie `hp.erholung`, mit den Grenzen des Schemas), `act <aktion>`
   (Aktion ohne Menü, darunter `licht_an` und `licht_aus` jederzeit; im Ei
   ist jede Aktion abgelehnt (`> err act: noch ein Ei`) außer `licht`, `licht_aus` und
-  `licht_an`; `abholen` erst nach `betreuung.min_dauer`; `medizin` lehnt das Tier bei
-  starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; `kuchen` lehnt
+  `licht_an`; `abholen` erst nach `betreuung.min_dauer`; `medizin` lehnt das Tier nur mit
+  `hp.medizin_ablehnen` 1 bei starkem Mangel ab, mit `> err act: medizin: abgelehnt (<grund>)`; `kuchen` lehnt
   ab, wenn die HP unter `aktionen.kuchen_ab_hp` liegen (`nicht moeglich (zu schwach)`,
   Grund `cake_weak`), sonst wenn Satt zu hoch ist (`nicht moeglich (satt)`, Grund `full`
   wie beim Füttern); trifft beides zu, gilt „zu schwach“; Füttern, Kuchen,

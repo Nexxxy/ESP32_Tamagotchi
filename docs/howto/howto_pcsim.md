@@ -52,6 +52,15 @@ Pixel; `pixelcheck` vergleicht immer mit dem Bild, das zum selben Wert gebaut wu
 6 s gehalten und danach M 6 s (Konsole: `>L+R 6.2s`, dann `>M 6.2s`). L+R 5 s auf dem
 Eulen-Ei öffnet den Grad-Ring.
 
+## Minispiel spielen
+
+M auf „Spielen“ im Aktionsmenü beginnt nach dem Weg in den Playroom eine Runde
+([[spec_minigame#Hindernislauf]]). In der Runde zählt ein Druck sofort, und die Tasten
+gelten, solange sie gehalten sind: Pfeil links springt, Pfeil rechts (R) halten duckt,
+Pfeil unten (M) halten bremst. Zum Ausprobieren ohne Tier dienen die Konsolenbefehle
+`minigame run obstacle_run seed=7`, `minigame demo`, `minigame boxes on` und
+`minigame stop` ([[arch_firmware_konsole]]).
+
 ## Optionen
 
 | Option | Bedeutung |

@@ -27,9 +27,12 @@
 //   neutrale Werte Normal 100/100/100  8f7b3482   (= alte simulation.schwierigkeit 100)
 //   neutrale Werte Schwer 110/110/110  0112da9b
 //   neutrale Werte Ultra 125/125/125   fcf4bf72
-//   Standardwerte (Stufe Normal)       a2b4369d   (egg time 2-4 min; before 4aad6d0b with 15-30 min)
-//   Standardwerte, Stufe "Alle", Seed 7, 20 Laeufe: c4e18029 / bdb86942 / e850fecb (before 75c912bf / 0d6b1d47 / c8205975)
-// The neutral values pin the egg time to 15-30 min (neutralCfg).
+//   Standardwerte (Stufe Normal)       fb41d700   (baby portion 75 %; c133cbd7 with 50 %; egg time 2-4 min)
+//   Standardwerte, Stufe "Alle" (Leicht / Normal / Schwer / Ultra), Seed 7, 20 Laeufe:
+//     885a8421 / 7022f84f / b8a32e01 / f9f8aaea (baby portion 75 %)
+// Before the medicine rework (setBeforeMedicineRework(), the rules are unchanged): 9dd13c1d (50 %: a2b4369d) and "Alle"
+// 91a312b3 / 8041a156 / 3b8234f3 / c8d145a5 (50 %: Normal/Schwer/Ultra c4e18029 / bdb86942 / e850fecb).
+// The neutral values pin the egg time to 15-30 min and the portions to 100 % (neutralCfg).
 // Refrozen after the sleep rules (light is a room state, cleaning never wakes, medicine always wakes, waking costs fun): all seven
 // hashes changed; before e6e70833 / 0a9e12ad / 7155121c / f2e48005 / 110aadf2 e809b221 6b36f116 (the light window moved into the kid
 // model without changing a hash; the care rules changed them).
@@ -101,6 +104,7 @@ void setPreBalancing(SimConfig& c) {
                                                   {"hp.mittel_faktor", 25},
                                                   {"hp.mittel_erholung", 0},
                                                   {"hp.medizin_modus", 0},
+                                                  {"hp.krankheit_verlust", 60},
                                                   {"aktionen.spielen_ab_hp", 80},
                                                   {"aktionen.spielen_krank_spass", 0},
                                                   {"aktionen.spielen_krank_fitness", 100},
@@ -403,6 +407,20 @@ void testNeutralLevels() {
     }
 }
 
+// The defaults before the medicine rework: a sick pet refuses the pill on a strong deficit, the buff only stops the HP loss while a
+// deficit exists, the random illness costs 60 % of the HP and is rare on Normal, Schwer and Ultra (100 %), Ultra HP loss 85 %. The rule
+// code is unchanged, so these values must still give the hashes frozen before.
+void setBeforeMedicineRework(SimConfig& c) {
+    const std::pair<const char*, double> old[] = {{"hp.medizin_ablehnen", 1},
+                                                  {"hp.medizin_modus", 1},
+                                                  {"hp.krankheit_verlust", 60},
+                                                  {"schwierigkeit.normal.krankheit", 100},
+                                                  {"schwierigkeit.schwer.krankheit", 100},
+                                                  {"schwierigkeit.ultra.krankheit", 100},
+                                                  {"schwierigkeit.ultra.hp_verlust", 85}};
+    for (const auto& e : old) sim::setNum(c, e.first, e.second);
+}
+
 void testDefaultHashes() {
     {
         // Neu eingefroren mit den Standardwerten Fragerunde K (Schwierigkeit Normal 80/70/100,
@@ -410,24 +428,52 @@ void testDefaultHashes() {
         // f9028a9e bzw. 5b3e9649/3d31f320/954bea0c (Standardwerte Runde J und N1), davor
         // 92e3c1f1 bzw. db85e4e7/5b5cddb2/9d447b3e. Refrozen for the egg time 2-4 min (alter.ei_min/ei_max
         // defaults; before 4aad6d0b and 75c912bf/0d6b1d47/c8205975 with 15-30 min).
-        const sim::JobResult r = run(SimConfig{});
-        const std::string h = sim::summaryHash(r.levels[0]);
         // refrozen after "an executed cleaning wakes" (see the head of the file); before 28bf6d4c; then after "the end waits in the
-        // daycare" (14 lives of the 100 end later); before 92eb579e
-        check(h == "a2b4369d", "Standardwerte: Hash " + h + ", soll a2b4369d");
+        // daycare" (14 lives of the 100 end later); before 92eb579e; then after the baby portion 75 % (before a2b4369d, which the
+        // explicit portion 50 % still gives); then after the medicine rework (before 9dd13c1d, which the values before it still give)
+        const struct {
+            double portion;
+            bool beforeRework;
+            const char* want;
+        } cases[] = {{50, true, "a2b4369d"}, {75, true, "9dd13c1d"}, {50, false, "c133cbd7"}, {75, false, "fb41d700"}};
+        for (const auto& k : cases) {
+            SimConfig c;
+            sim::setNum(c, "alter.baby.portion", k.portion);
+            if (k.beforeRework) setBeforeMedicineRework(c);
+            const std::string h = sim::summaryHash(run(c).levels[0]);
+            check(h == k.want, std::string(k.beforeRework ? "Werte vor dem Medizin-Umbau" : "Standardwerte") + ", Baby-Portion " +
+                                   num(k.portion) + ": Hash " + h + ", soll " + k.want);
+        }
+        check(SimConfig{}.bal.alter.baby.portion == 75, "Standard-Portion des Babys 75 %");
     }
     {
-        SimConfig c;
-        sim::setNum(c, "schwierigkeit.stufe", 3);
-        sim::setNum(c, "simulation.laeufe", 20);
-        sim::setNum(c, "simulation.seed", 7);
-        const sim::JobResult r = run(c);
-        // default values, egg time 2-4 min, sleep rules, executed cleaning wakes (before cd93934c / c587e412 / af9f31bc)
-        const char* const want[] = {"c4e18029", "bdb86942", "e850fecb"};
-        check(r.all && r.levels.size() == 3, "Alle: drei Stufen");
-        for (size_t l = 0; l < r.levels.size() && l < 3; l++) {
-            const std::string h = sim::summaryHash(r.levels[l]);
-            check(h == want[l], "Alle, Stufe " + std::to_string(l) + ": Hash " + h + ", soll " + want[l]);
+        // Leicht, Normal, Schwer, Ultra; default values, egg time 2-4 min, sleep rules, executed cleaning wakes (before cd93934c /
+        // c587e412 / af9f31bc). With the baby portion 50 % Normal, Schwer and Ultra still give the hashes from before it (with the values
+        // before the medicine rework, which also give the other old hashes).
+        const struct {
+            double portion;
+            bool beforeRework;
+            const char* want[4];
+        } cases[] = {{50, true, {nullptr, "c4e18029", "bdb86942", "e850fecb"}},
+                     {75, true, {"91a312b3", "8041a156", "3b8234f3", "c8d145a5"}},
+                     {75, false, {"885a8421", "7022f84f", "b8a32e01", "f9f8aaea"}}};
+        const int order[] = {game::kLevelEasy, 0, 1, 2};
+        for (const auto& k : cases) {
+            SimConfig c;
+            if (k.beforeRework) setBeforeMedicineRework(c);
+            sim::setNum(c, "schwierigkeit.stufe", 3);
+            sim::setNum(c, "simulation.laeufe", 20);
+            sim::setNum(c, "simulation.seed", 7);
+            sim::setNum(c, "alter.baby.portion", k.portion);
+            const sim::JobResult r = run(c);
+            check(r.all && r.levels.size() == 4, "Alle: vier Stufen");
+            for (size_t l = 0; l < r.levels.size() && l < 4; l++) {
+                check(r.levels[l].level == order[l], "Alle: Reihenfolge Leicht, Normal, Schwer, Ultra");
+                if (!k.want[l]) continue;
+                const std::string h = sim::summaryHash(r.levels[l]);
+                check(h == k.want[l], "Alle, Stufe " + std::to_string(order[l]) + ", Baby-Portion " + num(k.portion) + ": Hash " + h +
+                                          ", soll " + k.want[l]);
+            }
         }
     }
 }
@@ -446,7 +492,7 @@ int main() {
     configCases();
     runCase("Neutrale Werte: Fingerabdruck der Kennzahlen unveraendert (Seed 1, 100 Laeufe), Hash 8f7b3482", testNeutralNormal);
     runCase("Schwierigkeit: Fingerabdruck Schwer 110/110/110 (0112da9b) und Ultra 125/125/125 (fcf4bf72)", testNeutralLevels);
-    runCase("Standardwerte: Hash a2b4369d; Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
+    runCase("Standardwerte: Hash mit Baby-Portion 75 % (und 50 %); Stufe Alle (Seed 7, 20 Laeufe) je Stufe", testDefaultHashes);
     ruleCases();
     reglerCases();
     consoleCases();

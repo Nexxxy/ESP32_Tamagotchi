@@ -51,15 +51,19 @@ im Spiel ist, wird gelöscht.
 
 Schnittstelle: [[spec_visu]].
 
-_(leer)_
+- Eigenes Partikel für das grüne Plus der wirkenden Medizin (`EFFECT_HEALING`, um das Tier und in der Status-Ansicht), bisher Platzhalter aus Scene-Rechtecken in `src/visu` ([[konzept_spiel_grafik#Symbole]]): offen.
 
 ## Bugs
 
-- `[Bug]` Leichtes Flackern des ganzen Bildes im animierten Zimmer, im Menü nicht. Ursache: Die Rechenlast je Bild schwankt und mit ihr die Helligkeit (vermutlich gibt die 3,3-V-Versorgung nach, nicht gemessen). Vorschlag ans Grafik-Team, in LUXEL nur die geänderten Stellen zu zeichnen: Branch `feature/anti-flicker`, `proposals/anti-flicker/` (Messwerte und Patch); das mildert das Flackern, beseitigt es nicht. Reicht das nicht: festes Raster von 30 Bildern pro Sekunde in `src/app.cpp` prüfen (kostet mehr Strom), 3,3 V am Display messen.
+- `[Bug]` Leichtes Flackern im animierten Zimmer, im Menü und im Hindernislauf nicht (Eindruck des Nutzers am Board). Auslöser ist die schwankende Rechenlast je Bild (vermutlich gibt die 3,3-V-Versorgung nach, nicht gemessen). LUXEL zeichnet nur noch die geänderten Stellen, das reicht nicht. Weitere Vermutung: Im Zimmer kommt ein großes Rechteck ums Tier in langsam gerechneten Streifen an, bei wenigen Bildern pro Sekunde; im Lauf sind es viele kleine Stellen bei gut 40 Bildern pro Sekunde. Idee fürs Grafik-Team: das Rechteck erst im Speicher fertig zeichnen, dann in einem Stück senden (braucht geschätzt 35 KB RAM). Sonst: festes Raster von 30 Bildern pro Sekunde in `src/app.cpp` prüfen (kostet mehr Strom), 3,3 V am Display messen. Messwerte: `proposals/anti-flicker/`.
 - `[Bug]` PC-Simulator: Bei dunklem Display weckt eine Konsolenzeile in virtueller Zeit nicht, am Gerät schon (`src/hal/pc/power_pc.cpp`); die Usecases wecken deshalb mit einer Taste.
 
 ## Ideen
 
+- `[Idee]` Minispiele, Schwierigkeit je Grad: Tempo und Abstände des Hindernislaufs an Leicht bis Ultra koppeln (`minigame::obstacle`, `src/minigames/obstacle_run/obstacle_run.h`); für alle gleich ist eine bewusste Entscheidung für den Anfang ([[decisions]]).
+- `[Idee]` Minispiele, Highscore: je Spiel im NVS; die Schnittstelle meldet den Erfolg schon ([[spec_minigame]]).
+- `[Idee]` Weitere Minispiele: Flatterflug, Wolken-Schießen, Pflege-Minispiele für Sauber machen, Baden und Medizin ([[konzept_spiel_minispiele]]).
+- `[Idee]` Eigenes ruhigeres Minispiel für schwache Tiere; sie spielen denselben Lauf mit halber Wirkung ([[konzept_spiel_werte#Spaß]]).
 - `[Idee]` Zielbild des ganzen Spiels als Diagramm im erweiterten Format; dabei die Abweichungen von `tools/html-helper/spielablauf_tasten_diagramm.md` zum Konzept beheben (Ei-Auswahl ohne Ring, Schwierigkeit und Eulen-Ei ohne Übergänge, Anbieten-Screens, Betreuung ohne Rückfrage, Licht ohne Rückweg; es fehlen Display aus, Reset, Ergebnis, Ablehnung, Spiel-Ereignisse).
 - `[Idee]` Weitere Arduino-Libs als eigene `libs/`-Ordner: eingecheckte Original-Struktur plus `BUILD.bazel` und `VENDOR.md` wie beim Core; dazu `_FRAMEWORK_PREFIX_MAP` in `tools/toolchain/cc_toolchain_config.bzl` um deren Ordner erweitern und die `filegroup` `//libs` in `libs/BUILD.bazel` ergänzen.
 - `[Idee]` Laufzeit-Autoerkennung des COM-Ports im Flash-Ziel (`tools/esp/flash_monitor.py.tpl`); bisher nur `ESP_PORT` aus `setup.ps1` oder `--port`.
@@ -69,7 +73,6 @@ _(leer)_
 - `[Idee]` Pflege-Simulator um einen Aus-Modus erweitern: Gerät stundenweise aus (z. B. über Nacht), nachgerechnet nach den Aus-Regeln mit Schonzeit-Raten für Nachtstunden ([[konzept_spiel_tag#Wenn das Gerät aus ist]]); prüft, ob Ausschalten nie bestraft und nie belohnt (`tools/html-helper/pflege_sim.html`, simuliert bisher „Gerät immer an“).
 
 - `[Idee]` Engel-Zähler mit Sternen im Nachtfenster: Zähler im NVS, überlebt den Reset; `visu::setSky(sky, stars)` gibt es schon ([[decisions]]).
-- `[Idee]` Eigene Faktoren für die Stufe Leicht (Abbau, HP-Verlust) mit dem Balancing-Simulator prüfen; Leicht rechnet mit den Faktoren von Normal ([[decisions]]).
 - `[Idee]` Neues Leben mit zufälligem Seed und Startuhrzeit aus world_time (`APP_GAME_SEED -1`, `APP_GAME_START_CLOCK -1`), damit die Spiel-Nacht zur echten Nacht passt; Seed 1 und 10:00 sind fest eingestellt ([[decisions]]).
 - `[Idee]` Geist-Ende: das Symbol der Ursache zeigen ([[konzept_spiel_leben#Enden]]); der Kern kennt die Ursache, die Firmware zeigt sie nicht (`src/gameplay.cpp`, Symbol `visu::Symbol::Disease` ist da).
 - `[Idee]` Gestank-Wölkchen und Fliegen, sobald ein Häufchen schadet ([[konzept_spiel_werte#Hygiene]]); braucht Grafik und eine Schnittstelle in `visu`.
@@ -79,6 +82,8 @@ _(leer)_
 
 ## UI / Anzeige
 
+- `[UI]` Titelbild, Hindernislauf und Sterne sind auch nachts und bei ausgeschaltetem Licht taghell; eine Nacht-Fassung mit dem Grafik-Team klären.
+- `[UI]` Längstes Bild am Board: rund 140 ms bei der Entwicklung Baby → Kind, die Grenze im Usecase `health` ist 150 ms (dort läuft diese Szene nicht). Mit dem Grafik-Team ansehen.
 - `[UI]` Monitor-Optionen (DTR/RTS, `--raw`, `--eol`) nur bei Bedarf ergänzen; weitere esptool-Optionen (`--verify`, `erase_flash`) gibt es bewusst nicht (`tools/esp/flash.bzl`).
 
 ## Fragen

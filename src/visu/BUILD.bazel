@@ -38,6 +38,7 @@ cc_library(
         ":image_id",
         ":symbol",
         "//libs/LUXEL",
+        "//src/core/minigame:stage",
         "//src/hal:panel",
     ],
 )

@@ -43,7 +43,7 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 
 | Pfad | Inhalt |
 |---|---|
-| `src/` | eigene Quellen (`main.cpp`, `app.*`, `timekeeping.*`, `commands.*`, `hal/`, `core/`, `visu/`; [[arch_firmware]]) und `BUILD.bazel` mit den Firmware-Zielen |
+| `src/` | eigene Quellen (`main.cpp`, `app.*`, `gameplay.*`, `minigame_run.*`, `timekeeping.*`, `commands.*`, `hal/`, `core/`, `minigames/`, `visu/`; [[arch_firmware]]) und `BUILD.bazel` mit den Firmware-Zielen |
 | `h/` | eigene Header (`app_config.h`: Baudrate, Display-, Tasten- und RTC-Pins, Display-Werte, Zeit- und WLAN-Werte), Ziel `//h:headers` |
 | `libs/pIO-IDF/` | vorkompiliertes ESP-IDF-SDK (Header, Archive, Linker-Skripte, Bootloader-ELF); Kopie aus PlatformIO, git-ignoriert, eingecheckt sind nur die Lockfiles und `BUILD.bazel` |
 | `libs/arduino_esp32/` | Arduino-Core samt Variante `nodemcu-32s`, binärgetreue Kopie, eingecheckt |
@@ -54,7 +54,7 @@ Registry) aus `vendor/`; nach der Einrichtung braucht der Build kein Netz.
 | `platforms/` | Plattformen `esp32` und `x86`, Constraint `mcu` |
 | `tools/toolchain/` | Repo-Regeln `@xtensa_gcc` und `@host_gcc`, `cc_toolchain`-Konfigurationen, Plattform-Übergang für PC-Programme (`host_binary.bzl`) |
 | `tools/sim/` | PC-Programme (Simulator, Tests), gebaut mit dem MSYS2-GCC |
-| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests von Scheduler, Tasten-Entprellung, Halte-Erkenner und virtuellen Tasten, Panel-Geometrie, Zeilenleser der Konsole, Zeit-Lib, Bild-ID, Pet-Modell, Ring-Menü und Screen-Maschine, Minuten-Zusammenfassung, [[arch_firmware#Fachtests]]) |
+| `tools/fw/` | PC-Programme für den plattformneutralen Firmware-Code (Fachtests von Scheduler, Tasten-Entprellung, Halte-Erkenner und virtuellen Tasten, Panel-Geometrie, Zeilenleser der Konsole, Zeit-Lib, Bild-ID, Pet-Modell, Ring-Menü und Screen-Maschine, Minuten-Zusammenfassung, Minispiel-Sitzung und Hindernislauf, [[arch_firmware#Fachtests]]; dazu die Liste der fehlenden Grafiken `catalog`) |
 | `tools/pcsim/` | PC-Simulator der Firmware und Läufer der Usecases ([[arch_pcsim]]) |
 | `tests/` | Usecases, Startzustände und Prüfdateien der Leser ([[spec_test]]) |
 | `tools/config/` | Repo-Regel `local_config`: macht Einstellungen je Rechner (`APP_WLAN_STATUS`) aus der Umgebung zu Defines ([[arch_build_umgebung#Lokale Einstellungen je Rechner]]) |

@@ -18,6 +18,8 @@ expect log ^ui: result end -> ROOM within 8s
 expect log ^game: pet=CAT_BABY_NORMAL within 2s
 
 step Danach wird gespielt
+# a fixed result instead of the round of the minigame (uc_minigame plays it)
+cmd minigame result 100
 press M
 press M
 expect log ^game: act=play done woke=0 -> PET_HAPPY

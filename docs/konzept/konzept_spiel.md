@@ -41,8 +41,8 @@ im Pflege-Simulator ([[howto_pflege_sim]]).
 
 Pfad-Schreibweise: `<gruppe>.<name>`, z. B. `hp.krank_unter`; `<stufe>` steht
 für die Altersstufe (baby, kind, jugend, erwachsen, alt:
-`alter.<stufe>.hunger`), `<grad>` für den Schwierigkeitsgrad (normal, schwer,
-ultra: `schwierigkeit.<grad>.abbau`).
+`alter.<stufe>.hunger`), `<grad>` für den Schwierigkeitsgrad (leicht, normal,
+schwer, ultra: `schwierigkeit.<grad>.abbau`).
 
 Als Text bleiben Bedien-Details der Firmware ohne Parameter (drei Tasten,
 Haltezeiten für Reset und verstecktes Menü, Display-Aus, Sperrcode,
@@ -138,6 +138,8 @@ Tier **krank**, bei HP 0 wird es zum Geist. Details: [[konzept_spiel_werte]].
 
 **Rangfolge der Bedürfnisse:** Essen vor Schlafen vor Spielen. Ein hungriges
 Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
+**Medizin** geht Futter und Spielen vor: Ein krankes Tier nimmt die Pille immer,
+auch wenn es hungrig oder gelangweilt ist.
 
 ## Aktionen
 
@@ -147,7 +149,7 @@ Tier will zuerst fressen, ein müdes zuerst schlafen, erst dann spielen.
 | Spielen | startet ein zufälliges Minispiel ([[konzept_spiel_minispiele]]); Fitness-Kosten `aktionen.spielen_fitness`, Spaß `aktionen.spielen_spass` plus Bonus bis `aktionen.spielen_bonus` je nach Ergebnis; unter HP `aktionen.spielen_ab_hp` nur als ruhiges Spiel (Teil des Spaßes und der Fitness-Kosten: `aktionen.spielen_krank_spass`, `aktionen.spielen_krank_fitness`) | Fitness mindestens `aktionen.spielen_ab_fitness`, Satt mindestens `aktionen.spielen_ab_satt`; HP mindestens `aktionen.spielen_ab_hp` (darunter ruhiges Spiel) |
 | Sauber machen | macht über ein kurzes Minispiel ein Häufchen weg; es gibt keine Hygiene zurück (`hygiene.sauber`), sondern stoppt nur den Abfluss des liegenden Häufchens; Gestank und Fliegen verschwinden; weckt ein schlafendes Tier, wenn es ausgeführt wird ([[konzept_spiel_tag#Aktionen in der Nacht]]) | ein Häufchen liegt da |
 | Baden | ein kurzes Minispiel; Hygiene plus `hygiene.baden` ([[konzept_spiel_werte#Balancing-Werte]]) | Hygiene unter `hygiene.baden_unter` (ein sauberes Tier lässt sich nicht baden) |
-| Medizin | Pille anbieten; gibt einen Heil-Buff, der `hp.medizin_dauer` Minuten lang zusätzlich HP regeneriert (`hp.medizin_hp`); bei starkem Mangel lehnt das Tier ab und zeigt das fehlende Bedürfnis, bei Müdigkeit und Häufchen hält der Heil-Buff HP höchstens an ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter `hp.krank_unter`) und hat keinen starken Mangel |
+| Medizin | Pille anbieten; das kranke Tier nimmt sie immer und bekommt einen Heil-Buff, der `hp.medizin_dauer` Minuten lang zusätzlich HP regeneriert (`hp.medizin_hp`); er wirkt auch bei Mängeln voll, deren Verluste normal weiter abgehen. So lange ruht das Tier im `Sickroom`, grüne Plus-Zeichen steigen um es auf ([[konzept_spiel_werte#Wie HP zurückkommt]]) | das Tier ist krank (HP unter `hp.krank_unter`) und die letzte Pille wirkt nicht mehr |
 | Betreuung (nicht auf Leicht) | gibt das Tier ab, z. B. für die Schule (mit Rückfrage); später mit Sperrcode abholen ([[konzept_spiel_tag#Betreuung]]) | Abgabe jederzeit; abholen nach mindestens `betreuung.min_dauer`, spätestens nach `betreuung.max_dauer` von selbst |
 | Licht an / aus | Zustand des Zimmers; bei Licht aus und Nacht schläft das Tier ein ([[konzept_spiel_tag]]) | jederzeit, in jedem Zustand; das Tier lehnt nie ab |
 | Reset | neues Spiel ([[konzept_spiel_bedienung#Reset]]) | nur im Zimmer und in der Engel- bzw. Geist-Szene, mehrstufige Tastenfolge |
@@ -200,7 +202,7 @@ Vernachlässigung kostet HP, bei HP 0 endet das Leben endgültig
 ([[konzept_spiel_werte#HP]]): das schlechte Ende, das Tier wird zum Geist. Gute Pflege bis zum Schluss belohnt das gute Ende, den
 Engel ([[konzept_spiel_leben#Enden]]).
 
-Unter HP `hp.krank_unter` ist das Tier krank. Sehr selten trifft es eine
+Unter HP `hp.krank_unter` ist das Tier krank. Selten trifft es eine
 Zufallskrankheit, auch bei guter Pflege: Es verliert auf einen Schlag einen
 Teil seiner aktuellen HP (`hp.krankheit_verlust`), was es krank macht, aber nie
 zum Geist führt. Medizin heilt über die Dauer des Heil-Buffs (`hp.medizin_dauer`), nicht
@@ -227,11 +229,13 @@ reagieren. Das Tier ruft nicht; der Spieler sieht selbst nach
 ([[#Präsentation]]).
 
 **Schwierigkeitsgrad:** Normal, Schwer und Ultra verschärfen das Spiel, ohne die
-Regeln zu ändern; darunter liegt Leicht mit eigenen Sonderregeln (unten). Jede Stufe hat für jede Art von Strafe einen eigenen Faktor; die
-Stufen unterscheiden sich über Abbau und HP-Verlust:
+Regeln zu ändern; darunter liegt Leicht mit eigenen Sonderregeln (unten). Jede
+Stufe, auch Leicht, hat für jede Art von Strafe einen eigenen Faktor; Normal,
+Schwer und Ultra unterscheiden sich über Abbau und HP-Verlust:
 
 | Stufe | Abbau | HP-Verlust | Krankheitschance |
 |---|---|---|---|
+| Leicht | `schwierigkeit.leicht.abbau` | `schwierigkeit.leicht.hp_verlust` | `schwierigkeit.leicht.krankheit` |
 | Normal (Standard) | `schwierigkeit.normal.abbau` | `schwierigkeit.normal.hp_verlust` | `schwierigkeit.normal.krankheit` |
 | Schwer | `schwierigkeit.schwer.abbau` | `schwierigkeit.schwer.hp_verlust` | `schwierigkeit.schwer.krankheit` |
 | Ultra | `schwierigkeit.ultra.abbau` | `schwierigkeit.ultra.hp_verlust` | `schwierigkeit.ultra.krankheit` |
@@ -242,8 +246,9 @@ zählen: der **Abbau** (Satt, Fitness, Spaß, Hygiene und der Schmutz je
 liegendem Häufchen), die **HP-Verluste aus Mängeln** und die **Chance der
 Zufallskrankheit**. Nicht berührt werden der HP-Preis des Kuchens, das Wecken,
 die Wirkung der Aktionen (Füttern, Medizin, Schlaf) und die HP-Erholung. Die
-Krankheitschance ist auf allen Stufen gleich: Eine eigene Chance je Stufe
-wirkte nicht, weil Krankheit mit Medizin sofort heilbar ist. Normal läuft mit
+Krankheitschance ist auf Normal, Schwer und Ultra gleich, weil eine eigene
+Chance je Stufe nicht wirkte (Krankheit ist mit Medizin sofort heilbar); Leicht
+trifft sie seltener. Normal läuft mit
 einem geringeren Abbau-Faktor als die anderen Stufen, also langsamer als die
 Grundraten, und hat zugleich den niedrigeren HP-Verlust, damit ein einmal
 vergessener Schultag überlebbar bleibt ([[decisions]]).
@@ -255,11 +260,12 @@ etwa jedes vierte Mal (25 %) und auf Ultra etwas weniger als jedes zweite Mal
 (46 %). Ein aktives Kind verliert so gut wie nie ein Tier, ein faules immer
 (gewollt: Vernachlässigung führt zum Geist). Die gemessenen Raten, die Pflegeminuten
 am Tag und die Schultag-Quoten stehen in
-[[research_spiel_balancing#^9-39]] ([[decisions]]). In der unruhigen Nacht
+[[research_spiel_balancing#^9-39]] ([[decisions]]; die Raten mit der häufigeren
+Zufallskrankheit stehen im Log). In der unruhigen Nacht
 wird in der Simulation kein Tier zum Geist.
 
-**Leicht** ist das Angebot für kleine Kinder. Die Stufe rechnet mit den Faktoren
-von Normal und unterscheidet sich durch Sonderregeln:
+**Leicht** ist das Angebot für kleine Kinder. Die Stufe hat eigene, mildere
+Faktoren und dazu Sonderregeln:
 
 - Das Licht spielt keine Rolle, das Tier schläft nach der Uhr
   ([[konzept_spiel_tag#Schlaf auf Leicht]]).
@@ -270,7 +276,8 @@ von Normal und unterscheidet sich durch Sonderregeln:
   Hygiene alle höchstens `schwierigkeit.leicht.werte_unter` sind. Die nächste
   Pflege setzt sie wieder ein; ein Blick oder das Licht zählt nicht als Pflege.
 
-Die Balancing-Ziele gelten für die drei anderen Stufen.
+Die Balancing-Ziele gelten für die drei anderen Stufen; der Pflege-Simulator
+führt auch Leicht als eigene Stufe.
 
 Der Spieler wählt den Grad nicht im normalen Menü, sondern in einem versteckten
 Menü, das es nur beim Eulen-Ei der Ei-Auswahl gibt; ohne diesen Griff gilt
@@ -280,10 +287,10 @@ diesen Grad, nicht über andere HP-Verluste.
 
 ## Minispiele und Beschäftigung
 
-Spielen heißt: ein zufälliges Minispiel von höchstens 40 Sekunden, z. B. ein
-Hindernislauf oder ein Flatterflug. Jede Runde bringt Spaß, ein gutes
-Ergebnis bringt einen Bonus. Satt macht nur das Füttern. Auch Sauber machen
-und Baden sind kurze Minispiele. Details: [[konzept_spiel_minispiele]].
+Spielen heißt: ein zufälliges Minispiel von höchstens 40 Sekunden. Das erste ist
+der Hindernislauf, weitere wie der Flatterflug sollen folgen. Jede Runde bringt
+Spaß, ein gutes Ergebnis bringt einen Bonus. Satt macht nur das Füttern. Auch
+Sauber machen und Baden sollen kurze Minispiele werden. Details: [[konzept_spiel_minispiele]].
 
 ## Präsentation
 
@@ -295,8 +302,11 @@ Mond zu sehen sind, und einer Lampe, deren Licht der Spieler schaltet
 ([[konzept_spiel_tag]]). Für eine Pflege geht es in das Zimmer der Aktion:
 `Playroom` (Spielen), `Kitchen` (Füttern), `Utility` (Sauber machen),
 `Bathroom` (Baden), `Sickroom` (Medizin). Dort zeigt es das Ergebnis und läuft
-danach nach `Home` zurück, auch wenn es die Aktion ablehnt
-([[konzept_spiel_bedienung#Ergebnis und Ausgang]]).
+danach zurück, auch wenn es die Aktion ablehnt
+([[konzept_spiel_bedienung#Ergebnis und Ausgang]]). Solange die Medizin wirkt,
+ruht es statt in `Home` im `Sickroom`, grüne Plus-Zeichen steigen um es auf
+([[konzept_spiel_bedienung#Zimmer]]): Das Kind soll deutlich sehen, dass die
+Medizin wirkt.
 Die Zimmer heißen überall so wie in der Grafik; das Zimmer, in dem das Tier
 gerade ist, heißt `current_room`.
 

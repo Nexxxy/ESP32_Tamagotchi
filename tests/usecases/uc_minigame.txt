@@ -1,0 +1,86 @@
+usecase Spielen über das Menü: Weg ins Spielzimmer, Runde, Buchung
+covers konzept_spiel_bedienung#Aktionsmenü
+covers konzept_spiel_bedienung#Ablehnungen
+covers konzept_spiel_bedienung#Ergebnis und Ausgang
+covers konzept_spiel_minispiele#Regeln für alle Minispiele
+
+# About 60 s of real time on the board. Fun after playing: aktionen.spielen_spass 30 + aktionen.spielen_bonus 20 x result of the round. From
+# fun 10 a round without a press (two hits after a few seconds, result about 15 %) ends near 43 minus the fun that decays in the game time of
+# the round, the fixed result 100 ends at 60. The bounds 30..49 and 55 keep clear of both.
+use baby
+
+step Zu müde: Kopfschütteln im Spielzimmer, keine Runde
+cmd minigame result real
+expect log ^> ok minigame result=real
+cmd set fit 0
+press M
+press M
+expect log ^game: act=play refused=play_fitness symbol=tired
+expect log ^game: current_room=playroom
+expect log ^game: arrived current_room=playroom within 15s
+expect log ^ui: result end -> ROOM within 5s
+expect nolog ^minigame: start|^game: play
+
+step Eine echte Runde ohne Tastendruck, die Spielzeit läuft 60-fach
+cmd set satt 100
+cmd set fit 100
+cmd set hyg 100
+cmd set spass 10
+cmd time speed 60
+press M
+press M
+expect log ^game: play begin woke=0
+expect log ^game: arrived current_room=playroom within 15s
+expect log ^minigame: start game=\S+ seed=\d+ mode=play within 2s
+expect log ^minigame: result game=\S+ .* where score <= 39 within 30s
+expect log ^game: play skill= where skill <= 39 within 8s
+expect log ^game: act=play done woke=0 -> PET_HAPPY
+# the core stood still in the round (title, run and stars: more than 10 s, at 60-fold speed as many game minutes), they are caught up now
+expect log ^game: play catch-up min= where min >= 8
+cmd time speed 0
+expect log ^ui: result end -> ROOM within 8s
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+cmd get spass
+expect log ^> ok spass= where spass >= 30
+expect log ^> ok spass= where spass <= 49
+
+step Dasselbe mit festem Ergebnis 100: mehr Spaß, keine Runde
+cmd minigame result 100
+expect log ^> ok minigame result=100
+cmd set spass 10
+cmd set fit 100
+press M
+press M
+expect log ^game: act=play done woke=0 -> PET_HAPPY
+expect log ^game: arrived current_room=playroom within 15s
+expect log ^ui: result end -> ROOM within 8s
+expect nolog ^minigame: start|^game: play
+cmd get spass
+expect log ^> ok spass= where spass >= 55
+
+step Eine abgebrochene Runde zählt nicht, währenddessen startet keine zweite
+cmd minigame result real
+cmd set spass 10
+cmd set fit 100
+press M
+press M
+expect log ^game: play begin woke=0
+cmd_err minigame run
+expect log ^> err minigame: Spielen laeuft
+expect log ^minigame: start game=\S+ seed=\d+ mode=play within 15s
+cmd minigame stop
+expect log ^minigame: end reason=stop
+expect log ^game: play cancelled stop
+expect log ^ui: result end -> ROOM
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+expect nolog ^game: act=play
+cmd get spass
+expect log ^> ok spass=10$
+cmd get fit
+expect log ^> ok fit=100$
+
+step Danach gehen die Tasten wieder
+press L
+expect log ^ui: L -> STATUS
+press M
+expect log ^ui: M -> ROOM

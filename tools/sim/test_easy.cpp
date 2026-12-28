@@ -1,8 +1,9 @@
 // Tests: the level Leicht (game::kLevelEasy): rules of the core (src/core/game) and the console (src/core/console).
 //
-// Leicht has the factors of Normal; special rules: sleep follows the clock (the lamp has no effect, no restless night), no daycare,
-// HP guard (not below schwierigkeit.leicht.hp_boden) that lapses after schwierigkeit.leicht.tage_ohne_pflege days without care when
-// satiety, fitness, fun and hygiene are all at most schwierigkeit.leicht.werte_unter.
+// Leicht has factors of its own (schwierigkeit.leicht: abbau, hp_verlust, krankheit) and special rules: sleep follows the clock (the lamp
+// has no effect, no restless night), no daycare (the test kid never hands the pet over), HP guard (not below schwierigkeit.leicht.hp_boden)
+// that lapses after schwierigkeit.leicht.tage_ohne_pflege days without care when satiety, fitness, fun and hygiene are all at most
+// schwierigkeit.leicht.werte_unter.
 
 #include <cstdint>
 #include <string>
@@ -10,6 +11,8 @@
 
 #include "src/core/console/console.h"
 #include "src/core/game/game.h"
+#include "tools/sim/config.h"
+#include "tools/sim/sim.h"
 #include "tools/sim/test_life.h"
 #include "tools/sim/test_session.h"
 #include "tools/sim/test_util.h"
@@ -23,21 +26,45 @@ using game::kAwake;
 using game::kNightSleep;
 constexpr int32_t kHour = 60;
 
+// The rates of a that come from the level factors equal those of b times decay, HP loss and illness.
+bool factorsTimes(const game::Rules& a, const game::Rules& b, double decay, double loss, double illness) {
+    auto eq = [](double x, double y) { return near(x, y, 1e-12); };
+    bool ok = eq(a.rSatt, b.rSatt * decay) && eq(a.rFit, b.rFit * decay) && eq(a.rSpass, b.rSpass * decay) && eq(a.rHyg, b.rHyg * decay) &&
+              eq(a.poopDrain, b.poopDrain * decay);
+    for (int c = 0; c < game::kCauseCount; c++) ok = ok && eq(a.loss[c], b.loss[c] * loss);
+    for (int s = 1; s <= game::kStageCount; s++) ok = ok && eq(a.krankP[s], b.krankP[s] * illness);
+    return ok;
+}
+
 void testEasyCompile() {
-    const Life E(game::kLevelEasy), N(0), A(3), S1(1), X(7);
+    const Life E(game::kLevelEasy), N(0), A(3), S1(1), U(2), X(7);
     check(E.R.easy && E.R.level == game::kLevelEasy, "level 4: easy");
     check(!N.R.easy && N.R.level == 0 && !S1.R.easy && S1.R.level == 1, "levels 0 and 1: not easy");
     check(!A.R.easy && A.R.level == 0, "3 (Alle of the simulator) compiles like Normal");
     check(!X.R.easy && X.R.level == 0, "an invalid number compiles like Normal");
-    // factors like Normal
-    bool same = E.R.rSatt == N.R.rSatt && E.R.rFit == N.R.rFit && E.R.rSpass == N.R.rSpass && E.R.rHyg == N.R.rHyg && E.R.poopDrain == N.R.poopDrain;
-    for (int c = 0; c < game::kCauseCount; c++) same = same && E.R.loss[c] == N.R.loss[c];
-    for (int s = 1; s <= game::kStageCount; s++) same = same && E.R.krankP[s] == N.R.krankP[s];
-    check(same, "the factors (decay, HP loss, illness) are those of Normal");
+    // factors of its own: 50/50/100 against 80/70/300 of Normal
+    check(factorsTimes(E.R, N.R, 50.0 / 80, 50.0 / 70, 100.0 / 300), "default factors of Leicht against Normal");
+    const auto easyFactors = [](Balance& b) {
+        b.schwierigkeit.leicht.abbau = 150;
+        b.schwierigkeit.leicht.hp_verlust = 200;
+        b.schwierigkeit.leicht.krankheit = 250;
+    };
+    const Life EL(game::kLevelEasy, 600, 1, easyFactors), NL(0, 600, 1, easyFactors), SL(1, 600, 1, easyFactors), UL(2, 600, 1, easyFactors);
+    check(factorsTimes(EL.R, E.R, 3, 4, 2.5), "the factors of Leicht reach the rules of Leicht");
+    check(factorsTimes(NL.R, N.R, 1, 1, 1) && factorsTimes(SL.R, S1.R, 1, 1, 1) && factorsTimes(UL.R, U.R, 1, 1, 1),
+          "the factors of Leicht change neither Normal nor Schwer nor Ultra");
+    const Life EN(game::kLevelEasy, 600, 1, [](Balance& b) {
+        b.schwierigkeit.normal.abbau = 200;
+        b.schwierigkeit.normal.hp_verlust = 300;
+        b.schwierigkeit.normal.krankheit = 150;
+    });
+    check(factorsTimes(EN.R, E.R, 1, 1, 1), "the factors of Normal do not change Leicht");
     check(E.R.easyHpFloor == 10 && E.R.easyDays == 2 && E.R.easyBelow == 10, "default parameters 10 HP, 2 days, 10 points");
     const Balance d = defaultBalance();
     check(d.schwierigkeit.leicht.hp_boden == 10 && d.schwierigkeit.leicht.tage_ohne_pflege == 2 && d.schwierigkeit.leicht.werte_unter == 10,
           "the defaults of the balancing");
+    check(d.schwierigkeit.leicht.abbau == 50 && d.schwierigkeit.leicht.hp_verlust == 50 && d.schwierigkeit.leicht.krankheit == 100,
+          "default factors 50/50/100");
     const Life T(game::kLevelEasy, 600, 1, [](Balance& b) {
         b.schwierigkeit.leicht.hp_boden = 25;
         b.schwierigkeit.leicht.tage_ohne_pflege = 3;
@@ -250,10 +277,32 @@ void testEasyLastCare() {
     }
 }
 
+// --- Test kid ----------------------------------------------------------------------------------------
+
+// Hash of a small run of all profiles at the level, with the same "Betreuung" value for every profile.
+std::string kidHash(int level, double daycare) {
+    SimConfig c;
+    sim::setNum(c, "schwierigkeit.stufe", level);
+    sim::setNum(c, "simulation.laeufe", 30);
+    for (int pk = 0; pk < schema::kProfileCount; pk++) {
+        sim::setNum(c, std::string("profile.") + schema::kProfileKeys[pk] + ".verhalten.betreuung", daycare);
+    }
+    sim::JobOptions opt;
+    opt.traces = false;
+    return sim::summaryHash(sim::runJob(c, opt).levels[0]);
+}
+
+void testEasyKidNeverUsesDaycare() {
+    check(kidHash(game::kLevelEasy, 0) == kidHash(game::kLevelEasy, 90), "Leicht: betreuung 0 and 90 give the same numbers");
+    check(kidHash(game::kLevelEasy, 0) == kidHash(game::kLevelEasy, 100), "Leicht: betreuung 0 and 100 give the same numbers");
+    check(kidHash(0, 0) != kidHash(0, 90), "control Normal: betreuung changes the numbers");
+}
+
 }  // namespace
 
 void easyCases() {
-    runCase("Leicht: compile (level number, factors like Normal, parameters)", testEasyCompile);
+    runCase("Leicht: compile (level number, own factors, parameters)", testEasyCompile);
+    runCase("Leicht: the test kid never hands the pet over (betreuung has no effect)", testEasyKidNeverUsesDaycare);
     runCase("Leicht: sleep by the clock, the lamp has no effect, waking in the daylight", testEasySleepByClock);
     runCase("Leicht: woken at night sleeps again, no restless night", testEasyWakeAtNightAndNoRestlessNight);
     runCase("Leicht: off time", testEasyOffKeepsRules);

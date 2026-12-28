@@ -51,7 +51,12 @@ Display-HAL (sie implementiert `luxel::SceneOutput`) binden Header aus
   Text, Balken) fester Größe, ohne Heap. Der Aufrufer beschreibt bei jedem
   Bild die **ganze** Liste neu (`begin`, `image`, `petInBox` …); die Szene
   vergleicht sie selbst mit dem zuletzt gesendeten Bild und `draw` sendet nur
-  die geänderten Rechtecke, bei zu vielen das ganze Bild. Ein Element weiter
+  die geänderten Rechtecke. Steht das Tier am selben Platz, sind das nur die
+  Stellen seines Puffers, die sich geändert haben (die Szene hält dafür eine
+  Kopie), bei Partikeln die Rechtecke der einzelnen Teilchen. Rechtecke, die
+  sich überlappen oder nah beieinander liegen, werden zusammengefasst, bei zu
+  vielen die günstigsten zwei. Das hält die Zeichenzeit klein, denn
+  Lastspitzen lassen die Helligkeit des Displays schwanken. Ein Element weiter
   hinten in der Liste überdeckt die davor.
 - **`luxel::Creature`** ist das Tier: Art und Seed erzeugen ein Individuum
   (`generate`, gleiche Eingabe und gleiche Bibliotheksversion ergeben dasselbe
@@ -122,8 +127,9 @@ Anzeige ([[spec_visu]]).
 - **Schlüpfen:** `showPetImage(<ART>_EGG_HATCH)` zeigt im Zimmer die LUXEL-Animation
   `PetState::Hatching` der Stufe Ei (drei Phasen); sie läuft einmal von vorn, wenn das Bild
   dorthin wechselt.
-- **Ansichten und Namensliste:** Es gibt fünf Ansichten (`View`): Ei-Auswahl, Ring (Menüs),
-  Status-Ansicht, Reset-Screen und Zimmer; `tick` baut die der gewählten Ansicht neu auf. Die flache Bild-ID
+- **Ansichten und Namensliste:** Es gibt acht Ansichten (`View`): Ei-Auswahl, Ring (Menüs),
+  Status-Ansicht, Reset-Screen, Zimmer und drei für Minispiele (Bühne, Titelbild, Sterne;
+  [[#Minispiel-Ansichten]]); `tick` baut die der gewählten Ansicht neu auf. Die flache Bild-ID
   (`src/visu/image_id.h`) ist die führende Liste aller Code-Namen des Spiels; für alles, was
   kein Tierbild ist (Icons, Menü-Einträge), hält `visu.cpp` eine Tabelle
   `kOtherImages`: Code-Name → LUXEL-Bild (und der deutsche Name eines Menü-Eintrags), eine Zeile
@@ -137,7 +143,8 @@ Anzeige ([[spec_visu]]).
 - **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
   Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
-  `StatusView::sick`, links vom kleinen Grad-Symbol. Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
+  `StatusView::sick`, links vom kleinen Grad-Symbol; bei `StatusView::healing` steht links davon
+  ein grünes Plus aus Rechtecken (`drawPlus`). Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
   Blitz, Notenpaar und das Fieberthermometer. Die Werte, Häufchen (die Firmware reicht höchstens 2
   weiter) und die Lampe liefert die Firmware aus dem Spielkern ([[arch_spielablauf#Anzeige]]); `visu`
   kennt den Kern nicht.
@@ -165,6 +172,11 @@ Tier zuletzt). Die Lage ist als `constexpr` im Code festgelegt und über
 `static_assert`s gegen die runden Ecken des Panels
 ([[spec_visu#Panel-Geometrie]]) und gegen Überlappung geprüft:
 
+Häufchen zeigen das Wohnzimmer und das Krankenzimmer (`showsPoo`). Die grünen Plus-Zeichen
+(`setHealing`) sind ein Platzhalter aus Scene-Rechtecken: fünf versetzte Spuren im Tierkasten, die
+über dem Tier aufsteigen, in jedem Zimmer, nicht während eines Wegs und nicht, solange das Tier zur
+Tür hinaus ist; solange sie laufen, fordert `nextTickMs` ihre Schritte an.
+
 | Element | Bild (LUXEL) | Lage und Größe |
 |---|---|---|
 | Hintergrund | `RoomBackground` | (0, 0), ganzes Bild |
@@ -186,11 +198,23 @@ nicht erreicht.
 
 ## Zimmer und Wege
 
-Das Spiel kann das Tier für eine Aktion in ein eigenes Zimmer schicken (`setRoom`, [[spec_visu]]): Spielzimmer, Küche, Wohnzimmer, Abstellraum (Putzen), Bad, Krankenzimmer. Jedes Zimmer ist ein eigenes LUXEL-Bild (`RoomBackground` ist das Wohnzimmer), dessen Möbel in der Formliste stehen; es kostet kein RAM und im Flash nur die Formliste. Lampe, Fenster, Sonnenfleck, Sterne, Staub, Häufchen und Tür zeichnet `buildRoom` nur im Wohnzimmer, die anderen Zimmer haben die Lampe im Bild, und die Nacht legt über jedes Zimmer dieselbe Abdunklung.
+Das Spiel kann das Tier für eine Aktion in ein eigenes Zimmer schicken (`setRoom`, [[spec_visu]]): Spielzimmer, Küche, Wohnzimmer, Abstellraum (Putzen), Bad, Krankenzimmer. Jedes Zimmer ist ein eigenes LUXEL-Bild (`RoomBackground` ist das Wohnzimmer), dessen Möbel in der Formliste stehen; es kostet kein RAM und im Flash nur die Formliste. Lampe, Fenster, Sonnenfleck, Sterne, Staub und Tür zeichnet `buildRoom` nur im Wohnzimmer, die Häufchen dort und im Krankenzimmer; die anderen Zimmer haben die Lampe im Bild. Die Nacht legt über jedes Zimmer eine Abdunklung; Wohnzimmer und Krankenzimmer sind bei ausgeschalteter Lampe dunkler.
 
 Der Weg von Zimmer zu Zimmer ist eine kleine Ablaufsteuerung in `visu.cpp` (`Trip`: `Leave`, `Enter`, für die Tür `DoorOut`, `DoorIn`), die `tick` weiterschiebt, ohne dass das Spiel sie sieht: Das Tier geht mit seinem Gang aus dem Zimmer hinaus (nach rechts, wenn das neue Zimmer in der Reihenfolge des Enums `Room` weiter hinten liegt, sonst nach links), das Bild wechselt, wenn es ganz hinaus ist, und es kommt vom anderen Rand herein, bremst und bleibt an seinem Platz stehen. Sein Ort folgt der Strecke, die die Beine zurückgelegt haben (`Creature::groundOffset`), die Pfoten rutschen also nicht. Während des Wegs ist das Tier im Zustand „geht“; das mit `showPetImage` gesetzte Bild merkt sich `visu` und übernimmt es bei der Ankunft. Der Takt ist auf `kTripTickMs` begrenzt; der Raumwechsel ist ein einzelnes Vollbild, solange das Tier außerhalb des Bildschirms ist. Dauert ein Weg länger als `kRoomWalkMaxMs`, steht das Tier sofort am Ziel; `finishWalk` tut dasselbe auf Wunsch.
 
-**Weg durch die Tür (Tagesbetreuung):** `setDoorNote` merkt sich, ob das Tier weg ist; `tick` startet im Wohnzimmer den Weg, sobald das Bild davon abweicht (aus einem anderen Zimmer geht das Tier zuerst heim). Hinaus läuft das Tier nach rechts, steigt dabei vom Boden auf die Höhe der Türschwelle, wird ab der halben Tiefe kleiner, falls es höher als die Öffnung ist, und wird am Türrahmen abgeschnitten (`Scene::pet`, `clipRight`); herein läuft es umgekehrt und bremst. Während des Wegs steht die Tür offen, danach hängt der Zettel bzw. ist sie zu.
+**Weg durch die Tür (Tagesbetreuung):** `setDoorNote` merkt sich, ob das Tier weg ist; `tick` startet im Wohnzimmer den Weg, sobald das Bild davon abweicht (aus einem anderen Zimmer geht das Tier zuerst ins Wohnzimmer; kommt es durch die Tür zurück, geht es danach in das Zimmer von `setRoom`). Hinaus läuft das Tier nach rechts, steigt dabei vom Boden auf die Höhe der Türschwelle, wird ab der halben Tiefe kleiner, falls es höher als die Öffnung ist, und wird am Türrahmen abgeschnitten (`Scene::pet`, `clipRight`); herein läuft es umgekehrt und bremst. Während des Wegs steht die Tür offen, danach hängt der Zettel bzw. ist sie zu.
+
+## Minispiel-Ansichten
+
+`showStage`, `showSplash` und `showStars` ([[spec_visu#Minispiel-Bildschirme]]) schalten in eigene
+Ansichten, in denen nur die Uhr und die Akteure weiterlaufen, weder Tier noch Zimmer. Die Bühne
+(`minigame::Stage`) wird ohne Zwischenkopie an ein statisches `luxel::ActorSet` gereicht: je Akteur
+`set(id, Ding, Aktion, …)` mit den Namen aus `minigame::nameOf`, dazu Kulisse, Scroll und Bodenlinie;
+`ActorSet` hält die Animationsuhr je `id`. Beim Wechsel in die Bühnen-Ansicht wird das `ActorSet`
+geleert (neue Runde) und die Trefferbox-Anzeige wieder gesetzt. `buildStage` legt darüber die Anzeige
+aus Herzen und Zeitbalken; ohne Kulisse zeichnet es Himmel und Boden selbst. Zwei `static_assert`s
+binden die Grenze der Akteure (`Stage::kMaxActors` höchstens `ActorSet::kMax`) und die Bits für
+„unverwundbar“ an LUXEL. Titelbild und Sterne kommen von `luxel::buildSplash` und `buildResult`.
 
 ## Takt
 
@@ -209,7 +233,9 @@ Hat sich seit dem letzten Bild nichts geändert, sendet `tick` nichts und liefer
 `false`. Der Timer zählt die gesendeten Bilder und die längste Dauer eines Takts
 für die Sekundenzeile ([[arch_firmware_log]]). Solange das Display aus ist, hält
 der Timer an; beim Wecken erzwingt `invalidate()` das ganze Bild
-([[arch_spielablauf#Ruhezustand und Light Sleep]]).
+([[arch_spielablauf#Ruhezustand und Light Sleep]]). Während einer Runde eines Minispiels läuft
+der App-Timer nicht: Die Runde ruft `tick` selbst, für die Bühne nur, wenn sich im Spiel etwas
+bewegt hat ([[arch_minigame#Eine Runde]]).
 
 ## Speicher
 
@@ -228,7 +254,7 @@ und keine Ausnahmen. Die Bauziele:
 | Ziel | Inhalt |
 |---|---|
 | `//libs/LUXEL` | `cc_library` mit allen `*.cpp` und Headern der Bibliothek, `-std=gnu++17`; baut für den ESP32 und als Abhängigkeit eines `host_cc_binary` für den PC ([[arch_build_libs#LUXEL]]) |
-| `//src/visu` | `cc_library` mit `CORE_COPTS`, hängt an `//src/visu:image_id`, `//libs/LUXEL` und `//src/hal:panel` |
+| `//src/visu` | `cc_library` mit `CORE_COPTS`, hängt an `//src/visu:image_id`, `//src/core/minigame:stage`, `//libs/LUXEL` und `//src/hal:panel` |
 | `//src/visu:image_id` | `cc_library` für die flache Bild-ID (`image_id.h`, `.cpp`), **ohne** LUXEL-Abhängigkeit: der Spielkern (`//src/core/pet`) und die PC-Tests nutzen sie ([[spec_state_machine#Bild-ID und Übersetzer]]) |
 | `//src/hal:panel` | nur Header (`panel.h`), plattformneutral |
 

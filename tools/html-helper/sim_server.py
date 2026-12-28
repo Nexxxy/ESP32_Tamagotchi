@@ -12,7 +12,7 @@ Endpunkte:
     GET  /sim_schema.json      Parameter-Schema (Datei aus --schema, Bazel-Ausgabe)
     POST /run                  Rechnung; Anfrage als JSON (Content-Type application/json):
                                  { "config": <Objekt> | "<YAML- bzw. JSON-Text>",
-                                   "runs": n, "seed": n, "level": 0-3 | "normal" ... "alle",
+                                   "runs": n, "seed": n, "level": 0-4 | "leicht" ... "alle",
                                    "profile": "aktiv,normal" | ["aktiv", ...],
                                    "agg": false, "trace": true, "job": "<kennung>" }
                                alles ausser "config" optional; Konfiguration per stdin an

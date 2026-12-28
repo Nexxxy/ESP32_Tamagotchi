@@ -52,7 +52,9 @@ noch stdio.
   `begin(seed, uhr)` startet ein Leben ohne Antwortzeile, `catchUp(minuten, powered)` reicht Zeit nach:
   `powered = true` rechnet Spielminuten wie `time run` je Minute (Ereignisse bei `setEvents(true)`, ohne
   Halte-Bedingungen und Antwort), `powered = false` die Aus-Zeit (`Pet::restOff`, Befehl `time off`,
-  Ereignis `aus`; die Spielminute steht). `setLevel()` setzt den Grad des nächsten Lebens,
+  Ereignis `aus`; die Spielminute steht). `setMinuteHook()` ruft den Gastgeber nach jeder gerechneten
+  Spielminute (`catchUp` mit `powered = true`, `time run`, `time warp`); die Funktion darf die Konsole
+  nicht zurückrufen. `setLevel()` setzt den Grad des nächsten Lebens,
   `save()`/`restore()` schreiben und lesen den Spielstand (`SaveData`). `lifeCount()` zählt die begonnenen Leben (der
   Gastgeber sieht so ein Leben, das `start` oder `reset` begonnen hat), `seed()` und
   `startClock()` liefern die Angaben des laufenden Lebens. `time run`/`time warp` und
@@ -72,6 +74,10 @@ noch stdio.
   Kuchen, Baden, Spielen und Medizin sowie eine ausgeführte Reinigung (`Pet::clean`, bei
   `CleanAll` nur die erste), nicht aber die Ablehnung der Reinigung). `cmdAct` baut daraus die Antworttexte des Protokolls; die
   Firmware ruft dieselbe Funktion für ihre Tasten auf ([[arch_spielablauf#Aktionen mit den Tasten]]).
+  Für Spielen mit Minispiel gibt es daneben `check(Action, Index)`, dieselben Prüfungen ohne Ausführung
+  (nichts ändert sich, niemand wird geweckt), und `bookPlay(Geschick)`, das nur noch prüft, ob es ein
+  lebendes, geschlüpftes Tier gibt, dann wie `act(Play)` wirkt und die Werte sofort begrenzt
+  ([[arch_minigame#Spielen über das Menü]]).
   Neben den Menü-Aktionen kennt `act` `licht_an` und `licht_aus` (jederzeit, je nach
   Lampenzustand), auch im Ei; `abholen` prüft die Mindestdauer
   der Betreuung und antwortet davor mit einem Fehler. Auf Leicht lehnt `abgabe` ab (`NoDaycare`). Die Buchstaben von `kann`
@@ -141,7 +147,8 @@ Weitere Regeln des Kind-Modells:
 - **Abgabe in die Betreuung:** „Einmal am Tag“ ist eine Regel des Kind-Modells:
   Es gibt das Tier an einem Schultag zu Schulbeginn höchstens einmal je
   Kalendertag ab, mit der Wahrscheinlichkeit `verhalten.betreuung` des Profils;
-  der Kern lässt die Abgabe immer zu.
+  der Kern lässt die Abgabe immer zu. Auf Leicht gibt das Kind nie ab (dort gibt
+  es keine Betreuung).
 - **Lebensende in der Betreuung:** Das Kind-Modell fragt `alive()` und rechnet bis
   zum tatsächlichen Ende (`endMinute()`), das später als die geplante Lebenszeit
   (`total()`) liegen kann ([[spec_pflege_sim#Lebensende in der Betreuung]]); der Plan

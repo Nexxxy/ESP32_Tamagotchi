@@ -17,6 +17,10 @@
 //   test_ui.cpp    ring menu and table-driven screen machine (src/core/ui): egg selection, room, status view,
 //                 action menu, display off and wake, reset; expectation matrix against the diagram
 //   test_health.cpp  minute summary (src/core/health): window of awake time, sleep, smallest free heap, frames
+//   test_minigame.cpp  minigame session (src/core/minigame) with a test game: phases, fixed step, presses, limits, stars,
+//                 list of games
+//   test_obstacle_run.cpp  obstacle run (src/minigames/obstacle_run): deterministic, buttons, automatic player over many
+//                 seeds (also 100 ms late), stages, action times, boxes, time windows to press
 // Exit code 0 = all green, 1 = at least one failure.
 
 #include <cstdio>
@@ -75,6 +79,8 @@ int main() {
     fwtest::gametimeCases();
     fwtest::uiCases();
     fwtest::healthCases();
+    fwtest::minigameCases();
+    fwtest::obstacleRunCases();
 
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;

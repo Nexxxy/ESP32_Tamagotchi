@@ -108,7 +108,7 @@ Der Import ist tolerant:
 
 ## Beispieldateien
 
-In [`tools/html-helper/`](../../tools/html-helper/) liegen sechs Dateien im
+In [`tools/html-helper/`](../../tools/html-helper/) liegen acht Dateien im
 Format: `beispiel_tasten_diagramm.md` (kleines Demo), `spielablauf_tasten_diagramm.md`
 (der Spielablauf S1 bis S21 aus [[konzept_spiel]] als Ereignis-Übergänge; die
 Tastenbelegung ist dort bewusst noch offen), `poc1_state_machine.md` (die State
@@ -116,6 +116,8 @@ Machine der ersten Vorführung am Gerät), `poc3_state_machine.md` (die State Ma
 die Vorführung mit Aktionsmenü ohne Wirkung),
 `poc4_state_machine.md` (die State Machine mit Menü-Auswahl mit Wirkung, Licht mit R und dem
 Ergebnis-Bild, als Zwischenstand) und
-`poc5_state_machine.md` (die State Machine, die heute am Gerät läuft, mit Screen- und
-Pet-Knoten, Halten und Timern, Pet-Ebene aus dem Spielkern, Futter-Menü, Rückfrage, Betreuungs-Szene
-mit Sperrcode und Restzeit-Box, [[spec_state_machine]]).
+`poc5_state_machine.md` (mit Screen- und Pet-Knoten, Halten und Timern, Pet-Ebene aus dem Spielkern,
+Futter-Menü, Rückfrage, Betreuungs-Szene mit Sperrcode und Restzeit-Box, als Zwischenstand),
+`poc6_state_machine.md` (dazu Spielstand beim Start, Grad-Ring und Reset-Rückfrage, als Zwischenstand) und
+`poc7_state_machine.md` (die State Machine, die am Gerät läuft, mit dem Spielen über die Runde eines
+Minispiels, [[spec_state_machine]]).

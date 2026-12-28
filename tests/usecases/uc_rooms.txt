@@ -86,6 +86,8 @@ cmd room home
 expect log ^alive \S+ screen=ROOM .*shown_room=home in_transit=0 within 25s
 
 step Ein Ergebnis läuft im gesetzten Zimmer und beginnt sofort, „room auto“ schickt das Tier heim
+# a fixed result instead of the round of the minigame (uc_minigame plays it)
+cmd minigame result 100
 cmd room kitchen
 expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=kitchen in_transit=0 within 15s
 press M

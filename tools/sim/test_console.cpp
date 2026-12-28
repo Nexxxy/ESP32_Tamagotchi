@@ -222,12 +222,28 @@ void testActions() {
     const std::string k2 = field(N.reply("get"), "kann");
     check(contains(k2, "S") && !contains(k2, "R"), "HP 90: normales Spiel, kein R (" + k2 + ")");
     check(S.ok("get mangel_stark"), "get mangel_stark");
-    // Medizin-Ablehnung (hp.medizin_ablehnen, Standard an): krank (HP 40), Satt 5 -> kein M in
+    // Default rule (hp.medizin_ablehnen 0): a sick, starving, filthy pet takes the pill
+    {
+        Session D;
+        D.ok("start seed=1 uhr=12:00");
+        D.reply("time run until rng");
+        D.ok("set hp 40");
+        D.ok("time run 1");
+        D.ok("set satt 0");
+        D.ok("set hyg 0");
+        D.ok("set spass 0");
+        const std::string st = D.reply("get");
+        check(field(st, "krank") == "1" && contains(field(st, "kann"), "M") && field(st, "medizin_grund") == "-",
+              "Standard: krank mit starkem Mangel nimmt die Medizin (" + st + ")");
+        check(startsWith(D.reply("act medizin"), "> ok act=medizin"), "Standard: act medizin trotz Mangel");
+    }
+    // Medizin-Ablehnung (hp.medizin_ablehnen 1): krank (HP 40), Satt 5 -> kein M in
     // "kann", Grund hunger; nach dem Fuettern sofort moeglich
     {
         Session M;
         M.ok("start seed=1 uhr=12:00");
         M.reply("time run until rng");
+        M.ok("set hp.medizin_ablehnen 1");
         check(M.reply("get medizin_grund") == "> ok medizin_grund=-" && field(M.reply("get"), "medizin_grund") == "-", "gesund: medizin_grund=-");
         M.ok("set hp 40");
         M.ok("time run 1");
@@ -248,7 +264,9 @@ void testActions() {
         check(field(M.reply("get"), "medizin_grund") == "-", "Regel aus: kein Grund");
         // Zustandswort: Bit 26 = Medizin abgelehnt
         M.ok("set hp.medizin_ablehnen 1");
-        const std::string w = M.reply("time run 61");
+        M.ok("time run 61");  // the buff is over (it has healed the pet in the meantime)
+        M.ok("set hp 40");
+        const std::string w = M.reply("time run 1");
         uint32_t word = 0;
         console::parseU32(field(w, "zustand").c_str(), word);
         check(field(w, "medizin_grund") == "hunger" && ((word >> console::kBitMedRefused) & 1u) && !((word >> console::kBitMedicine) & 1u),
@@ -389,7 +407,8 @@ void testActFunction() {
               "kein Haeufchen: NoPoop");
         check(refused(C.act(Action::DaycareOut), Refusal::NotInDaycare), "NotInDaycare");
         check(C.act(Action::Look).done, "Look ok");
-        // Medicine
+        // Medicine, with the rule "refuses on a strong deficit" (off by default)
+        S.ok("set hp.medizin_ablehnen 1");
         check(refused(C.act(Action::Medicine), Refusal::MedicineNotSick), "gesund: MedicineNotSick");
         S.ok("set hp 40");
         S.ok("time run 1");
@@ -620,6 +639,7 @@ void testSleepCare() {
             // medicine refused by a strong deficit wakes too (reason MedicineDeficit)
             Session S;
             check(makeSleeper(S, night, false), w + "Tier schlaeft (Medizin, Mangel)");
+            S.ok("set hp.medizin_ablehnen 1");
             S.ok("set hp 40");
             S.ok("time run 1");
             check(S.pet().mode() == sleepMode && S.pet().sick(), w + "schlaeft und krank");
@@ -915,7 +935,7 @@ bool sameAsDirect(const SimConfig& c, int pk, int runs, std::string& info, std::
     sim::compileKid(cfg, R, pk, K);
     sim::ProtoPet pet(client);
     const double st = cfg.bal.schwierigkeit.stufe;
-    pet.setLevel(st >= 0 && st < 3 ? static_cast<int>(st) : 0);
+    pet.setLevel(game::validLevel(static_cast<int>(st)) ? static_cast<int>(st) : 0);
     sim::Agg viaProto, direct;
     double care = 0;
     for (int r = 0; r < runs; r++) {
@@ -979,6 +999,30 @@ void testKidViaProtocol() {
         info = std::string("Protokollfehler: ") + e.what();
     }
     check(same, "Ultra, 06:45, Freitag, aktiv mit Betreuung: " + info);
+    // Leicht (Start beim Namen, eigene Faktoren, keine Betreuung obwohl das Profil sie will)
+    {
+        SimConfig e;
+        sim::setNum(e, "schwierigkeit.stufe", game::kLevelEasy);
+        for (int pk = 0; pk < schema::kProfileCount; pk++) {
+            sim::setNum(e, std::string("profile.") + schema::kProfileKeys[pk] + ".verhalten.betreuung", 90);
+            std::string ei, commands;
+            std::FILE* log = std::tmpfile();
+            bool es = false;
+            try {
+                es = sameAsDirect(e, pk, 6, ei, nullptr, log);
+            } catch (const sim::ProtoError& x) {
+                ei = std::string("Protokollfehler: ") + x.what();
+            }
+            std::rewind(log);
+            char buf[512];
+            while (std::fgets(buf, sizeof buf, log)) commands += buf;
+            std::fclose(log);
+            check(es, std::string("Leicht, ") + schema::kProfileKeys[pk] + ": " + ei);
+            check(contains(commands, "stufe=leicht"), std::string("Leicht per Name gestartet, ") + schema::kProfileKeys[pk]);
+            check(!contains(commands, "abgabe"), std::string("Leicht ohne Betreuung, ") + schema::kProfileKeys[pk]);
+            note(std::string("Leicht, ") + schema::kProfileKeys[pk] + ": " + ei);
+        }
+    }
     // Regler aus Runde G an (mittlere Zone, Heil-Buff, Haeufchen nachts, Spass-Abbau, Licht an am
     // Morgen, Mindestdauer mit Schulende 8:00): Kind fragt E/H in "kann" und die starke Zone ab
     SimConfig g;
@@ -1128,6 +1172,164 @@ void testReplay() {
     check(!transcript.empty() && replayOut == transcript, "Replay: Antworten gleich");
 }
 
+// Console::check() answers what Console::act() is going to answer (done, reason, cause, asleep), without changing anything: the save data
+// (the whole pet, the state of the random generator) are the same before and after it, nothing is written and nobody is woken. Every action
+// is compared in a row of states; after act() the state is restored.
+void testCheckFunction() {
+    using console::Action;
+    using console::ActResult;
+    using console::Refusal;
+    struct Probe {
+        Action action;
+        int index;
+    };
+    const Probe probes[] = {{Action::Look, -1},        {Action::Feed, -1},       {Action::Cake, -1},       {Action::Play, -1},
+                            {Action::Bath, -1},        {Action::Clean, -1},      {Action::Clean, 0},       {Action::Clean, 9},
+                            {Action::CleanAll, -1},    {Action::Medicine, -1},   {Action::LightOff, -1},   {Action::LightOn, -1},
+                            {Action::LightToggle, -1}, {Action::DaycareIn, -1},  {Action::DaycareOut, -1}, {Action::Wake, -1}};
+    int compared = 0;
+    auto compare = [&](Session& S, const std::string& label) {
+        console::Console& C = S.con();
+        for (const Probe& probe : probes) {
+            const std::string what = label + ": Aktion " + std::to_string(static_cast<int>(probe.action)) + " Index " + std::to_string(probe.index);
+            console::SaveData before;
+            console::SaveData after;
+            C.save(before);
+            S.take();
+            const console::Console& constant = C;
+            const ActResult checked = constant.check(probe.action, probe.index);
+            C.save(after);
+            check(std::memcmp(&before, &after, sizeof(before)) == 0 && S.take().empty(), what + ": check aendert und schreibt nichts");
+            check(!checked.woke, what + ": check weckt nicht");
+            const ActResult done = C.act(probe.action, 0.5, probe.index);
+            check(checked.done == done.done && checked.reason == done.reason && checked.cause == done.cause && checked.asleep == done.asleep,
+                  what + ": check wie act");
+            ++compared;
+            if (C.started()) check(C.restore(before) == console::SaveStatus::Ok, what + ": Stand zurueck");
+        }
+    };
+    {
+        Session S;
+        compare(S, "ohne Leben");
+        S.ok("start seed=1 uhr=21:00");
+        compare(S, "ohne Spielminute");
+        S.ok("time run 1");
+        compare(S, "Ei");
+    }
+    {
+        Session S;
+        S.ok("start seed=1 uhr=12:00");
+        S.reply("time run until rng");
+        compare(S, "frisch geschluepft");
+        S.ok("set satt 95");
+        S.ok("set hp 30");
+        S.ok("set hyg 100");
+        compare(S, "satt, schwach, sauber");
+        S.ok("set satt 5");
+        S.ok("set fit 0");
+        S.ok("set hyg 5");
+        S.ok("set hp 40");
+        S.ok("time run 1");
+        compare(S, "krank mit starkem Mangel");
+        S.ok("set hp.medizin_ablehnen 1");
+        compare(S, "krank mit starkem Mangel, Ablehnung an");
+        S.ok("set satt 100");
+        S.ok("set fit 100");
+        S.ok("set spass 100");
+        S.ok("set hyg 100");
+        compare(S, "krank ohne Mangel");
+        check(S.con().act(Action::Medicine).done, "Medizin ok");
+        compare(S, "Heil-Buff laeuft");
+        S.ok("set hp 100");
+        S.ok("act licht_aus");
+        compare(S, "Lampe aus");
+        S.ok("act licht_an");
+        check(S.con().act(Action::DaycareIn).done, "abgegeben");
+        compare(S, "Betreuung zu kurz");
+        S.ok("time run 60");
+        compare(S, "Betreuung lang genug");
+    }
+    for (const bool night : {false, true}) {
+        for (const bool heap : {false, true}) {
+            Session S;
+            const std::string w = std::string(night ? "Nachtschlaf" : "Nickerchen") + (heap ? " mit Haeufchen" : "");
+            check(makeSleeper(S, night, heap), w + ": Tier schlaeft");
+            compare(S, w);
+            check(S.pet().asleep(), w + ": schlaeft nach den Vergleichen noch");
+            check(S.con().check(Action::Play).asleep, w + ": check meldet asleep");
+            S.ok("set fit 0");
+            S.ok("set satt 0");
+            compare(S, w + ", abgelehnt");
+        }
+    }
+    {
+        Session S;
+        S.ok("start seed=1 uhr=21:00");
+        S.reply("time run until rng");
+        S.ok("set hp 0");
+        S.ok("set satt 0");
+        S.reply("time run 5");
+        check(S.pet().dead(), "tot");
+        compare(S, "tot");
+    }
+    check(compared > 200, "alle Faelle verglichen: " + std::to_string(compared));
+}
+
+// Console::bookPlay(): the booking of a round that was allowed when it began. A sleeping pet just above the fitness limit is woken (which
+// takes it below) and the round is booked all the same; only the gate (no life, dead, egg) still refuses; the values stay in 0-100.
+void testBookPlay() {
+    using console::Action;
+    using console::ActResult;
+    using console::Refusal;
+    {
+        Session S;
+        console::Console& C = S.con();
+        check(C.bookPlay(1.0).reason == Refusal::NoLife, "ohne Leben: NoLife");
+        S.ok("start seed=1 uhr=21:00");
+        S.ok("time run 1");
+        check(C.bookPlay(1.0).reason == Refusal::Egg, "Ei: abgelehnt");
+    }
+    {
+        Session S;
+        console::Console& C = S.con();
+        check(makeSleeper(S, false, false), "Nickerchen: Tier schlaeft");
+        S.ok("set fit 42");
+        S.ok("set spass 20");
+        check(S.pet().asleep() && C.check(Action::Play).done, "Fitness 42, schlafend: Spielen erlaubt");
+        check(C.act(Action::Wake).woke && S.pet().fit == 37 && S.pet().spass == 17, "geweckt: Fitness 37, Spass 17");
+        check(C.check(Action::Play).reason == Refusal::PlayFitness, "nach dem Wecken laege es unter der Grenze");
+        S.take();
+        const ActResult r = C.bookPlay(0.5);
+        check(r.done && !r.woke && !r.asleep && r.reason == Refusal::None, "die erlaubte Runde wird gebucht");
+        check(S.pet().fit == 17 && S.pet().spass == 57, "Kosten und Spass wie beim Spielen: Fitness 37-20, Spass 17+30+10");
+        check(S.take().empty(), "bookPlay schreibt keine Zeile");
+        // the values do not leave the range: the fitness may be used up by now
+        S.ok("set fit 5");
+        S.ok("set spass 90");
+        check(C.bookPlay(1.0).done && S.pet().fit == 0 && S.pet().spass == 100, "Fitness nicht unter 0, Spass nicht ueber 100");
+    }
+    {
+        // asleep again by the time of the booking: the round wakes it like any play
+        Session S;
+        console::Console& C = S.con();
+        check(makeSleeper(S, true, false), "Nachtschlaf: Tier schlaeft");
+        const ActResult r = C.bookPlay(0.0);
+        check(r.done && r.woke && r.asleep && !S.pet().asleep(), "schlafend gebucht: geweckt");
+    }
+    {
+        Session S;
+        console::Console& C = S.con();
+        S.ok("start seed=1 uhr=21:00");
+        S.reply("time run until rng");
+        S.ok("set hp 0");
+        S.ok("set satt 0");
+        S.reply("time run 5");
+        check(S.pet().dead(), "tot");
+        const double spass = S.pet().spass;
+        check(C.bookPlay(1.0).reason == Refusal::Dead && S.pet().spass == spass, "tot: abgelehnt, nichts gebucht");
+    }
+}
+
 }  // namespace
 
 void consoleCases() {
@@ -1136,6 +1338,8 @@ void consoleCases() {
     runCase("Konsole: Aktionen, Bedingungen, spaete Begrenzung", testActions);
     runCase("Konsole: Licht im Ei, Taghell im Ei, jede andere Aktion im Ei abgelehnt (Text unveraendert)", testLampInEgg);
     runCase("Konsole: Console::act, Gruende der Ablehnungen und Wirkung ohne Antwortzeile", testActFunction);
+    runCase("Konsole: Console::check antwortet wie act und aendert nichts", testCheckFunction);
+    runCase("Konsole: Console::bookPlay bucht die erlaubte Runde ohne die Regeln der Aktion", testBookPlay);
     runCase("Konsole: schlafendes Tier und Pflege (Saubermachen weckt nur ausgefuehrt, alles andere auch abgelehnt, Wecken kostet Fitness und Spass)",
             testSleepCare);
     runCase("Konsole: time run (Dauer, until, Bedingungen, draw), Ereignisse, time warp", testTimeRun);

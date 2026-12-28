@@ -10,8 +10,8 @@
  *   // wait: scene.nextChangeMs()
  *
  * Later elements cover earlier ones. The list is written completely for each frame;
- * the scene compares it with the last frame itself. Overlapping or touching rectangles
- * are merged; if there are more than kMaxDirty, the whole image is sent. No heap.
+ * the scene compares it with the last frame itself, of the creature and the particles only what differs. Rectangles are
+ * merged when they overlap or lie close together; above kMaxDirty the two that cost the least are merged. No heap.
  *
  * Besides the opaque elements there are translucent ones that are blended over what is below them:
  * shade() (a tinted rectangle, optionally fading), glow() (a soft light or shadow spot) and the particle
@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 
+#include "LUXEL/Art.h"
 #include "LUXEL/Assets.h"
 #include "LUXEL/Blend.h"
 #include "LUXEL/Creature.h"
@@ -50,6 +51,12 @@ struct SceneRect {
     int16_t x, y, w, h;
 };
 
+// Shapes of a figure (Scene::figure()): writes at most max shapes (Art.h) to out and returns how many. Their coordinates are
+// relative to the top left corner of the element, in units of its scale. It has to be pure: the same parameters give the same
+// shapes, because the scene compares only the parameters and calls the function again for every strip it draws.
+constexpr int kFigureShapes = 48;
+using FigureFn = int (*)(uint32_t p0, uint32_t p1, ArtShape* out, int max);
+
 struct SceneStats {
     uint32_t frames = 0;  // draw() calls with output
     uint32_t rects = 0;   // rectangles drawn (total)
@@ -62,7 +69,7 @@ class Scene {
 public:
     static constexpr int kMaxItems = 64;
     static constexpr int kTextBytes = 768;
-    static constexpr int kMaxDirty = 8;
+    static constexpr int kMaxDirty = 32;
     static constexpr int kNoClip = 32767;
 
     explicit Scene(int width = 280, int height = 240);
@@ -91,6 +98,10 @@ public:
     void image(ImageId id, int x, int y);
     // Like image(), but with a fixed phase (e.g. controlled by the game).
     void imagePhase(ImageId id, int x, int y, int phase);
+
+    // A drawing built from shapes at the time of drawing (no bitmap, no buffer): the element covers (x, y, w, h), one shape unit is
+    // scale pixels (so w and h up to 255 * scale). fn must stay valid until draw().
+    void figure(int x, int y, int w, int h, FigureFn fn, uint32_t p0 = 0, uint32_t p1 = 0, int scale = 1);
 
     // Creature: renders it into canvas and draws the buffer with factor scale, top-left
     // corner (x, y). canvas must stay valid until draw() and be separate for each creature.
@@ -134,7 +145,7 @@ public:
     const SceneStats& stats() const { return stats_; }
 
 private:
-    enum class Kind : uint8_t { Rect, Text, Bar, Image, Pet, Shade, Glow, Particles };
+    enum class Kind : uint8_t { Rect, Text, Bar, Image, Pet, Shade, Glow, Particles, Figure };
 
     struct Item {
         Kind kind;
@@ -142,12 +153,16 @@ private:
         int16_t x, y, w, h;
         int16_t v0, v1, v2;  // scale, percent, marks, phase, text offset
         const PetCanvas* canvas;
-        const ParticleSystem* particles;
+        union {
+            const ParticleSystem* particles;
+            FigureFn fn;  // Figure: p0 = v0, v1; p1 = v2, oy; scale = ox
+        };
         int16_t ox, oy;  // Pet: origin of the buffer
     };
     struct Shown {
         uint32_t hash;
         SceneRect rect;
+        Kind kind;
     };
     struct Strip {
         uint16_t* p;
@@ -161,11 +176,16 @@ private:
     uint32_t hashOf(const Item& it) const;
     void drawItem(const Item& it, Strip& s) const;
     void drawArt(Strip& s, ImageId id, int x, int y, int phase) const;
+    void drawShapes(Strip& s, const ArtDef& art, int x, int y, int w, int h, int phase) const;
+    void drawFigure(const Item& it, Strip& s) const;
     void drawText(Strip& s, int x, int y, const char* t, int scale, uint16_t fg) const;
     void drawPet(const Item& it, Strip& s) const;
     void drawGlow(const Item& it, Strip& s) const;
     void drawParticles(const Item& it, Strip& s) const;
     void addDirty(SceneRect r);
+    bool petMovedOnly(const Item& it) const;
+    void addPetChanges(const Item& it);
+    void rememberPet(const Item& it);
     void wake(uint32_t ms) { nextMs_ = ms < nextMs_ ? ms : nextMs_; }
     // Colour -> strip colour (profile applied, byte-swapped).
     uint16_t wire(Color c) const { return wireRgb(colorRgb(c)); }
@@ -175,6 +195,14 @@ private:
     Item items_[kMaxItems];
     Shown shown_[kMaxItems];
     SceneRect dirty_[kMaxDirty + 1];
+    // The pet and the particles as they were drawn last: only what differs is drawn again.
+    uint8_t petPixels_[PetCanvas::kPixels];
+    uint16_t petPalette_[PetCanvas::kPaletteSize];
+    Item petItem_{};
+    bool petValid_ = false;
+    SceneRect fxRects_[ParticleSystem::kMax];
+    int fxCount_ = 0;
+    bool fxValid_ = false;
     char text_[kTextBytes];
     uint32_t (*clock_)() = nullptr;
     SceneStats stats_;

@@ -22,7 +22,8 @@ nachgerechnet wird und wie Grad und Reset verdrahtet sind. Ist-Stand, datumsfrei
 | `src/gameplay.cpp` | NVS-Namensraum `game`: Schlüssel `save` (Spielstand des laufenden Lebens) und `level` (zuletzt gewählter Grad, ein Byte) |
 
 Die Flags des Spielstands tragen außerdem den Merker „Stufenwechsel offen“, die noch gezeigte
-Stufe und die Art des Tieres. Nicht gespeichert werden der Faktor der Spieluhr (nach dem Boot 1)
+Stufe, die Art des Tieres und den Merker „ruht im Krankenzimmer“ (Bit 10,
+[[arch_spielablauf#Zimmer des Tieres]]). Nicht gespeichert werden der Faktor der Spieluhr (nach dem Boot `APP_GAME_SPEED`)
 und per `set` geänderte Balancing-Parameter: Die Regeln kommen aus den Standardwerten und dem Grad.
 Wer `Pet` ein Feld gibt, ergänzt es in `Pet::io` und erhöht `kSaveVersion`; ein Spielstand anderer
 Version wird verworfen.
@@ -60,8 +61,8 @@ die Zeit bekannt ist:
    `src/core/game/off_time.cpp`), Log `game: load ok off=<n> min (run <n>) species=… level=… stage=…
    min=… clock=… [ended] [daycare]`.
 5. `ui::Machine::restore(Art, in Betreuung)` setzt Zimmer oder Betreuungs-Szene,
-   `gameplay::resume()` das Bild, die Häufchen, die Lampe und die Spieluhr (Faktor 1); ein
-   vorgemerkter Stufenwechsel wartet weiter.
+   `gameplay::resume()` das Bild, die Häufchen, die Lampe, den Ruheort und die Spieluhr
+   (Faktor `APP_GAME_SPEED`); ein vorgemerkter Stufenwechsel wartet weiter.
 
 Ein Absturz oder das Ziehen des Stroms verliert höchstens, was nach dem letzten Speicherpunkt
 geschah; diese Spanne zählt als Aus-Zeit.

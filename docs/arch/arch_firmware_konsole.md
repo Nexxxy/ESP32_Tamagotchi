@@ -55,9 +55,23 @@ Info-Zeile ins Log; die Ereignisse sind am Gerät von Anfang an an.
 | `>L+R 5s`, `>M 6s` | virtuelles Halten (`command: hold L+R 5000 ms`); Syntax: [[spec_state_machine_screens#Virtuelle Tasten]] |
 | `B_L`, `B_M`, `B_R`, `B_LR [ms]`, `btn <L\|M\|R\|LR> [ms]` | Taste der Konsole: bis 500 ms ein Druck, länger ein Halten, über denselben Weg |
 | `wake` | tut nichts (Debug-Zeile `command: wake (no action: …)`, Antwort `> ok wake`): Die Zeile selbst weckt das Gerät aus dem Light Sleep; ihre ersten Zeichen gehen dabei verloren, danach folgen die echten Befehle ([[arch_spielablauf#Ruhezustand und Light Sleep]]) |
+| `minigame run\|demo [spiel] [seed=<n>]` | Runde eines Minispiels (`demo`: es spielt selbst); ohne Spiel eins aus der Liste, ohne Seed ein zufälliger. Geht auch ohne Tier und verbucht nichts. Antwort `> ok minigame run\|demo game=<id> seed=<n>`; abgelehnt: `> err minigame: unbekanntes Spiel`, `Display nicht bereit`, `Display ist aus`, `Minispiel laeuft`, `Spielen laeuft` ([[arch_minigame]]) |
+| `minigame stop` | laufende Runde abbrechen; `> ok minigame stop`, ohne Runde `> err minigame: kein Minispiel laeuft` |
+| `minigame boxes on\|off` | Trefferboxen über der Bühne zeigen, auch außerhalb einer Runde, bis zur nächsten Änderung; `> ok minigame boxes on\|off`, ohne Display `> err minigame: Display nicht bereit` |
+| `minigame result [<0-100>\|real]` | Spielen über das Menü verbucht ohne Runde mit diesem Ergebnis bzw. wieder mit Runde (`real`); ohne Argument nur anzeigen; bis zum Neustart. Antwort `> ok minigame result=<n>\|real` |
+
+Ein falscher Aufruf von `minigame` antwortet mit
+`> err minigame: Aufruf minigame run|demo [spiel] [seed=n] | stop | boxes on|off | result [0-100|real]`.
 
 Zeilen, die mit `>` beginnen, gehen im Gastgeber an den Tastenbefehl-Parser
 (`input::parseButtonCommand`); ein Syntaxfehler antwortet `> err button: Aufruf >L | >M | >R | >L+R 5s`.
+
+**Während einer Runde** läuft der Timer „serial“ nicht; die Runde liest selbst
+(`commands::pollSerial()`). Ausgeführt werden nur die virtuellen Tasten (`>…` und
+`B_L`, `B_M`, `B_R`, `B_LR`), `minigame stop`, `minigame boxes on|off` sowie leere
+Zeilen und Kommentare (`#`). Alles andere antwortet `> err <befehl>: Minispiel
+laeuft` (`<befehl>` ist das erste Wort, wenn es ein bekannter Befehl ist, sonst
+`command`) und wird weder ausgeführt noch an die Spiel-Konsole gegeben.
 
 **Weck-Schonfrist:** Hat die serielle Eingabe das Gerät geweckt, ruft die App
 `commands::noteUartWake()`: Der Zeilenleser verwirft eine halbe Zeile, und 200 ms lang

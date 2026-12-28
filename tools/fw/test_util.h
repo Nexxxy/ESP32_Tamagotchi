@@ -27,5 +27,7 @@ void lookofCases();     // test_lookof.cpp: mapping game core -> picture state (
 void gametimeCases();   // test_gametime.cpp: game clock (real time x factor -> game minutes)
 void uiCases();         // test_ui.cpp: ring menu, table-driven screen machine
 void healthCases();     // test_health.cpp: minute summary (window of awake time)
+void minigameCases();     // test_minigame.cpp: minigame session (phases, fixed step, presses), list of games
+void obstacleRunCases();  // test_obstacle_run.cpp: the obstacle run (buttons, feasibility, action times)
 
 }  // namespace fwtest

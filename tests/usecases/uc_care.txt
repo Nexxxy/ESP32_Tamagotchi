@@ -7,6 +7,8 @@ covers konzept_spiel_werte#Futter
 # Medicine is in uc_sick, the meal in uc_new_life. A result runs 5 s from the arrival of the pet.
 use baby
 step Das Kind spielt mit dem Kätzchen im Spielzimmer
+# a fixed result instead of the round of the minigame (uc_minigame plays it)
+cmd minigame result 100
 press M
 press M
 expect log ^game: act=play done woke=0 -> PET_HAPPY

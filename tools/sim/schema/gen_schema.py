@@ -99,6 +99,7 @@ def load(path):
             if rule.get(key) not in seen:
                 fail("window_rules: unbekannter Pfad %r" % rule.get(key))
     targets = data.get("targets", {})
+    check_levels(data, params)
     roots = []
     for p in params:
         r = p["path"].split(".")[0]
@@ -109,6 +110,26 @@ def load(path):
         if n != 1:
             fail("targets: Wurzel '%s' muss genau einem Ziel (balance/sim) zugeordnet sein" % r)
     return data, params
+
+
+def check_levels(data, params):
+    """levels: unique keys and numbers; the choices of schwierigkeit.stufe are the labels at their numbers (gapless from 0)."""
+    lv = data.get("levels")
+    if not lv or not lv.get("list") or "all" not in lv:
+        fail("levels: list und all erwartet")
+    entries = [(e["number"], e["label"]) for e in lv["list"]] + [(lv["all"]["number"], lv["all"]["label"])]
+    keys = [e["key"] for e in lv["list"]]
+    if len(set(keys)) != len(keys):
+        fail("levels: Schluessel doppelt")
+    for e in lv["list"]:
+        if "legacy" not in e:
+            fail("levels.%s: legacy fehlt (Zahl bzw. null)" % e["key"])
+    if sorted(n for n, _ in entries) != list(range(len(entries))):
+        fail("levels: number muss eindeutig und ab 0 lueckenlos sein (einschliesslich all)")
+    stufe = next((p for p in params if p["path"] == "schwierigkeit.stufe"), None)
+    want = [label for _, label in sorted(entries)]
+    if stufe is None or stufe.get("choices") != want or stufe["min"] != 0 or stufe["max"] != len(want) - 1:
+        fail("schwierigkeit.stufe: choices/min/max passen nicht zu levels (erwartet %r)" % want)
 
 
 def decimals(step):
@@ -413,10 +434,22 @@ def gen_sim(data, params, balance_include):
     labels = data.get("labels", {})
     out.append("inline const char* const kWeekdays[] = {%s};" % ", ".join(cpp_string(w) for w in labels.get("weekdays", [])))
     lv = data["levels"]
-    out.append("constexpr int kLevelCount = %d;" % len(lv["keys"]))
-    out.append("inline const char* const kLevelKeys[] = {%s};" % ", ".join(cpp_string(k) for k in lv["keys"]))
-    out.append("inline const char* const kLevelLabels[] = {%s};" % ", ".join(cpp_string(k) for k in lv["labels"]))
-    out.append("inline const double kLevelLegacy[] = {%s};" % ", ".join(cpp_double(lv["legacy"][k]) for k in lv["keys"]))
+    out.append("// The difficulty levels in the order in which they are shown and calculated. number = value of schwierigkeit.stufe (not")
+    out.append("// ascending in this order), legacy = factor of the old setting simulation.schwierigkeit (0 = none).")
+    out.append("struct Level { int number; const char* key; const char* label; double legacy; };")
+    out.append("inline const Level kLevels[] = {%s};" % ", ".join(
+        "{%d, %s, %s, %s}" % (e["number"], cpp_string(e["key"]), cpp_string(e["label"]), cpp_double(e["legacy"] or 0))
+        for e in lv["list"]))
+    out.append("constexpr int kLevelCount = %d;" % len(lv["list"]))
+    out.append("// Value of schwierigkeit.stufe for \"Alle\": every level of kLevels is calculated.")
+    out.append("constexpr int kLevelAll = %d;" % lv["all"]["number"])
+    out.append("// The level with this number (nullptr for \"Alle\" and unknown numbers).")
+    out.append("inline const Level* findLevel(int number) {")
+    out.append("    for (const Level& l : kLevels) {")
+    out.append("        if (l.number == number) return &l;")
+    out.append("    }")
+    out.append("    return nullptr;")
+    out.append("}")
     pr = data["profiles"]
     out.append("constexpr int kProfileCount = %d;" % len(pr["keys"]))
     out.append("inline const char* const kProfileKeys[] = {%s};" % ", ".join(cpp_string(k) for k in pr["keys"]))

@@ -105,8 +105,14 @@ test('useSchema: uebernimmt Schema, Schluessel und Beschriftungen aus sim_schema
     'Listen ersetzt statt gefuellt');
   eq(f.S.WEEKDAYS, SCHEMA_JSON.labels.weekdays, 'Wochentage');
   eq(f.S.PROFILE_KEYS, SCHEMA_JSON.profiles.keys, 'Profile');
-  eq(f.S.LEVEL_KEYS, SCHEMA_JSON.levels.keys, 'Stufen');
-  eq(f.S.LEVEL_ALL, SCHEMA_JSON.levels.keys.length, 'LEVEL_ALL');
+  eq(f.S.LEVELS.map(l => [l.number, l.key, l.label, l.legacy]), SCHEMA_JSON.levels.list.map(l => [l.number, l.key, l.label, l.legacy]), 'Stufen');
+  eq(f.S.LEVELS.map(l => l.key), ['leicht', 'normal', 'schwer', 'ultra'], 'Reihenfolge der Stufen');
+  eq(f.S.LEVELS.map(l => l.number), [4, 0, 1, 2], 'Nummern der Stufen');
+  eq(f.S.levelByNumber(4).label, 'Leicht', 'Stufe mit Nummer 4');
+  ok(f.S.levelByNumber(3) === undefined && f.S.levelByNumber(5) === undefined, '„Alle“ und unbekannte Nummern sind keine Stufe');
+  eq(f.S.LEVEL_ALL, SCHEMA_JSON.levels.all.number, 'LEVEL_ALL');
+  eq(f.S.LEVEL_ALL, 3, 'LEVEL_ALL = 3');
+  eq(f.S.BY_PATH['schwierigkeit.stufe'].order, [4, 0, 1, 2, 3], 'Anzeige: Leicht, Normal, Schwer, Ultra, Alle');
   eq(f.S.TRACE_LABELS.length, 11, 'Trace-Codes');
   eq(f.S.MORNING_LABELS, SCHEMA_JSON.labels.morning, 'Morgen-Werte');
   ok(typeof SCHEMA_JSON.labels.stage_help === 'string' && SCHEMA_JSON.labels.stage_help.length > 50, 'labels.stage_help fehlt');
@@ -115,20 +121,23 @@ test('useSchema: uebernimmt Schema, Schluessel und Beschriftungen aus sim_schema
 
 test('useSchema: unbrauchbares Schema abgelehnt, bisheriger Stand bleibt', () => {
   const f = load(SCHEMA_JSON);
-  const before = JSON.stringify([f.S.SCHEMA, f.S.WEEKDAYS, f.S.PROFILE_KEYS, f.S.ORDER_CHAINS, f.S.WINDOW_RULES, f.S.LEVEL_ALL]);
+  const before = JSON.stringify([f.S.SCHEMA, f.S.WEEKDAYS, f.S.PROFILE_KEYS, f.S.LEVELS, f.S.ORDER_CHAINS, f.S.WINDOW_RULES, f.S.LEVEL_ALL]);
   const bad = edit => { const js = JSON.parse(JSON.stringify(SCHEMA_JSON)); edit(js); return js; };
   throws(() => f.S.useSchema({}), /unbekanntes Format/, 'leeres Objekt');
   throws(() => f.S.useSchema(bad(js => { js.version = 2; })), /unbekanntes Format/, 'Version 2');
   throws(() => f.S.useSchema(bad(js => { js.labels.weekdays.pop(); })), /labels\.weekdays braucht 7/, 'Wochentage');
   throws(() => f.S.useSchema(bad(js => { delete js.labels.trace; })), /labels\.trace fehlt/, 'Trace-Beschriftungen');
-  throws(() => f.S.useSchema(bad(js => { js.levels.choices.pop(); })), /levels\.choices braucht/, 'Stufen-Auswahl');
-  throws(() => f.S.useSchema(bad(js => { delete js.levels.legacy[js.levels.keys[0]]; })), /levels\.legacy/, 'alte Stufenfaktoren');
+  throws(() => f.S.useSchema(bad(js => { js.levels.list.pop(); })), /passt nicht zu den Stufen/, 'Stufen-Auswahl: eine Stufe fehlt');
+  throws(() => f.S.useSchema(bad(js => { js.levels.list[0].label = 'X'; })), /passt nicht zu den Stufen/, 'Stufen-Auswahl: andere Beschriftung');
+  throws(() => f.S.useSchema(bad(js => { delete js.levels.all; })), /levels\.all fehlt/, 'Stufe „Alle“ fehlt');
+  throws(() => f.S.useSchema(bad(js => { delete js.levels.list[1].legacy; })), /levels\.list\.normal\.legacy/, 'alte Stufenfaktoren');
   throws(() => f.S.useSchema(bad(js => { delete js.profiles.info[js.profiles.keys[0]]; })), /profiles\.info/, 'Profil-Info');
   throws(() => f.S.useSchema(bad(js => { js.groups[1].params.push(JSON.parse(JSON.stringify(js.groups[0].params[0]))); })), /doppelt/, 'doppelter Pfad');
   throws(() => f.S.useSchema(bad(js => { js.groups[0].params[0].max = 'x'; })), /ohne Zahlen/, 'Bereich ohne Zahl');
   throws(() => f.S.useSchema(bad(js => { js.order_chains.push(['gibt.es.nicht']); })), /Ordnungskette/, 'Ordnungskette');
   throws(() => f.S.useSchema(bad(js => { js.window_rules.push({ path: 'x', from: 'y', to: 'z' }); })), /Zeitfenster/, 'Zeitfenster');
-  eq(JSON.stringify([f.S.SCHEMA, f.S.WEEKDAYS, f.S.PROFILE_KEYS, f.S.ORDER_CHAINS, f.S.WINDOW_RULES, f.S.LEVEL_ALL]), before, 'Stand nach Ablehnung veraendert');
+  eq(JSON.stringify([f.S.SCHEMA, f.S.WEEKDAYS, f.S.PROFILE_KEYS, f.S.LEVELS, f.S.ORDER_CHAINS, f.S.WINDOW_RULES, f.S.LEVEL_ALL]), before,
+    'Stand nach Ablehnung veraendert');
 });
 
 test('Schema: eindeutige Pfade, Defaults im Bereich und auf Schrittweite, Label und Hilfe', () => {
@@ -258,7 +267,7 @@ test('Rueckwaertskompatibel: alte sim-config ohne die Regler aus Runde G laedt m
     'Standardwerte: Betreuung sinkt langsam (Abbau 50 %), Kontroll-Blick 100 %');
   const d = S.defaults();
   eq([d.hp.mittel_unter, d.hp.medizin_modus, d.schlaf.haeufchen_nacht_max, d.schlaf.schonzeit_haeufchen, d.betreuung.min_dauer],
-    [50, 1, 1, 1, 60], 'Standardwerte der Regler');
+    [50, 0, 1, 1, 60], 'Standardwerte der Regler');
   eq([d.hp.mittel_erholung, d.aktionen.spielen_krank_spass, d.aktionen.spielen_krank_fitness], [1, 50, 50],
     'Standardwerte: Erholung laeuft weiter, ruhiges Spiel 50 %/50 %');
   eq([d.profile.aktiv.verhalten.licht_morgen, d.profile.normal.verhalten.licht_morgen, d.profile.faul.verhalten.licht_morgen],
@@ -314,11 +323,12 @@ test('Schwierigkeit: Standardfaktoren je Stufe und Reglerbereiche', () => {
   // Standardwerte Fragerunde K
   eq(S.defaults().schwierigkeit, {
     stufe: 0,
-    normal: { abbau: 80, hp_verlust: 70, krankheit: 100 },
-    schwer: { abbau: 120, hp_verlust: 85, krankheit: 100 },
-    ultra: { abbau: 165, hp_verlust: 85, krankheit: 100 }
+    leicht: { abbau: 50, hp_verlust: 50, krankheit: 100, hp_boden: 10, tage_ohne_pflege: 2, werte_unter: 10 },
+    normal: { abbau: 80, hp_verlust: 70, krankheit: 300 },
+    schwer: { abbau: 120, hp_verlust: 85, krankheit: 300 },
+    ultra: { abbau: 165, hp_verlust: 90, krankheit: 300 }
   });
-  S.LEVEL_KEYS.forEach(k => {
+  S.LEVELS.map(l => l.key).forEach(k => {
     const e = f => S.SCHEMA.find(x => x.path === 'schwierigkeit.' + k + '.' + f);
     eq([e('abbau').min, e('abbau').max, e('abbau').step], [50, 200, 5], k + ' abbau');
     eq([e('hp_verlust').min, e('hp_verlust').max, e('hp_verlust').step], [50, 300, 5], k + ' hp_verlust');
@@ -328,6 +338,18 @@ test('Schwierigkeit: Standardfaktoren je Stufe und Reglerbereiche', () => {
   const r = S.configFromYaml('schwierigkeit:\n  ultra:\n    hp_verlust: 300\n    krankheit: 350\n');
   eq(r.config.schwierigkeit.ultra.hp_verlust, 300, '300 erlaubt');
   eq(r.config.schwierigkeit.ultra.krankheit, 300, '350 geklemmt');
+  // eigene Faktoren von Leicht lassen die anderen Stufen unberuehrt
+  const easy = S.configFromYaml('schwierigkeit:\n  leicht:\n    abbau: 150\n    hp_verlust: 200\n    krankheit: 250\n').config.schwierigkeit;
+  eq(easy.leicht, { abbau: 150, hp_verlust: 200, krankheit: 250, hp_boden: 10, tage_ohne_pflege: 2, werte_unter: 10 }, 'Leicht gesetzt');
+  eq([easy.normal, easy.schwer, easy.ultra], [S.defaults().schwierigkeit.normal, S.defaults().schwierigkeit.schwer, S.defaults().schwierigkeit.ultra],
+    'andere Stufen unveraendert');
+  // alte Datei ohne die Faktoren von Leicht: Standardwerte, gemeldet wie andere neue Schluessel
+  const data = Y.parse(S.configToYaml(S.defaults())).data;
+  ['abbau', 'hp_verlust', 'krankheit'].forEach(f => delete data.schwierigkeit.leicht[f]);
+  const old = S.configFromYaml(Y.serialize(data, {}));
+  eq(old.errors, [], 'alte Datei: Fehler');
+  eq(old.config, S.defaults(), 'alte Datei: Standardwerte');
+  ok(old.warnings.length === 1 && /3 Schlüssel fehlten/.test(old.warnings[0]), 'Fehlend-Warnung: ' + old.warnings.join(' | '));
 });
 
 test('Migration: alte simulation.schwierigkeit -> Stufe (100/110/125/117) mit Hinweis', () => {
@@ -348,7 +370,7 @@ test('Migration: alte simulation.schwierigkeit -> Stufe (100/110/125/117) mit Hi
     ok(w.indexOf('simulation.schwierigkeit: ' + pct + ' %') === 0 && w.indexOf('Stufe ' + name) > 0, pct + ': Hinweis ' + w);
     ok(/nächstliegende/.test(w) === ![100, 110, 125].includes(pct), pct + ': „nächstliegende“ falsch: ' + w);
     // uebernommen werden die Standardwerte der Zielstufe (nicht der alte Faktor), der Hinweis nennt sie
-    const d = levelDef(S.LEVEL_KEYS[stufe]);
+    const d = levelDef(S.levelByNumber(stufe).key);
     ok(w.indexOf('deren Standardwerten Abbau ' + d.abbau + ' %, HP-Verlust ' + d.hp_verlust + ' %, Krankheit ' + d.krankheit + ' %') > 0,
       pct + ': Faktoren im Hinweis: ' + w);
     const want = S.defaults(); want.schwierigkeit.stufe = stufe;
@@ -358,9 +380,9 @@ test('Migration: alte simulation.schwierigkeit -> Stufe (100/110/125/117) mit Hi
   // in der Datei gesetzte Faktoren der Zielstufe bleiben; der Hinweis nennt die tatsaechlich geltenden
   const part = S.configFromYaml('simulation:\n  schwierigkeit: 110\nschwierigkeit:\n  schwer:\n    hp_verlust: 120\n');
   eq(part.config.schwierigkeit.stufe, 1, 'teilweise gesetzt: Stufe');
-  // Abbau und Krankheit: Standardwerte Fragerunde K (Schwer 120/85/100)
-  eq(part.config.schwierigkeit.schwer, { abbau: 120, hp_verlust: 120, krankheit: 100 }, 'teilweise gesetzt: Faktoren');
-  ok(part.warnings.some(w => w.indexOf('mit den Faktoren Abbau 120 %, HP-Verlust 120 %, Krankheit 100 %') > 0),
+  // Abbau und Krankheit: Standardwerte (Schwer 120/85/300)
+  eq(part.config.schwierigkeit.schwer, { abbau: 120, hp_verlust: 120, krankheit: 300 }, 'teilweise gesetzt: Faktoren');
+  ok(part.warnings.some(w => w.indexOf('mit den Faktoren Abbau 120 %, HP-Verlust 120 %, Krankheit 300 %') > 0),
     'teilweise gesetzt: Hinweis ' + part.warnings.join(' | '));
   // neue Stufe hat Vorrang; alter Schluessel nur als Hinweis
   const both = S.configFromYaml('simulation:\n  schwierigkeit: 125\nschwierigkeit:\n  stufe: schwer\n');
@@ -374,16 +396,19 @@ test('Migration: alte simulation.schwierigkeit -> Stufe (100/110/125/117) mit Hi
   // Stufe als Wort, Zahl und ausserhalb
   eq(S.configFromYaml('schwierigkeit:\n  stufe: "ultra"\n').config.schwierigkeit.stufe, 2, 'Wort ultra');
   eq(S.configFromYaml('schwierigkeit:\n  stufe: 1\n').config.schwierigkeit.stufe, 1, 'Zahl 1');
-  const out = S.configFromYaml('schwierigkeit:\n  stufe: 4\n');
-  eq(out.config.schwierigkeit.stufe, 3, 'Stufe 4 geklemmt');
-  ok(out.warnings.some(w => /^schwierigkeit\.stufe: 4 liegt außerhalb 0 \(Normal\)–3 \(Alle\) – geklemmt auf 3 \(Alle\)\.$/.test(w)), 'Klemmen nicht gemeldet: ' + out.warnings.join(' | '));
+  eq(S.configFromYaml('schwierigkeit:\n  stufe: leicht\n').config.schwierigkeit.stufe, 4, 'Wort leicht');
+  eq(S.configFromYaml('schwierigkeit:\n  stufe: 4\n').config.schwierigkeit.stufe, 4, 'Zahl 4');
+  const out = S.configFromYaml('schwierigkeit:\n  stufe: 5\n');
+  eq(out.config.schwierigkeit.stufe, 4, 'Stufe 5 geklemmt');
+  ok(out.warnings.some(w => /^schwierigkeit\.stufe: 5 liegt außerhalb 0 \(Normal\)–4 \(Leicht\) – geklemmt auf 4 \(Leicht\)\.$/.test(w)),
+    'Klemmen nicht gemeldet: ' + out.warnings.join(' | '));
 });
 
 test('Stufe „Alle“ (3): laden als Zahl und Wort, speichern, Schema', () => {
   eq(S.LEVEL_ALL, 3);
   const e = S.BY_PATH['schwierigkeit.stufe'];
-  eq([e.min, e.max, e.def], [0, 3, 0], 'Bereich und Standard Normal');
-  eq(e.choices, ['Normal', 'Schwer', 'Ultra', 'Alle'], 'vier Moeglichkeiten');
+  eq([e.min, e.max, e.def], [0, 4, 0], 'Bereich und Standard Normal');
+  eq(e.choices, ['Normal', 'Schwer', 'Ultra', 'Alle', 'Leicht'], 'fuenf Moeglichkeiten (nach Nummer)');
   ['3', '"alle"', 'Alle', 'ALLE'].forEach(raw => {
     const r = S.configFromYaml('schwierigkeit:\n  stufe: ' + raw + '\n');
     eq(r.config.schwierigkeit.stufe, 3, raw);
@@ -391,7 +416,7 @@ test('Stufe „Alle“ (3): laden als Zahl und Wort, speichern, Schema', () => {
   });
   const c = S.defaults(); c.schwierigkeit.stufe = 3;
   const text = S.configToYaml(c);
-  ok(/^  stufe: 3 +# Stufe \(0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle\)$/m.test(text), 'gespeicherte Zeile');
+  ok(/^  stufe: 3 +# Stufe \(0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle, 4 = Leicht\)$/m.test(text), 'gespeicherte Zeile');
   const back = S.configFromYaml(text);
   eq(back.warnings, [], 'Warnungen beim Wiederladen');
   eq(back.config, c, 'Roundtrip');
@@ -526,6 +551,15 @@ test('sim-client: Antwort -> byLevel je Stufe und Profil, Vergleich, Hashes, Feh
   throws(() => C.results(null), /Unerwartete Antwort/, 'leere Antwort');
   throws(() => C.results({ format: 'pflege_sim', version: 1, errors: ['a', 'b'] }), /^a\nb$/, 'Fehler der exe');
   throws(() => C.results({ format: 'pflege_sim', version: 1, levels: [1], byLevel: {} }), /Stufe 1 fehlt/, 'Stufe fehlt');
+});
+
+test('sim-client: „Alle“ mit vier Stufen in der Reihenfolge Leicht, Normal, Schwer, Ultra', () => {
+  const lv = n => ({ aktiv: { summary: { runs: n }, traces: {} } });
+  const r = C.results({
+    format: 'pflege_sim', version: 1, levels: [4, 0, 1, 2], byLevel: { 0: lv(10), 1: lv(11), 2: lv(12), 4: lv(14) }
+  });
+  eq(r.levels, [4, 0, 1, 2], 'Reihenfolge der Antwort bleibt');
+  eq(r.levels.map(l => r.byLevel[l].aktiv.summary.runs), [14, 10, 11, 12], 'Kennzahlen je Stufe');
 });
 
 test('sim-client: Fehlermeldungen (keine Verbindung, 404, 422, 500)', () => {

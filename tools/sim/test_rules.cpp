@@ -23,6 +23,7 @@
 #include "tools/sim/config.h"
 #include "tools/sim/jsfmt.h"
 #include "tools/sim/sim.h"
+#include "tools/sim/test_life.h"
 #include "tools/sim/test_util.h"
 
 namespace tama {
@@ -104,7 +105,7 @@ void testLevelFactors() {
     sim::setNum(c, "schwierigkeit.schwer.abbau", 150);
     sim::setNum(c, "schwierigkeit.schwer.hp_verlust", 80);
     sim::setNum(c, "schwierigkeit.schwer.krankheit", 200);
-    for (const char* k : {"normal", "ultra"}) {
+    for (const char* k : {"leicht", "normal", "ultra"}) {
         for (const char* f : {"abbau", "hp_verlust", "krankheit"}) sim::setNum(c, std::string("schwierigkeit.") + k + "." + f, 50);
     }
     game::Rules K, K0;
@@ -120,7 +121,8 @@ void testLevelFactors() {
     check(K.poopMax == K0.poopMax && K.poopMax == static_cast<int>(b.hygiene.haeufchen_max), "Haeufchen hoechstens");
     near(K.loss[game::kCauseHunger], 0.8 * b.hp.verlust_hunger / 60, "HP-Verlust Hunger");
     near(K.loss[game::kCauseDirt], 0.8 * b.hp.verlust_dreckig / 60, "HP-Verlust Schmutz");
-    for (int s = 1; s <= game::kStageCount; s++) near(K.krankP[s], 2 * K0.krankP[s], "Krankheit Stufe " + std::to_string(s));
+    // Schwer 200 % against the default Normal factor of 300 %
+    for (int s = 1; s <= game::kStageCount; s++) near(K.krankP[s], K0.krankP[s] * 200 / 300, "Krankheit Stufe " + std::to_string(s));
     // unberuehrt: Kuchen-HP, Wecken, Aktionswirkungen, Erholung
     const struct {
         const char* name;
@@ -178,33 +180,37 @@ void testJobAll() {
     sim::setNum(c, "schwierigkeit.stufe", 3);
     const Counted all = runCounted(c, true);
     const sim::JobResult& job = all.job;
-    check(all.total == 20 * 3 * 3, "Fortschritt deckt alle Stufen ab: " + std::to_string(all.total));
+    check(all.total == 20 * 4 * 3, "Fortschritt deckt alle Stufen ab: " + std::to_string(all.total));
     check(all.done == all.total, "done != total");
     check(all.calls >= 100, "Fortschritt: zu wenige Meldungen " + std::to_string(all.calls));
-    check(job.all && job.levels.size() == 3, "drei Stufen");
-    if (job.levels.size() != 3) return;
-    for (int i = 0; i < 3; i++) check(job.levels[static_cast<size_t>(i)].level == i, "Reihenfolge der Stufen");
+    check(job.all && job.levels.size() == 4, "vier Stufen");
+    if (job.levels.size() != 4) return;
+    // Reihenfolge Leicht, Normal, Schwer, Ultra (Nummern 4, 0, 1, 2)
+    const int order[] = {4, 0, 1, 2};
+    for (int i = 0; i < 4; i++) check(job.levels[static_cast<size_t>(i)].level == order[i], "Reihenfolge der Stufen");
     const Value cmp = sim::comparison(c, job);
     const Value* lv = cmp.isObj() ? cmp.get("levels") : nullptr;
-    check(lv && lv->items().size() == 3, "Vergleich: drei Stufen");
-    if (!lv || lv->items().size() != 3) return;
-    // Standardwerte Fragerunde K
-    const char* const factors[] = {"{\"abbau\":80,\"hp_verlust\":70,\"krankheit\":100}",
-                                   "{\"abbau\":120,\"hp_verlust\":85,\"krankheit\":100}",
-                                   "{\"abbau\":165,\"hp_verlust\":85,\"krankheit\":100}"};
-    for (int i = 0; i < 3; i++) {
+    check(lv && lv->items().size() == 4, "Vergleich: vier Stufen");
+    if (!lv || lv->items().size() != 4) return;
+    // Standardwerte Fragerunde K, Leicht mit eigenen Faktoren
+    const char* const factors[] = {"{\"abbau\":50,\"hp_verlust\":50,\"krankheit\":100}",
+                                   "{\"abbau\":80,\"hp_verlust\":70,\"krankheit\":300}",
+                                   "{\"abbau\":120,\"hp_verlust\":85,\"krankheit\":300}",
+                                   "{\"abbau\":165,\"hp_verlust\":90,\"krankheit\":300}"};
+    for (int i = 0; i < 4; i++) {
         const Value& l = lv->items()[static_cast<size_t>(i)];
-        check(l.get("stufe")->asNum() == i, "Vergleich: Stufe " + std::to_string(i));
-        check(l.get("factors")->toJson() == factors[i], "Faktoren Stufe " + std::to_string(i) + ": " + l.get("factors")->toJson());
+        const std::string what = "Stufe " + std::to_string(order[i]);
+        check(l.get("stufe")->asNum() == order[i], "Vergleich: " + what);
+        check(l.get("factors")->toJson() == factors[i], "Faktoren " + what + ": " + l.get("factors")->toJson());
     }
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         SimConfig ci = c;
-        sim::setNum(ci, "schwierigkeit.stufe", i);
+        sim::setNum(ci, "schwierigkeit.stufe", order[i]);
         const sim::JobResult single = runCounted(ci, true).job;
         const sim::LevelResult& res = job.levels[static_cast<size_t>(i)];
         const sim::LevelResult& one = single.levels[0];
         for (int pk = 0; pk < schema::kProfileCount; pk++) {
-            const std::string what = "Stufe " + std::to_string(i) + " " + profileName(pk);
+            const std::string what = "Stufe " + std::to_string(order[i]) + " " + profileName(pk);
             const sim::ProfileResult &a = res.profiles[pk], &b = one.profiles[pk];
             check(a.summary.toJson() == b.summary.toJson(), what);
             check(lv->items()[static_cast<size_t>(i)].get("profiles")->get(profileName(pk))->toJson() == b.summary.toJson(),
@@ -214,7 +220,7 @@ void testJobAll() {
             check(traceJson(a.first) == traceJson(b.first), what + ": Beispiel-Lauf");
             check(a.hasDeath == b.hasDeath && (!a.hasDeath || traceJson(a.death) == traceJson(b.death)), what + ": Todes-Beispiel");
         }
-        check(sim::summaryHash(res) == sim::summaryHash(one), "Stufe " + std::to_string(i) + ": Hash");
+        check(sim::summaryHash(res) == sim::summaryHash(one), "Stufe " + std::to_string(order[i]) + ": Hash");
     }
     // eine Stufe: kein Vergleich, nur diese Stufe
     SimConfig c1 = c;
@@ -1288,9 +1294,35 @@ void testDaycareEndOfLife() {
     }
 }
 
+// Baby: Mahlzeiten von Satt 0 bis zur Ablehnung. Standard-Portion 75 % von 40 Satt = 30 je Mahlzeit, also drei (bei 50 % waren es vier).
+void testBabyMeals() {
+    const struct {
+        double portion, perMeal;
+        int meals;
+    } cases[] = {{75, 30, 3}, {50, 20, 4}};
+    for (const auto& c : cases) {
+        const std::string what = "Portion " + num(c.portion) + " %";
+        Life L(0, 10 * 60, 1, [&c](Balance& b) { b.alter.baby.portion = c.portion; });
+        if (c.portion == 75) check(defaultBalance().alter.baby.portion == 75, "Standard 75 %");
+        L.run(6, true);
+        game::Pet& p = L.pet;
+        check(p.stage() == 1, what + ": Baby");
+        p.satt = 0;
+        int meals = 0;
+        while (p.canFeed() && meals < 10) {
+            const double before = p.satt;
+            p.feed();
+            meals++;
+            check(std::fabs(p.satt - before - c.perMeal) < 1e-9, what + ": Satt je Mahlzeit " + num(p.satt - before));
+        }
+        check(meals == c.meals, what + ": " + std::to_string(meals) + " Mahlzeiten bis zur Ablehnung");
+    }
+}
+
 }  // namespace
 
 void ruleCases() {
+    runCase("Baby-Portion: von Satt 0 drei Mahlzeiten bis zur Ablehnung", testBabyMeals);
     runCase("Betreuung: das Lebensende wartet bis zur Rueckkehr (Engel im ersten Minuten-Schritt danach), Restzeit bis zur Rueckkehr",
             testDaycareEndOfLife);
     runCase("Schwierigkeit: Faktoren der gewaehlten Stufe wirken getrennt, andere Stufen nicht", testLevelFactors);

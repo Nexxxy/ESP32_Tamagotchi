@@ -90,8 +90,13 @@ Höchstens `kMaxItems` = 64 Elemente und 768 Byte Text; `dropped()` zählt, was 
 
 ### Teil-Updates und Takt
 
-`draw()` vergleicht mit dem letzten Bild, fasst überlappende oder berührende Rechtecke
-zusammen und sendet bei mehr als 8 das ganze Bild. `invalidate()` erzwingt das Vollbild.
+`draw()` vergleicht mit dem letzten Bild, vom Tier und von den Partikeln nur das, was sich
+geändert hat. Rechtecke werden zusammengefasst, wenn sie sich überlappen oder nah beieinander
+liegen, bei mehr als 32 die zwei günstigsten. `invalidate()` erzwingt das Vollbild.
+
+`figure(x, y, w, h, fn, p0, p1, scale)` zeichnet Formen (`Art.h`), die `fn` erst beim Zeichnen
+erzeugt (höchstens `kFigureShapes` = 48): bewegliche Figuren ohne Bitmap und ohne Puffer. `fn`
+muss rein sein, denn die Szene vergleicht nur die Parameter.
 
 `nextChangeMs()` nennt die Zeit bis zur nächsten Änderung durch Animationen
 (`Creature::kNeverMs`: keine). Zustände und Bilder wechseln in Phasen (einige je Sekunde);
@@ -120,6 +125,58 @@ Zusatztöne (`ac::`: Holz, Himmel, Metall, Lichter, Schatten, Fliesen …). Die 
 `buildTestScreen(scene, now)` und `buildGallery(scene, seite, now)`
 (`galleryPageCount()`), danach nur `draw()`. `examples/preview_scene.cpp` rendert Szenen am
 PC in Bilddateien: `g++ -std=gnu++17 -ILUXEL examples/preview_scene.cpp LUXEL/*.cpp`.
+
+## Spielfiguren und Dinge: ActorSet
+
+Für Minispiele (`LUXEL/Actors.h`): Das Spiel sagt mit **Namen**, was da ist, wo es ist und was es tut (`"Stone"`, `"Fall"`);
+LUXEL sucht die Grafik. Gibt es keine, erscheint ein Kasten mit dem Namen. So ist ein Spiel spielbar, bevor etwas gezeichnet ist.
+
+```cpp
+static luxel::ActorSet actors;                       // unter 512 Byte, kein Heap
+
+scene.begin(luxel::Color::Black, millis());          // bleibt Sache des Aufrufers
+actors.begin("Meadow", scroll, 192);                 // Kulisse, gescrollte Pixel, Bodenlinie
+actors.set(1, "Stone", "Fall", fortschritt, 0, box); // jedes Ding des Bildes, in Zeichenreihenfolge
+actors.update(dtMs);
+actors.build(scene);                                 // Kulisse, Schatten, dann die Dinge
+luxel::buildHud(scene, 2, 2, 80);                    // Herzen und Zeitbalken obenauf
+scene.draw(output);
+```
+
+| Aufruf | Wirkung |
+|---|---|
+| `begin(kulisse, scroll, bodenY)` | Neues Bild; `nullptr` = keine Kulisse. |
+| `set(id, ding, aktion, fortschritt, flags, box)` | Ein Ding des Bildes; `box` ist die Trefferbox und darf außerhalb liegen. Die `id` bleibt gleich, solange es das Ding gibt. |
+| `update(dtMs)` | Uhren weiterstellen; nicht gemeldete `id` werden frei. Neues Ding oder neue Aktion: `actionMs` = 0. |
+| `build(scene)` | Elemente an die Szene anhängen. |
+| `dropped()` / `clear()` | Dinge über `kMax` = 12 / alles vergessen. |
+| `setShowBoxes(an)` | Trefferboxen als rote Rahmen darüberlegen (passt das Bild zur Box?). |
+| `buildSplash(scene, name)` | Splash-Bild eines Spiels, ganzes Bild. |
+| `buildHud(scene, herzen, maxHerzen, zeitProzent)` | Bis zu 5 Herzen oben links, Zeitbalken oben rechts (< 0: keiner). |
+| `buildResult(scene, sterne, ms)` | Ergebnis ohne Text, ganzes Bild: 0..3 Sterne; `ms` seit dem Erscheinen (vollständig nach etwa 1,4 s). |
+| `actorGalleryPageCount()`, `buildActorGallery(scene, seite, ms)` | Katalogseiten: jedes Ding mit jeder Aktion, ohne Spiel. |
+| `hasThing(name)`, `hasBackdrop(name)`, `hasSplash(name)` | Ob es dafür schon eine Grafik gibt (offene Lieferungen auflisten). |
+
+Die Namen sind Zeiger auf feste Texte: Sie werden nicht kopiert und mit denen des nächsten Bildes verglichen.
+
+**Vorhandene Grafiken** (`ActorArt.cpp`): `Runner` (`Run`, `Jump`, `Land`, `Duck`, `Brake`, `CatchUp`, `Hit`, `Win`,
+`Lose`, Flag `Invulnerable`), `Crate` (`Idle`), `Bird` (`Fly`), `Stone` (`Announce`, `Fall`, `Shatter`), Kulisse `Meadow`,
+Splash `ObstacleRun`. Die Beine laufen mit `scroll`, `Jump` und `Land` mit `progress`.
+
+**Rückfall:** Ding = Kasten in der Größe der `box` mit zentriertem Namen (zwei Elemente; mit `kActorInvulnerable` blinkt er;
+ganz außerhalb des Bildes: nichts). Kulisse = Himmel und Boden einfarbig, Name oben. Splash = einfarbiges Bild, Name groß.
+
+**Grafik ergänzen:** in `ActorArt.cpp` die Zeichen- und die Schattenfunktion schreiben und in `Actors.cpp` eine Zeile in
+die Tabelle setzen (`kThings` mit den Aktionen und Boxgrößen für die Galerie, `kBackdrops`, `kSplashes`), vor den Endeintrag:
+
+```cpp
+{"Stone", art::drawStone, art::shadowStone, kStoneActions, 3},
+```
+
+Die Funktion bekommt `Actor` (`id`, `thing`, `action`, `progress` 0..255, `flags`, `box`, `actionMs`) und `ActorStage`
+(`scroll`, `ms`, `groundY`; in der Galerie `groundY` < 0). Kennt sie eine Aktion nicht, zeichnet sie die Grundhaltung, nie
+nichts. Staub und Splitter sind Formen aus Aktion und Zeit, ohne Zustand. Eigene Animationen wecken `nextChangeMs()` nicht:
+Wer Actors nutzt, zeichnet jedes Bild.
 
 ## Altersstufen und Zustände
 

@@ -58,10 +58,10 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
 - **`Rules`** sind die kompilierten Regeln: `compile(const Balance&, Rules&)`
   rechnet aus der Balancing-Struktur für die gewählte Schwierigkeitsstufe alle
   Schwellen, Raten, Zeitfenster (als Minuten-Bitfelder `MinuteSet`) und
-  Altersstufen-Faktoren vor. Neben 0 bis 2 gibt es `kLevelEasy` (4, Leicht: Faktoren von Normal
-  plus Sonderregeln: Schlaf nach der Uhr ohne Wirkung der Lampe, keine unruhige Nacht, HP-Sicherung
-  `schwierigkeit.leicht.*`; die Betreuung lehnt die Konsole ab). Jede andere Zahl (die Auswahl „Alle“)
-  rechnet wie Normal.
+  Altersstufen-Faktoren vor. Neben 0 bis 2 gibt es `kLevelEasy` (4, Leicht: eigene Faktoren
+  `schwierigkeit.leicht.*` plus Sonderregeln: Schlaf nach der Uhr ohne Wirkung der Lampe, keine
+  unruhige Nacht, HP-Sicherung; die Betreuung lehnt die Konsole ab). Jede andere Zahl (die Auswahl
+  „Alle“) rechnet wie Normal.
 - **`Pet`** ist ein Leben: `start()` würfelt die Brutdauer, `tick()` rechnet
   eine Spielminute (Kontext aus Uhr, Stufe, Licht, Betreuung und unruhiger
   Nacht; Abbau; Häufchen-Uhr; Allein-Schutz und HP mit dem Tod;
@@ -121,7 +121,9 @@ jedes Core-Paket und jedes Simulator-Ziel als `copts` bekommt.
   für HP-Verlust noch für Erholung, Heil-Buff, Ursachen-Zähler und
   Todesursache, bleibt aber über `deficit(c)` sichtbar. `giveMedicine()` setzt
   den Heil-Buff, der bis einschließlich Minute `minute + hp.medizin_dauer`
-  wirkt, und weckt ein schlafendes Tier (Rückgabe: geweckt).
+  wirkt, und weckt ein schlafendes Tier (Rückgabe: geweckt). `medicineActive()`
+  sagt, ob der Heil-Buff noch Minuten vor sich hat (auch bei einem wieder gesunden
+  Tier).
 - Auswertung und Kind-Modell liegen nicht in `game`, sondern in `tools/sim`.
 
 ### Gleiche Zahlen
@@ -172,8 +174,8 @@ Rohtext des Schemas. Die Bibliothek `simlib` hält alles bis auf Transport und
 
 - **`runJob`:** rechnet je gewählter Stufe und Profil die Anzahl Leben
   (`simulation.laeufe`); der Seed eines Lebens ist `seedFor(seed, lauf)` und für
-  alle Profile gleich. Bei der Auswahl „Alle“ rechnen alle drei Stufen mit
-  denselben Seeds. Der Lauf meldet seinen Fortschritt über einen Rückruf.
+  alle Profile gleich. Bei der Auswahl „Alle“ rechnen alle Stufen
+  (`levelsToRun`, Leicht, Normal, Schwer, Ultra) mit denselben Seeds. Der Lauf meldet seinen Fortschritt über einen Rückruf.
 - **Trace:** der erste Lauf und der erste Lauf mit Tod werden Minute für Minute
   aufgezeichnet; die Wertereihen sind `float` (halbe Antwortgröße, reicht für die
   Anzeige).

@@ -28,7 +28,8 @@ visu::tick(50);                            // Zeit seit dem letzten Aufruf in ms
 ```
 
 - **Nur sagen, was zu sehen ist.** Das Spiel kennt keinen LUXEL-Typ; `visu.h`
-  deklariert die Ausgabe nur vor (`luxel::SceneOutput`). Wie etwas aussieht,
+  deklariert die Ausgabe nur vor (`luxel::SceneOutput`) und nimmt für Minispiele
+  die Bühne als reine Daten (`src/core/minigame/stage.h`). Wie etwas aussieht,
   entscheidet LUXEL.
 - **Ein Bildschirm, ein globaler Zustand**, nicht threadsicher: alle Aufrufe
   kommen aus dem Loop-Task. Plattformneutral, kein Heap.
@@ -54,7 +55,7 @@ Alle Aufrufe der Gruppen Tier, Zimmer, Overlays und Screens liefern `bool`:
 | `init(output)` | bindet die Ausgabe (`luxel::SceneOutput&`, muss alle späteren Aufrufe überleben); der nächste `tick` zeichnet das ganze Bild |
 | `invalidate()` | erzwingt das ganze Bild beim nächsten `tick` (etwas anderes hat in das Display geschrieben) |
 | `tick(dtMs)` | lässt Uhr und Tier um `dtMs` Millisekunden weiterlaufen und sendet, was sich geändert hat; `true`, wenn Pixel gesendet wurden; `false`, wenn nichts zu senden war, `init` fehlt oder die Ausgabe keinen Puffer lieferte |
-| `nextTickMs()` | gleich nach `tick`: Millisekunden bis zum nächsten sinnvollen `tick`; 0, sobald seit dem letzten `tick` etwas gesetzt oder gezeigt wurde (und vor dem ersten), sonst die Zeit bis zur nächsten Animationsänderung, höchstens 250 ms (das Tier verlangt Schritte unter 256 ms) |
+| `nextTickMs()` | gleich nach `tick`: Millisekunden bis zum nächsten sinnvollen `tick`; 0, sobald seit dem letzten `tick` etwas gesetzt oder gezeigt wurde (und vor dem ersten), sonst die Zeit bis zur nächsten Animationsänderung, höchstens 250 ms (das Tier verlangt Schritte unter 256 ms); auf den Minispiel-Bildschirmen: Bühne 20 ms, Sterne 40 ms in den ersten 1,5 s, danach bis zum nächsten Funkeln (höchstens 250 ms), Titelbild 250 ms |
 
 `tick` wird gerufen, wenn `nextTickMs()` es verlangt (nach jedem `set…`/`show…` sofort);
 `dtMs` ist die echte vergangene Zeit seit dem letzten Aufruf. LUXEL verlangt für die
@@ -88,8 +89,10 @@ Animation höchstens 256 ms je Schritt, größere Werte laufen langsamer ([[arch
 | `setLamp(on)` | Lampe an (`LampOn`) oder aus (`LampOff`) | `true` |
 | `setPoo(count)` | Zahl der Häufchen, 0 bis `kMaxPoo` (3); das Zimmer hat Platz für 2: bei mehr zeigt es 2 | `true` für 0 bis 2, `false` darüber |
 | `setSky(Sky, stars)` | Fenster: `Day` zeigt die Sonne, `Night` den Mond und bis zu 4 Sterne (einen je Engel); mehr als 4 Sterne zeigt das Zimmer nicht | `true` (auch bei mehr als 4 Sternen) |
-| `setDoorNote(shown)` | Tagesbetreuung: `true` = das Tier ist weg, das Wohnzimmer hat kein Tier und an der Tür hängt ein Zettel, die Häufchen bleiben; `false` = es ist zurück. Der Wechsel ist ein Weg durch die Tür (hinaus bzw. herein, `inTransit()` ist wahr); steht das Tier in einem anderen Zimmer, geht es zuerst ins Wohnzimmer. Ohne Tier, das läuft (Ei, Geist …), wechselt das Bild sofort | `true` |
-| `setRoom(Room)` | schickt das Tier in ein Zimmer (`Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`; Reihenfolge wie das Aktionsmenü, `Home` zwischen Füttern und Putzen). Das Tier läuft aus dem alten Zimmer über den Bildrand, das Bild wechselt, es läuft vom anderen Rand an seinen Platz; bis es da ist, zeigt es kein `showPetImage`-Bild und läuft (danach nimmt es das zuletzt gesetzte Bild an, die Reihenfolge von `setRoom` und `showPetImage` ist egal). Ohne Tier oder bei einem Tier, das nicht läuft (Ei, Schlüpfen, Entwicklung, Engel, Geist), wechselt das Zimmer sofort. Lampe, Fenster, Sonnenfleck, Sterne und Häufchen gehören zum Wohnzimmer (`Home`); die Nacht dunkelt jedes Zimmer ab | `true` (`false` bei ungültigem Wert) |
+| `setDoorNote(shown)` | Tagesbetreuung: `true` = das Tier ist weg, das Wohnzimmer hat kein Tier und an der Tür hängt ein Zettel, die Häufchen bleiben; `false` = es ist zurück. Der Wechsel ist ein Weg durch die Tür (hinaus bzw. herein, `inTransit()` ist wahr); steht das Tier in einem anderen Zimmer, geht es zuerst ins Wohnzimmer; ein zurückkehrendes Tier kommt erst herein und geht dann in das Zimmer von `setRoom`. Ohne Tier, das läuft (Ei, Geist …), wechselt das Bild sofort | `true` |
+| `setRoom(Room)` | schickt das Tier in ein Zimmer (`Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`; Reihenfolge wie das Aktionsmenü, `Home` zwischen Füttern und Putzen). Das Tier läuft aus dem alten Zimmer über den Bildrand, das Bild wechselt, es läuft vom anderen Rand an seinen Platz; bis es da ist, zeigt es kein `showPetImage`-Bild und läuft (danach nimmt es das zuletzt gesetzte Bild an, die Reihenfolge von `setRoom` und `showPetImage` ist egal). Ohne Tier oder bei einem Tier, das nicht läuft (Ei, Schlüpfen, Entwicklung, Engel, Geist), wechselt das Zimmer sofort. Tür, Lampe, Fenster, Sonnenfleck und Sterne gehören zum Wohnzimmer (`Home`), die Häufchen zu `Home` und `Sickroom`; die Nacht dunkelt jedes Zimmer ab, `Home` und `Sickroom` bei ausgeschalteter Lampe stärker | `true` (`false` bei ungültigem Wert) |
+| `showsPoo(Room)` | ob die Häufchen (`setPoo`) in diesem Zimmer sichtbar liegen: `Home` und `Sickroom` | `true` für diese beiden |
+| `setHealing(on)` | die Medizin wirkt: grüne Plus-Zeichen steigen um das Tier auf, in jedem Zimmer, nicht während eines Wegs, nicht, solange es zur Tür hinaus ist, und nicht auf anderen Bildschirmen; solange sie laufen, verlangt `nextTickMs()` ihre Schritte | `true` |
 | `room()`, `inTransit()` | gezeichnetes Zimmer; ob das Tier gerade zwischen zwei Zimmern oder durch die Tür läuft | – |
 | `finishWalk()` | beendet jeden ausstehenden Weg (Zimmer und Tür) sofort: Das Tier steht dort, wohin es geschickt wurde; für ein Display, das ausgeht und keine Bilder mehr zeichnet | – |
 
@@ -106,7 +109,7 @@ Der Sperrcode, das Symbol und die Box gehören zum Zimmer:
 | Aufruf | Bedeutung | Rückgabe |
 |---|---|---|
 | `showActionMenu(ImageId)` | Aktionsmenü: der Eintrag (`MENU_PLAY` bis `MENU_BACK` aus [[spec_state_machine#Bild-ID und Übersetzer]]) groß in der Mitte, sein Name darunter („Spielen“, „Füttern“, „Sauber machen“, „Baden“, „Medizin“, „Betreuung“, „Zurück“), links „<“ und rechts „>“ als Hinweis auf L und R; Layout wie die Ei-Auswahl. Zurück ins Zimmer mit `showPetImage` oder `showScreen(Room)` | `true`; `false` bei einer ID, die kein Menü-Eintrag ist (nichts ändert sich) |
-| `showStatus(StatusView)` | Status-Ansicht: je Zeile das Icon des Wertes (`ICON_STAT_HP`, `_SATIETY`, `_FITNESS`, `_FUN`), ein Balken mit bis zu zwei Marken (`StatusBar`: Prozent 0 bis 100, `mark1`, `mark2`; -1 = keine Marke) und die Prozentzahl; darunter das Thermometer (`ICON_SICK`), wenn `StatusView::sick`. Kein Hygiene-Balken (der Schmutz ist am Tier zu sehen). Ändert sich ein Wert, während die Ansicht offen ist, wird sie neu gesetzt | `true` |
+| `showStatus(StatusView)` | Status-Ansicht: je Zeile das Icon des Wertes (`ICON_STAT_HP`, `_SATIETY`, `_FITNESS`, `_FUN`), ein Balken mit bis zu zwei Marken (`StatusBar`: Prozent 0 bis 100, `mark1`, `mark2`; -1 = keine Marke) und die Prozentzahl; darunter das Thermometer (`ICON_SICK`), wenn `StatusView::sick`, und links daneben ein grünes Plus, wenn `StatusView::healing` (auch bei gesundem Tier). Kein Hygiene-Balken (der Schmutz ist am Tier zu sehen). Ändert sich ein Wert, während die Ansicht offen ist, wird sie neu gesetzt | `true` |
 | `showSymbol(Symbol)` | Symbol (32 × 32) für den Grund einer Ablehnung oder eine Ursache (`Hunger`, `Boredom`, `Dirt`, `Full`, `Tired`, `Weak`, `Clean`, `NoPoo`, `StillDay`, `Clock`, `Disease`, `Sick`, `Zzz`, `Cross`) oben rechts im Tier-Kasten des Zimmers, nach dem Tier gezeichnet; es gehört zum Zimmer (andere Bildschirme zeigen es nicht) und bleibt, bis `Symbol::None` es entfernt. `Cross` steht für „geht nicht“ (jede Aktion im Ei). `Symbol` steht in `src/visu/symbol.h` (ohne LUXEL-Abhängigkeit, auch von plattformneutralem Code nutzbar) | `true` |
 | `showMenu(Menu, cursor)` | `Food`: ganzer Bildschirm wie das Aktionsmenü, Cursor 0 Mahlzeit der Tierart (`MENU_FOOD_FISH`, `_FISH_OWL`, `_BONE`), 1 Kuchen, 2 Zurück. `Difficulty`: ganzer Bildschirm wie das Aktionsmenü, Cursor 0 bis 3 Leicht, Normal, Schwer, Ultra (`DIFF_…`, großes Symbol, Name darunter), 4 Zurück (`MENU_BACK`). `Confirm`: ganzer Bildschirm mit der Frage „Wirklich abgeben?“, Cursor 0 Nein, 1 Ja. `Lock`: drei Punkte über dem Zimmer, Cursor = gefüllte (0 bis 3); verborgen, solange das Tier noch zur Tür hinausgeht; nach `showPetImage` rufen, jedes andere `show…` entfernt die Punkte. Das Aktionsmenü hat `showActionMenu` | `true`; `false` bei einem Cursor außerhalb des Bereichs, bei `Menu::None` (nichts ändert sich) |
 | `setResetProgress(ResetPhase, percent)` | Inhalt des Reset-Screens: Phase `HoldLR` (L und R werden gehalten), `WaitM` (die Frage wartet auf M) oder `HoldM` (M wird gehalten), dazu der Balken 0 bis 100 (größere Werte zählen als 100; in `WaitM` ohne Prozentzahl). Darf vor `showScreen(Reset)` gerufen werden; jeder Aufruf markiert das Bild als geändert | `true` |
@@ -123,6 +126,20 @@ Die Aufzählungen (`Species`, `Stage`, `PetState`, `Facing`, `EggPhase`,
 `StatusView` und die Konstante `kMaxPoo` stehen
 in `src/visu/visu.h` (`Symbol` in `src/visu/symbol.h`); sie sind vollständig für das, was das Konzept verlangt
 ([[konzept_spiel_grafik]]), auch wenn LUXEL noch nicht alles zeigt.
+
+## Minispiel-Bildschirme
+
+`showStage`, `showSplash` und `showStars` nehmen den ganzen Bildschirm (kein Zimmer, kein Debug-Text);
+solange einer davon gezeigt wird, laufen weder Tier noch Wege noch Zimmer-Effekte. Zurück geht es wie
+von den anderen Bildschirmen mit `showPetImage` oder `showScreen(Room)`. Alle drei liefern immer
+`true`. Was eine Bühne ist: [[spec_minigame#Bühne]].
+
+| Aufruf | Bedeutung |
+|---|---|
+| `showStage(stage)` | die Bühne eines laufenden Spiels: Kulisse, Akteure in Zeichenreihenfolge, Herzen und Zeitbalken (ohne Herzen und Zeit ausgeblendet). Die Daten werden sofort übernommen; für jede Änderung neu rufen. Ohne Kulisse (`Backdrop::None`) Himmel und Boden ab `groundY` einfarbig. Jeder `tick` schreitet die Animationen der Akteure fort; das erste Zeigen nach einem anderen Bildschirm beginnt sie neu |
+| `showSplash(name)` | das Titelbild eines Spiels; `name` ist ein fester Text (wird nicht kopiert) |
+| `showStars(stars)` | das Ergebnis einer Runde, 0 bis 3 Sterne, nacheinander aufspringend; dieselbe Zahl erneut startet nicht von vorn |
+| `setStageBoxes(on)` | Trefferboxen der Akteure über der Bühne; am Anfang aus, bleibt bis zur Änderung |
 
 ## Abbildung auf LUXEL
 
@@ -150,7 +167,8 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Reset-Screen | LUXEL-Bilder `KeyHold` (zu haltende Taste) und `KeyIdle` (48 px), Buchstabe als Text, `Scene::bar` |
 | `Food::Meal`, `Cake` | `luxel::Food::Fish`, `Bone`, `OwlFish` (nach Art), `Cake`; `Creature::setFood` |
 | Aktionsmenü | auf Dunkelblau eine blaue Platte 144 × 144 px mit dem LUXEL-Icon (144 px) und den Eckklammern `MenuSelect` darüber, die Pfeile mittig am Icon |
-| Status-Ansicht | je Zeile das Icon (48 px) und `Scene::bar` (Balken mit zwei Marken und Prozent) auf Dunkelblau, Farbe nach Zone: Rot, Orange, Grün; das Thermometer nur bei `sick` |
+| Status-Ansicht | je Zeile das Icon (48 px) und `Scene::bar` (Balken mit zwei Marken und Prozent) auf Dunkelblau, Farbe nach Zone: Rot, Orange, Grün; das Thermometer nur bei `sick`, links davon bei `healing` ein grünes Plus aus Rechtecken |
+| `setHealing` | Platzhalter: grüne Plus-Zeichen mit dunklem Rand aus `Scene::rect`, 16 und 20 px, die im Tierkasten aufsteigen |
 | Bild-ID `<ART>_ANGEL` | LUXEL-Stufe `Senior`, Zustand `Angel` |
 | Bild-ID Zustand `DIRTY` | LUXEL-Zustand `Dirty` |
 | Bild-ID `<ART>_GHOST` | LUXEL-Stufe `Senior`, Zustand `Ghost` |
@@ -165,6 +183,9 @@ Kennungen stehen in `libs/LUXEL/LUXEL/Assets.h` (`ImageId`), `Types.h`
 | Box | `Scene::rect` und `text` |
 | Tier | `Scene::petInBox` mit Schatten in der Standardfarbe |
 | `showSymbol` | LUXEL-Bilder `SymHunger`, `SymBored`, `SymDirty`, `SymFull`, `SymTired`, `SymWeak`, `SymAlreadyClean`, `SymNoPoop`, `SymStillDay`, `SymClock`, `SymIllnessDeath`, `SymSick`, `SymZzz`, `SymCross` bei (236, 44) |
+| `showStage` | `luxel::ActorSet` mit den Namen der Bühne (Ding, Aktion, Kulisse; fehlt eine Grafik, der Kasten mit dem Namen), dazu `luxel::buildHud` (Herzen, Zeitbalken) |
+| `showSplash`, `showStars` | `luxel::buildSplash`, `luxel::buildResult` |
+| `setStageBoxes` | `luxel::ActorSet::setShowBoxes` |
 
 Die Zuordnung der Bild-IDs, die keine Tierbilder sind, steht als Tabelle in
 `visu.cpp` (Code-Name → LUXEL-Bild, dazu der deutsche Name eines Menü-Eintrags); die

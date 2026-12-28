@@ -80,3 +80,15 @@ expect log ^game: arrived current_room=kitchen within 15s
 shot new_life_owl.bmp
 expect log ^ui: result end -> ROOM within 8s
 state owl_fed
+
+step Ein hungriges Baby nimmt von Satt 0 drei Mahlzeiten zu je 30 Satt, die vierte lehnt es ab
+cmd set satt 0
+cmd act fuettern
+cmd get satt
+expect log ^> ok satt=30$
+cmd act fuettern
+cmd act fuettern
+cmd get satt
+expect log ^> ok satt=90$
+cmd_err act fuettern
+expect log ^> err act: fuettern: nicht moeglich \(satt\)
