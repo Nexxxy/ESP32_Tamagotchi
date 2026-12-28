@@ -53,10 +53,10 @@
  * real time x factor (APP_GAME_SPEED after the boot, serial command "time speed <n>"). */
 #define APP_GAME_START_CLOCK 600
 
-/* Game speed after every boot (src/gameplay.cpp): game time = real time x factor, 0 = paused, at most 1440. 5 is the value for
- * trying the game out; in the game it is 1. The serial command "time speed <n>" changes it until the restart. The time with the
+/* Game speed after every boot (src/gameplay.cpp): game time = real time x factor, 0 = paused, at most 1440. 1 is the value of the
+ * game; a larger one (e.g. 5) is for trying it out. The serial command "time speed <n>" changes it until the restart. The time with the
  * device off always counts as real time. */
-#define APP_GAME_SPEED 5
+#define APP_GAME_SPEED 1
 
 /* Seed of the random numbers of a life (the game core, src/core/game). 1, always the same, so that a life is
  * repeatable and can be compared with the simulator (tests/usecases). -1 = a hardware random number

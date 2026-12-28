@@ -34,9 +34,9 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 4. **Tasten und Ablauf:**
    - Ei-Auswahl: R blättert weiter (Kätzchen → Hund → Eule → Kätzchen), L zurück, M
      wählt das Ei und wechselt ins Zimmer.
-   - Zimmer: Das Tier lebt nach den Regeln des Spielkerns im Zeitraffer `APP_GAME_SPEED` aus
-     `h/app_config.h` (5 zum Ausprobieren, im fertigen Spiel 1); die Stufendauern sind lang.
-     `time speed <n>` stellt bis zum Neustart einen anderen Faktor ein, `time warp <dauer>` rechnet Spielminuten ohne
+   - Zimmer: Das Tier lebt nach den Regeln des Spielkerns mit dem Zeitfaktor `APP_GAME_SPEED` aus
+     `h/app_config.h` (1 = Echtzeit); die Stufendauern sind lang.
+     `time speed <n>` stellt bis zum Neustart einen anderen Faktor ein (z. B. 5 zum Ausprobieren), `time warp <dauer>` rechnet Spielminuten ohne
      Wartezeit, `act …` pflegt das Tier über die Konsole ([[arch_firmware_konsole]]). Das Schlüpfen und die
      Entwicklung zeigen eine Animation, die endet, sobald die Anzeige sie als fertig meldet; Schlaf, Krankheit, Mangel, Häufchen (höchstens 2
      im Bild), Lampe und Fenster (Tag/Nacht nach der Uhr des Spiels, Start 10:00) folgen dem

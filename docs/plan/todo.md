@@ -73,7 +73,6 @@ Schnittstelle: [[spec_visu]].
 - `[Idee]` Pflege-Simulator um einen Aus-Modus erweitern: Gerät stundenweise aus (z. B. über Nacht), nachgerechnet nach den Aus-Regeln mit Schonzeit-Raten für Nachtstunden ([[konzept_spiel_tag#Wenn das Gerät aus ist]]); prüft, ob Ausschalten nie bestraft und nie belohnt (`tools/html-helper/pflege_sim.html`, simuliert bisher „Gerät immer an“).
 
 - `[Idee]` Engel-Zähler mit Sternen im Nachtfenster: Zähler im NVS, überlebt den Reset; `visu::setSky(sky, stars)` gibt es schon ([[decisions]]).
-- `[Aufräumen]` `APP_GAME_SPEED` in `h/app_config.h` für das fertige Spiel von 5 (zum Ausprobieren) auf 1 stellen.
 - `[Idee]` Neues Leben mit zufälligem Seed und Startuhrzeit aus world_time (`APP_GAME_SEED -1`, `APP_GAME_START_CLOCK -1`), damit die Spiel-Nacht zur echten Nacht passt; Seed 1 und 10:00 sind fest eingestellt ([[decisions]]).
 - `[Idee]` Geist-Ende: das Symbol der Ursache zeigen ([[konzept_spiel_leben#Enden]]); der Kern kennt die Ursache, die Firmware zeigt sie nicht (`src/gameplay.cpp`, Symbol `visu::Symbol::Disease` ist da).
 - `[Idee]` Gestank-Wölkchen und Fliegen, sobald ein Häufchen schadet ([[konzept_spiel_werte#Hygiene]]); braucht Grafik und eine Schnittstelle in `visu`.
