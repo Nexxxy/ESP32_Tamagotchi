@@ -80,8 +80,8 @@ Verworfen:
 
 | Stelle | Änderung |
 |---|---|
-| `Stage` | Schussliste; Bombenvorrat (`bombs`, `maxBombs`, 0: keine Anzeige) |
-| `visu` | Schüsse und Bombenvorrat zeichnen (neben den Herzen) |
+| `Stage` | Schussliste; Bombenvorrat (`bombs`, `maxBombs`, 0: keine Anzeige); Energie des Endgegners |
+| `visu` | Schüsse, Bombenvorrat (neben den Herzen) und Energie des Endgegners (Balken über ihm) zeichnen |
 | `kArenaSize` | größer als 128 Byte; Schätzung 384 (Schüsse, Gegner, Zeitplan) |
 | `Session::kMaxPlayMs` | von 60 auf 65 s, weil die Schlusspose zu den 60 s dazukommt |
 | Konsole | `minigame pick <spiel>\|random`: legt fest, welches Spiel das Menü startet. Ohne das wäre der Usecase `minigame` mit zwei Spielen vom Zufall abhängig |
@@ -96,7 +96,7 @@ zerplatzen. Bis zur Lieferung stehen Kästen mit Namen da.
 
 | Art | Namen |
 |---|---|
-| Dinge | `Ship`, `Flyer` (gerade), `Wobbler` (Wellenlinie), `Gunner` (schießt), `Rock`, `PowerUp`, `Boss`, `Blast` (Druckwelle der Superbombe) |
+| Dinge | `Ship`, `Flyer` (gerade), `Wobbler` (Wellenlinie), `Gunner` (schießt), `Rock`, `ExtraShot`, `ExtraBomb`, `ExtraHeart`, `Boss`, `Blast` (Druckwelle der Superbombe) |
 | neue Aktionen | `Burst` (zerplatzen), `Shoot`; sonst die vorhandenen (`Fly`, `Hit`, `Win`, `Lose`, `Idle`) |
 | Kulisse | `Space`: dunkel und ruhig, wenige Sterne (wichtig für die Bildrate) |
 | Titelbild | `SpaceShooter` |
@@ -108,9 +108,15 @@ Ohne Rückfrage festgelegt, jederzeit änderbar:
 - Spiel-`id` `space_shooter`, Code in `src/minigames/space_shooter/`.
 - Wer einen Gegner rammt, verliert ein Herz, und der Gegner zerplatzt. Danach
   ist das Schiff kurz unverwundbar, wie im Hindernislauf.
-- Die Superbombe räumt alle Gegner und gegnerischen Schüsse ab, auch Felsen. Den
-  Endgegner kostet sie etwa ein Drittel seiner Energie. Gezeigt wird sie als kurze
-  Druckwelle, nie als Blitz über das ganze Bild (Flackern, Bildrate).
+- Die Superbombe räumt alle Gegner und gegnerischen Schüsse ab, auch Felsen; Extras
+  bleiben. Den Endgegner kostet sie etwa ein Drittel seiner Energie. Gezeigt wird
+  sie als schmale Druckwelle, die in etwa 0,4 s vom Schiff zum rechten Rand läuft
+  und abräumt, was sie erreicht; nie als Blitz über das ganze Bild (Flackern,
+  Bildrate). Direkt am Schiff wirkt sie sofort.
+- Die drei Extras haben eigene Namen, damit man sie am Bild unterscheiden kann.
+- Der Endgegner zeigt seine Energie als kleinen Balken über sich und kündigt jede
+  Salve sichtbar an. Die Salve ist ein Fächer mit einer Lücke. Ab etwa 37 s kommen
+  keine anderen Gegner mehr.
 - Die Energie des Endgegners ist so bemessen, dass ein ordentlicher Spieler ihn
   auch ohne Bombe in etwa 12 von 20 s schafft.
 - Felsen zielen auf die Höhe, auf der das Schiff gerade fliegt. Wer nichts tut,
@@ -165,12 +171,14 @@ Ohne Rückfrage festgelegt, jederzeit änderbar:
 - **Bildrate heute:** Der Hindernislauf läuft am Board mit 42 bis 47 Bildern/s,
   im Mittel rund 20 ms je Bild, die längsten Bilder brauchen rund 52 ms (Log des
   debugMonitors). Dauerhaft so lange Bilder ergäben nur etwa 19 Bilder/s.
-- **Messung des Shooters am Board** (Demo, Seed 7, ganze Runde mit Lastphase):
-  50 Bilder/s, im Mittel 4,3 ms je Bild, längstes Bild 29 ms. Das Ziel ist
-  erreicht, die Schussliste ist also kein Problem. Gemessen ist nur der Stand mit
-  Kästen auf ruhendem Grund; eine scrollende Kulisse und echte Figuren kosten mehr
-  (der Hindernislauf braucht mit seiner Kulisse rund 21 ms). Mit der bestellten
-  Grafik wird deshalb noch einmal gemessen.
+- **Messung des Shooters am Board** (Demo, Seed 7, ganze Runde): 50 Bilder/s,
+  längstes Bild 29 ms, sowohl mit Lastphase (im Mittel 4,3 ms je Bild) als auch mit
+  Superbombe, Extras und Endgegner (im Mittel 2,8 ms). Das Ziel ist erreicht, die
+  Schussliste ist also kein Problem. Der Demo-Spieler besiegt den Endgegner schnell;
+  ein langer Kampf mit vielen Salven ist am Board noch nicht gemessen. Gemessen ist
+  nur der Stand mit Kästen auf ruhendem Grund; eine scrollende Kulisse und echte
+  Figuren kosten mehr (der Hindernislauf braucht mit seiner Kulisse rund 21 ms). Mit
+  der bestellten Grafik wird deshalb noch einmal gemessen.
 - **Wovon sie abhängt:** LUXEL sendet nur geänderte Rechtecke, höchstens 32 je
   Bild. Bei mehr fasst es Bereiche zusammen und zeichnet mehr als nötig. Viele
   bewegte Dinge und eine unruhige Kulisse kosten deshalb am meisten.
@@ -181,10 +189,19 @@ Ohne Rückfrage festgelegt, jederzeit änderbar:
 - **Demo-Spieler und Reaktionszeit:** Mit 100 ms Verzug kommt er nur sicher durch,
   weil er den Verzug kennt und vorausplant. Rein reaktiv verlor er einzelne
   Runden. Ob das Spiel für Kinder fair ist, zeigt erst das Probespiel.
-- **Szenen-Budget:** Der ungünstigste Fall mit Kästen und Trefferboxen belegt 63
-  der 64 Elemente. Ein Energiebalken für den Endgegner passt gerade noch.
+- **Szenen-Budget:** Der ungünstigste Fall mit Kästen, Trefferboxen und dem
+  Energiebalken des Endgegners belegt alle 64 Elemente. Mehr Anzeige geht erst,
+  wenn ein Limit in LUXEL steigt.
+- **Dauer des Endgegners** (54 Energie, Bombe 18, gerechnet mit halber
+  Trefferquote): Doppelschuss ohne Bombe rund 12 s, mit zwei aufgesparten Bomben
+  rund 4 s; Einzelschuss mit einer Bombe rund 16 s und damit knapp, ohne Bombe in
+  der Zeit nicht zu schaffen. Ob er mit zwei Bomben zu schnell fällt, zeigt das
+  Probespiel.
+- **Bombe gegen Salve:** Trifft die Druckwelle den Endgegner, verliert er auch die
+  Salve, die er gerade ankündigt.
 - **Trefferboxen (B × H):** `Ship` 32 × 20, `Flyer` 26 × 20, `Wobbler` 28 × 22,
-  `Gunner` 32 × 24, `Rock` 28 × 28; Schüsse 10 × 5 (eigene) und 7 × 7.
+  `Gunner` 32 × 24, `Rock` 28 × 28, Extras 24 × 24, `Boss` 64 × 56, `Blast`
+  16 × 204; Schüsse 10 × 5 (eigene) und 7 × 7.
 
 ## Doku-Impact
 
@@ -202,9 +219,8 @@ Ohne Rückfrage festgelegt, jederzeit änderbar:
 
 ## Tasks
 
-Stand: 1 bis 3 sind erledigt, als Nächstes folgt 4. Ab 40 s läuft bis zu Task 4
-eine vorläufige Phase mit vielen Schüssen als Last für die Messung; sie weicht dem
-Endgegner.
+Stand: 1 bis 5 sind umgesetzt, im Simulator geprüft und am Board gemessen. Offen
+sind 6 und 7 sowie die Messung mit der bestellten Grafik.
 
 1. **Rahmen erweitern.** `src/core/minigame/stage.h/.cpp` (Schussliste mit `addShot`,
    `bombs`, `maxBombs`), `minigame.h` (`kArenaSize`), `session.h` (`kMaxPlayMs` 65 s),

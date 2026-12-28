@@ -66,11 +66,12 @@
 //   foot               how to give up (y 180, scale 2)
 //
 // Minigame screens (showStage(), showSplash(), showStars()): the whole screen as LUXEL lays it out (Actors.h: actor catalog, HUD, title
-// picture, result). Drawn here: the plain ground of a stage without backdrop, the shots (small rectangles over the actors) and the stock
-// of bombs right of the hearts. No debug text.
+// picture, result). Drawn here: the plain ground of a stage without backdrop, the shots (small rectangles over the actors), the energy bar
+// over a boss and the stock of bombs right of the hearts. No debug text.
 //
 // Element budget of a stage (the scene takes luxel::Scene::kMaxItems = 64), worst case with boxes for all graphics: 2 for the missing
-// backdrop with its name, 2 x 12 for the actors, 12 hit boxes, 20 shots, 5 for the HUD (2 hearts, time bar, 2 bombs) = 63.
+// backdrop with its name, 2 x 12 for the actors, 12 hit boxes, 20 shots, 5 for the HUD (2 hearts, time bar, 2 bombs), 1 for the energy
+// bar of a boss = 64.
 
 namespace visu {
 
@@ -356,10 +357,15 @@ constexpr int kHudY = 10;
 constexpr int kBombSize = 12;
 constexpr int kBombStep = 16;
 constexpr int kBombGap = 6;       // between the hearts and the first bomb
-constexpr int kMaxBombsShown = 3;  // with two hearts clear of the time bar (from x = 150)
+constexpr int kMaxBombsShown = 2;  // as many as the scene has room for (see the budget above)
 
-// Room for a stage in the scene: backdrop (2), actors with box and name (2 each), hit boxes (1 each), shots, hearts, bar, bombs.
-static_assert(2 + 3 * minigame::Stage::kMaxActors + minigame::Stage::kMaxShots + 2 + 1 + 2 <= luxel::Scene::kMaxItems,
+// Energy of a boss: a small bar right over it (the game leaves the room for it under the HUD).
+constexpr int kBossBarH = 6;
+constexpr int kBossBarGap = 1;  // between bar and boss
+
+// Room for a stage in the scene: backdrop (2), actors with box and name (2 each), hit boxes (1 each), shots, hearts, time bar, bombs, the
+// bar of a boss.
+static_assert(2 + 3 * minigame::Stage::kMaxActors + minigame::Stage::kMaxShots + 2 + 1 + kMaxBombsShown + 1 <= luxel::Scene::kMaxItems,
               "a full stage must fit into the scene");
 
 // Walks between the rooms: the pet leaves the screen at one edge and enters the next room at the other; through the door it goes to the
@@ -428,6 +434,8 @@ struct State {
     int8_t stageTimePercent = -1;
     uint8_t stageBombs = 0;
     uint8_t stageMaxBombs = 0;
+    int8_t stageBossPercent = -1;               // energy bar over the box of the boss, < 0: none
+    minigame::Box stageBossBox = {};
     minigame::Shot stageShots[minigame::Stage::kMaxShots] = {};  // ... and the shots of the picture
     uint8_t stageShotCount = 0;
     bool stageBoxes = false;                    // setStageBoxes()
@@ -954,6 +962,13 @@ void buildBombs(State& s) {
     }
 }
 
+void buildBossBar(State& s) {
+    using luxel::Color;
+    if (s.stageBossPercent < 0) return;
+    const minigame::Box& boss = s.stageBossBox;
+    s.scene.bar(boss.x, boss.y - kBossBarGap - kBossBarH, boss.w, kBossBarH, s.stageBossPercent, Color::Red, Color::DarkGray, Color::Black);
+}
+
 // The actors of the stage as handed over by showStage(), with sky and ground here if there is no backdrop, the shots over them and the
 // HUD on top.
 void buildStage(State& s) {
@@ -964,6 +979,7 @@ void buildStage(State& s) {
         s.scene.rect(0, ground, panel::kWidth, panel::kHeight - ground, Color::None, Color::Brown);
     }
     s.actors.build(s.scene);
+    buildBossBar(s);
     buildShots(s);
     if (s.stageMaxHearts > 0 || s.stageTimePercent >= 0) luxel::buildHud(s.scene, s.stageHearts, s.stageMaxHearts, s.stageTimePercent);
     buildBombs(s);
@@ -1548,9 +1564,14 @@ bool showStage(const minigame::Stage& stage) {
     s.stageShotCount = stage.shotCount < minigame::Stage::kMaxShots ? stage.shotCount : minigame::Stage::kMaxShots;
     for (uint8_t i = 0; i < s.stageShotCount; ++i) s.stageShots[i] = stage.shots[i];
     s.actors.begin(backdrop, stage.scroll, stage.groundY);
+    s.stageBossPercent = -1;
     const uint8_t count = stage.count < minigame::Stage::kMaxActors ? stage.count : minigame::Stage::kMaxActors;
     for (uint8_t i = 0; i < count; ++i) {
         const minigame::Actor& a = stage.actors[i];
+        if (a.thing == minigame::Thing::Boss) {
+            s.stageBossPercent = stage.bossPercent;
+            s.stageBossBox = a.box;
+        }
         s.actors.set(a.id, minigame::nameOf(a.thing), minigame::nameOf(a.action), a.progress, a.flags,
                      luxel::SceneRect{a.box.x, a.box.y, a.box.w, a.box.h});
     }

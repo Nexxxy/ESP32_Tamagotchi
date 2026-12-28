@@ -12,8 +12,7 @@ struct Box {
     int16_t x, y, w, h;  // hit box in screen pixels, may lie outside the screen
 };
 
-// PowerUp, Boss and Blast have no game yet; they are named already so that the graphics can be ordered together with the rest.
-enum class Thing : uint8_t { Runner, Crate, Bird, Stone, Ship, Flyer, Wobbler, Gunner, Rock, PowerUp, Boss, Blast, Count };
+enum class Thing : uint8_t { Runner, Crate, Bird, Stone, Ship, Flyer, Wobbler, Gunner, Rock, ExtraShot, ExtraBomb, ExtraHeart, Boss, Blast, Count };
 enum class Action : uint8_t { Run, Jump, Land, Duck, Brake, CatchUp, Hit, Win, Lose, Idle, Fly, Announce, Fall, Shatter, Burst, Shoot, Count };
 enum class Backdrop : uint8_t { None, Meadow, Space, Count };
 enum class ShotKind : uint8_t { Own, Enemy };
@@ -49,6 +48,7 @@ struct Stage {
     uint8_t hearts = 0, maxHearts = 0;
     int8_t timePercent = -1;   // time left, < 0: no bar
     uint8_t bombs = 0, maxBombs = 0;  // stock of bombs (maxBombs 0: not shown)
+    int8_t bossPercent = -1;   // energy left of the Boss actor (shown as a bar over it), < 0: no bar
     uint8_t count = 0;         // used entries of actors
     Actor actors[kMaxActors] = {};  // in drawing order
     uint8_t shotCount = 0;     // used entries of shots

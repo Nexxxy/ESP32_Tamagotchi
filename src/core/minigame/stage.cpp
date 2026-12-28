@@ -13,7 +13,9 @@ const char* nameOf(Thing thing) {
         case Thing::Wobbler: return "Wobbler";
         case Thing::Gunner: return "Gunner";
         case Thing::Rock: return "Rock";
-        case Thing::PowerUp: return "PowerUp";
+        case Thing::ExtraShot: return "ExtraShot";
+        case Thing::ExtraBomb: return "ExtraBomb";
+        case Thing::ExtraHeart: return "ExtraHeart";
         case Thing::Boss: return "Boss";
         case Thing::Blast: return "Blast";
         case Thing::Count: break;

@@ -222,10 +222,11 @@ bool showInfoBox(const char* utf8);
 // the other screens. All three always return true.
 
 // The stage of a running minigame: backdrop, actors in drawing order, shots over them (small rectangles, own and enemy ones in
-// different colours), hearts, stock of bombs (hidden with maxBombs 0) and time bar (hidden without hearts and time). The
-// graphics catalog (luxel::ActorSet) gets the names of the stage; a name without a graphic shows as a box with the name. Without a
-// backdrop (Backdrop::None) a plain sky and a plain ground from groundY on are drawn. The data is taken over at once (the stage need
-// not live on) and drawn from the next tick() on. Call again for every change; every tick() advances the animations of the actors.
+// different colours), energy bar over the boss (hidden with bossPercent < 0), hearts, stock of bombs (at most two, hidden with maxBombs 0)
+// and time bar (hidden without hearts and time). The graphics catalog (luxel::ActorSet) gets the names of the stage; a name without a
+// graphic shows as a box with the name. Without a backdrop (Backdrop::None) a plain sky and a plain ground from groundY on are drawn. The
+// data is taken over at once (the stage need not live on) and drawn from the next tick() on. Call again for every change; every tick()
+// advances the animations of the actors.
 bool showStage(const minigame::Stage& stage);
 // The title picture of a game; name is a static text (not copied).
 bool showSplash(const char* name);

@@ -13,10 +13,10 @@ cmd_err minigame pick random
 expect log ^minigame: result game=space_shooter seed=7 .* where score <= 39 within 30s
 expect log ^minigame: end reason=done within 8s
 
-step Das Spiel spielt sich selbst: 60 Sekunden, ohne Endgegner höchstens zwei Sterne
+step Das Spiel spielt sich selbst und besiegt den Endgegner: drei Sterne
 cmd minigame demo space_shooter seed=7
 expect log ^minigame: play within 5s
-expect log ^minigame: result game=space_shooter seed=7 score=99 survived_ms=60000 hits=\d+ stars=2 within 70s
+expect log ^minigame: result game=space_shooter seed=7 score=100 survived_ms=\d+ hits=\d+ stars=3 within 70s
 expect log ^minigame: end reason=done within 8s
 
 step Spielwahl für das Menü
