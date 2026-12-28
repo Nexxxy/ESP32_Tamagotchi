@@ -19,7 +19,7 @@ class Session {
 public:
     static constexpr uint32_t kSplashMs = 3000;
     static constexpr uint32_t kStarsMs = 3000;
-    static constexpr uint32_t kMaxPlayMs = 60000;  // safety limit, a game ends by itself long before
+    static constexpr uint32_t kMaxPlayMs = 65000;  // safety limit, above the longest game (60 s) with its final pose
     static constexpr uint32_t kMaxGapMs = 1000;    // a longer gap between two calls counts as this
 
     // Creates and starts the game and shows the splash. demo: the game plays itself (Minigame::demoInput()).

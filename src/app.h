@@ -69,6 +69,11 @@ RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo)
 void setFixedPlayResult(int percent);
 int fixedPlayResult();
 
+// Command "minigame pick": the game the menu entry Play starts; nullptr = any of the registry, chosen by chance. The entry must stay valid
+// (an entry of the registry). In RAM only: random after every start.
+void setPickedGame(const minigame::Entry* entry);
+const minigame::Entry* pickedGame();
+
 // Debug (command "room"): shows the pet in this room instead of current_room of the game until clearDebugRoom() (a result of the game
 // waits for no walk then: its time starts at once). Shows the state again at once.
 void setDebugRoom(pet::Room room);

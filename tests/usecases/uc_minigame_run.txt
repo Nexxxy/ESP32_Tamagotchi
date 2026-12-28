@@ -5,11 +5,11 @@ covers konzept_spiel_minispiele#Hindernislauf
 # Started from the console, without a pet at first (the egg selection): nothing is booked. About 75 s of real time on the board.
 
 step Ohne Sprung verliert die Figur beide Herzen; fremde Befehle werden abgelehnt
-cmd minigame run seed=7
+cmd minigame run obstacle_run seed=7
 expect log ^minigame: start game=obstacle_run seed=7 mode=run
 expect log ^minigame: play within 5s
 cmd_err save now
-cmd_err minigame run
+cmd_err minigame run obstacle_run
 # M is held over the end of the round: it must not count afterwards, neither as a press nor as a hold
 hold M 11s
 expect log ^minigame: result game=obstacle_run seed=7 .* where hits == 2
@@ -28,7 +28,7 @@ expect log ^minigame: result game=obstacle_run seed=7 score=100 survived_ms=4000
 expect log ^minigame: end reason=done within 8s
 
 step Abbrechen
-cmd minigame run
+cmd minigame run obstacle_run
 expect log ^minigame: start game=obstacle_run seed=\d+ mode=run
 cmd minigame boxes on
 cmd >L

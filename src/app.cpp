@@ -90,7 +90,8 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 // written (an event without effect is a debug line).
 //
 // Playing: M on the menu entry Play calls gameplay::beginPlay(); the screen is Result, the pet walks to the Playroom. When it has arrived
-// (gameplay::playRoundDue()), run() starts a round of a minigame (mode play, game and seed by chance); its end books the result
+// (gameplay::playRoundDue()), run() starts a round of a minigame (mode play, game and seed by chance, the game can be fixed with
+// "minigame pick"); its end books the result
 // (gameplay::finishPlay()) resp. drops it (cancelPlay(): stopped) before the room is shown again, then the pet is happy in the Playroom and
 // goes home. The display going off on the way drops it too. With a fixed result ("minigame result <n>") the entry books at once like an
 // action without a minigame; without a display it counts as fully succeeded.
@@ -229,6 +230,7 @@ bool g_backlightPending = false;  // the display woke with the backlight off; th
 constexpr uint32_t kWakeCheckMs = 1000;
 bool g_roundEntered = false;      // the round of a minigame has taken over the loop (see roundPass())
 int g_fixedPlayResult = -1;       // command "minigame result": 0-100 books Play without a round, -1 = a round is played
+const minigame::Entry* g_pickedGame = nullptr;  // command "minigame pick": the game of Play, nullptr = by chance
 
 struct Visu {
     bool on = false;                         // visu is bound to the display
@@ -1252,7 +1254,7 @@ void startPlayRound() {
         settleArrival();
         return;
     }
-    const minigame::Entry& entry = minigame::pick(platform::random32());
+    const minigame::Entry& entry = g_pickedGame != nullptr ? *g_pickedGame : minigame::pick(platform::random32());
     minigame_run::request(entry, platform::random32(), minigame_run::Mode::Play);
 }
 
@@ -1291,6 +1293,10 @@ RoundStart startMinigame(const minigame::Entry& entry, uint32_t seed, bool demo)
 void setFixedPlayResult(int percent) { g_fixedPlayResult = percent < 0 ? -1 : (percent > 100 ? 100 : percent); }
 
 int fixedPlayResult() { return g_fixedPlayResult; }
+
+void setPickedGame(const minigame::Entry* entry) { g_pickedGame = entry; }
+
+const minigame::Entry* pickedGame() { return g_pickedGame; }
 
 void setDebugRoom(pet::Room room) {
     g_debugRoomSet = true;

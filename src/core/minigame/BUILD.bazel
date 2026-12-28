@@ -43,5 +43,6 @@ cc_library(
     deps = [
         ":minigame",
         "//src/minigames/obstacle_run",
+        "//src/minigames/space_shooter",
     ],
 )

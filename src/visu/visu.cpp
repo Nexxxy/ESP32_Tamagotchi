@@ -66,7 +66,11 @@
 //   foot               how to give up (y 180, scale 2)
 //
 // Minigame screens (showStage(), showSplash(), showStars()): the whole screen as LUXEL lays it out (Actors.h: actor catalog, HUD, title
-// picture, result). Only the plain ground of a stage without backdrop is drawn here. No debug text.
+// picture, result). Drawn here: the plain ground of a stage without backdrop, the shots (small rectangles over the actors) and the stock
+// of bombs right of the hearts. No debug text.
+//
+// Element budget of a stage (the scene takes luxel::Scene::kMaxItems = 64), worst case with boxes for all graphics: 2 for the missing
+// backdrop with its name, 2 x 12 for the actors, 12 hit boxes, 20 shots, 5 for the HUD (2 hearts, time bar, 2 bombs) = 63.
 
 namespace visu {
 
@@ -339,6 +343,25 @@ constexpr uint32_t kResultTwinkleMs = 250;
 static_assert(static_cast<int>(minigame::Stage::kMaxActors) <= luxel::ActorSet::kMax, "the library must take every actor of a stage");
 static_assert(minigame::kInvulnerable == luxel::kActorInvulnerable, "the flags of a stage are those of the library");
 
+// Shots: border and fill, so that they show on a dark and on a light backdrop; own ones yellow, those of the enemies red.
+constexpr luxel::Color kOwnShotBorder = luxel::Color::Black;
+constexpr luxel::Color kOwnShotFill = luxel::Color::Yellow;
+constexpr luxel::Color kEnemyShotBorder = luxel::Color::White;
+constexpr luxel::Color kEnemyShotFill = luxel::Color::Red;
+
+// Stock of bombs: one small figure each, right of the hearts of the library HUD (at x = 32 every 20 px).
+constexpr int kHudHeartsX = 32;
+constexpr int kHudHeartStep = 20;
+constexpr int kHudY = 10;
+constexpr int kBombSize = 12;
+constexpr int kBombStep = 16;
+constexpr int kBombGap = 6;       // between the hearts and the first bomb
+constexpr int kMaxBombsShown = 3;  // with two hearts clear of the time bar (from x = 150)
+
+// Room for a stage in the scene: backdrop (2), actors with box and name (2 each), hit boxes (1 each), shots, hearts, bar, bombs.
+static_assert(2 + 3 * minigame::Stage::kMaxActors + minigame::Stage::kMaxShots + 2 + 1 + 2 <= luxel::Scene::kMaxItems,
+              "a full stage must fit into the scene");
+
 // Walks between the rooms: the pet leaves the screen at one edge and enters the next room at the other; through the door it goes to the
 // door and out of sight. The speed is what is asked of the pet; a slow species or a baby stays below it. While it walks the picture is built
 // every kTripTickMs.
@@ -403,6 +426,10 @@ struct State {
     uint8_t stageHearts = 0;                    // ... and the HUD
     uint8_t stageMaxHearts = 0;
     int8_t stageTimePercent = -1;
+    uint8_t stageBombs = 0;
+    uint8_t stageMaxBombs = 0;
+    minigame::Shot stageShots[minigame::Stage::kMaxShots] = {};  // ... and the shots of the picture
+    uint8_t stageShotCount = 0;
     bool stageBoxes = false;                    // setStageBoxes()
     uint8_t resultStars = 0;                    // result screen: the stars ...
     uint32_t resultStartMs = 0;                 // ... and since when it is shown (nowMs)
@@ -889,7 +916,46 @@ void enterGameView(State& s, View view) {
     refreshEmitter(s);
 }
 
-// The actors of the stage as handed over by showStage(), with sky and ground here if there is no backdrop, and the HUD on top.
+// A bomb of the stock, 12 x 12; p0 = 1: in stock, 0: used up (dark, like an empty heart).
+int bombShapes(uint32_t p0, uint32_t, luxel::ArtShape* out, int max) {
+    using luxel::ArtShape;
+    using luxel::Color;
+    using luxel::ShapeKind;
+    int n = 0;
+    const auto put = [&](ShapeKind kind, Color color, int x, int y, int w, int h) {
+        if (n >= max) return;
+        out[n++] = ArtShape{static_cast<uint8_t>(kind), static_cast<uint8_t>(color), static_cast<uint8_t>(x), static_cast<uint8_t>(y),
+                            static_cast<uint8_t>(w), static_cast<uint8_t>(h)};
+    };
+    const bool full = p0 != 0;
+    put(ShapeKind::Ellipse, Color::Black, 0, 2, 10, 10);
+    put(ShapeKind::Ellipse, full ? Color::Orange : Color::DarkGray, 1, 3, 8, 8);
+    if (full) {
+        put(ShapeKind::Line, Color::Black, 7, 3, 10, 1);  // the fuse: from (7, 3) to (10, 1)
+        put(ShapeKind::Rect, Color::Yellow, 9, 0, 3, 3);  // and its spark
+    }
+    return n;
+}
+
+void buildShots(State& s) {
+    for (uint8_t i = 0; i < s.stageShotCount; ++i) {
+        const minigame::Shot& shot = s.stageShots[i];
+        const bool own = shot.kind == minigame::ShotKind::Own;
+        s.scene.rect(shot.box.x, shot.box.y, shot.box.w, shot.box.h, own ? kOwnShotBorder : kEnemyShotBorder,
+                     own ? kOwnShotFill : kEnemyShotFill);
+    }
+}
+
+void buildBombs(State& s) {
+    const int shown = s.stageMaxBombs < kMaxBombsShown ? s.stageMaxBombs : kMaxBombsShown;
+    const int left = kHudHeartsX + s.stageMaxHearts * kHudHeartStep + kBombGap;
+    for (int i = 0; i < shown; ++i) {
+        s.scene.figure(left + i * kBombStep, kHudY, kBombSize, kBombSize, bombShapes, i < s.stageBombs ? 1u : 0u);
+    }
+}
+
+// The actors of the stage as handed over by showStage(), with sky and ground here if there is no backdrop, the shots over them and the
+// HUD on top.
 void buildStage(State& s) {
     using luxel::Color;
     s.scene.begin(Color::LightBlue, s.nowMs);
@@ -898,7 +964,9 @@ void buildStage(State& s) {
         s.scene.rect(0, ground, panel::kWidth, panel::kHeight - ground, Color::None, Color::Brown);
     }
     s.actors.build(s.scene);
+    buildShots(s);
     if (s.stageMaxHearts > 0 || s.stageTimePercent >= 0) luxel::buildHud(s.scene, s.stageHearts, s.stageMaxHearts, s.stageTimePercent);
+    buildBombs(s);
 }
 
 // Time until the next picture of the result screen.
@@ -1475,6 +1543,10 @@ bool showStage(const minigame::Stage& stage) {
     s.stageHearts = stage.hearts;
     s.stageMaxHearts = stage.maxHearts;
     s.stageTimePercent = stage.timePercent;
+    s.stageBombs = stage.bombs;
+    s.stageMaxBombs = stage.maxBombs;
+    s.stageShotCount = stage.shotCount < minigame::Stage::kMaxShots ? stage.shotCount : minigame::Stage::kMaxShots;
+    for (uint8_t i = 0; i < s.stageShotCount; ++i) s.stageShots[i] = stage.shots[i];
     s.actors.begin(backdrop, stage.scroll, stage.groundY);
     const uint8_t count = stage.count < minigame::Stage::kMaxActors ? stage.count : minigame::Stage::kMaxActors;
     for (uint8_t i = 0; i < count; ++i) {

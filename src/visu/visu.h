@@ -221,7 +221,8 @@ bool showInfoBox(const char* utf8);
 // nor the effects of the room are advanced while one of them is shown. Back with showPetImage() or showScreen(Screen::Room) like from
 // the other screens. All three always return true.
 
-// The stage of a running minigame: backdrop, actors in drawing order, hearts and time bar (hidden without hearts and time). The
+// The stage of a running minigame: backdrop, actors in drawing order, shots over them (small rectangles, own and enemy ones in
+// different colours), hearts, stock of bombs (hidden with maxBombs 0) and time bar (hidden without hearts and time). The
 // graphics catalog (luxel::ActorSet) gets the names of the stage; a name without a graphic shows as a box with the name. Without a
 // backdrop (Backdrop::None) a plain sky and a plain ground from groundY on are drawn. The data is taken over at once (the stage need
 // not live on) and drawn from the next tick() on. Call again for every change; every tick() advances the animations of the actors.

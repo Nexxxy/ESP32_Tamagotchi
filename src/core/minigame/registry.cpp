@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "src/minigames/obstacle_run/obstacle_run.h"
+#include "src/minigames/space_shooter/space_shooter.h"
 
 namespace minigame {
 
@@ -10,6 +11,7 @@ namespace {
 
 constexpr Entry kEntries[] = {
     {"obstacle_run", "ObstacleRun", &create<ObstacleRun>},
+    {"space_shooter", "SpaceShooter", &create<SpaceShooter>},
 };
 constexpr size_t kCount = sizeof(kEntries) / sizeof(kEntries[0]);
 

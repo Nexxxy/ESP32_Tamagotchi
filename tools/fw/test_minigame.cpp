@@ -168,7 +168,7 @@ void testPlayLimit() {
     r.run(Session::kMaxPlayMs - 20);
     expectPhase(r.session, Phase::Play, "just below the limit");
     r.after(20);
-    expectPhase(r.session, Phase::Stars, "the run ends after 60 s at the latest");
+    expectPhase(r.session, Phase::Stars, "the run ends after 65 s at the latest");
     expectEq(r.steps(), Session::kMaxPlayMs / 20, "steps of the run");
 }
 
@@ -213,20 +213,45 @@ void testStars() {
 }
 
 void testRegistry() {
-    expectEq(minigame::count(), 1, "number of games");
-    const Entry* e = minigame::find("obstacle_run");
-    check(e != nullptr && e == minigame::at(0), "found by id");
-    check(e != nullptr && std::string(e->splash) == "ObstacleRun", "splash name");
+    expectEq(minigame::count(), 2, "number of games");
+    const Entry* run = minigame::find("obstacle_run");
+    check(run != nullptr && run == minigame::at(0), "found by id");
+    check(run != nullptr && std::string(run->splash) == "ObstacleRun", "splash name");
+    const Entry* shooter = minigame::find("space_shooter");
+    check(shooter != nullptr && shooter == minigame::at(1), "second game found by id");
+    check(shooter != nullptr && std::string(shooter->splash) == "SpaceShooter", "splash name of the second game");
     check(minigame::find("nothing") == nullptr && minigame::find(nullptr) == nullptr, "unknown id");
     check(minigame::at(minigame::count()) == nullptr, "no game beyond the end");
-    check(&minigame::pick(0) == e && &minigame::pick(0xFFFFFFFFu) == e, "any number picks a game");
+    check(&minigame::pick(0) == run && &minigame::pick(1) == shooter, "the number picks the game");
+    check(&minigame::pick(0xFFFFFFFFu) == shooter && &minigame::pick(0xFFFFFFFEu) == run, "any number picks a game");
+}
+
+// The list of shots and the stock of bombs of a stage.
+void testStageShots() {
+    Stage stage;
+    expectEq(stage.shotCount, 0, "empty at first");
+    check(stage.bombs == 0 && stage.maxBombs == 0, "no bombs at first");
+    for (int i = 0; i < Stage::kMaxShots; ++i) {
+        const bool added = stage.addShot(minigame::Shot{minigame::ShotKind::Enemy, minigame::Box{static_cast<int16_t>(i), 1, 2, 3}});
+        check(added, "shot " + str(i) + " fits");
+    }
+    check(!stage.addShot(minigame::Shot{minigame::ShotKind::Own, minigame::Box{0, 0, 1, 1}}), "the list is full");
+    expectEq(stage.shotCount, Stage::kMaxShots, "full");
+    expectEq(stage.shots[Stage::kMaxShots - 1].box.x, Stage::kMaxShots - 1, "the last one is kept");
+    expectEq(stage.count, 0, "shots do not take the places of actors");
+    stage.bombs = 1;
+    stage.maxBombs = 2;
+    stage.clear();
+    expectEq(stage.shotCount, 0, "cleared");
+    check(stage.bombs == 0 && stage.maxBombs == 0, "bombs cleared");
 }
 
 // The real game through the session: the automatic player gets three stars.
 void testRealRound() {
     Session s;
     uint64_t us = 0;
-    check(s.start(minigame::pick(1), 123, true, us), "starts");
+    const Entry* run = minigame::find("obstacle_run");
+    check(run != nullptr && s.start(*run, 123, true, us), "starts");
     uint32_t ms = 0;
     while (s.active() && ms < 120000) {
         us += 33000;  // about 30 frames a second
@@ -246,11 +271,12 @@ void minigameCases() {
     runCase("minigame: fixed step, catching up, gap limit", testCatchUp);
     runCase("minigame: presses are kept and used once", testPresses);
     runCase("minigame: presses during the splash do not count", testSplashPresses);
-    runCase("minigame: the run ends after 60 s", testPlayLimit);
+    runCase("minigame: the run ends after 65 s at the latest", testPlayLimit);
     runCase("minigame: stop and a game that does not start", testStop);
     runCase("minigame: demo mode uses the game's input", testDemo);
     runCase("minigame: stars", testStars);
     runCase("minigame: list of games", testRegistry);
+    runCase("minigame: shots and bombs of a stage", testStageShots);
     runCase("minigame: a whole demo round of the obstacle run", testRealRound);
 }
 

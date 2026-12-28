@@ -29,5 +29,6 @@ void uiCases();         // test_ui.cpp: ring menu, table-driven screen machine
 void healthCases();     // test_health.cpp: minute summary (window of awake time)
 void minigameCases();     // test_minigame.cpp: minigame session (phases, fixed step, presses), list of games
 void obstacleRunCases();  // test_obstacle_run.cpp: the obstacle run (buttons, feasibility, action times)
+void spaceShooterCases();  // test_space_shooter.cpp: the space shooter (buttons, feasibility, limits, action times)
 
 }  // namespace fwtest

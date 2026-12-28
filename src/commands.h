@@ -28,6 +28,8 @@
 //                 once, then the lines "minigame: ..."; "> err minigame: ..." for an unknown game, without a display, with the display off,
 //                 while a round runs or while "play" runs (the walk to the Playroom and its round: "Spielen laeuft"). Works without a pet;
 //                 nothing is booked.
+//   minigame pick [<game>|random]  which game the menu entry Play starts (random: any, the default); without an argument the state only.
+//                 In RAM, random again after every start. Reply "> ok minigame pick=<id>|random", "> err minigame: unbekanntes Spiel"
 //   minigame stop       ends the round ("> err minigame: kein Minispiel laeuft" without one)
 //   minigame boxes on|off  draws the hit boxes of the actors over the stage, until changed
 //   minigame result [<0-100>|real]  a fixed result for the menu entry Play (no round then, booked at once) or real (the default: the round is

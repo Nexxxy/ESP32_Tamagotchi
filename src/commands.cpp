@@ -264,7 +264,8 @@ void healthCommand(int argc, Console& c) {
     c.replyOk("health");
 }
 
-constexpr const char* kMinigameUsage = "Aufruf minigame run|demo [spiel] [seed=n] | stop | boxes on|off | result [0-100|real]";
+constexpr const char* kMinigameUsage =
+    "Aufruf minigame run|demo [spiel] [seed=n] | pick [spiel|random] | stop | boxes on|off | result [0-100|real]";
 
 // "minigame run|demo [game] [seed=n]": a round (src/minigame_run); without a game one of the registry, without seed a random one.
 void minigameRoundCommand(int argc, char** argv, bool demo, Console& c) {
@@ -305,6 +306,29 @@ void minigameRoundCommand(int argc, char** argv, bool demo, Console& c) {
     }
 }
 
+// "minigame pick [<game>|random]": which game the menu entry Play starts, until the restart; without an argument the state is only shown.
+void minigamePickCommand(int argc, char** argv, Console& c) {
+    if (argc == 3) {
+        if (cmdline::equals(argv[2], "random")) {
+            app::setPickedGame(nullptr);
+        } else {
+            const minigame::Entry* entry = minigame::find(argv[2]);
+            if (entry == nullptr) {
+                c.replyErr("minigame", "unbekanntes Spiel");  // the typed word is not echoed
+                return;
+            }
+            app::setPickedGame(entry);
+        }
+    } else if (argc != 2) {
+        c.replyErr("minigame", kMinigameUsage);
+        return;
+    }
+    char reply[48];
+    const minigame::Entry* picked = app::pickedGame();
+    snprintf(reply, sizeof(reply), "minigame pick=%s", picked != nullptr ? picked->id : "random");
+    c.replyOk(reply);
+}
+
 // "minigame result [<0-100>|real]": a fixed result for the menu entry Play (no round then) resp. the round again; without an argument the
 // state is only shown.
 void minigameResultCommand(int argc, char** argv, Console& c) {
@@ -338,6 +362,8 @@ void minigameCommand(int argc, char** argv, Console& c) {
         minigameRoundCommand(argc, argv, cmdline::equals(sub, "demo"), c);
     } else if (cmdline::equals(sub, "result")) {
         minigameResultCommand(argc, argv, c);
+    } else if (cmdline::equals(sub, "pick")) {
+        minigamePickCommand(argc, argv, c);
     } else if (cmdline::equals(sub, "stop") && argc == 2) {
         if (!minigame_run::active()) {
             c.replyErr("minigame", "kein Minispiel laeuft");
@@ -462,6 +488,7 @@ public:
         c.line("health                       Zeile \"health: ...\" des laufenden Fensters sofort schreiben, neues Fenster beginnt (Firmware)");
         c.line("minigame run|demo [spiel] [seed=n]  Runde eines Minispiels (demo: spielt selbst), Ende mit minigame stop (Firmware)");
         c.line("minigame stop | boxes on|off Runde abbrechen | Trefferflaechen zeigen (Firmware)");
+        c.line("minigame pick [spiel|random] Spiel des Menue-Eintrags Spielen festlegen, ohne Angabe anzeigen; bis zum Neustart (Firmware)");
         c.line("minigame result [n|real]     Spielen ohne Runde mit festem Ergebnis 0-100 | real: Runde spielen; bis zum Neustart (Firmware)");
         c.line("reboot | panic | wake        Neustart | absichtlicher abort() | keine Wirkung (die Zeile weckt aus dem Schlaf)");
         c.line(">L >M >R | >L+R 5s           Tasten virtuell druecken | halten (n Sekunden), wie die echten Tasten");

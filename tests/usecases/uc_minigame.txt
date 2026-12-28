@@ -12,6 +12,9 @@ use baby
 step Zu müde: Kopfschütteln im Spielzimmer, keine Runde
 cmd minigame result real
 expect log ^> ok minigame result=real
+# the menu picks a game by chance; the bounds below are those of the obstacle run
+cmd minigame pick obstacle_run
+expect log ^> ok minigame pick=obstacle_run
 cmd set fit 0
 press M
 press M
@@ -84,3 +87,5 @@ press L
 expect log ^ui: L -> STATUS
 press M
 expect log ^ui: M -> ROOM
+cmd minigame pick random
+expect log ^> ok minigame pick=random

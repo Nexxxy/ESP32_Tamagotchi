@@ -16,7 +16,7 @@ namespace minigame {
 constexpr uint32_t kStepMs = 20;  // length of one game step
 
 // Memory available for one game object. Raise it if a new game needs more (create<T>() checks it at compile time).
-constexpr size_t kArenaSize = 128;
+constexpr size_t kArenaSize = 384;
 constexpr size_t kArenaAlign = 8;
 
 // Buttons of one step. Masks as input::kBtnL / kBtnM / kBtnR (1 / 2 / 4).

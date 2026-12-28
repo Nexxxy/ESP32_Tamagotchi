@@ -25,7 +25,8 @@ host_cc_binary(
 # (test_worldtime.cpp, fake sources), command line reader (test_cmdline.cpp), picture ID and pet
 # model (test_pet.cpp), mapping of the game core to the picture state (test_lookof.cpp), game clock
 # (test_gametime.cpp), UI ring menu and the table-driven screen machine (test_ui.cpp), the minute summary (test_health.cpp), the
-# minigame session and list of games (test_minigame.cpp) and the obstacle run (test_obstacle_run.cpp).
+# minigame session and list of games (test_minigame.cpp), the obstacle run (test_obstacle_run.cpp) and the space shooter
+# (test_space_shooter.cpp).
 host_cc_binary(
     name = "test",
     srcs = [
@@ -40,6 +41,7 @@ host_cc_binary(
         "test_panel.cpp",
         "test_pet.cpp",
         "test_sched.cpp",
+        "test_space_shooter.cpp",
         "test_ui.cpp",
         "test_util.h",
         "test_worldtime.cpp",
@@ -63,6 +65,7 @@ host_cc_binary(
         "//src/core/ui",
         "//src/hal:panel",
         "//src/minigames/obstacle_run",
+        "//src/minigames/space_shooter",
         "//src/visu:image_id",
         "//src/visu:symbol",
     ],

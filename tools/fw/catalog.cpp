@@ -12,7 +12,7 @@
 namespace {
 
 // Title pictures of the games (until the list of the games exists, a fixed text).
-constexpr const char* kSplashNames[] = {"ObstacleRun"};
+constexpr const char* kSplashNames[] = {"ObstacleRun", "SpaceShooter"};
 
 int g_checked = 0;
 int g_missing = 0;

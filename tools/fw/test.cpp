@@ -21,6 +21,8 @@
 //                 list of games
 //   test_obstacle_run.cpp  obstacle run (src/minigames/obstacle_run): deterministic, buttons, automatic player over many
 //                 seeds (also 100 ms late), stages, action times, boxes, time windows to press
+//   test_space_shooter.cpp  space shooter (src/minigames/space_shooter): deterministic, buttons, automatic player over many seeds (also
+//                 100 ms late), losing without a press, schedule, hits, limits of actors and shots, action times
 // Exit code 0 = all green, 1 = at least one failure.
 
 #include <cstdio>
@@ -81,6 +83,7 @@ int main() {
     fwtest::healthCases();
     fwtest::minigameCases();
     fwtest::obstacleRunCases();
+    fwtest::spaceShooterCases();
 
     long passed = 0, failed = 0;
     int cases = 0, failedCases = 0;
