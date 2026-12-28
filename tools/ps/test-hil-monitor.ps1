@@ -8,7 +8,7 @@
 #   Now($m)            -> milliseconds
 #   Sleep($m, ms)
 
-$script:HilDbgmonKnownVersion = '0.6.4'   # the version of the debugMonitor the runner was written against (handshake --known)
+$script:HilDbgmonKnownVersion = '0.6.5'   # the version of the debugMonitor the runner was written against (handshake --known)
 $script:HilDbgmon = Join-Path $PSScriptRoot 'dbgmon.ps1'
 $script:HilMaxLines = 10000               # the most "lines" returns; fewer arrive between two polls by far
 
