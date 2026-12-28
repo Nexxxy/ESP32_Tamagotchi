@@ -18,7 +18,12 @@ Stage stageOf(int coreStage) {
 
 }  // namespace
 
-Room roomOf(Overlay overlay, Overlay refused) {
+bool restsInSickroom(const tama::game::Pet& core, bool before) {
+    if (core.minute() < 0 || !core.alive() || core.stage() == 0 || core.mode() == tama::game::kDaycare) return false;
+    return core.medicineActive() || (before && core.asleep());
+}
+
+Room roomOf(Overlay overlay, Overlay refused, Room resting) {
     if (overlay == Overlay::Refuse) overlay = refused == Overlay::Refuse ? Overlay::None : refused;  // the room of the refused action
     switch (overlay) {
         case Overlay::Eating: return Room::Kitchen;
@@ -33,7 +38,7 @@ Room roomOf(Overlay overlay, Overlay refused) {
         case Overlay::Refuse:
         case Overlay::DaycareInfo: break;
     }
-    return Room::Home;
+    return resting;
 }
 
 Look lookOf(const tama::game::Pet& core, Overlay overlay, int shownStage) {

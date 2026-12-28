@@ -256,7 +256,7 @@ void testMidZone() {
 /* ------------------------------------------------------------------ Heil-Buff */
 
 void testMedicineMode() {
-    check(SimConfig{}.bal.hp.medizin_modus == 1, "Standard: Heil-Buff nur Stillstand");
+    check(SimConfig{}.bal.hp.medizin_modus == 0, "Standard: Heil-Buff wirkt immer");
     for (int mode : {1, 0}) {
         Lab L(cfgWith({{"hp.mittel_unter", 50}, {"hp.medizin_modus", mode}}));
         const game::Rules& R = L.R;
@@ -1066,14 +1066,15 @@ void testMidHeal() {
 void testRoundJDefaults() {
     const SimConfig d;
     check(d.bal.betreuung.spass_min == 0 && d.bal.betreuung.max_dauer == 10, "Standard: Betreuung Spass-Untergrenze 0, hoechstens 10 h");
-    check(d.bal.hp.langeweile_muede_pause == 1 && d.bal.hp.medizin_ablehnen == 1 && d.bal.schlaf.unruhig_nickerchen == 1 &&
+    check(d.bal.hp.langeweile_muede_pause == 1 && d.bal.hp.medizin_ablehnen == 0 && d.bal.schlaf.unruhig_nickerchen == 1 &&
               d.bal.schlaf.wieder_einschlafen_aus == 15 && d.bal.schlaf.wieder_einschlafen_an == 60 && d.bal.schlaf.wecken_kosten == 5 &&
               d.bal.schlaf.wecken_spass == 3,
-          "Standard: Langeweile ruht, Medizin-Ablehnung, unruhige Nacht im Nickerchen, wieder einschlafen 15/60 min, Wecken kostet 5 Fitness und 3 Spass");
+          "Standard: Langeweile ruht, keine Medizin-Ablehnung, unruhige Nacht im Nickerchen, wieder einschlafen 15/60 min, Wecken kostet "
+          "5 Fitness und 3 Spass");
     game::Rules Rd, R0;
     game::compile(d.bal, Rd);
     game::compile(oldCfg().bal, R0);
-    check(Rd.lwPause == 1 && Rd.medRefuse == 1 && Rd.lnNap == 1 && Rd.weckSpass == 3 && Rd.reSleepOff == 15 && Rd.reSleepOn == 60 &&
+    check(Rd.lwPause == 1 && Rd.medRefuse == 0 && Rd.lnNap == 1 && Rd.weckSpass == 3 && Rd.reSleepOff == 15 && Rd.reSleepOn == 60 &&
               Rd.betrMax == 600 && Rd.bSpass == 0,
           "Regeln mit Standardwerten");
     check(R0.lwPause == 0 && R0.medRefuse == 0 && R0.lnNap == 0 && R0.weckSpass == 0 && R0.reSleepOff == 0 && R0.reSleepOn == 0 &&

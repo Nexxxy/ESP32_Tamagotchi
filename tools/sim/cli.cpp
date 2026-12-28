@@ -121,7 +121,7 @@ const std::string& profileName(const SimConfig& c, int pk) {
 void printSummary(std::FILE* f, const SimConfig& cfg, const JobResult& job, long long ms, long runs) {
     std::fprintf(f, "%ld Laeufe in %lld ms\n", runs, ms);
     for (const LevelResult& lr : job.levels) {
-        std::fprintf(f, "Stufe %s\n", schema::kLevelLabels[lr.level]);
+        std::fprintf(f, "Stufe %s\n", schema::findLevel(lr.level)->label);
         for (int pk = 0; pk < schema::kProfileCount; pk++) {
             const ProfileResult& pr = lr.profiles[pk];
             if (!pr.done) continue;

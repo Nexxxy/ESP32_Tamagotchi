@@ -35,9 +35,10 @@ constexpr const char* kStorageNs = "game";
 constexpr const char* kKeySave = "save";
 constexpr const char* kKeyLevel = "level";  // the level chosen last (one byte), for the lives started with the buttons
 // Host bits of SaveData::flags: bit 0 is tama::console::kSaveEvolutionPending (a stage change is kept until the player looks); the stage the
-// picture still shows while it is kept and the species of the pet (the console does not know it) are ours.
+// picture still shows while it is kept, the species of the pet (the console does not know it) and the sickbed are ours.
 constexpr uint32_t kSaveShownShift = 4;    // 3 bits: stage shown while the evolution is pending (0..5)
 constexpr uint32_t kSaveSpeciesShift = 8;  // 2 bits: pet::Species
+constexpr uint32_t kSaveSickbed = 1u << 10;  // the pet rests in the sickroom (g_sickbed); older save data have 0 here
 constexpr uint32_t kSaveShownMask = 7;
 constexpr uint32_t kSaveSpeciesMask = 3;
 
@@ -85,6 +86,8 @@ bool g_eatingCake = false;                   // the running Eating overlay comes
 bool g_playWoke = false;                     // beginPlay() woke the sleeping pet (for the log line of the booking)
 pet::Overlay g_refused = pet::Overlay::None;  // the running Refuse overlay: the overlay of the refused action (its room), None = Home
 pet::Room g_room = pet::Room::Home;          // current_room as last logged and reported
+bool g_sickbed = false;                      // the pet rests in the sickroom (pet::restsInSickroom()), followed minute by minute
+pet::Room g_overlayRoom = pet::Room::Home;   // the room of a running hatching or evolution: it does not change during the animation
 bool g_resultShown = false;                  // a result picture runs and the app knows it (act() reported picture = true)
 visu::Symbol g_symbol = visu::Symbol::None;  // the symbol of the refusal whose result picture runs
 int g_lastStage = 0;                         // stage of the core at the last refresh
@@ -110,8 +113,14 @@ uint8_t round100(double v) {
 }
 
 bool same(const Status& a, const Status& b) {
-    return a.hp == b.hp && a.satiety == b.satiety && a.fitness == b.fitness && a.fun == b.fun && a.sick == b.sick;
+    return a.hp == b.hp && a.satiety == b.satiety && a.fitness == b.fitness && a.fun == b.fun && a.sick == b.sick && a.healing == b.healing;
 }
+
+// Keeps g_sickbed up to date; after every minute step (the console's hook) and after everything else that changes the core (refresh()).
+void trackSickbed() { g_sickbed = pet::restsInSickroom(g_console.pet(), g_sickbed); }
+
+// The room the pet rests in between the results.
+pet::Room restingRoom() { return g_sickbed ? pet::Room::Sickroom : pet::Room::Home; }
 
 // "35.2" for 35234 ms (one decimal, rounded down).
 void formatSeconds(char* out, size_t size, uint64_t ms) { std::snprintf(out, size, "%lu.%lu", ul(ms / 1000), ul(ms % 1000 / 100)); }
@@ -244,6 +253,7 @@ uint32_t saveFlags() {
         flags |= tama::console::kSaveEvolutionPending;
         flags |= (static_cast<uint32_t>(g_shownStage) & kSaveShownMask) << kSaveShownShift;
     }
+    if (g_sickbed) flags |= kSaveSickbed;
     return flags;
 }
 
@@ -362,6 +372,7 @@ void startOverlayTimer() {
 // visu says the picture is done, see imageDone()); the result of an action waits for the arrival of the pet in its room (no timer
 // until petArrived()).
 void startOverlay(pet::Overlay overlay) {
+    if (overlay == pet::Overlay::Hatching || overlay == pet::Overlay::Evolution) g_overlayRoom = restingRoom();
     g_overlay = overlay;
     g_eatingCake = false;
     g_refused = pet::Overlay::None;
@@ -447,6 +458,7 @@ void refresh() {
     const bool ended = g_wasAlive && !core.alive();
     g_wasAlive = core.alive();
     if (isResultOverlay(g_overlay) && !core.alive()) stopOverlay();  // the end of the pet cuts the result picture short
+    trackSickbed();
     uint8_t changes = 0;
     char hhmm[8];
 
@@ -527,6 +539,7 @@ void beginTracking(bool byConsole) {
     g_symbol = visu::Symbol::None;
     g_appliedSymbol = visu::Symbol::None;
     g_room = pet::Room::Home;  // the pet starts at home (the app shows a new pet at home)
+    g_sickbed = false;
     g_daycareChanged = false;
     g_daycare = false;
     g_pending = false;
@@ -620,7 +633,8 @@ void init(sched::Scheduler& scheduler, pet::Pet& pet, Hooks& hooks) {
     g_pet = &pet;
     g_hooks = &hooks;
     g_console.setEvents(true);
-    g_clock.setFactor(1, nowUs());
+    g_console.setMinuteHook(&trackSickbed);
+    g_clock.setFactor(APP_GAME_SPEED, nowUs());
     // The level chosen last (the storage is ready: sys::init() runs before): none or an invalid entry means Normal.
     uint8_t stored = 0;
     size_t len = 0;
@@ -787,7 +801,8 @@ pet::Room currentRoom() {
     if (!g_running) return pet::Room::Home;
     // An egg does not walk: while the picture shows the egg (also with a pending hatching) every result stays in Home.
     if (pet::lookOf(g_console.pet(), pet::Overlay::None, shownStageArg()).stage == pet::Stage::Egg) return pet::Room::Home;
-    return pet::roomOf(g_overlay, g_refused);
+    if (g_overlay == pet::Overlay::Hatching || g_overlay == pet::Overlay::Evolution) return g_overlayRoom;
+    return pet::roomOf(g_overlay, g_refused, restingRoom());
 }
 
 const char* roomName(pet::Room room) {
@@ -944,6 +959,7 @@ void resume() {
     g_symbol = visu::Symbol::None;
     g_appliedSymbol = visu::Symbol::None;
     g_room = pet::Room::Home;
+    g_sickbed = false;
     g_daycareChanged = false;
     g_daycare = false;
     g_pending = false;
@@ -958,14 +974,18 @@ void resume() {
         g_shownStage = shown;
         Log::info << "game: evolution pending stage=" << core.stage() << " shown=" << shown << Log::endd;
     }
+    g_sickbed = (g_loadedFlags & kSaveSickbed) != 0;  // fell asleep in the sickroom before the device was off
+    trackSickbed();                                    // ... and the off time may have woken it, or the medicine still works
     g_loadedFlags = 0;
     g_look = pet::lookOf(core, pet::Overlay::None, shownStageArg());
     g_pet->set(g_look.stage, g_look.state);
     g_appliedLamp = lampOn();
     g_appliedPoo = poopCount();
     g_appliedStatus = status();
-    g_clock.reset(nowUs());  // the time speed is 1 after the boot, the game minute timer starts like after a life start
+    g_clock.reset(nowUs());  // the time speed is APP_GAME_SPEED after the boot, the game minute timer starts like after a life start
     Log::info << "game: resume pet=" << petImageName() << " (" << pet::stateName(g_look.state) << ") speed=" << ul(g_clock.factor()) << Log::endd;
+    g_room = currentRoom();
+    if (g_room != pet::Room::Home) Log::info << "game: current_room=" << roomName(g_room) << Log::endd;
     replan();
 }
 
@@ -975,6 +995,7 @@ void stopLife() {
     g_running = false;
     stopOverlay();
     g_room = pet::Room::Home;
+    g_sickbed = false;
     g_resultShown = false;
     g_symbol = visu::Symbol::None;
     g_appliedSymbol = visu::Symbol::None;
@@ -984,7 +1005,7 @@ void stopLife() {
     g_minuteTimer = sched::kInvalidHandle;
     g_appliedLamp = true;
     g_appliedPoo = 0;
-    g_hooks->changed(kLamp | kPoo);
+    g_hooks->changed(kLamp | kPoo | kStatus);
 }
 
 void catchUp(uint64_t elapsedMs) {
@@ -1014,6 +1035,8 @@ bool lampOn() { return !g_running || g_console.pet().lampOn(); }
 
 int poopCount() { return g_running ? g_console.pet().poopCount() : 0; }
 
+bool medicineActive() { return g_running && g_console.pet().medicineActive(); }
+
 bool gameMinuteOfDay(int& minuteOfDay) {
     if (!g_running || g_console.pet().minute() < 0) return false;
     minuteOfDay = static_cast<int>(g_console.pet().info().mod);
@@ -1029,6 +1052,7 @@ Status status() {
     s.fitness = round100(core.fit);
     s.fun = round100(core.spass);
     s.sick = core.sick();
+    s.healing = core.medicineActive();
     return s;
 }
 

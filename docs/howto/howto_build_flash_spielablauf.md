@@ -34,15 +34,16 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
 4. **Tasten und Ablauf:**
    - Ei-Auswahl: R blättert weiter (Kätzchen → Hund → Eule → Kätzchen), L zurück, M
      wählt das Ei und wechselt ins Zimmer.
-   - Zimmer: Das Tier lebt in Echtzeit nach den Regeln des Spielkerns (Faktor 1 nach dem
-     Start); die Stufendauern sind lang. Zum Ausprobieren stellt
-     `time speed <n>` einen Zeitraffer ein, `time warp <dauer>` rechnet Spielminuten ohne
+   - Zimmer: Das Tier lebt nach den Regeln des Spielkerns im Zeitraffer `APP_GAME_SPEED` aus
+     `h/app_config.h` (5 zum Ausprobieren, im fertigen Spiel 1); die Stufendauern sind lang.
+     `time speed <n>` stellt bis zum Neustart einen anderen Faktor ein, `time warp <dauer>` rechnet Spielminuten ohne
      Wartezeit, `act …` pflegt das Tier über die Konsole ([[arch_firmware_konsole]]). Das Schlüpfen und die
      Entwicklung zeigen eine Animation, die endet, sobald die Anzeige sie als fertig meldet; Schlaf, Krankheit, Mangel, Häufchen (höchstens 2
      im Bild), Lampe und Fenster (Tag/Nacht nach der Uhr des Spiels, Start 10:00) folgen dem
      Kern. Der Ablauf geht auch in Menü und Status-Ansicht weiter.
    - Zimmer, solange das Tier lebt: L öffnet die Status-Ansicht (vier Balken mit Icon und
-     Prozent, die echten Werte des Kerns, das Thermometer nur beim kranken Tier; jede Taste führt zurück), M das
+     Prozent, die echten Werte des Kerns, das Thermometer nur beim kranken Tier, daneben ein grünes Plus, solange
+     die Medizin wirkt; jede Taste führt zurück), M das
      Aktionsmenü mit sieben Einträgen (großes Icon mit Name, R blättert weiter, L zurück; M auf einem
      Eintrag führt die Aktion aus und ins Zimmer, auf „Zurück“ nur ins Zimmer). Zählt ein Druck erst
      beim Loslassen der Taste ([[spec_state_machine_screens#Halte-Erkenner]]). R schaltet das Licht
@@ -52,16 +53,18 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      oder Kuchen), Sauber machen, Baden, Medizin schickt das Tier in ihr Zimmer: Es geht aus dem Bild, das Zimmer
      wechselt (`Playroom`, `Kitchen`, `Utility`, `Bathroom`, `Sickroom`), das Tier kommt herein. Ab
      der Ankunft zeigt das Zimmer etwa 5 s das Ergebnis (Fressen, Baden, Medizin und Spielen mit ihrem
-     Bild, Sauber machen mit dem normalen Zustand; bei Spielen läuft vorher die Runde, nächster Punkt); danach läuft das Tier nach `Home`
-     zurück. Eine Ablehnung schickt das Tier ebenso in das Zimmer der Aktion und zeigt dort ab der Ankunft
-     etwa 2 s das Kopfschütteln mit dem Symbol des Grundes; danach läuft es nach `Home`. Im Ei sowie bei
-     Licht und Betreuung bleibt die Ablehnung in `Home`. Während des Ergebnisses, auch auf dem Hinweg, tun die Tasten nichts; auf dem Heimweg
+     Bild, Sauber machen mit dem normalen Zustand; bei Spielen läuft vorher die Runde, nächster Punkt); danach läuft das Tier an seinen
+     Ruheort zurück (`Home`). Eine Ablehnung schickt das Tier ebenso in das Zimmer der Aktion und zeigt dort ab der Ankunft
+     etwa 2 s das Kopfschütteln mit dem Symbol des Grundes; danach läuft es zurück. Im Ei sowie bei
+     Licht und Betreuung bleibt die Ablehnung am Ruheort. Während des Ergebnisses, auch auf dem Hinweg, tun die Tasten nichts; auf dem Rückweg
      wirken sie. Beim Sauber machen liegen die Häufchen noch, wenn das Tier hinausgeht, und sind
      weg, wenn es zurückkommt ([[arch_spielablauf#Aktionen mit den Tasten]]). Ohne Aktion schickt
      der Debug-Befehl `room <name>` das Tier in ein Zimmer ([[#Zimmer und Display per Befehl prüfen]]).
+   - Medizin: Solange sie wirkt, ist der Ruheort das `Sickroom` statt `Home`, und grüne Plus-Zeichen steigen um
+     das Tier auf; schläft es dort beim Ende der Wirkung, bleibt es bis zum Aufwachen.
    - Spielen: Ist das Tier im Playroom angekommen, beginnt die Runde eines Minispiels
      ([[arch_minigame]]): 3 s Titelbild, dann der Hindernislauf. L springt, R halten duckt, M halten bremst
-     ([[spec_minigame#Hindernislauf]]). Danach 3 s Sterne, dann die Freude des Tieres und der Heimweg. Während
+     ([[spec_minigame#Hindernislauf]]). Danach 3 s Sterne, dann die Freude des Tieres und der Rückweg. Während
      der Runde bleibt das Display an und die Ruhezeit läuft nicht. Im Log stehen `game: play begin …`,
      `minigame: start …`, `minigame: result …`, `minigame: end reason=done …`, `game: play skill=…` und
      `game: act=play done … -> PET_HAPPY`. Ein Abbruch (`minigame stop`, oder das Display geht auf dem Hinweg
@@ -93,7 +96,7 @@ Den Build und das Flashen startet der Nutzer, Agenten prüfen nur im Dry-Run.
      ([[arch_hardware#Pinbelegung]]). Die Status-Icons sind LUXEL-Platzhalter.
 5. **Log lesen** (nur lesend, der Monitor muss laufen; Agenten dürfen das):
    `.\tools\ps\dbgmon.ps1 lines --grep "game:|ui:|power:|health:|alive|minigame:" --last 50`. Erwartet:
-   beim Start `game: started, screen=EGG_CAT idle=<n> s speed=1 start=<hh:mm> seed=<n>` samt den
+   beim Start `game: started, screen=EGG_CAT idle=<n> s speed=<APP_GAME_SPEED> start=<hh:mm> seed=<n>` samt den
    Zeilen `game: level=…` und `game: load …` zum Spielstand ([[arch_firmware_log]]),
    nach jedem Druck bzw. Ereignis des Kerns eine `ui: …`- bzw. `game: …`-Zeile und je Minute
    wacher Zeit eine Zeile `health: …`. Die Sekundenzeile kommt nur nach `alive on`:

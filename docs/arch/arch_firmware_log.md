@@ -51,7 +51,7 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `game: poo=<n> min=<m>` | die Zahl der liegenden Häufchen hat sich geändert |
 | `game: current_room=<name>` | `current_room` hat gewechselt (`playroom`, `kitchen`, `home`, `utility`, `bathroom`, `sickroom`) |
 | `game: arrived current_room=<name>` | das Tier ist im Zimmer der Aktion angekommen, die Zeit des Ergebnisses beginnt (ohne laufende Frames sofort) |
-| `game: poo to visu=<n> shown_room=<name>` (debug) | die Häufchen-Änderung ging an `visu`; beim Sauber machen erst, wenn `Home` nicht mehr gezeichnet wird |
+| `game: poo to visu=<n> shown_room=<name>` (debug) | die Häufchen-Änderung ging an `visu`; beim Sauber machen erst, wenn kein Zimmer mit Häufchen (`Home`, `Sickroom`) mehr gezeichnet wird |
 | `game: speed=<f>` | der Faktor der Spieluhr wurde gestellt (`time speed`) |
 | `game: window -> day\|night` | beim Wechsel des Fensters (Tag, Nacht) nach der Uhr des Spiels |
 | `game: picture <ID> does not fit the pet` (warn) | Bild-ID und gesetzte Art passen nicht zusammen |
@@ -74,7 +74,7 @@ Board-Zeitstempel (Abfrage: [[howto_build_flash_spielablauf]]).
 | `game: symbol=<symbol>` (debug) | das gezeigte Symbol einer Ablehnung hat gewechselt, ab der Ankunft des Tieres; `symbol=none`, wenn es geht |
 | `game: level erased (<Grund>)`, `game: level erase failed (<Grund>)` (warn) | der gespeicherte Grad wurde gelöscht (`save erase all`) |
 | `game: look` (debug) | ein Tastendruck hat als Blick gezählt (eine Zeile je Druck, nur auf Debug-Ebene) |
-| `ui: result -> RESULT`, `ui: result end -> ROOM` | das Ergebnis einer Aktion beginnt (Hinweg) bzw. ist vorbei (Heimweg) |
+| `ui: result -> RESULT`, `ui: result end -> ROOM` | das Ergebnis einer Aktion beginnt (Hinweg) bzw. ist vorbei (Rückweg) |
 | `ui: L+R 5s -> DIFF_<grad>` | der Grad-Ring öffnet (am Eulen-Ei) |
 | `ui: difficulty <easy\|normal\|hard\|ultra>` | im Grad-Ring gewählt |
 | `ui: reset hold`, `ui: reset confirm`, `ui: M 6s -> EGG_CAT (reset)`, `ui: reset done` | Reset: Halten (ab 1 s), Frage, ausgeführt |

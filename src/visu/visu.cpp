@@ -9,7 +9,8 @@
 // Layout of the room on the 280 x 240 screen (drawing order = covering order):
 //
 //   room background    (0, 0): the home room or, while the pet is on an errand, the kitchen, bathroom, sickroom, playroom or utility room
-//                      (setRoom); door, lamp, window, sunlight, stars and heaps belong to the home room only
+//                      (setRoom); door, lamp, window, sunlight and stars belong to the home room only, the heaps to the home room and the
+//                      sickroom
 //   door  80 x 136     right half of the wall, (188, 24), behind the pet; open while the pet walks through it, with a note while the pet is
 //                      in day care (setDoorNote). The walk goes right and "back" to the door: the pet rises to the door's baseline, shrinks
 //                      one step if it would not fit and disappears behind the right jamb; the way back is the same in reverse.
@@ -18,6 +19,7 @@
 //   (night: a dimming shade and the lamp glow lie over the room, the window is redrawn on top of the shade)
 //   heaps of poo 40x40 bottom left, (8, 192) and (56, 192)
 //   pet box            (96, 40) 176 x 160 = right of the window and the heaps, 2/3 of the screen height
+//   green plus signs   16 and 20 px, rising in the pet box over the pet while the medicine works (setHealing), in every room
 //
 // The box does not overlap the window (x 24..87) or the heaps (x 8..95); only the lamp
 // (y 0..63) reaches into its upper edge, but the pet fills the box from the bottom and only
@@ -48,8 +50,9 @@
 //
 // Status view (same background):
 //   4 rows of 48 px    from y 8: stat icon 48 x 48 at x 28, bar 160 x 20 at x 84 (percent label inside)
-//   thermometer 32x32  bottom right (220, 200), only while the pet is sick
-//   debug text         as everywhere (y 206); "STATUS" is short enough not to reach the thermometer
+//   thermometer 32x32  bottom right (212, 200), only while the pet is sick
+//   green plus 24x24   left of the thermometer (184, 204), only while the medicine works
+//   debug text         as everywhere (y 206); "STATUS" is short enough not to reach the plus
 //
 // Difficulty (LUXEL art, a motif per grade):
 //   ring (showMenu)    the 144 px medallion (Diff*) as a menu entry, with 1 to 4 dots for the order
@@ -207,6 +210,25 @@ constexpr int kThermoSize = 32;
 constexpr int kThermoX = panel::kWidth - 36 - kThermoSize;
 constexpr int kThermoY = kStatRowY + kStatRows * kStatRowPitch;
 constexpr int kStatusDebugChars = 6;  // "STATUS"
+// The green plus of the working medicine, left of the thermometer.
+constexpr int kHealIconSize = 24;
+constexpr int kHealIconX = kThermoX - kHealIconSize - 4;
+constexpr int kHealIconY = kThermoY + (kThermoSize - kHealIconSize) / 2;
+
+// The green plus signs that rise around the pet while the medicine works (setHealing): five tracks in the pet box, evenly spread in time, one
+// step every kHealStepMs. A placeholder made of scene rectangles until the graphics developer delivers a particle of the library.
+constexpr uint32_t kHealStepMs = 100;
+constexpr int kHealRisePx = 4;    // per step
+constexpr int kHealSteps = 30;    // steps of one way up: 120 px in 3 s
+constexpr int kHealBottomY = 180;  // top edge of a sign at the start of its way
+constexpr int kHealTopY = kHealBottomY - (kHealSteps - 1) * kHealRisePx;
+struct HealTrack {
+    int16_t x;       // left edge
+    uint8_t size;    // width and height
+    uint8_t offset;  // steps ahead
+};
+constexpr int kHealCount = 5;
+constexpr HealTrack kHealTracks[kHealCount] = {{104, 20, 0}, {236, 16, 6}, {136, 16, 12}, {250, 20, 18}, {212, 16, 24}};
 
 // Small difficulty symbol of the egg selection and the status view.
 constexpr int kDiffSmallSize = 24;
@@ -279,6 +301,18 @@ static_assert(rectVisible(kThermoX, kThermoY, kThermoSize, kThermoSize), "thermo
 static_assert(kThermoY >= kStatRowY + (kStatRows - 1) * kStatRowPitch + kStatIconSize, "thermometer must not cover the last row");
 static_assert(kThermoX >= kDebugX + kStatusDebugChars * 6 + 2 * kDebugPad && kThermoY + kThermoSize <= panel::kHeight,
               "thermometer must not be covered by the debug text of the status view");
+static_assert(rectVisible(kHealIconX, kHealIconY, kHealIconSize, kHealIconSize), "plus of the status view in a display corner");
+static_assert(kHealIconX >= kDebugX + kStatusDebugChars * 6 + 2 * kDebugPad && kHealIconX + kHealIconSize <= kThermoX &&
+                  kHealIconY >= kStatRowY + (kStatRows - 1) * kStatRowPitch + kStatIconSize && kHealIconY + kHealIconSize <= panel::kHeight,
+              "plus of the status view between debug text and thermometer, below the last row");
+constexpr bool healTracksFit() {
+    for (const HealTrack& t : kHealTracks) {
+        if (t.x < kBoxX || t.x + t.size > kBoxX + kBoxW || kHealBottomY + t.size > kDebugY - kDebugPad) return false;
+        if (!rectVisible(t.x, kHealTopY, t.size, t.size) || !rectVisible(t.x, kHealBottomY, t.size, t.size)) return false;
+    }
+    return true;
+}
+static_assert(healTracksFit() && kHealTopY >= kLampY + kLampH, "plus signs stay in the pet box, below the lamp and above the debug text");
 static_assert(rectVisible(kDiffSmallX, kDiffSmallY, kDiffSmallSize, kDiffSmallSize), "small difficulty symbol in a display corner");
 static_assert(kDiffSmallX >= kThermoX + kThermoSize, "small difficulty symbol must not cover the thermometer");
 static_assert(kDiffSmallX >= kDebugX + kDebugMaxW, "small difficulty symbol must not be covered by the debug text");
@@ -352,6 +386,7 @@ struct State {
     char info[kBoxTextBytes] = {};             // text of the info box
     const char* menuTitle = nullptr;           // headline of the menu shown (string literal), nullptr: none
     bool lampOn = true;
+    bool healing = false;      // setHealing(): the medicine works
     uint8_t poo = 0;           // heaps shown, 0..kMaxPooShown
     Sky sky = Sky::Day;
     uint16_t stars = 0;        // stars shown at night, 0..kMaxStars
@@ -502,6 +537,28 @@ void buildInfo(State& s) {
     s.scene.text((panel::kWidth - w) / 2, kInfoY + (kInfoH - 8 * kBoxTextScale) / 2, s.info, kBoxTextScale, Color::White);
 }
 
+// A green plus with a dark rim (the working medicine), size x size at (x, y), arms half as thick as long.
+void drawPlus(State& s, int x, int y, int size) {
+    using luxel::Color;
+    const int arm = size / 2;
+    const int inset = (size - arm) / 2;
+    s.scene.rect(x, y + inset, size, arm, Color::None, Color::DarkGreen);
+    s.scene.rect(x + inset, y, arm, size, Color::None, Color::DarkGreen);
+    s.scene.rect(x + 2, y + inset + 2, size - 4, arm - 4, Color::None, Color::Green);
+    s.scene.rect(x + inset + 2, y + 2, arm - 4, size - 4, Color::None, Color::Green);
+}
+
+// The rising plus signs are shown: the medicine works and the pet stands in the room on the screen.
+bool healShown(const State& s) { return s.healing && s.view == View::Room && s.hasPet && s.trip == Trip::None && !s.petOut && !s.doorAway; }
+
+void buildHealing(State& s) {
+    if (!healShown(s)) return;
+    const uint32_t step = s.nowMs / kHealStepMs;
+    for (const HealTrack& t : kHealTracks) {
+        drawPlus(s, t.x, kHealBottomY - static_cast<int>((step + t.offset) % kHealSteps) * kHealRisePx, t.size);
+    }
+}
+
 // Describes the whole room anew (the scene compares it with the last picture itself).
 void buildRoom(State& s) {
     using luxel::Color;
@@ -517,8 +574,9 @@ void buildRoom(State& s) {
     const bool night = s.sky == Sky::Night;
     if (night) {
         // Night: the room is dimmed, the window (moon, stars) stays bright; the lamp, if on, throws a light pool. The other rooms
-        // have their own lamp, which is on.
-        s.scene.shade(0, 0, panel::kWidth, panel::kHeight, Color::DarkBlue, home && !s.lampOn ? kNightDimLampOff : kNightDimLampOn);
+        // have their own lamp, which is on; in the sickroom, where the pet rests, it is as dark as at home while the lamp is off.
+        const bool dark = (home || s.room == Room::Sickroom) && !s.lampOn;
+        s.scene.shade(0, 0, panel::kWidth, panel::kHeight, Color::DarkBlue, dark ? kNightDimLampOff : kNightDimLampOn);
         if (home) {
             s.scene.image(ImageId::WindowMoon, kWindowX, kWindowY);
             for (int i = 0; i < s.stars; ++i) {
@@ -531,7 +589,7 @@ void buildRoom(State& s) {
         // A soft patch of sunlight on the floor below the window.
         s.scene.glow(kWindowX + kWindowSize / 2 + 8, kSunPatchY, kSunPatchRx, kSunPatchRy, Color::Yellow, kSunPatchAlpha);
     }
-    if (home) {
+    if (showsPoo(s.room)) {
         for (int i = 0; i < s.poo; ++i) s.scene.image(ImageId::Poop, kPooX[i], kPooY);
     }
     if (s.hasPet && (s.trip != Trip::None || !s.petOut)) {
@@ -553,6 +611,7 @@ void buildRoom(State& s) {
         }
     }
     s.scene.particles(s.fx);  // over the pet, under label and symbol
+    buildHealing(s);          // the same
     if (s.label != nullptr) {  // on top of the pet: the label must stay readable
         const int w = luxel::Scene::textWidth(s.label, kLabelScale);
         s.scene.text(kLabelAreaX + (kLabelAreaW - w) / 2, kLabelY, s.label, kLabelScale, Color::White, s.labelBg);
@@ -770,6 +829,7 @@ void buildStatus(State& s) {
     if (s.status.sick) {
         if (const OtherImage* sick = otherImageOf(ImageId::ICON_SICK)) s.scene.image(sick->lib, kThermoX, kThermoY);
     }
+    if (s.status.healing) drawPlus(s, kHealIconX, kHealIconY, kHealIconSize);
     buildSmallDifficulty(s);
 }
 
@@ -1180,7 +1240,9 @@ bool tick(uint32_t dtMs) {
         s.changed = false;
         return s.scene.draw(*s.output);
     }
-    if (s.trip == Trip::None && s.room != s.destRoom) {  // setRoom(): the pet walks to the new room, if it can
+    // A pet that comes back through the door comes in first and goes on to another room after that.
+    const bool comingIn = s.petOut && !s.doorAway && s.room == Room::Home && canWalk(s);
+    if (s.trip == Trip::None && s.room != s.destRoom && !comingIn) {  // setRoom(): the pet walks to the new room, if it can
         if (canWalk(s) && !s.petOut) {
             startLeave(s);
         } else {
@@ -1213,6 +1275,7 @@ uint32_t nextTickMs() {
     uint32_t ms = s.scene.nextChangeMs();
     if (ms > kMaxTickGapMs) ms = kMaxTickGapMs;
     if (inTransit() && ms > kTripTickMs) ms = kTripTickMs;  // the pet moves across the screen
+    if (healShown(s) && ms > kHealStepMs - s.nowMs % kHealStepMs) ms = kHealStepMs - s.nowMs % kHealStepMs;  // the next step of the plus signs
     return ms;
 }
 
@@ -1286,6 +1349,17 @@ bool setRoom(Room room) {
 }
 
 Room room() { return g_state.room; }
+
+bool showsPoo(Room room) { return room == Room::Home || room == Room::Sickroom; }
+
+bool setHealing(bool on) {
+    State& s = g_state;
+    if (s.healing != on) {
+        s.healing = on;
+        s.changed = true;
+    }
+    return true;
+}
 
 bool inTransit() { return g_state.trip != Trip::None || g_state.room != g_state.destRoom || g_state.petOut != g_state.doorAway; }
 

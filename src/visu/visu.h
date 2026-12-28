@@ -67,14 +67,15 @@ struct StatusBar {
     int8_t mark2;
 };
 
-// The status view: four bars (HP, satiety, fitness, fun; no hygiene bar, the dirt shows on the pet) and
-// the thermometer, which is shown only while the pet is sick.
+// The status view: four bars (HP, satiety, fitness, fun; no hygiene bar, the dirt shows on the pet),
+// the thermometer, which is shown only while the pet is sick, and left of it a green plus while the medicine works.
 struct StatusView {
     StatusBar hp;
     StatusBar satiety;
     StatusBar fitness;
     StatusBar fun;
     bool sick;
+    bool healing;
 };
 
 // What the pet eats (setFood). The meal depends on the species (cat: fish, dog: bone, owl: its own fish).
@@ -145,10 +146,16 @@ bool setSky(Sky sky, uint16_t stars);  // stars: one per angel, visible at night
 // the new room, and the pet walks in from the other edge to its place. Until it has arrived it walks and nothing of the picture of the pet
 // asked for with showPetImage() is shown; then it takes on that picture (so the call order of setRoom() and showPetImage() does not matter).
 // A new setRoom() during a walk is taken up when the pet has arrived. The room changes at once (no walk) when there is no pet or the pet
-// cannot walk (egg, hatching, evolution, angel, ghost). A walk takes a few seconds, see kRoomWalkMaxMs. Lamp, window, sunlight, stars and heaps
-// are part of the home room and are not shown in the others; the night dims every room. showEgg() and a new pet (setPet with another
-// species or seed) bring the pet home at once. Returns true (the request is always shown).
+// cannot walk (egg, hatching, evolution, angel, ghost). A walk takes a few seconds, see kRoomWalkMaxMs. Door, lamp, window, sunlight and stars
+// are part of the home room and are not shown in the others; the heaps show in Home and in the sickroom (showsPoo()); the night dims every
+// room, the home room and the sickroom more while the lamp is off. showEgg() and a new pet (setPet with another species or seed) bring the
+// pet home at once. Returns true (the request is always shown).
 bool setRoom(Room room);
+// Whether the heaps (setPoo) lie visibly in that room: Home and the sickroom, where the pet rests.
+bool showsPoo(Room room);
+// The medicine works: green plus signs rise around the pet in whatever room it stands in (not while it walks, not while it is out of the
+// door, not on the other screens). Only a change marks the picture; while the signs show nextTickMs() asks for their steps. Always true.
+bool setHealing(bool on);
 // The room that is drawn now (during a walk the room the pet leaves, or, after the change, the room it enters).
 Room room();
 // true while the pet walks between two rooms or through the door (setRoom() / setDoorNote() was called and the pet has not arrived yet).
@@ -161,7 +168,8 @@ constexpr uint32_t kRoomWalkMaxMs = 4500;
 bool setLamp(bool on);
 bool setPoo(uint8_t count);            // 0..kMaxPoo heaps; the room has space for 2: more shows 2 and returns false
 // The pet is in day care (true) or back (false). The home room then has no pet, a note hangs on the door, heaps stay. The change is a walk
-// through the door (inTransit()): out on true, in again on false. Without a pet that can walk (egg, ghost, ...) it changes at once.
+// through the door (inTransit()): out on true, in again on false. A pet in another room goes home first; a pet that comes back goes on to the
+// room of setRoom() after it has come in. Without a pet that can walk (egg, ghost, ...) it changes at once.
 bool setDoorNote(bool shown);
 
 // ---- Overlays and screens ------------------------------------------------------------------
@@ -173,7 +181,7 @@ bool setDoorNote(bool shown);
 bool showActionMenu(ImageId entry);
 
 // Status view (the whole screen): per row the stat icon (ICON_STAT_*), a bar with up to two marks and the
-// percent label; below, the thermometer (ICON_SICK) if view.sick. Call again whenever a value changes while
+// percent label; below, the thermometer (ICON_SICK) if view.sick and the green plus if view.healing. Call again whenever a value changes while
 // the view is open. Placeholders until the graphics developer delivers the real icons: the LUXEL icons
 // StatHp, StatSatiety, StatFitness, StatFun and SymSick (assignment in visu.cpp).
 bool showStatus(const StatusView& view);

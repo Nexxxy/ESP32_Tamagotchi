@@ -143,7 +143,8 @@ Anzeige ([[spec_visu]]).
 - **Status-Ansicht (`showStatus`):** vier Zeilen (HP, Satt, Fitness, Spaß) mit je Icon links und
   `Scene::bar` (zwei Marken, Prozent), Zonenfarbe Rot unter der ersten, Orange unter der zweiten
   Marke, sonst Grün; das Thermometer (`ICON_SICK`) steht unter den Zeilen und nur bei
-  `StatusView::sick`, links vom kleinen Grad-Symbol. Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
+  `StatusView::sick`, links vom kleinen Grad-Symbol; bei `StatusView::healing` steht links davon
+  ein grünes Plus aus Rechtecken (`drawPlus`). Keine Hygiene-Zeile. Die Icons zeichnet LUXEL: Herz, Keule mit Knochen,
   Blitz, Notenpaar und das Fieberthermometer. Die Werte, Häufchen (die Firmware reicht höchstens 2
   weiter) und die Lampe liefert die Firmware aus dem Spielkern ([[arch_spielablauf#Anzeige]]); `visu`
   kennt den Kern nicht.
@@ -171,6 +172,11 @@ Tier zuletzt). Die Lage ist als `constexpr` im Code festgelegt und über
 `static_assert`s gegen die runden Ecken des Panels
 ([[spec_visu#Panel-Geometrie]]) und gegen Überlappung geprüft:
 
+Häufchen zeigen das Wohnzimmer und das Krankenzimmer (`showsPoo`). Die grünen Plus-Zeichen
+(`setHealing`) sind ein Platzhalter aus Scene-Rechtecken: fünf versetzte Spuren im Tierkasten, die
+über dem Tier aufsteigen, in jedem Zimmer, nicht während eines Wegs und nicht, solange das Tier zur
+Tür hinaus ist; solange sie laufen, fordert `nextTickMs` ihre Schritte an.
+
 | Element | Bild (LUXEL) | Lage und Größe |
 |---|---|---|
 | Hintergrund | `RoomBackground` | (0, 0), ganzes Bild |
@@ -192,11 +198,11 @@ nicht erreicht.
 
 ## Zimmer und Wege
 
-Das Spiel kann das Tier für eine Aktion in ein eigenes Zimmer schicken (`setRoom`, [[spec_visu]]): Spielzimmer, Küche, Wohnzimmer, Abstellraum (Putzen), Bad, Krankenzimmer. Jedes Zimmer ist ein eigenes LUXEL-Bild (`RoomBackground` ist das Wohnzimmer), dessen Möbel in der Formliste stehen; es kostet kein RAM und im Flash nur die Formliste. Lampe, Fenster, Sonnenfleck, Sterne, Staub, Häufchen und Tür zeichnet `buildRoom` nur im Wohnzimmer, die anderen Zimmer haben die Lampe im Bild, und die Nacht legt über jedes Zimmer dieselbe Abdunklung.
+Das Spiel kann das Tier für eine Aktion in ein eigenes Zimmer schicken (`setRoom`, [[spec_visu]]): Spielzimmer, Küche, Wohnzimmer, Abstellraum (Putzen), Bad, Krankenzimmer. Jedes Zimmer ist ein eigenes LUXEL-Bild (`RoomBackground` ist das Wohnzimmer), dessen Möbel in der Formliste stehen; es kostet kein RAM und im Flash nur die Formliste. Lampe, Fenster, Sonnenfleck, Sterne, Staub und Tür zeichnet `buildRoom` nur im Wohnzimmer, die Häufchen dort und im Krankenzimmer; die anderen Zimmer haben die Lampe im Bild. Die Nacht legt über jedes Zimmer eine Abdunklung; Wohnzimmer und Krankenzimmer sind bei ausgeschalteter Lampe dunkler.
 
 Der Weg von Zimmer zu Zimmer ist eine kleine Ablaufsteuerung in `visu.cpp` (`Trip`: `Leave`, `Enter`, für die Tür `DoorOut`, `DoorIn`), die `tick` weiterschiebt, ohne dass das Spiel sie sieht: Das Tier geht mit seinem Gang aus dem Zimmer hinaus (nach rechts, wenn das neue Zimmer in der Reihenfolge des Enums `Room` weiter hinten liegt, sonst nach links), das Bild wechselt, wenn es ganz hinaus ist, und es kommt vom anderen Rand herein, bremst und bleibt an seinem Platz stehen. Sein Ort folgt der Strecke, die die Beine zurückgelegt haben (`Creature::groundOffset`), die Pfoten rutschen also nicht. Während des Wegs ist das Tier im Zustand „geht“; das mit `showPetImage` gesetzte Bild merkt sich `visu` und übernimmt es bei der Ankunft. Der Takt ist auf `kTripTickMs` begrenzt; der Raumwechsel ist ein einzelnes Vollbild, solange das Tier außerhalb des Bildschirms ist. Dauert ein Weg länger als `kRoomWalkMaxMs`, steht das Tier sofort am Ziel; `finishWalk` tut dasselbe auf Wunsch.
 
-**Weg durch die Tür (Tagesbetreuung):** `setDoorNote` merkt sich, ob das Tier weg ist; `tick` startet im Wohnzimmer den Weg, sobald das Bild davon abweicht (aus einem anderen Zimmer geht das Tier zuerst heim). Hinaus läuft das Tier nach rechts, steigt dabei vom Boden auf die Höhe der Türschwelle, wird ab der halben Tiefe kleiner, falls es höher als die Öffnung ist, und wird am Türrahmen abgeschnitten (`Scene::pet`, `clipRight`); herein läuft es umgekehrt und bremst. Während des Wegs steht die Tür offen, danach hängt der Zettel bzw. ist sie zu.
+**Weg durch die Tür (Tagesbetreuung):** `setDoorNote` merkt sich, ob das Tier weg ist; `tick` startet im Wohnzimmer den Weg, sobald das Bild davon abweicht (aus einem anderen Zimmer geht das Tier zuerst ins Wohnzimmer; kommt es durch die Tür zurück, geht es danach in das Zimmer von `setRoom`). Hinaus läuft das Tier nach rechts, steigt dabei vom Boden auf die Höhe der Türschwelle, wird ab der halben Tiefe kleiner, falls es höher als die Öffnung ist, und wird am Türrahmen abgeschnitten (`Scene::pet`, `clipRight`); herein läuft es umgekehrt und bremst. Während des Wegs steht die Tür offen, danach hängt der Zettel bzw. ist sie zu.
 
 ## Minispiel-Ansichten
 

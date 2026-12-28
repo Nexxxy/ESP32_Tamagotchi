@@ -1,3 +1,5 @@
 # Output-Root von Bazel (bz.ps1: --output_user_root=<Repo>\_build) liegt im Repo.
 # Ohne diesen Eintrag laedt "//..." Pakete aus _build (install, external) und bricht ab.
 _build
+# Analysis results (git-ignored) may hold source snapshots with BUILD files of their own; the analysis scripts build them without Bazel.
+helper/analysis/out

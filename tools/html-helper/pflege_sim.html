@@ -165,6 +165,7 @@
   .prm input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
   .prm.choice { padding: 4px; }
   .prm.choice .seg { grid-column: 2 / 4; justify-self: stretch; }
+  .prm.choice.wide .seg { grid-column: 1 / -1; margin-top: 3px; }
   .prm.choice .seg button { flex: 1; padding: 4px 6px; }
   .prm.choice.mod .seg { border-color: var(--mod); }
   .psub { margin: 8px 4px 2px; padding-top: 6px; border-top: 1px solid #262a32; font-size: 11.5px; font-weight: 600; color: var(--muted); }
@@ -297,7 +298,7 @@
   <button class="btn danger" id="btn-defaults" title="Alle Werte auf die Standardwerte zurücksetzen">Standardwerte</button>
   <span class="tsep"></span>
   <button class="btn primary" id="btn-run" title="Simulation starten (Strg+Enter)">Simulieren</button>
-  <div class="tstufe" id="tb-stufe" title="Schwierigkeitsstufe, die simuliert wird (wie Allgemein → Schwierigkeit → Stufe). „Alle“: alle drei Stufen mit denselben Seeds rechnen und oben in den Ergebnissen vergleichen (dreifache Rechenzeit)."><span>Stufe</span></div>
+  <div class="tstufe" id="tb-stufe" title="Schwierigkeitsstufe, die simuliert wird (wie Allgemein → Schwierigkeit → Stufe). „Alle“: alle vier Stufen mit denselben Seeds rechnen und oben in den Ergebnissen vergleichen (vierfache Rechenzeit)."><span>Stufe</span></div>
   <label class="switch" title="Bei jeder Regleränderung nach kurzer Pause automatisch neu rechnen"><input type="checkbox" id="chk-live">Live</label>
   <div id="progress" hidden><div class="pbar"><i></i></div><span class="ptext"></span><button class="btn mini" id="btn-cancel">Abbrechen</button></div>
   <div id="fileinfo"></div>
@@ -549,10 +550,12 @@ var PflegeSim = (function () {
   var WEEKDAYS = [], PROFILE_KEYS = [], SECTION_LABELS = [], SECTION_LABELS_WE = [], STAGE_LABELS = [];
   // Codes im Beispiel-Lauf: TRACE_LABELS (0-7 = ACTION_LABELS, dazu Kuchen, Zufallskrankheit, Geweckt)
   var ACTION_LABELS = [], TRACE_LABELS = [], CAUSE_LABELS = [], NEED_LABELS = [], MODE_LABELS = [], MORNING_LABELS = [];
-  // Schwierigkeitsstufen (Index = schwierigkeit.stufe); LEVEL_CHOICES = Stufen plus „Alle“
-  var LEVEL_KEYS = [], LEVEL_LABELS = [], LEVEL_CHOICES = [];
-  // fruehere Konzept-Startwerte (ein Faktor fuer alles) der alten Einstellung simulation.schwierigkeit
-  var LEVEL_LEGACY = {};
+  // Schwierigkeitsstufen in Anzeige- und Rechen-Reihenfolge: { number, key, label, legacy }. number = Wert von
+  // schwierigkeit.stufe (in dieser Reihenfolge nicht aufsteigend), legacy = frueherer Konzept-Startwert (ein Faktor fuer
+  // alles) der alten Einstellung simulation.schwierigkeit bzw. null. „Alle“ ist keine Stufe (LEVEL_ALL).
+  var LEVELS = [];
+  /** Stufe mit dieser Nummer (undefined fuer „Alle“ und unbekannte Nummern). */
+  function levelByNumber(n) { return LEVELS.filter(function (l) { return l.number === n; })[0]; }
   var PROFILE_INFO = {};
   // Hilfetext der Altersstufen (Kopf des Abschnitts alter in der YAML-Datei)
   var STAGE_HELP = '';
@@ -599,21 +602,26 @@ var PflegeSim = (function () {
       throw new Error('sim_schema.json: unbekanntes Format');
     }
     var L = js.labels, lv = js.levels, pr = js.profiles;
-    var levelKeys = strList(lv.keys, 'levels.keys'), profileKeys = strList(pr.keys, 'profiles.keys');
+    var profileKeys = strList(pr.keys, 'profiles.keys');
+    if (!Array.isArray(lv.list) || !lv.list.length || !isObj(lv.all) || typeof lv.all.number !== 'number' || typeof lv.all.label !== 'string') {
+      throw new Error('sim_schema.json: levels.list bzw. levels.all fehlt');
+    }
+    var levels = lv.list.map(function (l) {
+      if (!isObj(l) || typeof l.number !== 'number' || typeof l.key !== 'string' || typeof l.label !== 'string') {
+        throw new Error('sim_schema.json: levels.list ohne number, key bzw. label');
+      }
+      if (l.legacy !== null && typeof l.legacy !== 'number') throw new Error('sim_schema.json: levels.list.' + l.key + '.legacy fehlt');
+      return { number: l.number, key: l.key, label: l.label, legacy: l.legacy };
+    });
     var lists = [
       [WEEKDAYS, strList(L.weekdays, 'labels.weekdays', 7)], [SECTION_LABELS, strList(L.sections, 'labels.sections', 6)],
       [SECTION_LABELS_WE, strList(L.sections_we, 'labels.sections_we', 6)], [STAGE_LABELS, strList(L.stages, 'labels.stages', 6)],
       [ACTION_LABELS, strList(L.actions, 'labels.actions', 8)], [TRACE_LABELS, strList(L.trace, 'labels.trace', 11)],
       [CAUSE_LABELS, strList(L.causes, 'labels.causes', 5)], [NEED_LABELS, strList(L.needs, 'labels.needs', 5)],
       [MODE_LABELS, strList(L.modes, 'labels.modes', 5)], [MORNING_LABELS, strList(L.morning, 'labels.morning', 5)],
-      [LEVEL_KEYS, levelKeys], [LEVEL_LABELS, strList(lv.labels, 'levels.labels', levelKeys.length)],
-      [LEVEL_CHOICES, strList(lv.choices, 'levels.choices', levelKeys.length + 1)], [PROFILE_KEYS, profileKeys]
+      [LEVELS, levels], [PROFILE_KEYS, profileKeys]
     ];
-    var legacy = {}, info = {};
-    levelKeys.forEach(function (k) {
-      if (!isObj(lv.legacy) || typeof lv.legacy[k] !== 'number') throw new Error('sim_schema.json: levels.legacy.' + k + ' fehlt');
-      legacy[k] = lv.legacy[k];
-    });
+    var info = {};
     profileKeys.forEach(function (k) {
       var i = isObj(pr.info) ? pr.info[k] : null;
       if (!isObj(i) || typeof i.name !== 'string' || typeof i.desc !== 'string') throw new Error('sim_schema.json: profiles.info.' + k + ' fehlt');
@@ -639,8 +647,12 @@ var PflegeSim = (function () {
       });
       groups.push(ng);
     });
-    var st = by['schwierigkeit.stufe'];
-    if (!st || !st.choices || st.choices.length !== levelKeys.length + 1) throw new Error('sim_schema.json: schwierigkeit.stufe fehlt bzw. passt nicht zu den Stufen');
+    // Die Auswahl der Stufe steht nach Nummer in choices und wird in der Reihenfolge order angezeigt (Stufen, dann „Alle“)
+    var st = by['schwierigkeit.stufe'], shown = levels.concat([lv.all]);
+    if (!st || !st.choices || st.choices.length !== shown.length || shown.some(function (l) { return st.choices[l.number] !== l.label; })) {
+      throw new Error('sim_schema.json: schwierigkeit.stufe fehlt bzw. passt nicht zu den Stufen');
+    }
+    st.order = shown.map(function (l) { return l.number; });
     profileKeys.forEach(function (k) {
       if (!by['profile.' + k + '.name']) throw new Error('sim_schema.json: profile.' + k + '.name fehlt');
     });
@@ -655,7 +667,7 @@ var PflegeSim = (function () {
     });
     // alles geprueft: uebernehmen
     lists.forEach(function (x) { refill(x[0], x[1]); });
-    [[LEVEL_LEGACY, legacy], [PROFILE_INFO, info], [BY_PATH, by]].forEach(function (x) {
+    [[PROFILE_INFO, info], [BY_PATH, by]].forEach(function (x) {
       Object.keys(x[0]).forEach(function (k) { delete x[0][k]; });
       Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; });
     });
@@ -664,7 +676,7 @@ var PflegeSim = (function () {
     refill(ORDER_CHAINS, chains.map(function (c) { return c.slice(); }));
     refill(WINDOW_RULES, rules.map(function (r) { return { path: r.path, from: r.from, to: r.to }; }));
     STAGE_HELP = typeof L.stage_help === 'string' ? L.stage_help : '';
-    api.LEVEL_ALL = LEVEL_KEYS.length;
+    api.LEVEL_ALL = lv.all.number;
     return SCHEMA.length;
   }
 
@@ -801,7 +813,7 @@ var PflegeSim = (function () {
   /**
    * Alte Einstellung simulation.schwierigkeit (ein Faktor fuer alle Strafen)
    * auf die naechstliegende Stufe abbilden (100 -> Normal, 110 -> Schwer,
-   * 125 -> Ultra; Bezug: Konzept-Startwerte LEVEL_LEGACY). Die Stufe behaelt
+   * 125 -> Ultra; Bezug: Konzept-Startwerte, LEVELS.legacy). Die Stufe behaelt
    * ihre eigenen Faktoren (Standardwerte, sofern nicht in der Datei gesetzt);
    * der alte Faktor selbst wird nicht uebernommen. Ein gesetztes
    * schwierigkeit.stufe hat Vorrang. true = Stufe aus dem alten Wert gesetzt.
@@ -816,20 +828,22 @@ var PflegeSim = (function () {
     }
     var info = {}, n = coerce({ type: 'num' }, raw, info);
     if (n === undefined) {
-      warnings.push(what + ': ' + (info.reason || rawText(raw)) + ' – ignoriert, es gilt Stufe ' + LEVEL_LABELS[BY_PATH['schwierigkeit.stufe'].def] + '.');
+      warnings.push(what + ': ' + (info.reason || rawText(raw)) + ' – ignoriert, es gilt Stufe ' +
+        levelByNumber(BY_PATH['schwierigkeit.stufe'].def).label + '.');
       return false;
     }
-    var best = 0;
-    LEVEL_KEYS.forEach(function (k, i) {
-      if (Math.abs(n - LEVEL_LEGACY[k]) < Math.abs(n - LEVEL_LEGACY[LEVEL_KEYS[best]])) best = i;
+    // nur die Stufen, die in der alten Einstellung einen Faktor hatten (Leicht nicht)
+    var best = null;
+    LEVELS.forEach(function (l) {
+      if (l.legacy !== null && (!best || Math.abs(n - l.legacy) < Math.abs(n - best.legacy))) best = l;
     });
-    setPath(out, 'schwierigkeit.stufe', best);
+    setPath(out, 'schwierigkeit.stufe', best.number);
     missing.splice(missing.indexOf('schwierigkeit.stufe'), 1);
-    var k = LEVEL_KEYS[best], fp = ['abbau', 'hp_verlust', 'krankheit'].map(function (f) { return 'schwierigkeit.' + k + '.' + f; });
+    var fp = ['abbau', 'hp_verlust', 'krankheit'].map(function (f) { return 'schwierigkeit.' + best.key + '.' + f; });
     var f = fp.map(function (p) { return getPath(out, p); });
     var std = fp.every(function (p) { return missing.indexOf(p) >= 0; });
     warnings.push('simulation.schwierigkeit: ' + fmtNum(n) + ' % ist die alte Einstellung (ein Faktor für alle Strafen) – übernommen als ' +
-      (n === LEVEL_LEGACY[k] ? '' : 'nächstliegende ') + 'Stufe ' + LEVEL_LABELS[best] + ' (schwierigkeit.stufe: ' + best + ') mit ' +
+      (n === best.legacy ? '' : 'nächstliegende ') + 'Stufe ' + best.label + ' (schwierigkeit.stufe: ' + best.number + ') mit ' +
       (std ? 'deren Standardwerten ' : 'den Faktoren ') + 'Abbau ' + f[0] + ' %, HP-Verlust ' + f[1] + ' %, Krankheit ' + f[2] +
       ' %; der alte Faktor selbst gilt nicht mehr. Beim Speichern entfällt der alte Schlüssel.');
     return true;
@@ -942,8 +956,8 @@ var PflegeSim = (function () {
     if (path === 'alter') return ['=== Altersstufen ==='].concat(wrap(STAGE_HELP.replace('Dauer in Stunden;', 'Dauer in Stunden, Faktoren in Prozent;') + ' Nach „Alt“ fliegt das Tier als Engel davon.', 74));
     var pm = /^profile\.([a-z]+)$/.exec(path);
     if (pm && PROFILE_INFO[pm[1]]) return ['--- Profil ' + PROFILE_INFO[pm[1]].name + ': ' + PROFILE_INFO[pm[1]].desc + ' ---'];
-    var lm = /^schwierigkeit\.([a-z]+)$/.exec(path), li = lm ? LEVEL_KEYS.indexOf(lm[1]) : -1;
-    if (li >= 0) return ['--- Stufe ' + LEVEL_LABELS[li] + ': eigene Faktoren je Strafart in Prozent ---'];
+    var lm = /^schwierigkeit\.([a-z]+)$/.exec(path), lvl = lm ? LEVELS.filter(function (l) { return l.key === lm[1]; })[0] : null;
+    if (lvl) return ['--- Stufe ' + lvl.label + ': eigene Faktoren je Strafart in Prozent ---'];
     for (var i = 0; i < GROUPS.length; i++) {
       var g = GROUPS[i];
       if (g.yaml !== path) continue;
@@ -1023,14 +1037,13 @@ var PflegeSim = (function () {
     });
   }
 
-  // LEVEL_ALL wird von useSchema() gesetzt (Anzahl der Stufen; vorher 0)
+  // LEVEL_ALL wird von useSchema() gesetzt (Wert von schwierigkeit.stufe fuer „Alle“; vorher 0)
   var api = {
     VERSION: VERSION, WEEKDAYS: WEEKDAYS, PROFILE_KEYS: PROFILE_KEYS, PROFILE_INFO: PROFILE_INFO,
     SECTION_LABELS: SECTION_LABELS, SECTION_LABELS_WE: SECTION_LABELS_WE, STAGE_LABELS: STAGE_LABELS,
     ACTION_LABELS: ACTION_LABELS, TRACE_LABELS: TRACE_LABELS, CAUSE_LABELS: CAUSE_LABELS,
     NEED_LABELS: NEED_LABELS, MODE_LABELS: MODE_LABELS, MORNING_LABELS: MORNING_LABELS,
-    LEVEL_KEYS: LEVEL_KEYS, LEVEL_LABELS: LEVEL_LABELS, LEVEL_LEGACY: LEVEL_LEGACY,
-    LEVEL_ALL: 0, LEVEL_CHOICES: LEVEL_CHOICES,
+    LEVELS: LEVELS, levelByNumber: levelByNumber, LEVEL_ALL: 0,
     GROUPS: GROUPS, SCHEMA: SCHEMA, BY_PATH: BY_PATH, ORDER_CHAINS: ORDER_CHAINS,
     WINDOW_RULES: WINDOW_RULES, fitWindow: fitWindow,
     getPath: getPath, setPath: setPath, clone: clone, hhmm: hhmm, decimals: decimals, snap: snap,
@@ -1433,27 +1446,37 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
         // Zwischenueberschrift (Stufen der Schwierigkeit); die gewaehlte Stufe wird hervorgehoben
         var sh = H('div', 'psub', e.sub, rows);
         var lk = /^schwierigkeit\.([a-z]+)\./.exec(e.path);
-        if (lk) { sh.setAttribute('data-stufe', S.LEVEL_KEYS.indexOf(lk[1])); levelHeads.push(sh); }
+        var lvl = lk ? S.LEVELS.filter(function (l) { return l.key === lk[1]; })[0] : null;
+        if (lvl) { sh.setAttribute('data-stufe', lvl.number); levelHeads.push(sh); }
       }
       if (e.type === 'choice') buildChoice(e, rows); else buildRow(e, rows);
     });
   }
 
+  /** Die Knoepfe einer Auswahl (data-value = Wert) in der Reihenfolge e.order (ohne: nach Wert). */
+  function choiceButtons(e, seg) {
+    return (e.order || e.choices.map(function (name, i) { return i; })).map(function (v) {
+      var b = H('button', '', e.choices[v], seg);
+      b.type = 'button';
+      b.setAttribute('data-value', v);
+      b.addEventListener('click', function () { onSlider(e, v); });
+      return b;
+    });
+  }
+  function pressChoice(btns, v) {
+    btns.forEach(function (b) { b.setAttribute('aria-pressed', Number(b.getAttribute('data-value')) === v ? 'true' : 'false'); });
+  }
+
   /** Auswahl als Segment-Schalter (ein Knopf je Wert). */
   function buildChoice(e, parent) {
-    var row = H('div', 'prm choice', null, parent);
+    // viele Werte: die Knoepfe bekommen eine eigene Zeile unter der Beschriftung
+    var row = H('div', e.choices.length > 4 ? 'prm choice wide' : 'prm choice', null, parent);
     var lab = H('label', '', e.label, row);
     var seg = H('div', 'seg', null, row);
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', e.label);
     row.title = e.help + '\n\nStandard: ' + fmtValue(e, e.def);
-    var btns = e.choices.map(function (name, i) {
-      var b = H('button', '', name, seg);
-      b.type = 'button';
-      b.setAttribute('data-value', i);
-      b.addEventListener('click', function () { onSlider(e, i); });
-      return b;
-    });
+    var btns = choiceButtons(e, seg);
     lab.addEventListener('dblclick', function () { onSlider(e, e.def); toast(e.label + ': Standard ' + fmtValue(e, e.def)); });
     controls[e.path] = { row: row, btns: btns, e: e };
   }
@@ -1509,11 +1532,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
     var v = S.getPath(cfg, path);
     if (c.e.type === 'text') { if (c.inp.value !== v) c.inp.value = v; return; }
     if (c.e.type === 'choice') {
-      c.btns.forEach(function (b, i) { b.setAttribute('aria-pressed', i === v ? 'true' : 'false'); });
+      pressChoice(c.btns, v);
       c.row.classList.toggle('mod', v !== c.e.def);
       if (path === STUFE) {
-        toolbarStufe.forEach(function (b, i) { b.setAttribute('aria-pressed', i === v ? 'true' : 'false'); });
-        // „Alle“: alle drei Stufen werden gerechnet
+        pressChoice(toolbarStufe, v);
+        // „Alle“: alle Stufen werden gerechnet
         levelHeads.forEach(function (h) { var hs = Number(h.getAttribute('data-stufe')); h.classList.toggle('act', hs === v || v === S.LEVEL_ALL); });
       }
       return;
@@ -1938,13 +1961,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
   /* ===================================================================
      Ergebnisse: Kopf
      =================================================================== */
-  function levelFactors(c, idx) {
-    var k = 'schwierigkeit.' + S.LEVEL_KEYS[idx] + '.';
+  // l in den folgenden Funktionen: Nummer der Stufe (Wert von schwierigkeit.stufe)
+  function levelName(l) { return S.levelByNumber(l).label; }
+  function levelFactors(c, l) {
+    var k = 'schwierigkeit.' + S.levelByNumber(l).key + '.';
     return [S.getPath(c, k + 'abbau'), S.getPath(c, k + 'hp_verlust'), S.getPath(c, k + 'krankheit')];
   }
   /** „Schwer (110/165/200 %)“: Stufe mit Faktoren Abbau/HP-Verlust/Krankheit */
-  function levelText(c, idx) {
-    return S.LEVEL_LABELS[idx] + ' (' + levelFactors(c, idx).join('/') + ' %)';
+  function levelText(c, l) {
+    return levelName(l) + ' (' + levelFactors(c, l).join('/') + ' %)';
   }
   /** Gezeigte Stufe der Ergebnisse setzen (bei „Alle“ ohne Neuberechnung umschaltbar). */
   function showLevel(l) {
@@ -1959,7 +1984,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
     H('h1', '', 'Ergebnisse', el);
     if (!results) { H('span', 'meta', 'noch nicht simuliert', el); return; }
     var c = results.cfg;
-    var stufe = results.all ? 'Alle (Diagramme: ' + S.LEVEL_LABELS[results.level] + ')' : levelText(c, results.level);
+    var stufe = results.all ? 'Alle (Diagramme: ' + levelName(results.level) + ')' : levelText(c, results.level);
     var meta = H('span', 'meta', 'Seed ' + c.simulation.seed + ' · ' + c.simulation.laeufe + ' Läufe je Profil · Stufe: ' + stufe +
       ' · Start ' + S.WEEKDAYS[c.simulation.start_wochentag] + ' ' + S.hhmm(c.simulation.start_uhrzeit) +
       ' · Konfig-Hash ' + results.hash + ' · ' + fmt(results.ms / 1000, 1) + ' s (' + results.mode +
@@ -1967,9 +1992,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
     var hashes = results.hashes || {};
     meta.title = 'Ergebnisse dieser Konfiguration (Stand der Simulation, nicht unbedingt die aktuellen Regler).\n' +
       'Stufe: Faktoren Abbau / HP-Verlust / Krankheit in Prozent' + (results.all ? '\n' +
-      S.LEVEL_KEYS.map(function (k, i) { return levelText(c, i); }).join('\n') : '') +
+      S.LEVELS.map(function (l) { return levelText(c, l.number); }).join('\n') : '') +
       (Object.keys(hashes).length ? '\nKennzahlen-Hash je Stufe (pflege_sim.exe): ' +
-        Object.keys(hashes).map(function (l) { return S.LEVEL_LABELS[l] + ' ' + hashes[l]; }).join(', ') : '');
+        S.LEVELS.filter(function (l) { return hashes[l.number]; }).map(function (l) { return l.label + ' ' + hashes[l.number]; }).join(', ') : '');
   }
   /**
    * Veraltet-Balken: Einstellungen weichen vom Stand der angezeigten Ergebnisse ab, Live ist aus und es
@@ -2052,7 +2077,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
     var c = card(body, 'Vergleich der Schwierigkeitsstufen',
       'Gleiche Seeds und Konfiguration, nur die Stufe ist verschieden. Faktoren Abbau/HP-Verlust/Krankheit: ' +
       cmp.levels.map(function (l) { return levelText(c0, l.stufe); }).join(' · ') + '. Die Auswertungen darunter zeigen die Stufe, die „Diagramme zeigen“ wählt (jetzt ' +
-      S.LEVEL_LABELS[results.level] + ').');
+      levelName(results.level) + ').');
     c.id = 'cmp-card';
     var rows = [];
     PK.forEach(function (pk, pi) {
@@ -2060,7 +2085,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
         var s = l.profiles[pk], sel = l.stufe === results.level;
         rows.push({
           cls: (pi > 0 && li === 0 ? 'gsep' : '') + (sel ? ' sel' : ''), left: [1],
-          cells: [li === 0 ? { key: PCOL[pk], text: profName(pk) } : '', S.LEVEL_LABELS[l.stufe] + (sel ? ' (Diagramme)' : ''),
+          cells: [li === 0 ? { key: PCOL[pk], text: profName(pk) } : '', levelName(l.stufe) + (sel ? ' (Diagramme)' : ''),
             fmt(s.deathRate, 0) + ' %', fmt(s.angelRate, 0) + ' %', fmt(s.lifeDays, 1) + ' Tage', fmt(s.minPerDay, 0),
             fmt(s.stages[0].actEvery, 0)]
         });
@@ -2077,16 +2102,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
     var seg = H('div', 'seg', null, bar);
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Diagramme zeigen');
-    S.LEVEL_LABELS.forEach(function (name, i) {
-      var b = H('button', '', name, seg);
+    S.LEVELS.forEach(function (l) {
+      var b = H('button', '', l.label, seg);
       b.type = 'button';
-      b.setAttribute('data-value', i);
-      b.setAttribute('aria-pressed', i === results.level ? 'true' : 'false');
-      b.title = levelText(results.cfg, i);
+      b.setAttribute('data-value', l.number);
+      b.setAttribute('aria-pressed', l.number === results.level ? 'true' : 'false');
+      b.title = levelText(results.cfg, l.number);
       b.addEventListener('click', function () {
-        if (i === results.level) return;
+        if (l.number === results.level) return;
         var sc = $('results'), top = sc.scrollTop;
-        showLevel(i);
+        showLevel(l.number);
         renderHead();
         renderResults();
         sc.scrollTop = top;
@@ -2706,14 +2731,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports.SimClient = 
     var seg = H('div', 'seg', null, host);
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Schwierigkeitsstufe');
-    toolbarStufe = e.choices.map(function (name, i) {
-      var b = H('button', '', name, seg);
-      b.type = 'button';
-      b.setAttribute('data-value', i);
-      b.addEventListener('click', function () { onSlider(e, i); });
-      b.addEventListener('mouseup', function () { b.blur(); });
-      return b;
-    });
+    toolbarStufe = choiceButtons(e, seg);
+    toolbarStufe.forEach(function (b) { b.addEventListener('mouseup', function () { b.blur(); }); });
   }
   fileInput.addEventListener('change', function () {
     if (fileInput.files && fileInput.files[0]) readFileObj(fileInput.files[0], null);

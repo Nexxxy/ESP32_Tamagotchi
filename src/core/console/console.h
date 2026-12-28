@@ -287,6 +287,9 @@ public:
     bool started() const { return started_; }
     const game::Pet& pet() const { return pet_; }
     uint32_t rngState() const { return rng_.state(); }
+    // Called after every minute step of the life (catchUp() with powered = true, "time run", "time warp"), for state the host derives from the
+    // course of the minutes; nullptr (default) = none. It must not call back into the console.
+    void setMinuteHook(void (*hook)()) { minuteHook_ = hook; }
 
     // --- Antworten fuer Host::command ----------------------------------------------------
     void replyOk(const char* text = nullptr);
@@ -383,6 +386,7 @@ private:
     char feedBuf_[kLineMax + 1] = {};  // feed: Zeile im Aufbau
     size_t feedLen_ = 0;
     bool feedOverflow_ = false;
+    void (*minuteHook_)() = nullptr;  // setMinuteHook()
 };
 
 }  // namespace console

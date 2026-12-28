@@ -88,11 +88,13 @@ def schema_params():
     return out
 
 
-PARAMS = schema_params()
+PARAMS = {}  # filled on first use: importing this module must not depend on the current schema file
 
 
 def snap(path, x):
     """Round to the step of the schema (ties up) and clamp to min..max."""
+    if not PARAMS:
+        PARAMS.update(schema_params())
     p = PARAMS[path]
     v = jsRound(x / p['step'] + 1e-9) * p['step']
     return C.jsNum(float(min(p['max'], max(p['min'], v))))

@@ -139,12 +139,14 @@ void logComputeTime(const char* what, uint64_t startCpuUs) {
 //     after a sleep comes when 60 s of awake time are reached and its span is longer by the time slept; there are no caught-up lines.
 //
 // Rooms: while the result of an action runs, the pet is in the room of that action (current_room of src/gameplay: Playroom, Kitchen,
-// Utility, Bathroom, Sickroom, else Home; a refusal runs in the room of the refused action, too, except in the egg). applyState() hands
-// current_room to visu::setRoom() (screens room and result), visu walks the pet there and back (also while the menu or the status view is
-// shown). A result starts its time when the pet has arrived: frameTick()
+// Utility, Bathroom, Sickroom; a refusal runs in the room of the refused action, too, except in the egg), between the results in Home, or
+// in the sickroom while the medicine works. applyState() hands current_room to visu::setRoom() (screens room and result), visu walks the
+// pet there and back (also while the menu or the status view is shown). After a wake of the display and at the boot the pet stands in its
+// room at once. A result starts its time when the pet has arrived: frameTick()
 // reports it after visu::tick() (gameplay::petArrived()) as soon as visu is not in transit and draws current_room; without frames (no
-// display, display off) or with the command "room" at once. The heaps lie in Home only: a change of them goes to visu when Home is no
-// longer drawn (while the pet is on its way to Utility), so they are seen when the pet leaves and gone when it comes back.
+// display, display off) or with the command "room" at once. The heaps lie in Home and the sickroom (visu::showsPoo()): a change of them
+// goes to visu when no such room is drawn any more (while the pet is on its way to Utility), so they are seen when the pet leaves and gone
+// when it comes back. While the medicine works visu lets green plus signs rise around the pet (visu::setHealing()).
 //
 // The game time (src/gameplay) is real time x factor and runs on in light sleep (the esp_timer time does); the wake from the
 // sleep catches the core up (gameplay::catchUp()) before the wake event.
@@ -302,9 +304,10 @@ visu::Room toVisu(pet::Room room) {
 // The room the pet is to be shown in: the room of the command "room" if one is set, else current_room of the game.
 pet::Room wantedRoom() { return g_debugRoomSet ? g_debugRoom : gameplay::currentRoom(); }
 
-// The heaps lie in Home only: while the pet is on its way out of Home for an action (current_room is another room, visu still draws
-// Home), visu is not told about changed heaps, so the player sees the heaps when the pet leaves and none when it comes back (AD2).
-bool pooHeldBack() { return framesRunning() && wantedRoom() != pet::Room::Home && visu::room() == visu::Room::Home; }
+// The heaps lie in Home and in the sickroom: while the pet is on its way out of one of them for an action (current_room shows none,
+// visu still draws such a room), visu is not told about changed heaps, so the player sees the heaps when the pet leaves and none when it
+// comes back (AD2).
+bool pooHeldBack() { return framesRunning() && !visu::showsPoo(toVisu(wantedRoom())) && visu::showsPoo(visu::room()); }
 
 // Hands the heaps of the game to visu once they may be shown (see pooHeldBack()); without frames at once.
 void flushPoo() {
@@ -396,6 +399,7 @@ visu::StatusView statusView() {
     v.fitness = {s.fitness, kMarkFitnessTired, -1};
     v.fun = {s.fun, kMarkFunBored, kMarkMedium};
     v.sick = s.sick;
+    v.healing = s.healing;
     return v;
 }
 
@@ -419,7 +423,8 @@ void showRoomPicture() {
     const uint64_t c0 = platform::cpuUs();
     visu::setPet(toVisu(species), seedOf(species));
     logComputeTime("visu::setPet", c0);
-    visu::setRoom(toVisu(wantedRoom()));  // the room of the action while its result runs, else Home; visu walks the pet there
+    visu::setRoom(toVisu(wantedRoom()));  // the room of the action while its result runs, else where the pet rests; visu walks it there
+    visu::setHealing(gameplay::medicineActive());
     visu::setFacing(visu::Facing::Right);
     const visu::Food food = gameplay::eatingCake() ? visu::Food::Cake : visu::Food::Meal;
     if (food != g_food) {
@@ -978,6 +983,9 @@ void handleEvent(ui::Event event, bool isPress) {
     }
     if (result.codeWrong) showInfoBox(gameplay::DaycareInfoReason::WrongCode);
     showState();
+    // After the wake the pet is where the time of the sleep has brought it: no walk from the room of before (a walk through the door, the
+    // return from day care, stays).
+    if (result.woke && g_visu.on && !g_doorWalk) visu::finishWalk();
     settleArrival();
 }
 
@@ -1000,6 +1008,11 @@ public:
                 flushPoo();
             }
             if ((changes & gameplay::kLamp) != 0) kickFrame();
+            // The plus signs of the medicine can end without a change of the room or the picture (the pet sleeps on in the sickroom).
+            if ((changes & gameplay::kStatus) != 0) {
+                visu::setHealing(gameplay::medicineActive());
+                kickFrame();
+            }
         }
         // The picture and the room show in the room and the day care scene, the values in the status view (the other screens show neither).
         const ui::Screen screen = g_ui.screen();
@@ -1088,6 +1101,7 @@ void gameStart() {
         g_visu.sky = skyNow();
         visu::setSky(g_visu.sky, 0);
         showState();
+        if (wantedRoom() != pet::Room::Home) visu::finishWalk();  // a life loaded in the sickroom: the pet is there, no walk at the boot
         startFrameTimer();
     } else {
         Log::warn << "game: display not ready, visualization not started" << Log::endd;

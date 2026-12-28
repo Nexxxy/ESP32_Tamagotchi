@@ -137,7 +137,8 @@ zählt (z. B. mehr Hygiene bei gutem Ergebnis).
 
 Solange die Pflege-Minispiele nicht gebaut sind, gibt es für Sauber machen,
 Baden und Medizin keinen Ablauf: Die Aktion wirkt sofort und gelingt, das Tier
-zeigt das Ergebnis im Zimmer der Aktion und geht dann nach `Home` zurück
+zeigt das Ergebnis im Zimmer der Aktion und geht dann zurück, nach `Home` bzw.
+in den `Sickroom`, solange die Medizin wirkt
 ([[konzept_spiel_bedienung#Platzhalter „coming soon“]]).
 
 ## Offene Fragen

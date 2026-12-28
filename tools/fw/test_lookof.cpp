@@ -495,6 +495,74 @@ void lookofCases() {
               "pet::Room has the order of visu::Room");
     });
 
+    runCase("roomOf: overlays without a room of their own stay where the pet rests", [] {
+        const pet::Room bed = pet::Room::Sickroom;
+        for (const Overlay o : {Overlay::None, Overlay::Hatching, Overlay::Evolution, Overlay::Refuse, Overlay::DaycareInfo}) {
+            check(pet::roomOf(o, Overlay::None, bed) == bed, "no room of its own, overlay " + std::to_string(static_cast<int>(o)));
+        }
+        check(pet::roomOf(Overlay::Eating, Overlay::None, bed) == pet::Room::Kitchen, "feeding goes to the kitchen");
+        check(pet::roomOf(Overlay::Refuse, Overlay::Play, bed) == pet::Room::Playroom, "a refused game in the playroom");
+        check(pet::roomOf(Overlay::Clean, Overlay::None, bed) == pet::Room::Utility, "cleaning goes to the utility room");
+    });
+
+    runCase("restsInSickroom: while the medicine works, then as long as the pet sleeps there", [] {
+        Life life;
+        check(!pet::restsInSickroom(game::Pet(), true), "never started");
+        check(!pet::restsInSickroom(life.core, true), "started, no game minute yet");
+        life.tickWell();
+        check(!pet::restsInSickroom(life.core, true), "egg");
+        check(life.toDay(2), "daytime");
+        check(!life.core.medicineActive() && !pet::restsInSickroom(life.core, false), "healthy");
+        check(!pet::restsInSickroom(life.core, true), "awake without medicine: home, whatever was before");
+        life.tickWith(30, 100, 100, 100, 100);
+        check(life.core.sick() && life.core.canMedicine(), "sick pet takes the medicine");
+        life.core.giveMedicine();
+        check(life.core.medicineActive() && pet::restsInSickroom(life.core, false), "the medicine works");
+        check(life.runUntil([&] { return !life.core.sick(); }, 300) && life.core.medicineActive(), "healthy again while it still works");
+        check(pet::restsInSickroom(life.core, false), "healthy, but it still works");
+        const int32_t last = static_cast<int32_t>(life.core.buffUntil());
+        while (life.core.minute() < last - 1) life.tickWell();
+        check(life.core.medicineActive(), "one minute before the end");
+        life.tickWell();
+        check(!life.core.medicineActive(), "over after its last minute");
+        check(life.core.mode() == game::kAwake && !pet::restsInSickroom(life.core, true), "awake at the end: home");
+
+        // the same asleep: the night starts while the medicine works, the pet stays until it wakes
+        Life night;
+        check(night.runUntil([&] { return night.core.stage() == 2 && night.core.canLightOff() && night.core.info().schon; }, 40 * game::kMinPerDay),
+              "evening");
+        night.tickWith(30, 100, 100, 100, 100);
+        check(night.core.canMedicine(), "medicine in the evening");
+        night.core.giveMedicine();
+        night.core.lightOff();
+        check(night.runUntil([&] { return !night.core.medicineActive(); }, 300), "the medicine wears off");
+        check(night.core.asleep(), "asleep by then");
+        check(pet::restsInSickroom(night.core, true), "stays in the sickroom while it sleeps");
+        check(!pet::restsInSickroom(night.core, false), "a pet that sleeps at home stays at home");
+        check(night.core.wake() && !pet::restsInSickroom(night.core, true), "awake again: home");
+        night.core.giveMedicine();
+        night.core.daycareStart();
+        check(!pet::restsInSickroom(night.core, true), "day care");
+        night.core.daycareEnd();
+    });
+
+    runCase("restsInSickroom: not after the death of the pet", [] {
+        Life life;
+        check(life.toDay(2), "daytime");
+        life.tickWith(30, 100, 100, 100, 100);
+        life.core.giveMedicine();
+        check(pet::restsInSickroom(life.core, false), "the medicine works");
+        life.core.hp = 0;
+        life.core.satt = 0;
+        life.core.spass = 0;
+        life.core.hyg = 0;
+        for (int i = 0; i < 120 && life.core.alive(); ++i) {
+            life.core.hp = 0;
+            life.core.tick();
+        }
+        check(life.core.dead() && !life.core.medicineActive() && !pet::restsInSickroom(life.core, true), "dead");
+    });
+
     runCase("lookOf: the pictures of the result states exist for every species and stage", [] {
         const State states[] = {State::Eating, State::Bath, State::Medicine, State::Refuse, State::Happy};
         const char* const names[] = {"EATING", "BATH", "MEDICINE", "REFUSE", "HAPPY"};

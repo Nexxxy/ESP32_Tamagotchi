@@ -38,9 +38,10 @@ namespace tama {
 namespace game {
 
 constexpr int kStageCount = 5;  // Stufen 1-5 (Baby .. Alt); Stufe 0 = Ei
-constexpr int kLevelCount = 3;  // Normal (0), Schwer (1), Ultra (2): the levels with their own factors
-// Level "Leicht" (easy): the factors of Normal plus the special rules (lamp without effect, no daycare, HP guard). Number 4 because
-// 3 is "Alle" in the simulator (schwierigkeit.stufe: compiles like Normal) and the numbers 0-2 are in saved configurations.
+constexpr int kLevelCount = 3;  // Normal (0), Schwer (1), Ultra (2): the levels that can also be given by number
+// Level "Leicht" (easy): factors of its own (schwierigkeit.leicht) plus the special rules (lamp without effect, no daycare, HP guard).
+// Number 4 because 3 is "Alle" in the simulator (schwierigkeit.stufe: compiles like Normal) and the numbers are in saved
+// configurations and save data.
 constexpr int kLevelEasy = 4;
 inline bool validLevel(int level) { return (level >= 0 && level < kLevelCount) || level == kLevelEasy; }
 constexpr int kMinPerDay = 1440;
@@ -150,7 +151,7 @@ struct Rules {
 };
 
 // Regeln aus der Balancing-Struktur fuer die Stufe b.schwierigkeit.stufe (0-2 und kLevelEasy;
-// 3 = "Alle" und andere Werte rechnen wie im JS mit Normal; Leicht hat die Faktoren von Normal).
+// 3 = "Alle" und andere Werte rechnen wie im JS mit Normal; jede Stufe hat ihre eigenen Faktoren, auch Leicht).
 void compile(const Balance& b, Rules& out);
 
 // Was in einer Minute passiert ist (fuer Auswertung, Trace und Kind).
@@ -233,6 +234,8 @@ public:
     // Nachtschlaf geweckt: das Tier schlaeft in der Schonzeit von selbst wieder ein (Schritt 6).
     bool wake();
 
+    // The medicine works: the healing buff still has minute steps to come (the pet may be healthy again already). False after the end.
+    bool medicineActive() const { return alive() && buffUntil_ > minute_; }
     // Medizin moeglich: krank, kein Heil-Buff mehr und nicht abgelehnt (medicineBlockedBy).
     bool canMedicine() const { return sick_ && buffUntil_ <= minute_ && medicineBlockedBy() < 0; }
     // Grund, aus dem ein krankes Tier ohne Heil-Buff die Medizin ablehnt (hp.medizin_ablehnen):

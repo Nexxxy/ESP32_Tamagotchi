@@ -67,7 +67,14 @@ ist es unwichtig, Eltern sehen, was gilt.
 
 Der Hauptbildschirm ([[konzept_spiel#Präsentation]]). Er zeigt das Tier in
 `current_room`: meist `Home`, während eines Ergebnisses das Zimmer der Aktion
-([[#Ergebnis und Ausgang]]). Ei-Phase, Schlaf und
+([[#Ergebnis und Ausgang]]). Solange die Medizin wirkt, ruht das Tier zwischen
+den Aktionen im `Sickroom` statt in `Home`; grüne Plus-Zeichen steigen um es
+auf, in jedem Zimmer, außer während eines Wegs. Schläft es dort, wenn die
+Wirkung endet, bleibt es bis zum Aufwachen. Im Ei, in der Betreuung und nach
+dem Lebensende ist es nie dort. Häufchen liegen sichtbar in `Home` und im
+`Sickroom`, und bei Licht aus ist es nachts auch im `Sickroom` so dunkel wie in
+`Home`. Beim Einschalten und wenn das Display wieder angeht, steht das Tier
+direkt in seinem Zimmer. Ei-Phase, Schlaf und
 Nickerchen sind Varianten des Zimmers, keine eigenen Screens. Die Tasten
 wirken in jeder Variante gleich (Tabelle). Das gilt auch für das volle
 Aktionsmenü im Ei: Ein Ei pflegt man nicht, darum lehnt es dort jede
@@ -87,7 +94,7 @@ frisst …); welcher bei mehreren Gründen zu sehen ist, regelt der Vorrang in
 
 | Taste | Wirkung |
 |---|---|
-| L | Status-Ansicht: vier Balken für HP, Satt, Fitness und Spaß, je mit Icon und Prozent und mit Marken an den Zonen-Grenzen: starker Mangel (`hp.verhungern_unter`, `hp.langeweile_unter`) und leichter Mangel (`hp.mittel_unter`); ist das Tier krank, steht das Thermometer darunter. Hygiene hat keinen Balken, der Schmutz ist am Tier zu sehen ([[konzept_spiel_grafik#Menüs]]). Jede Taste führt zurück ins Zimmer |
+| L | Status-Ansicht: vier Balken für HP, Satt, Fitness und Spaß, je mit Icon und Prozent und mit Marken an den Zonen-Grenzen: starker Mangel (`hp.verhungern_unter`, `hp.langeweile_unter`) und leichter Mangel (`hp.mittel_unter`); ist das Tier krank, steht das Thermometer darunter; solange die Medizin wirkt, links daneben ein grünes Plus, auch wenn das Tier schon gesund ist. Hygiene hat keinen Balken, der Schmutz ist am Tier zu sehen ([[konzept_spiel_grafik#Menüs]]). Jede Taste führt zurück ins Zimmer |
 | M | öffnet das Aktionsmenü, Auswahl steht auf „Spielen“ |
 | R | Licht an/aus umschalten, jederzeit (Tag, Nacht, Ei, schlafendes Tier); es gibt keine Ablehnung und kein Ergebnis-Bild ([[konzept_spiel_tag#Das Licht]]) |
 
@@ -119,11 +126,9 @@ aus der Betreuung vor Ablauf der Mindestdauer `betreuung.min_dauer`), lehnt das
 Tier ab ([[#Ablehnungen]]). Unter HP `aktionen.spielen_ab_hp` geht Spielen nur
 als ruhiges Spiel ([[konzept_spiel_werte#Spaß]]).
 
-**Medizin abgelehnt:** Bei starkem Mangel (Satt, Spaß oder Hygiene unter der
-Schwelle der starken Zone: `hp.verhungern_unter`, `hp.langeweile_unter`,
-`hygiene.dreckig_unter`) nimmt das Tier die Pille nicht und zeigt das fehlende Bedürfnis (Hunger,
-Langeweile oder Schmutz); die Pille wird nicht verbraucht. Das Kind kümmert
-sich zuerst darum und bietet die Pille danach noch einmal an
+**Medizin:** Ein krankes Tier nimmt die Pille immer, auch hungrig, gelangweilt
+oder schmutzig; die Medizin geht Futter und Spielen vor. Nur solange die letzte
+Pille noch wirkt (Uhr) oder wenn das Tier gesund ist, lehnt es ab
 ([[konzept_spiel_werte#Wie HP zurückkommt]]).
 
 ### Ablehnungen
@@ -137,10 +142,9 @@ Ei, auch die Abgabe in die Betreuung). Das Abholen vor der Mindestdauer ist
 keine Ablehnung mit Kopfschütteln: Das Tier ist ja nicht da, es erscheint die
 Restzeit-Box ([[#Betreuung und Sperrcode]]). Das Licht
 lehnt nie ab: Es lässt sich jederzeit ein- und ausschalten
-([[konzept_spiel_tag#Das Licht]]). Bei der Medizin ist das Symbol das fehlende
-Bedürfnis (Hunger, Langeweile, Schmutz), eine Uhr, solange die letzte Pille
-noch wirkt; einem gesunden Tier gibt man keine Pille: nur Kopfschütteln, kein
-Symbol.
+([[konzept_spiel_tag#Das Licht]]). Bei der Medizin ist das Symbol eine Uhr,
+solange die letzte Pille noch wirkt; einem gesunden Tier gibt man keine Pille:
+nur Kopfschütteln, kein Symbol.
 
 **Schläft das Tier**, kann es kein „Nein“ zeigen, ohne wach zu sein: Füttern,
 Kuchen, Baden, Spielen und Medizin wecken es, auch wenn sie abgelehnt werden;
@@ -169,22 +173,25 @@ sind die Häufchen weg, wenn das Tier zurückkommt.
 
 Auch eine **Ablehnung** findet im Zimmer der Aktion statt: Das Tier läuft
 dorthin wie zur ausgeführten Aktion, schüttelt etwa 2 s lang den Kopf und läuft
-heim; das Symbol erscheint erst mit der Ankunft. So sieht das Kind die Zimmer
-auch bei einem frisch geschlüpften, satten Tier. In `Home` bleiben: das **Ei**,
-weil es nicht läuft (das gilt für jedes Ergebnis, solange das Ei zu sehen ist),
-die Abgabe in die Betreuung und das Licht (R), das nie ein Bild zeigt.
+zurück; das Symbol erscheint erst mit der Ankunft. So sieht das Kind die Zimmer
+auch bei einem frisch geschlüpften, satten Tier. Keinen eigenen Raum haben: das
+**Ei**, weil es nicht läuft (jedes Ergebnis bleibt in `Home`, solange das Ei zu
+sehen ist), die Abgabe in die Betreuung (aus dem `Sickroom` geht das Tier erst
+nach `Home` und dann durch die Tür) und das Licht (R), das nie ein Bild zeigt
+und das Tier dort lässt, wo es ruht.
 
 Solange das Ergebnis-Bild steht, auch auf dem Hinweg, tun die Tasten nichts
 (auch L und R zusammen nicht): Das Kind soll das Ergebnis sehen, statt es
 wegzudrücken. In der Runde selbst gehören die Tasten dem Minispiel. Danach geht es zurück auf den Screen Zimmer, nicht ins Menü, und
-das Tier läuft nach `Home`. Auf dem Heimweg wirken die Tasten schon wieder;
-wählt das Kind eine neue Aktion, geht das Tier nach der Ankunft in `Home` weiter
-in deren Zimmer. Nach dem Heimweg zeigt `Home`, was die Aktion bewirkt hat (nach
+das Tier läuft zurück an seinen Ruheplatz (`Home`, solange die Medizin wirkt
+`Sickroom`). Auf dem Rückweg wirken die Tasten schon wieder;
+wählt das Kind eine neue Aktion, geht das Tier nach der Ankunft dort weiter
+in deren Zimmer. Nach dem Rückweg zeigt das Zimmer, was die Aktion bewirkt hat (nach
 einer reichlichen Mahlzeit kein Hunger mehr; reicht eine kleine Portion nicht,
 bleibt das Tier hungrig und will noch einmal gefüttert werden); unterwegs läuft
 das Tier nur und zeigt keinen Zustand. M öffnet das Aktionsmenü bei Bedarf
 wieder. Schlüpft das Tier oder entwickelt es sich gerade, ersetzt dieses Bild
-das Ergebnis-Bild, und das Tier ist sofort wieder in `Home`.
+das Ergebnis-Bild, und das Tier ist sofort wieder dort, wo es ruht.
 
 ### Platzhalter „coming soon“
 
@@ -214,7 +221,8 @@ Betreuung.
 
 Bei der Abgabe geht das Tier durch die Tür hinaus; danach ist das Zimmer leer,
 an der Tür hängt ein Zettel, liegende Häufchen bleiben liegen. Beim Abholen
-und nach der Höchstdauer kommt es durch die Tür herein. Solange es durch die
+und nach der Höchstdauer kommt es durch die Tür herein; wirkt die Medizin noch,
+geht es danach in den `Sickroom`. Solange es durch die
 Tür geht, tun die Tasten nichts.
 
 Ist die Betreuung aktiv, holt nur ein Sperrcode das Tier zurück: **L, dann R,

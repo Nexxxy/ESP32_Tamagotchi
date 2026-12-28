@@ -163,9 +163,16 @@ einmal gerechnet werden. Die Spielzeit (Echtzeit mal Faktor) steht in
 Die Zimmer heißen wie `visu::Room` (nie übersetzt) und stehen im Kern als `pet::Room` in
 derselben Reihenfolge: `Playroom`, `Kitchen`, `Home`, `Utility`, `Bathroom`, `Sickroom`
 ([[spec_visu#Zimmer]]). `current_room` ist das Zimmer, in dem das Tier gerade ist; der Screen
-`Room` zeigt es. Wo „das Zimmer“ den Ort meint (Lampe, Häufchen, Fenster), ist `Home` gemeint.
-`pet::roomOf(Overlay, Overlay refused)` legt es fest; bei `Refuse` ist `refused` das Overlay
-der abgelehnten Aktion:
+`Room` zeigt es. Wo „das Zimmer“ den Ort meint (Lampe, Fenster), ist `Home` gemeint; Häufchen liegen
+in `Home` und `Sickroom`.
+
+Der **Ruheort** ist das Zimmer zwischen den Ergebnissen: `Sickroom`, solange die Medizin wirkt, und,
+wenn das Tier dort beim Ende der Wirkung schläft, bis zum Aufwachen; sonst `Home`. Ohne Spielminute, nach
+dem Ende, im Ei und in der Betreuung ist es immer `Home`. Der Merker ist Teil des Spielstands
+(`pet::restsInSickroom`).
+
+`pet::roomOf(Overlay, Overlay refused, Ruheort)` legt `current_room` fest; bei `Refuse` ist `refused`
+das Overlay der abgelehnten Aktion:
 
 | Overlay (bei `Refuse`: die abgelehnte Aktion) | `current_room` |
 |---|---|
@@ -174,7 +181,7 @@ der abgelehnten Aktion:
 | `Clean` (Sauber machen) | `Utility` |
 | `Bath` (Baden) | `Bathroom` |
 | `Medicine` (Medizin) | `Sickroom` |
-| alle anderen (kein Overlay, `Hatching`, `Evolution`, `DaycareInfo`, Ablehnung der Betreuung oder des Lichts) | `Home` |
+| alle anderen (kein Overlay, `Hatching`, `Evolution`, `DaycareInfo`, Ablehnung der Betreuung oder des Lichts) | Ruheort |
 
 Solange das gezeigte Bild das Ei ist (auch bei vorgemerktem Schlupf), bleibt jedes Ergebnis in
 `Home`, ausgeführt wie abgelehnt (`gameplay::currentRoom()`). Eine stumme Ablehnung (Sauber machen
@@ -186,15 +193,20 @@ der Aktion. Erst ab der Ankunft läuft die Zeit des Ergebnisses (`kResultMs` bzw
 erscheint das Symbol einer Ablehnung (`gameplay::resultSymbol()`); wie lange der Weg dauert, ist
 gleichgültig. Beim Spielen beginnt mit der Ankunft die Runde eines Minispiels; die Zeit des Ergebnisses läuft
 erst danach. Ohne laufende Frames (kein Display, Display aus) gilt das Tier sofort als angekommen.
-Schlüpfen und Entwicklung zeigen keinen Weg: Sie beginnen sofort, das Tier ist in `Home`.
+Schlüpfen und Entwicklung zeigen keinen Weg: Sie beginnen sofort, das Tier bleibt am Ruheort.
 Das Ei, der Engel und der Geist laufen nie; das Zimmer wechselt dann sofort.
 
-Endet das Ergebnis, wird `current_room` wieder `Home`, und das Tier läuft heim. Der Screen
-ist dann schon `Room`: Die Tasten sind während des Ergebnisses gesperrt, auch auf dem Hinweg,
-auf dem Heimweg wirken sie. Eine neue Aktion auf dem Heimweg wirkt sofort im Spielkern; den Weg
-in ihr Zimmer beginnt das Tier erst nach der Ankunft in `Home` (`visu` übernimmt das neue Ziel
+Endet das Ergebnis, wird `current_room` wieder der Ruheort, und das Tier läuft dorthin zurück. Der
+Screen ist dann schon `Room`: Die Tasten sind während des Ergebnisses gesperrt, auch auf dem Hinweg,
+auf dem Rückweg wirken sie. Eine neue Aktion auf dem Rückweg wirkt sofort im Spielkern; den Weg
+in ihr Zimmer beginnt das Tier erst nach der Ankunft am Ruheort (`visu` übernimmt das neue Ziel
 dann), und ihre Zeit läuft ab der Ankunft dort. Menü und Status-Ansicht schieben den Weg
 unsichtbar weiter.
+
+Beim Boot mit einem Leben und nach dem Wecken des Displays steht das Tier sofort in seinem Zimmer.
+Der Ruheort kann sich auch ohne Aktion ändern (Ende der Medizin, Aufwachen); das Tier geht dann von
+selbst dorthin. Ein Tier, das aus der Betreuung zurückkommt, geht erst durch die Tür und dann in den
+Ruheort.
 
 Der Weg durch die Tür (Abgabe und Heimkehr aus der Betreuung, `visu::setDoorNote`) ist ein eigener Weg:
 Solange er läuft, haben `L`, `M`, `R` und `HoldLR` keine Wirkung auf die Screen-Maschine; die App hält die

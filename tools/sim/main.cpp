@@ -41,7 +41,7 @@ const char* const kUsage =
     "  --config <datei|->   Konfiguration (sim-config.yml-Format bzw. JSON; - = stdin)\n"
     "  --runs <n>           Laeufe je Profil (simulation.laeufe)\n"
     "  --seed <n>           Startwert (simulation.seed)\n"
-    "  --level <stufe>      0-3 bzw. normal, schwer, ultra, alle (schwierigkeit.stufe)\n"
+    "  --level <stufe>      0-4 bzw. leicht (4), normal (0), schwer (1), ultra (2), alle (3) (schwierigkeit.stufe)\n"
     "  --profile <name>     nur dieses Profil (aktiv, normal, faul; mehrfach bzw. mit Komma)\n"
     "  --set <pfad>=<wert>  einzelnen Parameter setzen (z. B. --set hp.erholung=3)\n"
     "  --json <datei|->     Ergebnis als JSON in Datei bzw. auf stdout (- )\n"

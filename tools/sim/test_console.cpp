@@ -222,12 +222,28 @@ void testActions() {
     const std::string k2 = field(N.reply("get"), "kann");
     check(contains(k2, "S") && !contains(k2, "R"), "HP 90: normales Spiel, kein R (" + k2 + ")");
     check(S.ok("get mangel_stark"), "get mangel_stark");
-    // Medizin-Ablehnung (hp.medizin_ablehnen, Standard an): krank (HP 40), Satt 5 -> kein M in
+    // Default rule (hp.medizin_ablehnen 0): a sick, starving, filthy pet takes the pill
+    {
+        Session D;
+        D.ok("start seed=1 uhr=12:00");
+        D.reply("time run until rng");
+        D.ok("set hp 40");
+        D.ok("time run 1");
+        D.ok("set satt 0");
+        D.ok("set hyg 0");
+        D.ok("set spass 0");
+        const std::string st = D.reply("get");
+        check(field(st, "krank") == "1" && contains(field(st, "kann"), "M") && field(st, "medizin_grund") == "-",
+              "Standard: krank mit starkem Mangel nimmt die Medizin (" + st + ")");
+        check(startsWith(D.reply("act medizin"), "> ok act=medizin"), "Standard: act medizin trotz Mangel");
+    }
+    // Medizin-Ablehnung (hp.medizin_ablehnen 1): krank (HP 40), Satt 5 -> kein M in
     // "kann", Grund hunger; nach dem Fuettern sofort moeglich
     {
         Session M;
         M.ok("start seed=1 uhr=12:00");
         M.reply("time run until rng");
+        M.ok("set hp.medizin_ablehnen 1");
         check(M.reply("get medizin_grund") == "> ok medizin_grund=-" && field(M.reply("get"), "medizin_grund") == "-", "gesund: medizin_grund=-");
         M.ok("set hp 40");
         M.ok("time run 1");
@@ -248,7 +264,9 @@ void testActions() {
         check(field(M.reply("get"), "medizin_grund") == "-", "Regel aus: kein Grund");
         // Zustandswort: Bit 26 = Medizin abgelehnt
         M.ok("set hp.medizin_ablehnen 1");
-        const std::string w = M.reply("time run 61");
+        M.ok("time run 61");  // the buff is over (it has healed the pet in the meantime)
+        M.ok("set hp 40");
+        const std::string w = M.reply("time run 1");
         uint32_t word = 0;
         console::parseU32(field(w, "zustand").c_str(), word);
         check(field(w, "medizin_grund") == "hunger" && ((word >> console::kBitMedRefused) & 1u) && !((word >> console::kBitMedicine) & 1u),
@@ -389,7 +407,8 @@ void testActFunction() {
               "kein Haeufchen: NoPoop");
         check(refused(C.act(Action::DaycareOut), Refusal::NotInDaycare), "NotInDaycare");
         check(C.act(Action::Look).done, "Look ok");
-        // Medicine
+        // Medicine, with the rule "refuses on a strong deficit" (off by default)
+        S.ok("set hp.medizin_ablehnen 1");
         check(refused(C.act(Action::Medicine), Refusal::MedicineNotSick), "gesund: MedicineNotSick");
         S.ok("set hp 40");
         S.ok("time run 1");
@@ -620,6 +639,7 @@ void testSleepCare() {
             // medicine refused by a strong deficit wakes too (reason MedicineDeficit)
             Session S;
             check(makeSleeper(S, night, false), w + "Tier schlaeft (Medizin, Mangel)");
+            S.ok("set hp.medizin_ablehnen 1");
             S.ok("set hp 40");
             S.ok("time run 1");
             check(S.pet().mode() == sleepMode && S.pet().sick(), w + "schlaeft und krank");
@@ -915,7 +935,7 @@ bool sameAsDirect(const SimConfig& c, int pk, int runs, std::string& info, std::
     sim::compileKid(cfg, R, pk, K);
     sim::ProtoPet pet(client);
     const double st = cfg.bal.schwierigkeit.stufe;
-    pet.setLevel(st >= 0 && st < 3 ? static_cast<int>(st) : 0);
+    pet.setLevel(game::validLevel(static_cast<int>(st)) ? static_cast<int>(st) : 0);
     sim::Agg viaProto, direct;
     double care = 0;
     for (int r = 0; r < runs; r++) {
@@ -979,6 +999,30 @@ void testKidViaProtocol() {
         info = std::string("Protokollfehler: ") + e.what();
     }
     check(same, "Ultra, 06:45, Freitag, aktiv mit Betreuung: " + info);
+    // Leicht (Start beim Namen, eigene Faktoren, keine Betreuung obwohl das Profil sie will)
+    {
+        SimConfig e;
+        sim::setNum(e, "schwierigkeit.stufe", game::kLevelEasy);
+        for (int pk = 0; pk < schema::kProfileCount; pk++) {
+            sim::setNum(e, std::string("profile.") + schema::kProfileKeys[pk] + ".verhalten.betreuung", 90);
+            std::string ei, commands;
+            std::FILE* log = std::tmpfile();
+            bool es = false;
+            try {
+                es = sameAsDirect(e, pk, 6, ei, nullptr, log);
+            } catch (const sim::ProtoError& x) {
+                ei = std::string("Protokollfehler: ") + x.what();
+            }
+            std::rewind(log);
+            char buf[512];
+            while (std::fgets(buf, sizeof buf, log)) commands += buf;
+            std::fclose(log);
+            check(es, std::string("Leicht, ") + schema::kProfileKeys[pk] + ": " + ei);
+            check(contains(commands, "stufe=leicht"), std::string("Leicht per Name gestartet, ") + schema::kProfileKeys[pk]);
+            check(!contains(commands, "abgabe"), std::string("Leicht ohne Betreuung, ") + schema::kProfileKeys[pk]);
+            note(std::string("Leicht, ") + schema::kProfileKeys[pk] + ": " + ei);
+        }
+    }
     // Regler aus Runde G an (mittlere Zone, Heil-Buff, Haeufchen nachts, Spass-Abbau, Licht an am
     // Morgen, Mindestdauer mit Schulende 8:00): Kind fragt E/H in "kann" und die starke Zone ab
     SimConfig g;
@@ -1187,6 +1231,8 @@ void testCheckFunction() {
         S.ok("set hp 40");
         S.ok("time run 1");
         compare(S, "krank mit starkem Mangel");
+        S.ok("set hp.medizin_ablehnen 1");
+        compare(S, "krank mit starkem Mangel, Ablehnung an");
         S.ok("set satt 100");
         S.ok("set fit 100");
         S.ok("set spass 100");

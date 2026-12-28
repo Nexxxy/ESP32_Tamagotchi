@@ -134,3 +134,17 @@ press M
 press L
 press L
 expect log ^ui: L -> MENU_MEDICINE
+
+step Leicht hat eigene Faktoren: der Hunger wächst langsamer als auf Normal
+cmd start seed=1 stufe=leicht uhr=10:00
+cmd time warp 4
+cmd set satt 100
+cmd time warp 60
+cmd get satt
+expect log ^> ok satt=89\.2$
+cmd start seed=1 stufe=normal uhr=10:00
+cmd time warp 4
+cmd set satt 100
+cmd time warp 60
+cmd get satt
+expect log ^> ok satt=82\.72$

@@ -146,7 +146,15 @@ Messwerte aus dem Lauf: Mangel-Anteile = `defMinStage` / Minuten nach dem Ei (Ur
 | `grade_common.py` | Modul: Kennzahlen einer Zelle über mehrere Seeds (`cell`, inkl. HP-Werten aus `level_sim`), Zwischenprofile (`mix_profile`, `mix_sets`, Blick-Abstände über die Rate, Rundung auf die Schema-Schrittweite) | `from grade_common import cell, mix_profile, mix_sets` |
 | `leicht_grid.py` | Raster Abbau / HP-Verlust für Leicht (R1 Abbau 80-30, R2 hp_verlust 50, R3 Schultag 7:30 und 13:00 je Lebensstufe, R4 spielen=1.5), Kriterien K1-K6 gegen Normal Standard; schreibt `bericht.md`, `cells.csv`, `school.csv`, `checks.json` | `leicht_grid.py --seeds 1,2,3,4,5,6 --runs 500 --out helper/analysis/out/<Datum>-leicht-abbau --previous <Ordner von profile_grades.py>` (ca. 2,5 min, davon Protokoll-Stichprobe 80 s) |
 
-`level_sim` zusätzlich: `--raw-abbau` / `--raw-hp-verlust` setzen die Faktoren der Stufe nach dem Laden (auch unter dem Schema-Minimum 50; Leicht nutzt die Faktoren `schwierigkeit.normal`, im Spiel gibt es keine eigenen), `--school <profil>` liefert die Werte des Tieres Mo-Fr in der letzten Minute vor Schulbeginn und vor Mittag je Lebensstufe aus allen Leben.
+`level_sim` zusätzlich: `--raw-abbau` / `--raw-hp-verlust` setzen die Faktoren der Stufe nach dem Laden (auch unter dem Schema-Minimum 50; Leicht nutzt die Faktoren `schwierigkeit.normal`, im Spiel gibt es keine eigenen), `--school <profil>` liefert die Werte des Tieres Mo-Fr in der letzten Minute vor Schulbeginn und vor Mittag je Lebensstufe aus allen Leben. Weitere Optionen: `--raw-baby-portion` (Schema-Schrittweite 10, z. B. 75 = 30 Satt je Mahlzeit), `--profiles aktiv,normal,faul` (nur diese rechnen), `--per-life 1` (je Leben niedrigster HP, Tod, HP-Episoden unter 50/30/20 bis HP >= 60), `--curve <profil>` (Histogramme von HP/Satt/Spaß/Hygiene je Uhrstunde, Stufe Erwachsen, alle Leben), `--mornings n` (eigener Modus: Zustände nach 7:29 Mo-Fr aus Leben 0 der Seeds seed..seed+n-1, wie `echt.sampleReal`).
+
+### Eingefrorener Stand (Parallelbetrieb): Stufe Normal spannender
+
+Rechnet ohne Bazel gegen `out/<Ordner>/exe/` (pflege_sim, level_sim) und den Quellen-Schnappschuss `out/<Ordner>/snapshot/` (inkl. `generated/`); `level_sim` wird dort nach `build/` mit `HOST_CC_BIN` gebaut.
+
+| Skript | Zweck | Aufruf |
+|---|---|---|
+| `normal_thrill.py` | Varianten auf B0 (Baby-Portion 75 %): Raster Abbau x HP-Verlust, Krankheit, Einzelhebel (auch Schwer/Ultra), Kombinationen, Bestätigung (Seeds 101-110, auch `zeitaufwand.spielen=1.5`), Tagesverlauf Erwachsen, Schultag mit vergessener Abgabe (Methode `schultag_echt.py`, Zufallskrankheit aus und an); Prüfungen gegen die eingefrorenen exes; Zwischenprofil `n→f 25` aus `mixed_profiles.csv` von `profile_grades.py` | `normal_thrill.py --part checks,step1,combos` · `--part confirm --candidates a,b` · `--part school --candidates a,b --illness 0,1` (ca. 25 min für 8 Varianten x 2) |
 
 ### Optionen pflegefrequenz.py
 

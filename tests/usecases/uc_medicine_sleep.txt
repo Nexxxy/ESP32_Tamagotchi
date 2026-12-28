@@ -1,0 +1,56 @@
+usecase Krankenzimmer nachts: dunkel bei Licht aus, das Tier schläft dort über das Ende der Medizin hinaus
+covers konzept_spiel_werte#Krankheit
+covers konzept_spiel_tag#Das Licht
+covers konzept_spiel_tag#Schlafen und Aufwachen
+
+use night
+
+step Am Abend krank, die Medizin bringt das Kätzchen ins Krankenzimmer
+cmd set hp 30
+cmd time warp 1
+expect log ^game: pet=CAT_BABY_SICK
+press M
+press R
+press R
+press R
+press R
+press M
+expect log ^game: act=medicine done
+expect log ^game: arrived current_room=sickroom within 15s
+expect log ^ui: result end -> ROOM within 8s
+expect log ^alive \S+ screen=ROOM .*current_room=sickroom shown_room=sickroom in_transit=0 within 3s
+shot medicine_night_lamp_on.bmp
+
+step Neustart, während die Medizin wirkt: das Kätzchen steht im Krankenzimmer
+restart
+expect log ^game: load ok
+expect log ^game: current_room=sickroom
+expect log ^alive \S+ screen=ROOM .*current_room=sickroom shown_room=sickroom in_transit=0 within 3s
+
+step Licht aus: es schläft im dunklen Krankenzimmer ein
+press R
+expect log ^game: lamp=off
+cmd time warp 10
+expect log ^game: pet=CAT_BABY_SLEEPING
+wait 1s
+shot medicine_night_dark.bmp
+state asleep
+
+step Die Wirkung endet im Schlaf: es bleibt liegen, kein Schlafwandeln
+cmd time warp 60
+expect nolog ^game: current_room=home for 3s
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_SLEEPING .*current_room=sickroom shown_room=sickroom in_transit=0 within 3s
+shot medicine_night_over.bmp
+state effect_over
+
+step Auch nach einem Neustart liegt es noch dort
+restart
+expect log ^game: load ok
+expect log ^game: current_room=sickroom
+expect log ^alive \S+ screen=ROOM pet=CAT_BABY_SLEEPING .*current_room=sickroom shown_room=sickroom in_transit=0 within 3s
+
+step Am Morgen wacht es auf und geht nach Hause
+cmd time warp 12h
+expect log ^game: current_room=home
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+state morning

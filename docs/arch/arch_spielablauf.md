@@ -103,7 +103,7 @@ Uhrzeit, im Ei und bei schlafendem Tier; es gibt keinen Ablehnungsgrund „noch 
 | Spielen: HP zu niedrig / Fitness zu niedrig / Satt zu niedrig (in dieser Reihenfolge) | `Weak` / `Tired` / `Hunger` |
 | Baden: sauber genug | `Clean` |
 | Sauber machen: kein Häufchen | `NoPoo` |
-| Medizin: starker Mangel | je nach Bedürfnis `Hunger`, `Boredom`, `Dirt` |
+| Medizin: starker Mangel (nur mit `hp.medizin_ablehnen` 1, Standard 0) | je nach Bedürfnis `Hunger`, `Boredom`, `Dirt` |
 | Medizin: wirkt noch | `Clock` |
 | Medizin: nicht krank | keines, nur Kopfschütteln |
 | Ei (jede Aktion außer dem Licht, auch die Abgabe), noch keine Spielminute | `Cross` |
@@ -129,7 +129,7 @@ abgelehnte Reinigung.
 ([[#Zimmer des Tieres]]). Beim Start speist die App `ResultShown` ein (Screen `Result`, Tasten
 ohne Wirkung, auch auf dem Hinweg); läuft der Timer ab, meldet `gameplay` es über
 `Hooks::resultEnded()`, die App speist `ResultDone` ein (Screen `Room`, in der Betreuung `Daycare`,
-`current_room` ist wieder `Home`, die Tasten wirken, das Tier läuft heim), das Bild folgt dem Kern. Schlüpft das Tier oder
+`current_room` ist wieder der Ruheort, die Tasten wirken, das Tier läuft zurück), das Bild folgt dem Kern. Schlüpft das Tier oder
 entwickelt es sich während des Ergebnisses, ersetzt die Animation es (`refresh` meldet dessen Ende);
 eine Aktion während Schlupf oder Entwicklung wirkt im Kern, zeigt aber kein Ergebnis und kein
 Symbol. Auch der Tod und jeder Wechsel der Betreuung beenden das Ergebnis. Das Symbol (`gameplay::resultSymbol()`) geht mit dem
@@ -181,7 +181,7 @@ zu sehen. Die Lampe schaltet in der Szene nur die Konsole, das automatische Lich
 Jeder Druck zählt wie sonst als Blick.
 
 **Abholen.** Der vollständige Code (`pickupRequested`) ruft `act(DaycareOut)`. Ausgeführt: Modus-Wechsel, das
-Tier kommt durch die Tür ins Zimmer `Home`. Abgelehnt mit `daycare_too_short` (richtiger Code vor der
+Tier kommt durch die Tür ins Zimmer `Home` und geht bei wirkender Medizin weiter in den `Sickroom`. Abgelehnt mit `daycare_too_short` (richtiger Code vor der
 Mindestdauer) und bei einem falschen Druck (`codeWrong`) zeigt die App die **Restzeit-Box**: `showDaycareInfo`
 startet ein Ergebnis mit dem Overlay `DaycareInfo` (5 s ab dem Start, Zimmer `Home`, kein eigenes Tier-Bild,
 kein Symbol) und loggt `game: daycare info=… return_in=<hh:mm>`; `showRoomPicture()` zeigt dazu
@@ -217,8 +217,13 @@ Menü, Status-Ansicht, Ei-Auswahl), endet sie sofort (`settleImage()`). Der Time
 ### Zimmer des Tieres
 
 `current_room` (`gameplay::currentRoom()`, Typ `pet::Room`) ist das Zimmer, in dem das Tier gerade
-ist: `pet::roomOf(Overlay, Overlay refused)` bildet das Overlay auf das Zimmer ab (Tabelle oben,
-bei `Refuse` das Zimmer der abgelehnten Aktion, sonst `Home`; solange das Bild das Ei zeigt, immer `Home`).
+ist: `pet::roomOf(Overlay, Overlay refused, Ruheort)` bildet das Overlay auf das Zimmer ab (Tabelle oben,
+bei `Refuse` das Zimmer der abgelehnten Aktion, sonst der Ruheort; Schlüpfen und Entwicklung behalten den
+Ruheort ihres Beginns; solange das Bild das Ei zeigt, immer `Home`). Der **Ruheort** ist `Home` bzw.
+`Sickroom`, solange `pet::restsInSickroom(Kern, zuvor)` gilt: Die Medizin wirkt
+(`Pet::medicineActive()`) oder das Tier schläft seit dem Ende der Wirkung dort weiter; nie ohne Spielminute,
+nach dem Ende, im Ei oder in der Betreuung. `gameplay` führt den Merker minutengenau
+(`Console::setMinuteHook`) und nach jeder Änderung des Kerns; er steht im Spielstand.
 `pet::Room` hat dieselben Namen und dieselbe Reihenfolge wie `visu::Room`; `src/app.cpp` prüft das
 mit einem `static_assert` und übersetzt in `toVisu()`. Ändert sich `current_room`, meldet
 `gameplay` die Änderung `kRoom`.
@@ -238,13 +243,16 @@ mit einem `static_assert` und übersetzt in `toVisu()`. Ändert sich `current_ro
   Overlay-Start bei Display aus) gilt das Tier sofort als angekommen, so hängt kein Ergebnis fest;
   ein gesetztes Debug-Zimmer (`room …`, [[arch_firmware_konsole]]) ebenso. Beim Ausschalten
   des Displays beendet `enterSleep()` jeden Weg sofort (`visu::finishWalk()`), das Tier steht am Ziel.
-- **Häufchen:** Sie liegen nur in `Home`. Beim Sauber machen hält die App die Häufchen-Änderung
-  zurück, solange `current_room` nicht `Home` und `visu` noch `Home` zeichnet; sie geht an `visu`,
-  sobald `Home` nicht mehr gezeichnet wird (Debug-Zeile `game: poo to visu=<n> shown_room=<name>`).
-  So sieht man die Häufchen beim Hinausgehen noch, und bei der Rückkehr sind sie weg.
-- **Heimweg:** Er beginnt mit dem Ende des Ergebnisses. Wählt das Kind währenddessen eine neue
-  Aktion, übernimmt `visu` das neue Ziel nach der Ankunft in `Home`; die Ankunftsmeldung sorgt
-  dafür, dass die neue Aktion trotzdem ihre volle Zeit zu sehen ist.
+- **Häufchen:** Sie liegen in `Home` und `Sickroom` (`visu::showsPoo()`). Beim Sauber machen hält die
+  App die Häufchen-Änderung zurück, solange `current_room` keines davon ist und `visu` noch eines
+  zeichnet; sie geht an `visu`, sobald das nicht mehr so ist (Debug-Zeile
+  `game: poo to visu=<n> shown_room=<name>`). So sieht man die Häufchen beim Hinausgehen noch, und bei
+  der Rückkehr sind sie weg.
+- **Rückweg:** Er beginnt mit dem Ende des Ergebnisses und führt zum Ruheort. Wählt das Kind
+  währenddessen eine neue Aktion, übernimmt `visu` das neue Ziel nach der Ankunft; die Ankunftsmeldung
+  sorgt dafür, dass die neue Aktion trotzdem ihre volle Zeit zu sehen ist.
+- **Ohne Weg:** Beim Boot mit einem Leben im `Sickroom` und nach dem Wecken des Displays steht das Tier
+  sofort an seinem Ort (`visu::finishWalk()`; ein Türweg bleibt).
 
 ### Spielzeit
 
@@ -252,7 +260,7 @@ Die **Spielzeit** ist Echtzeit mal Faktor (`gametime::GameClock`, plattformneutr
 Uhr rechnet die vergangene `esp_time` zu ganzen Spielminuten und führt den Rest unter einer
 Minute weiter; Aufrufe oft oder einmal ergeben dieselben Minuten. Der **Faktor** liegt bei 0 bis
 1440 (0 hält die Zeit an, 1 ist Echtzeit, Werte darüber werden auf 1440 begrenzt); nach dem
-Start gilt 1, `time speed <n>` stellt ihn um. Eine Änderung des Faktors lässt die bis dahin
+Boot gilt `APP_GAME_SPEED` (`h/app_config.h`), `time speed <n>` stellt ihn bis zum Neustart um. Eine Änderung des Faktors lässt die bis dahin
 angesammelte Zeit mit dem alten Faktor gelten. Die **Uhrzeit des Spiels** ist die Startuhrzeit
 plus die Spielminuten (so rechnet der Kern); im Zeitraffer laufen Schonzeit
 und Schlaf mit, bei Faktor 1 entspricht sie der Wanduhr. Startuhrzeit und Seed
@@ -299,9 +307,10 @@ ausgeschaltetem Display):
   der Spielkern (`gameplay::status()`, auf ganze Zahlen 0 bis 100 gerundet), die Marken an den
   Zonengrenzen kommen aus den Standardwerten des Balancings (`tama::defaultBalance()`,
   `static_assert`s prüfen sie); das Thermometer erscheint, solange der Kern das Tier krank
-  meldet. Die Ansicht wird bei jeder Änderung eines Wertes neu gesetzt.
+  meldet, das grüne Plus, solange die Medizin wirkt (`StatusView::healing`). Die Ansicht wird bei
+  jeder Änderung eines Wertes neu gesetzt.
 - Zimmer und Ergebnis (Screen `Room`, `Result` und `Daycare`): `visu::setPet` (Art und Seed),
-  `setRoom(current_room)` ([[#Zimmer des Tieres]]), `setFacing(Right)`, `showPetImage(imageId(pet))`; das Schlüpfen ist die Bild-ID
+  `setRoom(current_room)` ([[#Zimmer des Tieres]]), `setHealing(gameplay::medicineActive())`, `setFacing(Right)`, `showPetImage(imageId(pet))`; das Schlüpfen ist die Bild-ID
   `<ART>_EGG_HATCH`. Passt die Bild-ID nicht zur gesetzten Art, loggt die App eine Warnung
   (`game: picture … does not fit the pet`). Dazu `visu::showSymbol(gameplay::resultSymbol())`:
   das Symbol der Ablehnung, `None` entfernt es, und `visu::showInfoBox` für die Restzeit-Box.

@@ -40,13 +40,15 @@
 // round does not count, the pet goes home). A power cut during the walk or the round: not counted.
 //
 // Rooms: while a result runs the pet is in the room of the action, current_room (currentRoom(): Playroom for playing, Kitchen
-// for feeding and cake, Utility for cleaning, Bathroom for bathing, Sickroom for medicine; Home for everything else, also for a
-// hatching, an evolution and the day care info). A refusal takes place in the room of the refused action (head shake and symbol there,
-// then home); it stays in Home for the lamp and for the day care hand-over and pick-up. An egg does not walk: while the picture shows
-// the egg (also while a hatching is pending) every result, executed or refused, stays in Home. A refusal without a picture (a refused
-// cleaning of a sleeping pet) starts no walk. A result starts "waiting for
-// arrival" (waitingForArrival(), no timer); the app tells the game when the pet has arrived (petArrived(): visu has finished the walk,
-// or at once when no frames run); then the timer starts.
+// for feeding and cake, Utility for cleaning, Bathroom for bathing, Sickroom for medicine). Between the results it rests in Home, and in
+// the Sickroom as long as the medicine works (Pet::medicineActive()); if it sleeps there when the medicine wears off it stays until it wakes
+// (pet::restsInSickroom(), followed minute by minute through the console's minute hook; the flag is part of the save data). Always Home:
+// without a life, after its end, in the egg and in day care. A hatching, an evolution and the day care info stay where the pet rests (the
+// room does not change during the animation). A refusal takes place in the room of the refused action (head shake and symbol there, then
+// back); one without an action room (the lamp, the day care hand-over and pick-up) where the pet rests. An egg does not walk: while the
+// picture shows the egg (also while a hatching is pending) every result, executed or refused, stays in Home. A refusal without a picture (a
+// refused cleaning of a sleeping pet) starts no walk. A result starts "waiting for arrival" (waitingForArrival(), no timer); the app tells
+// the game when the pet has arrived (petArrived(): visu has finished the walk, or at once when no frames run); then the timer starts.
 //
 // Day care: the game remembers whether the pet is in day care (inDaycare(): the core is in the mode day care and its life goes on)
 // and compares it with the core after every game minute step (advance: also the catch-up, "time warp", "time run": by=max), after an
@@ -166,9 +168,9 @@ int level();
 //   "evolution"    a waiting stage change is released (releaseEvolution(); not when the "stage" save of the same change follows anyway)
 //   "end"          the life is over (ghost, angel)
 //   "reboot"       the command reboot
-// Only the life is saved; the time speed is not (it is 1 after every boot), and neither are balancing values changed with "set".
+// Only the life is saved; the time speed is not (it is APP_GAME_SPEED after every boot), and neither are balancing values changed with "set".
 // The reset (stopLife()) erases the save data. The flags of SaveData::flags that belong to this module: bit 0 evolution pending, bits 4..6
-// the stage the picture shows while it is pending, bits 8..9 the species (pet::Species).
+// the stage the picture shows while it is pending, bits 8..9 the species (pet::Species), bit 10 the pet rests in the sickroom.
 
 // Writes the running life to the storage now. False without a life or when the write failed. reason: text for the log line.
 bool save(const char* reason);
@@ -201,7 +203,7 @@ struct LoadResult {
 // With Restored the app puts the screen machine on the life (ui::Machine::restore(species, inDaycare)) and calls resume().
 LoadResult load();
 // Step 2: the pet model exists again (the machine has started it): the picture follows the core, the trackers and the game clock start
-// like after a life start (time speed 1), the minute timer is planned. Logs "game: resume ...".
+// like after a life start (time speed APP_GAME_SPEED), the minute timer is planned. Logs "game: resume ...".
 void resume();
 
 // ---- Evolution pending (AF14) ----
@@ -273,9 +275,9 @@ bool daycareInfoShown();
 // "hh:mm": game time until the pet comes back by itself (the maximum duration; 0 outside the day care). size: at least 8.
 void daycareReturnText(char* out, size_t size);
 
-// The room the pet is in (current_room): the room of the running result (pet::roomOf(overlay)), else and while the picture shows the egg
-// Home. Changes with the start and
-// the end of a result (Hooks::changed(kRoom) and the log line "game: current_room=<room>").
+// The room the pet is in (current_room, see "Rooms" above): the room of the running result (pet::roomOf(overlay)), else the room it rests
+// in (Home, or the Sickroom while the medicine works). Changes with the start and the end of a result and by the passing of time (the end of
+// the medicine, waking up): Hooks::changed(kRoom) and the log line "game: current_room=<room>".
 pet::Room currentRoom();
 
 // "playroom", "kitchen", "home", "utility", "bathroom", "sickroom" (the names of the log lines and of the command "room").
@@ -319,16 +321,18 @@ void setSpeed(uint32_t factor);
 bool running();         // a life of the console runs (the pet exists and the life has begun)
 bool lampOn();
 int poopCount();        // heaps lying in the core (the room shows at most visu::kMaxPoo)
+bool medicineActive();  // the medicine works (Pet::medicineActive())
 // Minute of the day (0..1439) of the game clock as of the last game minute; false without a life or before its first minute.
 bool gameMinuteOfDay(int& minuteOfDay);
 
-// Values of the status view, rounded and limited to 0..100; sick = the core's flag.
+// Values of the status view, rounded and limited to 0..100; sick = the core's flag, healing = the medicine works (Pet::medicineActive()).
 struct Status {
     uint8_t hp = 0;
     uint8_t satiety = 0;
     uint8_t fitness = 0;
     uint8_t fun = 0;
     bool sick = false;
+    bool healing = false;
 };
 Status status();
 

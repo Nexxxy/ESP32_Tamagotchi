@@ -188,7 +188,7 @@ void testOldWithoutRoundG() {
     check(cfgJson(r.cfg) == cfgJson(SimConfig{}), "Konfiguration (neue Schluessel mit Standardwerten)");
     // Standardwerte: Paket A aus dem Balancing (alle neuen Regeln an), Mindestdauer der Betreuung 60 min
     const SimConfig d;
-    check(d.bal.hp.mittel_unter == 50 && d.bal.hp.mittel_faktor == 25 && d.bal.hp.medizin_modus == 1 &&
+    check(d.bal.hp.mittel_unter == 50 && d.bal.hp.mittel_faktor == 25 && d.bal.hp.medizin_modus == 0 &&
               d.bal.schlaf.schonzeit_spass_modus == 1 && d.bal.schlaf.schonzeit_spass == 50 && d.bal.schlaf.haeufchen_nacht_max == 1 &&
               d.bal.schlaf.schonzeit_haeufchen == 1 && d.bal.betreuung.min_dauer == 60,
           "Standardwerte der Regler");
@@ -264,13 +264,19 @@ void testLevelDefaults() {
     const auto& s = d.bal.schwierigkeit;
     check(s.stufe == 0, "Standard-Stufe Normal");
     // Standardwerte Fragerunde K: Schwierigkeit vor allem ueber den Abbau, HP-Verlust 70/85/85 %,
-    // Krankheit 100 % auf allen Stufen; Jugend Hunger 130 %, Spieltrieb 150 %
-    check(s.normal.abbau == 80 && s.normal.hp_verlust == 70 && s.normal.krankheit == 100, "Normal 80/70/100");
-    check(s.schwer.abbau == 120 && s.schwer.hp_verlust == 85 && s.schwer.krankheit == 100, "Schwer 120/85/100");
-    check(s.ultra.abbau == 165 && s.ultra.hp_verlust == 85 && s.ultra.krankheit == 100, "Ultra 165/85/100");
+    // Krankheit 300 % auf Normal, Schwer und Ultra (100 % auf Leicht), Ultra HP-Verlust 90 %; Jugend Hunger 130 %, Spieltrieb 150 %
+    check(s.normal.abbau == 80 && s.normal.hp_verlust == 70 && s.normal.krankheit == 300, "Normal 80/70/300");
+    check(s.schwer.abbau == 120 && s.schwer.hp_verlust == 85 && s.schwer.krankheit == 300, "Schwer 120/85/300");
+    check(s.ultra.abbau == 165 && s.ultra.hp_verlust == 90 && s.ultra.krankheit == 300, "Ultra 165/90/300");
     check(d.bal.alter.jugend.hunger == 130 && d.bal.alter.jugend.spieltrieb == 150, "Jugend Hunger 130, Spieltrieb 150");
-    for (int l = 0; l < schema::kLevelCount; l++) {
-        const std::string k = std::string("schwierigkeit.") + schema::kLevelKeys[l] + ".";
+    check(s.leicht.abbau == 50 && s.leicht.hp_verlust == 50 && s.leicht.krankheit == 100, "Leicht 50/50/100");
+    check(d.bal.alter.baby.portion == 75, "Baby-Portion 75 %");
+    for (const char* stage : kStages) {
+        const schema::Param* e = sim::findParam(std::string("alter.") + stage + ".portion");
+        check(e && e->step == 5 && (std::string(stage) == "baby" || e->def == 100), std::string(stage) + ": Portion, Schritt 5, sonst 100");
+    }
+    for (const schema::Level& l : schema::kLevels) {
+        const std::string k = std::string("schwierigkeit.") + l.key + ".";
         const struct {
             const char* f;
             double max;
@@ -280,6 +286,11 @@ void testLevelDefaults() {
             check(e && e->min == 50 && e->max == f.max && e->step == 5, k + f.f + ": Bereich");
         }
     }
+    // alte Datei ohne die Faktoren von Leicht: Standardwerte, gemeldet wie andere neue Schluessel
+    Value data = without(defaultData(), {"schwierigkeit.leicht.abbau", "schwierigkeit.leicht.hp_verlust", "schwierigkeit.leicht.krankheit"});
+    const sim::LoadResult old = sim::configFromValue(data);
+    check(old.errors.empty() && cfgJson(old.cfg) == cfgJson(d), "alte Datei ohne die Faktoren von Leicht: Standardwerte");
+    check(old.warnings.size() == 1 && contains(old.warnings[0], "3 Schlüssel fehlten"), "Fehlend-Warnung: " + join(old.warnings));
     // 300 ist erlaubt, darueber wird geklemmt
     const sim::LoadResult r = sim::configFromYaml("schwierigkeit:\n  ultra:\n    hp_verlust: 300\n    krankheit: 350\n");
     check(r.cfg.bal.schwierigkeit.ultra.hp_verlust == 300, "300 erlaubt");
@@ -310,7 +321,7 @@ void testMigration() {
         const bool exact = c.pct == 100 || c.pct == 110 || c.pct == 125;
         check(contains(w, "nächstliegende") == !exact, p + ": „nächstliegende“ falsch: " + w);
         // uebernommen werden die Standardwerte der Zielstufe (nicht der alte Faktor), der Hinweis nennt sie
-        const std::string k = std::string("schwierigkeit.") + schema::kLevelKeys[c.stufe] + ".";
+        const std::string k = std::string("schwierigkeit.") + schema::findLevel(c.stufe)->key + ".";
         const std::string stdText = "deren Standardwerten Abbau " + num(sim::findParam(k + "abbau")->def) + " %, HP-Verlust " +
                                     num(sim::findParam(k + "hp_verlust")->def) + " %, Krankheit " +
                                     num(sim::findParam(k + "krankheit")->def) + " %";
@@ -323,9 +334,9 @@ void testMigration() {
     const sim::LoadResult part = sim::configFromYaml("simulation:\n  schwierigkeit: 110\nschwierigkeit:\n  schwer:\n    hp_verlust: 120\n");
     check(part.cfg.bal.schwierigkeit.stufe == 1, "teilweise gesetzt: Stufe");
     const auto& sw = part.cfg.bal.schwierigkeit.schwer;
-    // Abbau und Krankheit: Standardwerte Fragerunde K (Schwer 120/85/100)
-    check(sw.abbau == 120 && sw.hp_verlust == 120 && sw.krankheit == 100, "teilweise gesetzt: Faktoren");
-    check(anyContains(part.warnings, "mit den Faktoren Abbau 120 %, HP-Verlust 120 %, Krankheit 100 %"),
+    // Abbau und Krankheit: Standardwerte (Schwer 120/85/300)
+    check(sw.abbau == 120 && sw.hp_verlust == 120 && sw.krankheit == 300, "teilweise gesetzt: Faktoren");
+    check(anyContains(part.warnings, "mit den Faktoren Abbau 120 %, HP-Verlust 120 %, Krankheit 300 %"),
           "teilweise gesetzt: Hinweis " + join(part.warnings));
     // neue Stufe hat Vorrang; alter Schluessel nur als Hinweis
     const sim::LoadResult both = sim::configFromYaml("simulation:\n  schwierigkeit: 125\nschwierigkeit:\n  stufe: schwer\n");
@@ -341,19 +352,29 @@ void testMigration() {
     // Stufe als Wort, Zahl und ausserhalb
     check(sim::configFromYaml("schwierigkeit:\n  stufe: \"ultra\"\n").cfg.bal.schwierigkeit.stufe == 2, "Wort ultra");
     check(sim::configFromYaml("schwierigkeit:\n  stufe: 1\n").cfg.bal.schwierigkeit.stufe == 1, "Zahl 1");
-    const sim::LoadResult out = sim::configFromYaml("schwierigkeit:\n  stufe: 4\n");
-    check(out.cfg.bal.schwierigkeit.stufe == 3, "Stufe 4 geklemmt");
+    const sim::LoadResult out = sim::configFromYaml("schwierigkeit:\n  stufe: 5\n");
+    check(out.cfg.bal.schwierigkeit.stufe == 4, "Stufe 5 geklemmt");
     check(std::find(out.warnings.begin(), out.warnings.end(),
-                    "schwierigkeit.stufe: 4 liegt außerhalb 0 (Normal)–3 (Alle) – geklemmt auf 3 (Alle).") != out.warnings.end(),
+                    "schwierigkeit.stufe: 5 liegt außerhalb 0 (Normal)–4 (Leicht) – geklemmt auf 4 (Leicht).") != out.warnings.end(),
           "Klemmen nicht gemeldet: " + join(out.warnings));
+    check(sim::configFromYaml("schwierigkeit:\n  stufe: leicht\n").cfg.bal.schwierigkeit.stufe == 4, "Wort leicht");
 }
 
 void testLevelAllLoad() {
-    check(schema::kLevelCount == 3, "drei Stufen, „Alle“ = 3");
+    check(schema::kLevelCount == 4 && schema::kLevelAll == 3, "vier Stufen, „Alle“ = 3");
+    const int order[] = {4, 0, 1, 2};
+    const char* const keys[] = {"leicht", "normal", "schwer", "ultra"};
+    for (int i = 0; i < 4 && i < schema::kLevelCount; i++) {
+        check(schema::kLevels[i].number == order[i] && std::string(schema::kLevels[i].key) == keys[i],
+              "Reihenfolge und Nummern: " + std::string(keys[i]));
+    }
+    check(!schema::findLevel(schema::kLevelAll) && !schema::findLevel(5), "Alle und unbekannte Nummern sind keine Stufe");
+    check(!game::validLevel(schema::kLevelAll), "Alle ist auf dem Geraet keine Spielstufe");
     const schema::Param* e = sim::findParam("schwierigkeit.stufe");
-    check(e && e->min == 0 && e->max == 3 && e->def == 0, "Bereich und Standard Normal");
-    check(e && e->choiceCount == 4 && std::string(e->choices[3]) == "Alle" && std::string(e->choices[0]) == "Normal",
-          "vier Moeglichkeiten");
+    check(e && e->min == 0 && e->max == 4 && e->def == 0, "Bereich und Standard Normal");
+    check(e && e->choiceCount == 5 && std::string(e->choices[3]) == "Alle" && std::string(e->choices[0]) == "Normal" &&
+              std::string(e->choices[4]) == "Leicht",
+          "fuenf Moeglichkeiten");
     for (const char* raw : {"3", "\"alle\"", "Alle", "ALLE"}) {
         const sim::LoadResult r = sim::configFromYaml(std::string("schwierigkeit:\n  stufe: ") + raw + "\n");
         check(r.cfg.bal.schwierigkeit.stufe == 3, raw);
@@ -361,6 +382,7 @@ void testLevelAllLoad() {
     }
     // die Migration der alten Einstellung bildet weiterhin nur auf 0-2 ab
     check(sim::configFromYaml("simulation:\n  schwierigkeit: 400\n").cfg.bal.schwierigkeit.stufe == 2, "Migration nie auf Alle");
+    check(sim::configFromYaml("simulation:\n  schwierigkeit: 10\n").cfg.bal.schwierigkeit.stufe == 0, "Migration nie auf Leicht");
 }
 
 void testClock() {

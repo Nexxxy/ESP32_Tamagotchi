@@ -60,7 +60,7 @@ Reihenfolge:
 | Schlüssel | Inhalt |
 |---|---|
 | `simulation` | Läufe je Profil, Seed, Start-Wochentag, Startuhrzeit |
-| `schwierigkeit` | gewählte Stufe (`stufe`), je Stufe `normal`, `schwer`, `ultra` die Faktoren `abbau`, `hp_verlust`, `krankheit` in Prozent und die Gruppe `leicht` (s. u.) |
+| `schwierigkeit` | gewählte Stufe (`stufe`), je Stufe `leicht`, `normal`, `schwer`, `ultra` die Faktoren `abbau`, `hp_verlust`, `krankheit` in Prozent, bei `leicht` dazu die Schlüssel der HP-Sicherung (s. u.) |
 | `tagesabschnitte` | Grenzen des Kinder-Tages: `morgen_ab`, `schule_ab`, `mittag_ab`, `nachmittag_ab`, `abend_ab`, `nacht_ab` |
 | `zeitaufwand` | Minuten je Aktion: Füttern, Sauber machen, Baden, Medizin, Spielen (je Runde), Licht, Betreuung (je Weg), Draufschauen |
 | `abbau` | Abbau am Tag in Minuten je Punkt: `satt`, `fitness`, `spass`, `hygiene` |
@@ -98,16 +98,19 @@ Altersstufen und Profilen tiefer verschachtelt).
 ### Schwierigkeit (`schwierigkeit`)
 
 `stufe` wählt, was simuliert wird: 0 = Normal, 1 = Schwer, 2 = Ultra,
-3 = Alle. Beim Laden ist auch das Wort erlaubt (`normal`, `schwer`, `ultra`,
-`alle`); gespeichert wird die Zahl. Bei 0 bis 2 rechnet der Simulator nur diese
-Stufe, bei 3 alle drei Stufen mit denselben Seeds (dreifache Rechenzeit) und
-liefert zusätzlich den Vergleich der Stufen. „Alle“ hat keine eigenen Faktoren. Die Stufe Leicht
-ist im Simulator nicht wählbar; die Gruppe `schwierigkeit.leicht` (`hp_boden`, `tage_ohne_pflege`,
-`werte_unter`) gilt nur im Spiel (Konsole, Firmware) und hat keine Faktoren (Leicht rechnet mit
-denen von Normal).
+3 = Alle, 4 = Leicht. Beim Laden ist auch das Wort erlaubt (`leicht`, `normal`,
+`schwer`, `ultra`, `alle`); gespeichert wird die Zahl. Bei 0, 1, 2 oder 4 rechnet
+der Simulator nur diese Stufe, bei 3 alle vier Stufen mit denselben Seeds
+(vierfache Rechenzeit, Reihenfolge Leicht, Normal, Schwer, Ultra) und liefert
+zusätzlich den Vergleich der Stufen. „Alle“ hat keine eigenen Faktoren.
 
-Je Stufe (Unter-Gruppen `schwierigkeit.normal`, `schwierigkeit.schwer`,
-`schwierigkeit.ultra`) gelten drei Faktoren in Prozent, die getrennt wirken:
+Leicht hat neben den Faktoren die Schlüssel `hp_boden`, `tage_ohne_pflege` und
+`werte_unter` (HP-Sicherung). Auf Leicht wirkt das Licht nicht auf den Schlaf,
+und es gibt keine Betreuung: Das Kind-Modell gibt dort nie ab.
+
+Je Stufe (Unter-Gruppen `schwierigkeit.leicht`, `schwierigkeit.normal`,
+`schwierigkeit.schwer`, `schwierigkeit.ultra`) gelten drei Faktoren in Prozent,
+die getrennt wirken:
 
 | Schlüssel | Wirkt auf | Bereich |
 |---|---|---|
@@ -334,7 +337,8 @@ Das Laden normalisiert jede Datei zu einer vollständigen Konfiguration:
 - Der Schlüssel `simulation.schwierigkeit` (ein Faktor in Prozent für alle
   Strafen) gilt nicht mehr und ist kein unbekannter Schlüssel: Fehlt
   `schwierigkeit.stufe`, wird die Stufe gewählt, deren Bezugswert dem alten
-  Wert am nächsten liegt (100 = Normal, 110 = Schwer, 125 = Ultra); die Stufe
+  Wert am nächsten liegt (100 = Normal, 110 = Schwer, 125 = Ultra; Leicht hat
+  keinen Bezugswert); die Stufe
   behält ihre eigenen Faktoren (aus der Datei oder die Standardwerte), der alte
   Faktor selbst wird nicht übernommen. Eine Warnung nennt Stufe und Faktoren.
   Ist `schwierigkeit.stufe` gesetzt, wird der alte Schlüssel ignoriert

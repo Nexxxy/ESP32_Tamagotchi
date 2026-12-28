@@ -9,6 +9,7 @@
 
 #include "src/core/rng/jsmath.h"
 #include "src/core/rng/rng.h"
+#include "tools/sim/config.h"
 #include "tools/sim/jsfmt.h"
 #include "tools/sim/kid.h"
 
@@ -129,7 +130,8 @@ void compileKid(const SimConfig& cfg, const game::Rules& R, int pk, KidRules& K)
     K.verg = pp.verhalten.vergessen / 100;
     K.medVerg = pp.verhalten.medizin_vergessen / 100;
     K.lichtVerg = pp.verhalten.licht_vergessen / 100;
-    K.betrP = pp.verhalten.betreuung / 100;
+    // Leicht has no daycare: the kid never hands the pet over there. 0 draws no random number, like verhalten.betreuung = 0.
+    K.betrP = R.easy ? 0 : pp.verhalten.betreuung / 100;
     K.kuchenP = pp.verhalten.kuchen / 100;
     K.respekt = pp.verhalten.schlaf_respekt / 100;
     K.lichtMorgen = pp.verhalten.licht_morgen / 100;
@@ -357,17 +359,20 @@ void appendTraceJson(std::string& out, const Trace& t) {
     out += "]}";
 }
 
+std::vector<int> levelsToRun(const SimConfig& cfg) {
+    const int sel = static_cast<int>(cfg.bal.schwierigkeit.stufe);
+    if (sel != schema::kLevelAll) return {sel};
+    std::vector<int> levels;
+    for (const schema::Level& l : schema::kLevels) levels.push_back(l.number);
+    return levels;
+}
+
 JobResult runJob(const SimConfig& cfg, const JobOptions& opt) {
     JobResult job;
     const double N = cfg.sim.simulation.laeufe, base = cfg.sim.simulation.seed;
     const double sel = cfg.bal.schwierigkeit.stufe;
-    job.all = sel == schema::kLevelCount;
-    std::vector<int> levels;
-    if (job.all) {
-        for (int l = 0; l < schema::kLevelCount; l++) levels.push_back(l);
-    } else {
-        levels.push_back(static_cast<int>(sel));
-    }
+    job.all = sel == schema::kLevelAll;
+    const std::vector<int> levels = levelsToRun(cfg);
     int profiles = 0;
     for (bool b : opt.profiles) profiles += b ? 1 : 0;
     const long total = static_cast<long>(N) * profiles * static_cast<long>(levels.size());
@@ -423,13 +428,9 @@ Value comparison(const SimConfig& cfg, const JobResult& job) {
             if (lr.profiles[pk].done) profiles.set(schema::kProfileKeys[pk], lr.profiles[pk].summary);
         }
         o.set("profiles", std::move(profiles));
-        const cfg::LevelFactors& f = lr.level == 0 ? cfg.bal.schwierigkeit.normal
-                                     : lr.level == 1 ? cfg.bal.schwierigkeit.schwer
-                                                     : cfg.bal.schwierigkeit.ultra;
+        const std::string group = std::string("schwierigkeit.") + schema::findLevel(lr.level)->key + ".";
         Value factors = Value::object();
-        factors.set("abbau", num(f.abbau));
-        factors.set("hp_verlust", num(f.hp_verlust));
-        factors.set("krankheit", num(f.krankheit));
+        for (const char* f : {"abbau", "hp_verlust", "krankheit"}) factors.set(f, num(getNum(cfg, group + f)));
         o.set("factors", std::move(factors));
         levels.push(std::move(o));
     }

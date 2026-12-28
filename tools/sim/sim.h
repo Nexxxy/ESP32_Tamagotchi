@@ -154,6 +154,9 @@ struct JobResult {
     bool all = false;        // Stufe "Alle"
 };
 
+// The level numbers of schwierigkeit.stufe: the chosen one, with "Alle" every level in the order of schema::kLevels.
+std::vector<int> levelsToRun(const SimConfig& cfg);
+
 // Alle gewaehlten Stufen x Profile x Laeufe (JS: createJob(...).step(null)).
 JobResult runJob(const SimConfig& cfg, const JobOptions& opt);
 

@@ -199,8 +199,11 @@ void ProtoPet::start(uint32_t seed, rng::Mulberry32& rng, int32_t startMin) {
         watchesSent_ = true;
     }
     wanted_.clear();
+    // By name: the protocol takes Leicht only as "leicht", not by its number.
+    const schema::Level* level = schema::findLevel(level_);
+    if (!level) fail("start: keine Stufe " + std::to_string(level_));
     const Status s =
-        parseStatus(c_.call("start seed=" + std::to_string(seed) + " stufe=" + std::to_string(level_) + " uhr=" + std::to_string(startMin)));
+        parseStatus(c_.call("start seed=" + std::to_string(seed) + " stufe=" + level->key + " uhr=" + std::to_string(startMin)));
     for (int k = 0; k <= game::kStageCount; k++) ends_[k] = s.ends[k];
     total_ = s.total;
     cur_ = -1;

@@ -52,7 +52,7 @@ läuft ([[arch_firmware_konsole]]).
    lebendes, geschlüpftes Tier gibt: Was beim Druck erlaubt war, wird nicht
    noch einmal geprüft, auch wenn das Tier währenddessen in einen Mangel gerutscht ist. Dann folgt das
    Nachrechnen der Spielminuten der Runde, danach das Speichern. Das Ergebnis
-   ist das Overlay `Play` (`PET_HAPPY`), danach geht das Tier heim.
+   ist das Overlay `Play` (`PET_HAPPY`), danach geht das Tier zurück an seinen Ruheort ([[arch_spielablauf#Zimmer des Tieres]]).
 
 `cancelPlay()` greift bei `minigame stop` (Grund `stop`) und wenn das Display auf
 dem Hinweg ausgeht (`display off`, `enterSleep()`): Nichts wird verbucht. Ein

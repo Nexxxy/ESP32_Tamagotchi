@@ -22,7 +22,7 @@ Zeile gilt, ein Ereignis ohne Zeile tut nichts.
 | `EggSelect` | `EGG_CAT`, `EGG_DOG`, `EGG_OWL` (je nach Cursor) | Ei-Auswahl als Ring ([[spec_visu#Tier]], `showEgg`) |
 | `DifficultyMenu` | `DIFF_EASY`, `DIFF_NORMAL`, `DIFF_HARD`, `DIFF_ULTRA`, `DIFF_BACK` (je nach Cursor) | der versteckte Grad-Ring (`showMenu(Difficulty, Cursor)`) |
 | `ResetConfirm` | `RESET_CONFIRM` | die Reset-Frage (`showScreen(Reset)`, Balken) |
-| `Room` | `ROOM` | das Zimmer `current_room` mit dem Tier (meist `Home`, auch auf dem Weg dorthin); während L+R für den Reset gehalten wird, liegt der Reset-Screen darüber |
+| `Room` | `ROOM` | das Zimmer `current_room` mit dem Tier (meist `Home`, bei wirkender Medizin `Sickroom`, auch auf dem Weg dorthin); während L+R für den Reset gehalten wird, liegt der Reset-Screen darüber |
 | `Status` | `STATUS` | Status-Ansicht ([[spec_visu#Overlays und Screens]], `showStatus`) |
 | `ActionMenu` | `MENU_PLAY`, `MENU_FEED`, `MENU_CLEAN`, `MENU_BATH`, `MENU_MEDICINE`, `MENU_DAYCARE`, `MENU_BACK` (je nach Cursor) | Aktionsmenü als Ring (`showActionMenu`) |
 | `FoodMenu` | `MENU_FOOD_MEAL`, `MENU_FOOD_CAKE`, `MENU_FOOD_BACK` (je nach Cursor, unabhängig von der Art) | Futter-Menü als Ring (`showMenu(Food, Cursor)`) |
@@ -174,7 +174,7 @@ eigenen Screen noch ein eigenes Ereignis:
 2. Die Runde eines Minispiels ([[spec_minigame]]): Die Tasten steuern das Spiel und erreichen die
    Screen-Maschine nicht. Das Display bleibt an, die Ruhezeit läuft nicht.
 3. Nach der Runde verbucht der Kern, das Tier freut sich (Overlay `Play`, `PET_HAPPY`) und geht mit
-   `ResultDone` heim.
+   `ResultDone` an seinen Ruheort zurück ([[spec_state_machine#Zimmer des Tieres]]).
 
 Geht das Display auf dem Hinweg aus oder wird die Runde abgebrochen, ist die Aktion nicht verbucht.
 Eine Ablehnung läuft wie bei jeder anderen Aktion, ohne Runde. Ablauf und Verbuchung:

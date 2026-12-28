@@ -772,6 +772,7 @@ Console::MinuteStep Console::stepMinute(bool silent) {
     s.drew = rng_.state() != r0;
     word_ = stateWord();
     if (!silent) emitEvents(in, s.stageBefore, word_);
+    if (minuteHook_ != nullptr) minuteHook_();
     return s;
 }
 

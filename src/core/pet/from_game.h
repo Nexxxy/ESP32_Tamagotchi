@@ -28,15 +28,20 @@ enum class Overlay : uint8_t {
     PlayWalk    // "play" chosen: the way to the Playroom and the round of the minigame there; no picture of its own, the normal priority applies
 };
 
-// The rooms of the home (the same names and the same order as visu::Room, without depending on visu). The room the pet is in while a
-// result runs is current_room; Home is where it lives.
+// The rooms of the home (the same names and the same order as visu::Room, without depending on visu). The room the pet is in is
+// current_room; it lives in Home and rests in the sickroom while the medicine works (restsInSickroom()).
 enum class Room : uint8_t { Playroom, Kitchen, Home, Utility, Bathroom, Sickroom };
 
 // current_room for the overlay: Eating -> Kitchen, Bath -> Bathroom, Medicine -> Sickroom, Play and PlayWalk -> Playroom, Clean -> Utility; every
-// other overlay (none, hatching, evolution, day care info) -> Home. A refusal (Refuse) takes place in the room of the refused action:
-// refused is the overlay that action would have had (Eating, Bath, ...), None (an action without a room) -> Home.
-// refused is ignored for every other overlay.
-Room roomOf(Overlay overlay, Overlay refused = Overlay::None);
+// other overlay (none, hatching, evolution, day care info) -> resting, the room the pet rests in (Home or Sickroom). A refusal (Refuse) takes
+// place in the room of the refused action: refused is the overlay that action would have had (Eating, Bath, ...), None (an action without a
+// room) -> resting. refused is ignored for every other overlay.
+Room roomOf(Overlay overlay, Overlay refused = Overlay::None, Room resting = Room::Home);
+
+// Whether the pet rests in the sickroom between the results: while the medicine works (Pet::medicineActive()), and after that for as long as
+// it goes on sleeping there (it does not walk in its sleep). before: the answer of the minute step before; the caller keeps it. False without a
+// game minute, after the end, in the egg and in day care.
+bool restsInSickroom(const tama::game::Pet& core, bool before);
 
 // Stage and state of the picture.
 struct Look {

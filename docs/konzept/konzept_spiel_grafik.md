@@ -12,7 +12,8 @@ Stelle, an der es sie verlangt. Alle Bilder entstehen in der
 Grafik-Bibliothek LUXEL, prozedural und ohne gespeicherte Bitmaps; die Liste
 ist der Katalog für den Grafik-Entwickler ([[konzept_spiel#Präsentation]]); bestellt wird je Bild in [[todo#Bestellungen]].
 Was LUXEL noch nicht kann, zeigt die Firmware als Platzhalter aus
-LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]); derzeit gibt es keinen.
+LUXEL-Elementen, etwa einen Kasten mit dem Namen als Text ([[arch_visu]]); derzeit sind es die
+grünen Plus-Zeichen der wirkenden Medizin (`EFFECT_HEALING`, [[#Symbole]]).
 In den Minispielen zeichnet LUXEL diesen Kasten selbst ([[spec_minigame]]).
 
 ## Zusammenfassung
@@ -160,10 +161,13 @@ Es gibt sechs Zimmer, in der Reihenfolge des Aktionsmenüs: `Playroom`,
 und geht für das Ergebnis einer Aktion in deren Zimmer und zurück
 ([[konzept_spiel_bedienung#Ergebnis und Ausgang]]): Es läuft aus dem Bild, das
 Zimmer wechselt, es kommt herein (die Zimmer dazwischen werden nicht gezeigt).
-Ei, Schlupf, Entwicklung, Engel und Geist laufen nicht, sie sind sofort in
-`Home`. Die Teile unten (Fenster, Lampe, Sterne, Häufchen) gehören nur zu
-`Home`; die anderen Zimmer haben ihre Einrichtung samt Lampe im Bild. Die Nacht
-dunkelt jedes Zimmer ab.
+Solange die Medizin wirkt, ruht es statt in `Home` im `Sickroom`
+([[konzept_spiel_bedienung#Zimmer]]). Ei, Schlupf, Engel und Geist laufen nicht,
+sie sind sofort in `Home`; die Entwicklung läuft dort, wo das Tier ruht. Die
+Teile unten (Fenster, Lampe, Sterne) gehören nur zu `Home`, die Häufchen zu
+`Home` und `Sickroom`; die anderen Zimmer haben ihre Einrichtung samt Lampe im
+Bild. Die Nacht dunkelt jedes Zimmer ab, `Home` und `Sickroom` bei Licht aus
+stärker.
 
 - **Hintergrund**
   - `ROOM_BACKGROUND` [S] [P] — Wand, Boden, Platz für Tier und Häufchen.
@@ -215,6 +219,10 @@ erscheinen. Code-Name: `ICON_<NAME>`.
   - `ICON_SICK` [S] [P] — Fieberthermometer: am kranken Tier und in der
     Status-Ansicht ([[konzept_spiel_werte#Krankheit]]).
   - `ICON_ZZZ` [A 2] — zum Schlafen; kann `ICON_TIRED` sein.
+  - `EFFECT_HEALING` [A] — grüne Plus-Zeichen, die um das Tier aufsteigen,
+    solange die Medizin wirkt, in jedem Zimmer, außer während eines Wegs
+    ([[konzept_spiel_bedienung#Zimmer]]); ohne Bild-ID, derzeit ein Platzhalter.
+    Ein grünes Plus steht dazu in der Status-Ansicht (s. [[#Menüs]]).
 
 ## Menüs
 
@@ -241,7 +249,7 @@ Aktionsmenüs, das Zurück-Icon und der Auswahlrahmen heißen ohne Menü-Teil.
   - `ICON_STAT_FITNESS` [S] [P] — Batterie mit Füllstand oder Blitz.
   - `ICON_STAT_FUN` [S] [P] — Musiknote.
   - `ICON_SICK` (s. [[#Symbole]]) steht unter den Balken, solange das Tier
-    krank ist.
+    krank ist; links daneben ein grünes Plus, solange die Medizin wirkt.
   - Die Balken und ihre Marken an den Grenzen für starken und leichten
     Mangel ([[konzept_spiel_werte]]) sind gezeichnete Formen, keine Bilder.
   - **[offen]** Was die Status-Ansicht in der Ei-Phase zeigt. Vorschlag: nur

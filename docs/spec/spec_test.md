@@ -159,7 +159,7 @@ laufen dort im Abschlusslauf (`-Hil -All`) oder einzeln (`-Hil -Usecase`).
 | Usecase | Inhalt | SIL | HIL | kurzer Lauf |
 |---|---|---|---|---|
 | `board` | was der SIL nicht prüfen kann: Boot, virtuelle Tasten, ein Weg in echter Zeit, `state`-Vergleich, Neustart mit Flash, Schlafen und Wecken, Speicher und Bildzeit | ja | ja | ja |
-| `new_life` | Ei wählen (alle drei Arten), Schlüpfen, erstes Füttern, Reset dazwischen | ja | ja | – |
+| `new_life` | Ei wählen (alle drei Arten), Schlüpfen, erstes Füttern, Reset dazwischen, Baby-Mahlzeiten bis zur Ablehnung | ja | ja | – |
 | `a_day` | ein Tag: Füttern, Spielen, Status, Sauber machen, Betreuung, Abend und Nacht | ja | ja | – |
 | `care` | Pflege in ihren Zimmern, Häufchen verschwinden | ja | ja | – |
 | `refusal` | Ablehnung im Zimmer der Aktion, im Ei in `Home`, stumm im Schlaf | ja | ja | – |
@@ -167,6 +167,8 @@ laufen dort im Abschlusslauf (`-Hil -All`) oder einzeln (`-Hil -Usecase`).
 | `light` | Licht am Tag aus und an, auch im Ei | ja | ja | – |
 | `rooms` | Wege zwischen allen sechs Zimmern, auch unterbrochen und nachts | ja | ja | – |
 | `sick` | krank, Medizin, zweite Pille abgelehnt, gesund | ja | ja | – |
+| `medicine_room` | Ruhezimmer `Sickroom`, solange die Medizin wirkt: Pflege in ihren Zimmern und zurück, Plus im Status, Betreuung, Ende der Wirkung | ja | ja | – |
+| `medicine_sleep` | die Medizin in der Nacht: abgedunkelt, Schlaf über das Ende der Wirkung hinaus, Neustart, morgens wieder `Home` | ja | ja | – |
 | `nap_and_wake` | Nickerchen, Wecken durch Pflege, Wiedereinschlafen | ja | ja | – |
 | `wake_by_care` | Sauber machen, Kuchen und abgelehntes Füttern wecken | ja | ja | – |
 | `night` | Lampe, Einschlafen, Kontroll-Blick, Aufwachen | ja | ja | – |
@@ -175,7 +177,7 @@ laufen dort im Abschlusslauf (`-Hil -All`) oder einzeln (`-Hil -Usecase`).
 | `neglect` | ohne Pflege zum Geist, dann Reset | ja | ja | – |
 | `angel` | gepflegtes Leben bis zum Engel, auch aus der Betreuung | ja | – | – |
 | `evolution` | Entwicklung wartet auf den Blick und läuft genau einmal | ja | ja | – |
-| `easy` | verstecktes Menü, Grad Leicht, keine Betreuung | ja | ja | – |
+| `easy` | verstecktes Menü, Grad Leicht mit eigenen Faktoren, keine Betreuung | ja | ja | – |
 | `reset` | Rückfrage, Abbrüche, Reset, Grad bleibt | ja | ja | – |
 | `power_off` | Spielstand, Aus-Zeit, Schonfrist | ja | ja | – |
 | `display_off` | Ruhezeit, Wecken, Nachrechnen, weckender Druck ohne Wirkung | ja | ja | – |

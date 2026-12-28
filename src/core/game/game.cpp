@@ -10,14 +10,27 @@ namespace game {
 
 namespace {
 
-const cfg::LevelFactors& levelFactors(const Balance& b, int level) {
+// The factors of a level in percent. A template because the groups of the levels are different types of the balancing (Leicht also
+// holds the parameters of its HP guard).
+struct Factors {
+    double abbau, hpVerlust, krankheit;
+};
+
+template <class Group>
+Factors factorsOf(const Group& g) {
+    return {g.abbau, g.hp_verlust, g.krankheit};
+}
+
+Factors levelFactors(const Balance& b, int level) {
     switch (level) {
         case 1:
-            return b.schwierigkeit.schwer;
+            return factorsOf(b.schwierigkeit.schwer);
         case 2:
-            return b.schwierigkeit.ultra;
+            return factorsOf(b.schwierigkeit.ultra);
+        case kLevelEasy:
+            return factorsOf(b.schwierigkeit.leicht);
         default:
-            return b.schwierigkeit.normal;
+            return factorsOf(b.schwierigkeit.normal);
     }
 }
 
@@ -48,8 +61,8 @@ void compile(const Balance& b, Rules& K) {
     K.easyHpFloor = b.schwierigkeit.leicht.hp_boden;
     K.easyDays = b.schwierigkeit.leicht.tage_ohne_pflege;
     K.easyBelow = b.schwierigkeit.leicht.werte_unter;
-    const cfg::LevelFactors& lv = levelFactors(b, K.level);
-    const double fAbbau = lv.abbau / 100, fHp = lv.hp_verlust / 100, fKrank = lv.krankheit / 100;
+    const Factors lv = levelFactors(b, K.level);
+    const double fAbbau = lv.abbau / 100, fHp = lv.hpVerlust / 100, fKrank = lv.krankheit / 100;
     const double sAb = b.schlaf.schonzeit_ab, sBis = b.schlaf.schonzeit_bis;
     const double lAb = b.schlaf.licht_aus_ab;
     K.eiMin = b.alter.ei_min;

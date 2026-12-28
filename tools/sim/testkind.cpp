@@ -45,7 +45,7 @@ const char* const kUsage =
     "  --config <datei>     Konfiguration wie pflege_sim (Werte des Tieres gehen per set ans Ziel)\n"
     "  --runs <n>           Leben je Profil (simulation.laeufe)\n"
     "  --seed <n>           Startwert (simulation.seed); Leben r spielt mit seedFor(seed, r)\n"
-    "  --level <stufe>      0-3 bzw. normal, schwer, ultra, alle\n"
+    "  --level <stufe>      0-4 bzw. leicht (4), normal (0), schwer (1), ultra (2), alle (3)\n"
     "  --profile <name>     nur dieses Profil (aktiv, normal, faul; mit Komma mehrere)\n"
     "  --set <pfad>=<wert>  einzelnen Parameter setzen\n"
     "  --log <datei>        gesendete Befehle mitschreiben (Replay: pflege_sim --console < datei)\n"
@@ -193,13 +193,8 @@ int main(int argc, char** argv) {
     const double N = cfg.sim.simulation.laeufe, base = cfg.sim.simulation.seed;
     const double sel = cfg.bal.schwierigkeit.stufe;
     sim::JobResult job, direct;
-    job.all = direct.all = sel == schema::kLevelCount;
-    std::vector<int> levels;
-    if (job.all) {
-        for (int l = 0; l < schema::kLevelCount; l++) levels.push_back(l);
-    } else {
-        levels.push_back(static_cast<int>(sel));
-    }
+    job.all = direct.all = sel == schema::kLevelAll;
+    const std::vector<int> levels = sim::levelsToRun(cfg);
     bool mismatch = false;
     long long msTotal = 0;
     long runs = 0;
@@ -229,7 +224,7 @@ int main(int argc, char** argv) {
                 const auto t0 = std::chrono::steady_clock::now();
                 for (int r = 0; r < N; r++) {
                     const uint32_t seed = rng::seedFor(base, r);
-                    client.comment("Stufe " + std::string(schema::kLevelLabels[level]) + ", Profil " +
+                    client.comment("Stufe " + std::string(schema::findLevel(level)->label) + ", Profil " +
                                    schema::kProfileKeys[pk] + ", Leben " + std::to_string(r) + ", seed " + std::to_string(seed));
                     sim::KidLife<sim::ProtoPet> life(pet, K, seed, pr.agg, nullptr);
                     const sim::RunResult res = life.run();

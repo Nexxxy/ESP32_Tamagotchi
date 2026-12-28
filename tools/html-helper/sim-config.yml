@@ -13,41 +13,46 @@ simulation:
   start_uhrzeit: "15:00"  # Startuhrzeit (HH:MM, Schritt 15 min)
 
 # === Schwierigkeit ===
-# Drei Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle drei mit
-# denselben Seeds zum Vergleich (dreifache Rechenzeit). Jede Stufe hat
+# Vier Stufen; simuliert wird die gewählte Stufe, mit „Alle“ alle vier mit
+# denselben Seeds zum Vergleich (vierfache Rechenzeit). Jede Stufe hat
 # eigene Faktoren je Strafart; die Standardwerte stammen aus dem Balancing
 # (Faktoren in Prozent). Die Schwierigkeit läuft vor allem über den Abbau;
-# die Krankheit ist auf allen Stufen gleich. Die Faktoren wirken getrennt:
-# Abbau = Abbauraten Satt, Fitness, Spaß, Hygiene und Schmutz je Häufchen;
-# HP-Verlust = HP-Verluste aus Mängeln; Krankheit = Chance der
-# Zufallskrankheit. Kuchen-HP, Wecken, die Wirkung der Aktionen und die
-# HP-Erholung bleiben gleich.
+# die Krankheit ist auf Normal, Schwer und Ultra gleich (300 %), auf Leicht
+# seltener (100 %). Die Faktoren wirken getrennt: Abbau = Abbauraten Satt,
+# Fitness, Spaß, Hygiene und Schmutz je Häufchen; HP-Verlust = HP-Verluste
+# aus Mängeln; Krankheit = Chance der Zufallskrankheit. Kuchen-HP, Wecken,
+# die Wirkung der Aktionen und die HP-Erholung bleiben gleich. Leicht hat
+# zusätzlich Sonderregeln: HP-Sicherung, das Licht wirkt nicht auf den
+# Schlaf, keine Betreuung (das Kind gibt dort nie ab).
 schwierigkeit:
-  stufe: 0  # Stufe (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle)
+  stufe: 0  # Stufe (0 = Normal, 1 = Schwer, 2 = Ultra, 3 = Alle, 4 = Leicht)
+
+  # --- Stufe Leicht: eigene Faktoren je Strafart in Prozent ---
+  leicht:
+    abbau: 50            # Abbau [%], 50–200 in 5er-Schritten
+    hp_verlust: 50       # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 100       # Krankheit [%], 50–300 in 5er-Schritten
+    hp_boden: 10         # HP-Boden [HP], 1–50
+    tage_ohne_pflege: 2  # Tage ohne Pflege [Tage], 1–14
+    werte_unter: 10      # Werte höchstens [Pkt.], 0–50
 
   # --- Stufe Normal: eigene Faktoren je Strafart in Prozent ---
   normal:
     abbau: 80       # Abbau [%], 50–200 in 5er-Schritten
     hp_verlust: 70  # HP-Verlust [%], 50–300 in 5er-Schritten
-    krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
+    krankheit: 300  # Krankheit [%], 50–300 in 5er-Schritten
 
   # --- Stufe Schwer: eigene Faktoren je Strafart in Prozent ---
   schwer:
     abbau: 120      # Abbau [%], 50–200 in 5er-Schritten
     hp_verlust: 85  # HP-Verlust [%], 50–300 in 5er-Schritten
-    krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
+    krankheit: 300  # Krankheit [%], 50–300 in 5er-Schritten
 
   # --- Stufe Ultra: eigene Faktoren je Strafart in Prozent ---
   ultra:
     abbau: 165      # Abbau [%], 50–200 in 5er-Schritten
-    hp_verlust: 85  # HP-Verlust [%], 50–300 in 5er-Schritten
-    krankheit: 100  # Krankheit [%], 50–300 in 5er-Schritten
-
-  # --- Stufe Leicht: HP-Sicherung (Faktoren wie Normal; gilt nur im Spiel, nicht in der Simulation) ---
-  leicht:
-    hp_boden: 10          # HP-Boden [HP], 1–50 in 1er-Schritten
-    tage_ohne_pflege: 2   # Tage ohne Pflege [Tage], 1–14 in 1er-Schritten
-    werte_unter: 10       # Werte höchstens [Pkt.], 0–50 in 1er-Schritten
+    hp_verlust: 90  # HP-Verlust [%], 50–300 in 5er-Schritten
+    krankheit: 300  # Krankheit [%], 50–300 in 5er-Schritten
 
 # === Tagesabschnitte ===
 # Tagesablauf des Kindes; gilt für alle Profile und die Auswertung. Die
@@ -136,12 +141,12 @@ hp:
   fitness_schwach: 150       # Fitness-Abbau schwach [%], 100–300 in 10er-Schritten
   fitness_sterben: 200       # Fitness-Abbau im Sterben [%], 100–400 in 10er-Schritten
   medizin_dauer: 60          # Heil-Buff Dauer [min], 15–240 in 15er-Schritten
-  medizin_ablehnen: 1        # Medizin bei starkem Mangel (0 = nimmt sie, 1 = lehnt ab)
+  medizin_ablehnen: 0        # Medizin bei starkem Mangel (0 = nimmt sie, 1 = lehnt ab)
   medizin_hp: 30             # Heil-Buff [HP/h], 5–100 in 5er-Schritten
-  medizin_modus: 1           # Heil-Buff bei Mängeln (0 = immer, 1 = nur Stillstand)
+  medizin_modus: 0           # Heil-Buff bei Mängeln (0 = immer, 1 = nur Stillstand)
   krankheit_intervall: 15    # Zufallskrankheit: Wurf alle [min], 5–60 in 5er-Schritten
   krankheit_chance: 6        # Zufallskrankheit: Chance [/10 000], 0–50
-  krankheit_verlust: 60      # Zufallskrankheit: HP-Verlust [%], 10–90 in 5er-Schritten
+  krankheit_verlust: 70      # Zufallskrankheit: HP-Verlust [%], 10–90 in 5er-Schritten
 
 # === Tier – Aktionen ===
 # Wirkung und Voraussetzungen der Aktionen.
@@ -173,7 +178,7 @@ schlaf:
   haeufchen_nacht_max: 1      # Häufchen nachts höchstens [Stk.], 0–3
   schonzeit_haeufchen: 1      # Häufchen in der Schonzeit (0 = wie am Tag, 1 = ruhen)
   fitness_nacht: 10           # Fitness im Nachtschlaf [Pkt./h], 0–50
-  licht_aus_ab: "18:00"       # Spieler schaltet Licht aus ab (HH:MM, Schritt 15 min); das Tier hat keine Regel
+  licht_aus_ab: "18:00"       # Spieler schaltet Licht aus ab (HH:MM, Schritt 15 min)
   taghell_ab: "08:00"         # Taghell ab (HH:MM, Schritt 15 min)
   einschlafen: 4              # Einschlafen nach Licht aus [min], 1–30
   aufwachen_fitness: 90       # Aufwachen über Fitness [Fit.], 50–100 in 5er-Schritten
@@ -259,8 +264,8 @@ start:
 # Häufchen-Streuung), Hygiene = Faktor auf den Hygiene-Abbau. „Normal“ ist
 # 100 %. Nach „Alt“ fliegt das Tier als Engel davon.
 alter:
-  ei_min: 2  # Schlüpfen frühestens nach [min], 1–120 in 1er-Schritten
-  ei_max: 4  # Schlüpfen spätestens nach [min], 1–120 in 1er-Schritten
+  ei_min: 2  # Schlüpfen frühestens nach [min], 1–120
+  ei_max: 4  # Schlüpfen spätestens nach [min], 1–120
 
   # --- Baby ---
   # frisst oft kleine Portionen, macht schnell Häufchen, wird schnell
@@ -270,7 +275,7 @@ alter:
     hunger: 180         # Hunger [%], 0–300 in 10er-Schritten
     spieltrieb: 50      # Spieltrieb [%], 0–300 in 10er-Schritten
     krankheit: 100      # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 50         # Portion [%], 10–400 in 10er-Schritten
+    portion: 75         # Portion [%], 10–400 in 5er-Schritten
     haeufchen_alle: 60  # Häufchen alle [min], 30–600 in 15er-Schritten
     hygiene: 200        # Hygiene [%], 10–400 in 10er-Schritten
 
@@ -281,7 +286,7 @@ alter:
     hunger: 100          # Hunger [%], 0–300 in 10er-Schritten
     spieltrieb: 150      # Spieltrieb [%], 0–300 in 10er-Schritten
     krankheit: 100       # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 5er-Schritten
     haeufchen_alle: 180  # Häufchen alle [min], 30–600 in 15er-Schritten
     hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
@@ -292,7 +297,7 @@ alter:
     hunger: 130          # Hunger [%], 0–300 in 10er-Schritten
     spieltrieb: 150      # Spieltrieb [%], 0–300 in 10er-Schritten
     krankheit: 200       # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 5er-Schritten
     haeufchen_alle: 240  # Häufchen alle [min], 30–600 in 15er-Schritten
     hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
@@ -303,7 +308,7 @@ alter:
     hunger: 100          # Hunger [%], 0–300 in 10er-Schritten
     spieltrieb: 100      # Spieltrieb [%], 0–300 in 10er-Schritten
     krankheit: 100       # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 5er-Schritten
     haeufchen_alle: 300  # Häufchen alle [min], 30–600 in 15er-Schritten
     hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
@@ -314,7 +319,7 @@ alter:
     hunger: 50           # Hunger [%], 0–300 in 10er-Schritten
     spieltrieb: 50       # Spieltrieb [%], 0–300 in 10er-Schritten
     krankheit: 200       # Krankheit [%], 0–300 in 10er-Schritten
-    portion: 100         # Portion [%], 10–400 in 10er-Schritten
+    portion: 100         # Portion [%], 10–400 in 5er-Schritten
     haeufchen_alle: 360  # Häufchen alle [min], 30–600 in 15er-Schritten
     hygiene: 100         # Hygiene [%], 10–400 in 10er-Schritten
 
