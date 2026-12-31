@@ -60,6 +60,7 @@ struct ParticleDraw {
 class ParticleSystem {
 public:
     static constexpr int kMax = 32;
+    static constexpr int kSlowReserve = 6;  // places kept free for emitSlow() while it runs
 
     explicit ParticleSystem(uint32_t seed = 0x9A71CE5u) : rng_(seed) {}
 

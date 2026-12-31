@@ -81,7 +81,7 @@ Höchstens `kMaxItems` = 64 Elemente und 768 Byte Text; `dropped()` zählt, was 
 - **Teilchen** (`LUXEL/Particles.h`): feste Menge von 32, ganzzahlige Bewegung, eigener PCG32 (gleiche Aufrufe und Zeitschritte
   ergeben auf ESP32 und PC dasselbe Bild), kein Heap. Arten `Sparkle, Heart, Bubble, Dust, Snow, Rain, Plus` (grünes Plus 16 bzw. 19 px: Medizin wirkt).
   `burst(art, x, y, anzahl)` einmalig, `emit(art, x, y, w, h, proSekunde)` ein dauernder Erzeuger (0 stoppt ihn). `emitSlow(art, x, y, w, h, alleMs)` ist ein zweiter, davon unabhängiger Erzeuger für seltene Teilchen (das erste sofort,
-  0 ms stoppt ihn), etwa `emitSlow(ParticleKind::Plus, 100, 60, 160, 110, 1500)` neben den Seifenblasen; bei 1,5 s schweben 4 bis 5 Kreuze. `update(dtMs)`
+  0 ms stoppt ihn), etwa `emitSlow(ParticleKind::Plus, 100, 60, 160, 110, 1500)` neben den Seifenblasen; bei 1,5 s schweben 4 bis 6 Kreuze. Solange er läuft, bleiben ihm `kSlowReserve` = 6 Plätze frei. `update(dtMs)`
   einmal je Bild, `clear()`. Solange Teilchen leben oder der Erzeuger läuft, meldet `nextChangeMs()` `Creature::kAnimFrameMs`;
   neu gezeichnet wird nur das Rechteck um die Teilchen.
 - **Anzeigeprofil:** `setDisplayProfile({mittelton, sättigung})` (`LUXEL/Blend.h`) gleicht Gamma und Sättigung des Panels an;

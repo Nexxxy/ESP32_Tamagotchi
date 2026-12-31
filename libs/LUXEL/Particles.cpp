@@ -148,6 +148,11 @@ void ParticleSystem::clear() {
 
 void ParticleSystem::spawn(ParticleKind kind, int x, int y, int w, int h, int delayMs, bool edge) {
     if (count_ >= kMax) return;
+    if (slowMs_ > 0 && kind != slowKind_) {  // the others leave room for the second emitter, or a bath would starve it
+        int others = 0;
+        for (int i = 0; i < count_; ++i) others += p_[i].kind != slowKind_;
+        if (others >= kMax - kSlowReserve) return;
+    }
     Particle& p = p_[count_++];
     const int rx = w > 0 ? static_cast<int>(rng_.below(static_cast<uint32_t>(w))) : 0;
     const int ry = h > 0 ? static_cast<int>(rng_.below(static_cast<uint32_t>(h))) : 0;
