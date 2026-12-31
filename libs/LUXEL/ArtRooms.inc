@@ -302,7 +302,7 @@ constexpr ArtShape kRoomSickroom[] = {
     {ELL, cWhite, 62, 97, 64, 12, afx::Alpha(2)},
     {RECT, ac::SteelDark, 69, 0, 2, 5},
     {RECT, ac::SteelLight, 58, 5, 24, 3},
-    {RECT, ac::LampGlow, 60, 8, 20, 2, afx::Alpha(8)},
+    {RECT, ac::Gray, 60, 8, 20, 2},  // the tube is off; lit: image SickLampOn at (100, 0)
 };
 
 constexpr ArtShape kRoomPlayroom[] = {

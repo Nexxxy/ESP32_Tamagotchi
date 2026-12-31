@@ -24,6 +24,43 @@ const char* const kDustL[] = {"xh"};
 const char* const kSnowS[] = {"xx", "xx"};
 const char* const kSnowL[] = {".x.", "xwx", ".x."};
 const char* const kRain[] = {"h", "x", "x", "h"};
+const char* const kPlusS[] = {
+    "....wwwwwwww....",
+    "....wwwwwwww....",
+    "....wwxxxxww....",
+    "....wwxxxxww....",
+    "wwwwwwxxxxwwwwww",
+    "wwwwwwxxxxwwwwww",
+    "wwxxxxxxxxxxxxww",
+    "wwxxxxxxxxxxxxww",
+    "wwxxxxxxxxxxxxww",
+    "wwxxxxxxxxxxxxww",
+    "wwwwwwxxxxwwwwww",
+    "wwwwwwxxxxwwwwww",
+    "....wwxxxxww....",
+    "....wwxxxxww....",
+    "....wwwwwwww....",
+    "....wwwwwwww...."};
+const char* const kPlusL[] = {
+    ".....wwwwwwwww.....",
+    ".....wwwwwwwww.....",
+    ".....wwxxxxxww.....",
+    ".....wwxxxxxww.....",
+    ".....wwxxxxxww.....",
+    "wwwwwwwxxxxxwwwwwww",
+    "wwwwwwwxxxxxwwwwwww",
+    "wwxxxxxxxxxxxxxxxww",
+    "wwxxxxxxxxxxxxxxxww",
+    "wwxxxxxxxxxxxxxxxww",
+    "wwxxxxxxxxxxxxxxxww",
+    "wwxxxxxxxxxxxxxxxww",
+    "wwwwwwwxxxxxwwwwwww",
+    "wwwwwwwxxxxxwwwwwww",
+    ".....wwxxxxxww.....",
+    ".....wwxxxxxww.....",
+    ".....wwxxxxxww.....",
+    ".....wwwwwwwww.....",
+    ".....wwwwwwwww....."};
 
 template <size_t N>
 constexpr ParticleSprite spriteOf(const char* const (&rows)[N]) {
@@ -42,6 +79,8 @@ const ParticleSprite kSprDustL = spriteOf(kDustL);
 const ParticleSprite kSprSnowS = spriteOf(kSnowS);
 const ParticleSprite kSprSnowL = spriteOf(kSnowL);
 const ParticleSprite kSprRain = spriteOf(kRain);
+const ParticleSprite kSprPlusS = spriteOf(kPlusS);
+const ParticleSprite kSprPlusL = spriteOf(kPlusL);
 
 struct KindInfo {
     Rgb a, b;
@@ -58,6 +97,7 @@ constexpr KindInfo kInfo[static_cast<int>(ParticleKind::Count)] = {
     {{255, 248, 220}, {255, 244, 200}, 120, 0, 0, 900},    // Dust
     {{255, 255, 255}, {226, 238, 255}, 235, 2, 2000, 300},  // Snow
     {{200, 226, 255}, {150, 196, 255}, 170, 0, 0, 0},      // Rain
+    {{8, 72, 28}, {64, 214, 80}, 255, 2, 2400, 600},       // Plus: rim, fill
 };
 
 constexpr int kSecond = 1000;
@@ -82,6 +122,7 @@ const ParticleSprite* spriteFor(const Particle& p) {
         case ParticleKind::Bubble: return p.variant ? &kSprBubbleL : &kSprBubbleS;
         case ParticleKind::Dust: return p.variant ? &kSprDustL : &kSprDustS;
         case ParticleKind::Snow: return p.variant ? &kSprSnowL : &kSprSnowS;
+        case ParticleKind::Plus: return p.variant ? &kSprPlusL : &kSprPlusS;
         case ParticleKind::Rain:
         case ParticleKind::Count: break;
     }
@@ -102,6 +143,7 @@ void ParticleSystem::clear() {
     count_ = 0;
     perSecond_ = 0;
     emitAcc_ = 0;
+    slowMs_ = 0;
 }
 
 void ParticleSystem::spawn(ParticleKind kind, int x, int y, int w, int h, int delayMs, bool edge) {
@@ -130,6 +172,13 @@ void ParticleSystem::spawn(ParticleKind kind, int x, int y, int w, int h, int de
             if (edge) py = y + h;  // from the lower edge up to the upper one
             life = edge ? (h * kSecond / speed) : (kind == ParticleKind::Heart ? static_cast<int>(rng_.range(1200, 1700))
                                                                                 : static_cast<int>(rng_.range(2000, 3200)));
+            break;
+        }
+        case ParticleKind::Plus: {
+            const int speed = static_cast<int>(rng_.range(13, 16));
+            p.vy = static_cast<int16_t>(-speed * kQ);
+            if (edge) py = y + h;
+            life = edge ? (h * kSecond / speed) : 4000;
             break;
         }
         case ParticleKind::Dust:
@@ -179,6 +228,21 @@ void ParticleSystem::emit(ParticleKind kind, int x, int y, int w, int h, int per
     if (perSecond_ == 0) emitAcc_ = 0;
 }
 
+void ParticleSystem::emitSlow(ParticleKind kind, int x, int y, int w, int h, int everyMs) {
+    if (everyMs <= 0) {
+        slowMs_ = 0;
+        return;
+    }
+    const bool start = slowMs_ == 0;
+    slowKind_ = kind;
+    sx_ = static_cast<int16_t>(x);
+    sy_ = static_cast<int16_t>(y);
+    sw_ = static_cast<int16_t>(w);
+    sh_ = static_cast<int16_t>(h);
+    slowMs_ = static_cast<uint16_t>(everyMs > 60000 ? 60000 : everyMs);
+    if (start) slowAcc_ = slowMs_;
+}
+
 void ParticleSystem::update(uint32_t dtMs) {
     if (dtMs > 250) dtMs = 250;
     const int dt = static_cast<int>(dtMs);
@@ -204,6 +268,14 @@ void ParticleSystem::update(uint32_t dtMs) {
             emitAcc_ -= kSecond;
             spawn(emitKind_, ex_, ey_, ew_, eh_, 0, true);
         }
+    }
+    if (slowMs_ > 0) {
+        uint32_t acc = slowAcc_ + dtMs;
+        if (acc >= slowMs_) {
+            acc = acc >= 2u * slowMs_ ? 0 : acc - slowMs_;
+            spawn(slowKind_, sx_, sy_, sw_, sh_, 0, true);
+        }
+        slowAcc_ = static_cast<uint16_t>(acc);
     }
 }
 

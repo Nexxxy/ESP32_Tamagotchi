@@ -115,7 +115,9 @@ uint16_t artColor565(uint8_t index);
     X(CodeDotEmpty, ".", 24, 24, 1, 0)              \
     X(ScreenTitle, "Neu (Titelbild)", 280, 240, 1, 0)\
     X(ScreenComingSoon, "Coming soon", 280, 240, 1, 0)\
-    X(ScreenReset, "Reset", 280, 240, 1, 0)
+    X(ScreenReset, "Reset", 280, 240, 1, 0)         \
+    X(HealPlus, "Heilt", 24, 24, 1, 0)              \
+    X(SickLampOn, "Licht", 80, 32, 1, 0)
 // clang-format on
 
 enum class ImageId : uint8_t {

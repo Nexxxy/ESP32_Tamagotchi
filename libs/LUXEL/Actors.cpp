@@ -47,21 +47,42 @@ constexpr ActionDef kCrateActions[] = {{"Idle", 24, 28}};
 constexpr ActionDef kBirdActions[] = {{"Fly", 36, 24}};
 constexpr ActionDef kStoneActions[] = {{"Announce", 22, 22}, {"Fall", 22, 22}, {"Shatter", 22, 22}};
 
+constexpr ActionDef kShipActions[] = {{"Fly", 32, 20}, {"Hit", 32, 20}, {"Win", 32, 20}, {"Lose", 32, 20}};
+constexpr ActionDef kFlyerActions[] = {{"Fly", 26, 20}, {"Burst", 26, 20}};
+constexpr ActionDef kWobblerActions[] = {{"Fly", 28, 22}, {"Burst", 28, 22}};
+constexpr ActionDef kGunnerActions[] = {{"Fly", 32, 24}, {"Shoot", 32, 24}, {"Burst", 32, 24}};
+constexpr ActionDef kRockActions[] = {{"Fly", 28, 28}, {"Burst", 28, 28}};
+constexpr ActionDef kExtraActions[] = {{"Fly", 24, 24}};
+constexpr ActionDef kBossActions[] = {{"Fly", 48, 42}, {"Announce", 48, 42}, {"Shoot", 48, 42}, {"Hit", 48, 42}, {"Burst", 48, 42}};  // gallery: smaller
+constexpr ActionDef kBlastActions[] = {{"Fly", 16, 56}};                                                                               // gallery: shorter
+
 constexpr ThingDef kThings[] = {
     {"Runner", art::drawRunner, art::shadowRunner, kRunnerActions, 9},
     {"Crate", art::drawCrate, art::shadowCrate, kCrateActions, 1},
     {"Bird", art::drawBird, art::shadowBird, kBirdActions, 1},
     {"Stone", art::drawStone, art::shadowStone, kStoneActions, 3},
+    {"Ship", art::drawShip, art::noShadow, kShipActions, 4},
+    {"Flyer", art::drawFlyer, art::noShadow, kFlyerActions, 2},
+    {"Wobbler", art::drawWobbler, art::noShadow, kWobblerActions, 2},
+    {"Gunner", art::drawGunner, art::noShadow, kGunnerActions, 3},
+    {"Rock", art::drawRock, art::noShadow, kRockActions, 2},
+    {"ExtraShot", art::drawExtraShot, art::noShadow, kExtraActions, 1},
+    {"ExtraBomb", art::drawExtraBomb, art::noShadow, kExtraActions, 1},
+    {"ExtraHeart", art::drawExtraHeart, art::noShadow, kExtraActions, 1},
+    {"Boss", art::drawBoss, art::noShadow, kBossActions, 5},
+    {"Blast", art::drawBlast, art::noShadow, kBlastActions, 1},
     {nullptr, nullptr, nullptr, nullptr, 0},
 };
 
 constexpr BackdropDef kBackdrops[] = {
     {"Meadow", art::drawMeadow},
+    {"Space", art::drawSpace},
     {nullptr, nullptr},
 };
 
 constexpr SplashDef kSplashes[] = {
     {"ObstacleRun", art::drawObstacleRunSplash},
+    {"SpaceShooter", art::drawSpaceShooterSplash},
     {nullptr, nullptr},
 };
 

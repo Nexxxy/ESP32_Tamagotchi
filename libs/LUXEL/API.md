@@ -79,8 +79,9 @@ Höchstens `kMaxItems` = 64 Elemente und 768 Byte Text; `dropped()` zählt, was 
 - **Bodenschatten der Kreatur:** `pet()`/`petInBox()` blenden den Bodenschatten (Standard `Black`) mit festem Alpha über den Boden,
   am Rand halb so stark. `Color::None` schaltet ihn ab.
 - **Teilchen** (`LUXEL/Particles.h`): feste Menge von 32, ganzzahlige Bewegung, eigener PCG32 (gleiche Aufrufe und Zeitschritte
-  ergeben auf ESP32 und PC dasselbe Bild), kein Heap. Arten `Sparkle, Heart, Bubble, Dust, Snow, Rain`.
-  `burst(art, x, y, anzahl)` einmalig, `emit(art, x, y, w, h, proSekunde)` ein dauernder Erzeuger (0 stoppt ihn), `update(dtMs)`
+  ergeben auf ESP32 und PC dasselbe Bild), kein Heap. Arten `Sparkle, Heart, Bubble, Dust, Snow, Rain, Plus` (grünes Plus 16 bzw. 19 px: Medizin wirkt).
+  `burst(art, x, y, anzahl)` einmalig, `emit(art, x, y, w, h, proSekunde)` ein dauernder Erzeuger (0 stoppt ihn). `emitSlow(art, x, y, w, h, alleMs)` ist ein zweiter, davon unabhängiger Erzeuger für seltene Teilchen (das erste sofort,
+  0 ms stoppt ihn), etwa `emitSlow(ParticleKind::Plus, 100, 60, 160, 110, 1500)` neben den Seifenblasen; bei 1,5 s schweben 4 bis 5 Kreuze. `update(dtMs)`
   einmal je Bild, `clear()`. Solange Teilchen leben oder der Erzeuger läuft, meldet `nextChangeMs()` `Creature::kAnimFrameMs`;
   neu gezeichnet wird nur das Rechteck um die Teilchen.
 - **Anzeigeprofil:** `setDisplayProfile({mittelton, sättigung})` (`LUXEL/Blend.h`) gleicht Gamma und Sättigung des Panels an;
@@ -110,7 +111,8 @@ Bildaufbau.
 ### Bilder
 
 Alle Kennungen stehen mit Name, Größe, Phasen und Bildrate in `LUXEL/Assets.h`
-(`ImageId`, `imageInfo()`): Zimmer (das Wohnzimmer `RoomBackground` und je Aktion ein eigenes: `RoomKitchen`, `RoomBathroom`, `RoomSickroom`, `RoomPlayroom`, `RoomUtility`, alle 280×240 mit Möbeln und eigener Lampe im Bild; ihre Formlisten stehen in `ArtRooms.inc`), Symbole 32×32, Menü-Icons 144×144 (`MenuPlay` … `MenuBack`, die Untermenüs `FoodFish`, `FoodOwlFish`, `FoodBone`, `FoodCake`, `AnswerYes`, `AnswerNo`; `MenuSelect` = Eckklammern des Auswahlrahmens), Tür 80×136 (`Door`, `DoorNote` mit Zettel, `DoorOpen`), Punkte des Sperrcodes 24×24 (`CodeDot`, `CodeDotEmpty`), Schwierigkeitsgrade als Medaillon 144×144 mit 1 bis 4 Punkten (`DiffEasy` Keimling, `DiffNormal` Pfote, `DiffHard` Flamme, `DiffUltra` Krone) und klein 24×24 (`Diff…Small`), Tasten des Reset-Screens 48×48 (`KeyIdle`, `KeyHold`, der Buchstabe ist Text darüber), übrige Icons 48×48, Vollbilder. Die Fenster (`WindowSun`, `WindowMoon`) sind mit 3 Phasen bei 2 Bildern/s animiert (Wolke, Sonnenglanz, funkelnde Sterne); die Lampe steht still. Alle
+(`ImageId`, `imageInfo()`): Zimmer (das Wohnzimmer `RoomBackground` und je Aktion ein eigenes: `RoomKitchen`, `RoomBathroom`, `RoomSickroom`, `RoomPlayroom`, `RoomUtility`, alle 280×240 mit Möbeln und eigener Lampe im Bild; ihre Formlisten stehen in `ArtRooms.inc`), Symbole 32×32, Menü-Icons 144×144 (`MenuPlay` … `MenuBack`, die Untermenüs `FoodFish`, `FoodOwlFish`, `FoodBone`, `FoodCake`, `AnswerYes`, `AnswerNo`; `MenuSelect` = Eckklammern des Auswahlrahmens), Tür 80×136 (`Door`, `DoorNote` mit Zettel, `DoorOpen`), Punkte des Sperrcodes 24×24 (`CodeDot`, `CodeDotEmpty`), Schwierigkeitsgrade als Medaillon 144×144 mit 1 bis 4 Punkten (`DiffEasy` Keimling, `DiffNormal` Pfote, `DiffHard` Flamme, `DiffUltra` Krone) und klein 24×24 (`Diff…Small`), Tasten des Reset-Screens 48×48 (`KeyIdle`, `KeyHold`, der Buchstabe ist Text darüber), übrige Icons 48×48, Vollbilder. Die Fenster (`WindowSun`, `WindowMoon`) sind mit 3 Phasen bei 2 Bildern/s animiert (Wolke, Sonnenglanz, funkelnde Sterne); die Lampe steht still. `HealPlus` (24×24) ist das stehende grüne Plus der Statusanzeige. Im Krankenzimmer ist die Lampe im Bild aus; die
+brennende Lampe ist `SickLampOn` (80×32) an der Stelle (100, 0) darüber. Alle
 werden **prozedural** gezeichnet (kurze Formlisten, keine Bitmaps im Flash); Flächen ohne
 Form bleiben durchsichtig. Die Vollbilder enthalten keinen Text, den legt das Spiel mit
 `text()` darüber.
@@ -162,6 +164,11 @@ Die Namen sind Zeiger auf feste Texte: Sie werden nicht kopiert und mit denen de
 **Vorhandene Grafiken** (`ActorArt.cpp`): `Runner` (`Run`, `Jump`, `Land`, `Duck`, `Brake`, `CatchUp`, `Hit`, `Win`,
 `Lose`, Flag `Invulnerable`), `Crate` (`Idle`), `Bird` (`Fly`), `Stone` (`Announce`, `Fall`, `Shatter`), Kulisse `Meadow`,
 Splash `ObstacleRun`. Die Beine laufen mit `scroll`, `Jump` und `Land` mit `progress`.
+
+Weltraum-Shooter (`SpaceArt.cpp`): `Ship` (`Fly`, `Hit`, `Win`, `Lose`, Flag `Invulnerable`), `Flyer`, `Wobbler`, `Rock` (`Fly`, `Burst`),
+`Gunner` (`Fly`, `Shoot`, `Burst`), `ExtraShot`, `ExtraBomb`, `ExtraHeart` (`Fly`), `Boss` (`Fly`, `Announce`, `Shoot`, `Hit`, `Burst`; über der
+Box ist nichts, dort sitzt der Energiebalken), `Blast` (`Fly`), Kulisse `Space` (ohne Boden und Schatten; 8 Elemente, 5 Sterne ziehen mit
+`scroll`/3), Splash `SpaceShooter`.
 
 **Rückfall:** Ding = Kasten in der Größe der `box` mit zentriertem Namen (zwei Elemente; mit `kActorInvulnerable` blinkt er;
 ganz außerhalb des Bildes: nichts). Kulisse = Himmel und Boden einfarbig, Name oben. Splash = einfarbiges Bild, Name groß.

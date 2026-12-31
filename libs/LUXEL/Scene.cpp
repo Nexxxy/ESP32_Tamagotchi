@@ -37,6 +37,16 @@ SceneRect unite(const SceneRect& a, const SceneRect& b) {
 // Covering of the ground shadow of the creature (0..255); the rim of the shadow gets half of it.
 constexpr int kShadowAlpha = 120;
 
+// Largest n with n * n <= v (v >= 0, up to 2^40).
+int64_t isqrt(int64_t v) {
+    int64_t r = 0;
+    for (int64_t bit = int64_t{1} << 20; bit != 0; bit >>= 1) {
+        const int64_t t = r + bit;
+        if (t * t <= v) r = t;
+    }
+    return r;
+}
+
 }  // namespace
 
 void Scene::Strip::fill(int fx, int fy, int fw, int fh, uint16_t color) {
@@ -343,90 +353,116 @@ void Scene::drawShapes(Strip& s, const ArtDef& art, int ix, int iy, int dw, int 
         const int64_t vx = 2 * gx(sh.w) - ax, vy = 2 * gy(sh.h) - ay;
         const int64_t len2 = vx * vx + vy * vy;
         const int64_t thickSq = static_cast<int64_t>(thick) * thick + 1;
+        // Ring: size of the hole.
+        const int64_t iw = bw - 2 * thick, ih = bh - 2 * thick;
         for (int y = cy0; y < cy1; ++y) {
             // Per-row values of the effect: gradient colour (1/16 steps of the channel) or alpha.
             int rowAlpha = alpha;
-            int rowR = 0, rowG = 0, rowB = 0;
+            uint16_t rowColor[4] = {color, color, color, color};  // by x & 3: the dither pattern repeats
             if (mode == 1 || mode == 3 || mode == 4) {
                 const int t = ((y - y0) * 2 + 1) * 256 / (spanY * 2);  // 0..255 from top to bottom
                 if (mode == 1) {
-                    rowR = (c1.r * (256 - t) + c2.r * t) >> 4;
-                    rowG = (c1.g * (256 - t) + c2.g * t) >> 4;
-                    rowB = (c1.b * (256 - t) + c2.b * t) >> 4;
+                    const int r = (c1.r * (256 - t) + c2.r * t) >> 4;
+                    const int g = (c1.g * (256 - t) + c2.g * t) >> 4;
+                    const int b = (c1.b * (256 - t) + c2.b * t) >> 4;
+                    for (int i = 0; i < 4; ++i) rowColor[i] = swap16(packDithered(r, g, b, i, y));
                 } else {
                     rowAlpha = alpha * (mode == 3 ? 256 - t : t) >> 8;
                 }
             }
             uint16_t* row = s.p + (y - s.y) * s.w - s.x;
-            for (int x = cx0; x < cx1; ++x) {
-                if (kind != ShapeKind::Rect) {
-                    // Position relative to the center or corner in half pixels.
-                    const int64_t dx = 2 * x + 1 - (x0 + x1), dy = 2 * y + 1 - (y0 + y1);
-                    const int64_t fromTop = 2 * (y - y0) + 2, fromLeft = 2 * (x - x0) + 2;
-                    const int64_t adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
-                    bool in = false;
-                    switch (kind) {
-                        case ShapeKind::Ellipse:
-                            in = dx * dx * bh * bh + dy * dy * bw * bw <= bw * bw * bh * bh;
-                            break;
-                        case ShapeKind::Ring: {
-                            const int64_t iw = bw - 2 * thick, ih = bh - 2 * thick;
-                            in = dx * dx * bh * bh + dy * dy * bw * bw <= bw * bw * bh * bh &&
-                                 (iw <= 0 || ih <= 0 || dx * dx * ih * ih + dy * dy * iw * iw > iw * iw * ih * ih);
+            auto span = [&](int xa, int xb) {  // pixels xa..xb-1 of this row
+                xa = pvMax(xa, cx0);
+                xb = pvMin(xb, cx1);
+                if (xa >= xb) return;
+                if (mode == 2 || mode == 5 || mode == 6) {  // changes along the row
+                    for (int x = xa; x < xb; ++x) {
+                        const int t = ((x - x0) * 2 + 1) * 256 / (spanX * 2);
+                        uint16_t c = color;
+                        int a = rowAlpha;
+                        if (mode == 2) {
+                            c = swap16(packDithered((c1.r * (256 - t) + c2.r * t) >> 4, (c1.g * (256 - t) + c2.g * t) >> 4,
+                                                    (c1.b * (256 - t) + c2.b * t) >> 4, x, y));
+                        } else {
+                            a = alpha * (mode == 5 ? 256 - t : t) >> 8;
+                        }
+                        if (a >= 255) {
+                            row[x] = c;
+                        } else if (a > 0) {
+                            row[x] = blendWire(c, row[x], static_cast<uint32_t>(a));
+                        }
+                    }
+                } else if (rowAlpha >= 255) {
+                    for (int x = xa; x < xb; ++x) row[x] = rowColor[x & 3];
+                } else if (rowAlpha > 0) {
+                    for (int x = xa; x < xb; ++x) row[x] = blendWire(rowColor[x & 3], row[x], static_cast<uint32_t>(rowAlpha));
+                }
+            };
+
+            // Which pixels of the row belong to the shape: found once per row, in half pixels relative to the centre or a corner.
+            const int64_t dy = 2 * y + 1 - (y0 + y1);
+            const int64_t ady = dy < 0 ? -dy : dy;
+            const int64_t fromTop = 2 * (y - y0) + 2;
+            // Columns whose centre is at most m half pixels from the middle of the shape.
+            const int mid = x0 + x1 - 1;
+            auto first = [&](int64_t m) { return static_cast<int>((mid - m + 1) >> 1); };
+            auto behind = [&](int64_t m) { return static_cast<int>((mid + m) >> 1) + 1; };
+            switch (kind) {
+                case ShapeKind::Rect:
+                    span(cx0, cx1);
+                    break;
+                case ShapeKind::Ellipse:
+                case ShapeKind::Ring: {
+                    if (ady > bh) break;
+                    const int64_t m = isqrt(bw * bw * (bh * bh - dy * dy) / (bh * bh));
+                    if (kind == ShapeKind::Ring && iw > 0 && ih > 0 && ady <= ih) {
+                        const int64_t hole = isqrt(iw * iw * (ih * ih - dy * dy) / (ih * ih));
+                        const int holeFrom = first(hole), holeTo = behind(hole);
+                        if (holeFrom < holeTo) {
+                            span(first(m), holeFrom);
+                            span(holeTo, behind(m));
                             break;
                         }
-                        case ShapeKind::TriUp:
-                            in = adx * 2 * bh <= bw * fromTop;
-                            break;
-                        case ShapeKind::TriDown:
-                            in = adx * 2 * bh <= bw * (2 * bh - fromTop + 2);
-                            break;
-                        case ShapeKind::TriLeft:
-                            in = ady * 2 * bw <= bh * fromLeft;
-                            break;
-                        case ShapeKind::TriRight:
-                            in = ady * 2 * bw <= bh * (2 * bw - fromLeft + 2);
-                            break;
-                        case ShapeKind::Line: {
-                            const int64_t px = 2 * x + 1 - ax, py = 2 * y + 1 - ay;
-                            int64_t t = px * vx + py * vy;
-                            t = t < 0 ? 0 : (t > len2 ? len2 : t);
-                            // Distance to the nearest point of the segment <= half the thickness.
-                            const int64_t ex = len2 ? px - vx * t / len2 : px, ey = len2 ? py - vy * t / len2 : py;
-                            in = ex * ex + ey * ey <= thickSq;
-                            break;
+                    }
+                    span(first(m), behind(m));
+                    break;
+                }
+                case ShapeKind::TriUp:
+                case ShapeKind::TriDown: {
+                    const int64_t m = bw * (kind == ShapeKind::TriUp ? fromTop : 2 * bh - fromTop + 2) / (2 * bh);
+                    span(first(m), behind(m));
+                    break;
+                }
+                case ShapeKind::TriLeft:
+                case ShapeKind::TriRight: {
+                    const int64_t need = (ady * 2 * bw + bh - 1) / bh;  // least distance from the tip, in half pixels
+                    if (kind == ShapeKind::TriLeft) {
+                        span(x0 + static_cast<int>((need - 1) >> 1), cx1);
+                    } else {
+                        span(cx0, x0 + static_cast<int>((2 * bw - need) >> 1) + 1);
+                    }
+                    break;
+                }
+                case ShapeKind::Line: {
+                    int from = -1;
+                    for (int x = cx0; x < cx1; ++x) {
+                        const int64_t px = 2 * x + 1 - ax, py = 2 * y + 1 - ay;
+                        int64_t t = px * vx + py * vy;
+                        t = t < 0 ? 0 : (t > len2 ? len2 : t);
+                        // Distance to the nearest point of the segment <= half the thickness.
+                        const int64_t ex = len2 ? px - vx * t / len2 : px, ey = len2 ? py - vy * t / len2 : py;
+                        if (ex * ex + ey * ey <= thickSq) {
+                            if (from < 0) from = x;
+                        } else if (from >= 0) {
+                            span(from, x);
+                            from = -1;
                         }
-                        default:
-                            break;
                     }
-                    if (!in) continue;
+                    if (from >= 0) span(from, cx1);
+                    break;
                 }
-                uint16_t c = color;
-                int a = rowAlpha;
-                switch (mode) {
-                    case 1:
-                        c = swap16(packDithered(rowR, rowG, rowB, x, y));
-                        break;
-                    case 2: {
-                        const int t = ((x - x0) * 2 + 1) * 256 / (spanX * 2);
-                        c = swap16(packDithered((c1.r * (256 - t) + c2.r * t) >> 4, (c1.g * (256 - t) + c2.g * t) >> 4,
-                                                (c1.b * (256 - t) + c2.b * t) >> 4, x, y));
-                        break;
-                    }
-                    case 5:
-                    case 6: {
-                        const int t = ((x - x0) * 2 + 1) * 256 / (spanX * 2);
-                        a = alpha * (mode == 5 ? 256 - t : t) >> 8;
-                        break;
-                    }
-                    default:
-                        break;
-                }
-                if (a >= 255) {
-                    row[x] = c;
-                } else if (a > 0) {
-                    row[x] = blendWire(c, row[x], static_cast<uint32_t>(a));
-                }
+                default:
+                    break;
             }
         }
     }
@@ -571,23 +607,33 @@ void Scene::drawItem(const Item& it, Strip& s) const {
             const int filled = inner * it.v0 / 100;
             if (b != Color::None) s.fill(it.x + 1, it.y + 1, inner, it.h - 2, wire(b));
             if (a != Color::None) s.fill(it.x + 1, it.y + 1, filled, it.h - 2, wire(a));
-            for (int k = 0; k < 2; ++k) {
-                const int m = k == 0 ? it.v1 : it.v2;
-                if (m < 0) continue;
-                s.fill(it.x + 1 + (inner - 1) * m / 100, it.y + 1, 1, it.h - 2, wire(Color::White));
-            }
-            frame(c);
+            char t[8];
+            int n = 0, scale = 1, tx = 0, ty = 0;
             if (it.ox != 0) {
-                char t[8];
-                int n = 0;
                 if (it.v0 >= 100) t[n++] = '1';
                 if (it.v0 >= 10) t[n++] = static_cast<char>('0' + it.v0 / 10 % 10);
                 t[n++] = static_cast<char>('0' + it.v0 % 10);
                 t[n++] = '%';
-                t[n] = '\0';
-                const int scale = pvMax(1, (it.h - 4) / kFontCellH);
-                const int tx = it.x + (it.w - n * kFontCellW * scale) / 2;
-                const int ty = it.y + (it.h - kFontHeight * scale) / 2;
+                scale = pvMax(1, (it.h - 4) / kFontCellH);
+                tx = it.x + (it.w - n * kFontCellW * scale) / 2;
+                ty = it.y + (it.h - kFontHeight * scale) / 2;
+            }
+            t[n] = '\0';
+            for (int k = 0; k < 2; ++k) {
+                const int m = k == 0 ? it.v1 : it.v2;
+                if (m < 0) continue;
+                const int mx = it.x + 1 + (inner - 1) * m / 100;
+                // A mark that would cross the number is interrupted there.
+                if (n > 0 && mx >= tx - 2 && mx <= tx + n * kFontCellW * scale + 1) {
+                    s.fill(mx, it.y + 1, 1, ty - 1 - (it.y + 1), wire(Color::White));
+                    const int below = ty + kFontHeight * scale + 2;
+                    s.fill(mx, below, 1, it.y + it.h - 1 - below, wire(Color::White));
+                } else {
+                    s.fill(mx, it.y + 1, 1, it.h - 2, wire(Color::White));
+                }
+            }
+            frame(c);
+            if (n > 0) {
                 drawText(s, tx + 1, ty + 1, t, scale, wire(Color::Black));
                 drawText(s, tx, ty, t, scale, wire(Color::White));
             }

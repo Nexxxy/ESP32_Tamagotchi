@@ -6,6 +6,7 @@
  *   static luxel::ParticleSystem fx;
  *   fx.burst(luxel::ParticleKind::Heart, 140, 120, 4);            // one-shot
  *   fx.emit(luxel::ParticleKind::Dust, 24, 70, 120, 90, 3);       // continuous: 3 per second in the rectangle
+ *   fx.emitSlow(luxel::ParticleKind::Plus, 100, 60, 160, 110, 1500);  // second emitter beside it: one every 1.5 s
  *   fx.update(dtMs);                                              // once per frame
  *   scene.particles(fx);                                          // while building the scene (after what they cover)
  *
@@ -29,6 +30,7 @@ enum class ParticleKind : uint8_t {
     Dust,         // faint mote, drifts slowly
     Snow,         // falls slowly and sways
     Rain,         // short streak, falls fast
+    Plus,         // green plus with a dark rim (healing), rises slowly
     Count
 };
 
@@ -67,9 +69,12 @@ public:
     // One-shot: count particles of this kind around (x, y) (screen pixels), the last ones are dropped when the pool is full.
     void burst(ParticleKind kind, int x, int y, int count);
 
-    // Continuous emitter: perSecond particles per second of this kind in the rectangle (0 stops it). One emitter per system.
+    // Continuous emitter: perSecond particles per second of this kind in the rectangle (0 stops it). One emitter of this sort.
     void emit(ParticleKind kind, int x, int y, int w, int h, int perSecond);
-    bool emitting() const { return perSecond_ > 0; }
+    // A second continuous emitter that runs beside emit(), for rare particles: one every everyMs (0 stops it), the first one at
+    // once. Calling it again while it runs only changes kind, rectangle and interval.
+    void emitSlow(ParticleKind kind, int x, int y, int w, int h, int everyMs);
+    bool emitting() const { return perSecond_ > 0 || slowMs_ > 0; }
     ParticleKind emitterKind() const { return emitKind_; }
 
     // Advances the particles by dtMs (at most 250 ms per call).
@@ -95,6 +100,10 @@ private:
     int16_t ex_ = 0, ey_ = 0, ew_ = 0, eh_ = 0;
     int perSecond_ = 0;
     uint32_t emitAcc_ = 0;  // particles * 1000
+    ParticleKind slowKind_ = ParticleKind::Plus;
+    int16_t sx_ = 0, sy_ = 0, sw_ = 0, sh_ = 0;
+    uint16_t slowMs_ = 0;   // interval of the second emitter, 0: off
+    uint16_t slowAcc_ = 0;  // ms since its last particle
 };
 
 }  // namespace luxel

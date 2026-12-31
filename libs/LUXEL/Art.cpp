@@ -850,6 +850,27 @@ constexpr ArtShape kKeyHold[] = {
     {ELL, cYellow, 1, 1, 22, 22},
     {ELL, cWhite, 4, 3, 16, 17, afx::GradV, ac::Cream},
 };
+// Status view: the medicine works (on dark blue, beside the thermometer).
+constexpr ArtShape kHealPlus[] = {
+    {RECT, cWhite, 7, 0, 10, 24},
+    {RECT, cWhite, 0, 7, 24, 10},
+    {RECT, cDkGreen, 8, 1, 8, 22},
+    {RECT, cDkGreen, 1, 8, 22, 8},
+    {RECT, cGreen, 9, 2, 6, 20},
+    {RECT, cGreen, 2, 9, 20, 6},
+    {RECT, ac::GreenLight, 9, 2, 2, 9},
+    {RECT, ac::GreenLight, 2, 9, 9, 2},
+};
+// The lit fluorescent lamp of the sickroom, over the unlit one of the room picture: its top left corner is at (100, 0).
+constexpr ArtShape kSickLampOn[] = {
+    {ELL, ac::LampGlow, 0, 2, 40, 14, afx::Alpha(3)},
+    {ELL, ac::LampGlow, 5, 4, 30, 10, afx::Alpha(4)},
+    {RECT, ac::SteelDark, 19, 0, 2, 5},
+    {RECT, ac::SteelLight, 8, 5, 24, 3},
+    {RECT, ac::LampGlow, 9, 8, 22, 3},
+    {RECT, cWhite, 10, 8, 20, 2},
+};
+
 #define LUXEL_ART(id, gw, gh) {k##id, sizeof(k##id) / sizeof(k##id[0]), gw, gh}
 constexpr ArtDef kArt[] = {
     LUXEL_ART(RoomBackground,  140, 120),
@@ -920,6 +941,8 @@ constexpr ArtDef kArt[] = {
     LUXEL_ART(ScreenTitle,      70, 60),
     LUXEL_ART(ScreenComingSoon, 70, 60),
     LUXEL_ART(ScreenReset,      70, 60),
+    LUXEL_ART(HealPlus,         24, 24),
+    LUXEL_ART(SickLampOn,       40, 16),
 };
 #undef LUXEL_ART
 static_assert(sizeof(kArt) / sizeof(kArt[0]) == static_cast<size_t>(ImageId::Count), "kArt");

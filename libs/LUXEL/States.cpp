@@ -534,8 +534,9 @@ void Creature::drawEffects(PetCanvas& canvas, const BoneWorld* world, fx ox, fx 
 
     switch (state_) {
         case PetState::Sleeping:
+            // The letters rise up and to the left: a second one further right would leave the screen for young pets.
             putAll(pvMin(hx + 1, LW - 4), pvMax(top - 4 - ph, 0), kZ);
-            if (ph) putAll(pvMin(hx + 6, LW - 4), pvMax(top - 9, 0), kZ);
+            if (ph) putAll(pvClamp(hx - 3, 0, LW - 8), pvMax(top - 9, 0), kZ);
             break;
         case PetState::Sick:
             putAll(hx - rx - 1, pvMax(top + ph, 0), kDrop);

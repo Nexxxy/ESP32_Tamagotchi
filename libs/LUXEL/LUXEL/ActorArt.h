@@ -25,6 +25,22 @@ void shadowStone(Scene& scene, const Actor& actor, const ActorStage& stage);
 void drawMeadow(Scene& scene, const ActorStage& stage);
 void drawObstacleRunSplash(Scene& scene);
 
+// Space shooter (SpaceArt.cpp): there is no ground, so these things cast no shadow.
+void drawShip(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawFlyer(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawWobbler(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawGunner(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawRock(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawExtraShot(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawExtraBomb(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawExtraHeart(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawBoss(Scene& scene, const Actor& actor, const ActorStage& stage);
+void drawBlast(Scene& scene, const Actor& actor, const ActorStage& stage);
+inline void noShadow(Scene&, const Actor&, const ActorStage&) {}
+
+void drawSpace(Scene& scene, const ActorStage& stage);
+void drawSpaceShooterSplash(Scene& scene);
+
 }  // namespace art
 }  // namespace luxel
 
