@@ -1,6 +1,6 @@
 # UI logic (namespace ui): ring menu cursor (ring_menu.h, header only), the screen state
 # machine (machine.h/.cpp, table driven: egg selection, room, status view, action menu, result
-# picture, display off) and the mapping of a refusal to its symbol (refusal.h, header only).
+# picture, display off) and the mappings of a refusal (refusal.h) and of a cause of death (death_symbol.h) to their symbols, header only.
 # Platform neutral: no Arduino/IDF, no heap, no exceptions. Builds under //... for the ESP32
 # (default) and, through tools/fw (host_cc_binary), for the PC (tests).
 
@@ -11,6 +11,7 @@ cc_library(
     name = "ui",
     srcs = ["machine.cpp"],
     hdrs = [
+        "death_symbol.h",
         "machine.h",
         "refusal.h",
         "ring_menu.h",

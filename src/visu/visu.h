@@ -154,7 +154,9 @@ bool setRoom(Room room);
 // Whether the heaps (setPoo) lie visibly in that room: Home and the sickroom, where the pet rests.
 bool showsPoo(Room room);
 // The medicine works: green plus signs rise around the pet in whatever room it stands in (not while it walks, not while it is out of the
-// door, not on the other screens). Only a change marks the picture; while the signs show nextTickMs() asks for their steps. Always true.
+// door, not on the other screens). A few show at once, then one more now and then; when it ends or the pet walks off, those under way rise
+// to their end, a change of the room removes them. Only a change marks the picture; while signs float nextTickMs() asks for the animation
+// frames. Always true.
 bool setHealing(bool on);
 // The room that is drawn now (during a walk the room the pet leaves, or, after the change, the room it enters).
 Room room();
@@ -165,8 +167,11 @@ void finishWalk();
 // Upper bound of one walk (from room to room: leaving and entering together; or through the door) for a pet of any species and stage, in
 // milliseconds of tick() time. A walk that would take longer is cut short: the pet is at its goal at once.
 constexpr uint32_t kRoomWalkMaxMs = 4500;
+// The lamp of the home room and of the sickroom, lit or not, by day and at night (see setRoom() for the dimming of the night).
 bool setLamp(bool on);
-bool setPoo(uint8_t count);            // 0..kMaxPoo heaps; the room has space for 2: more shows 2 and returns false
+// count: 0..kMaxPoo heaps; the room has space for 2: more shows 2 and returns false. harmful: how many of them lie long enough to harm,
+// these are the first ones (limited to the shown heaps): animated stink clouds and flies above each of them.
+bool setPoo(uint8_t count, uint8_t harmful);
 // The pet is in day care (true) or back (false). The home room then has no pet, a note hangs on the door, heaps stay. The change is a walk
 // through the door (inTransit()): out on true, in again on false. A pet in another room goes home first; a pet that comes back goes on to the
 // room of setRoom() after it has come in. Without a pet that can walk (egg, ghost, ...) it changes at once.
@@ -182,12 +187,11 @@ bool showActionMenu(ImageId entry);
 
 // Status view (the whole screen): per row the stat icon (ICON_STAT_*), a bar with up to two marks and the
 // percent label; below, the thermometer (ICON_SICK) if view.sick and the green plus if view.healing. Call again whenever a value changes while
-// the view is open. Placeholders until the graphics developer delivers the real icons: the LUXEL icons
-// StatHp, StatSatiety, StatFitness, StatFun and SymSick (assignment in visu.cpp).
+// the view is open. The pictures are the LUXEL icons StatHp, StatSatiety, StatFitness, StatFun and SymSick (assignment in visu.cpp).
 bool showStatus(const StatusView& view);
 
-// Symbol (32 x 32) in the top right corner of the pet box of the room (a refusal: the reason); Symbol::None removes it. It belongs to
-// the room: the other screens do not show it, and it stays until it is removed. Always shown (true).
+// Symbol (32 x 32) in the top right corner of the pet box of the room (a refusal: the reason; a ghost: the cause of death, a bit higher);
+// Symbol::None removes it. It belongs to the room: the other screens do not show it, and it stays until it is removed. Always shown (true).
 bool showSymbol(Symbol symbol);
 // The other menus; false (nothing changes) for a cursor out of range and for Menu::None.
 //   Menu::Food     whole screen like the action menu, cursor 0 the meal of the pet's species, 1 cake, 2 back.

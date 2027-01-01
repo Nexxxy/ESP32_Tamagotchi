@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
     // gameStart() of src/app.cpp
     visu::init(out);
     visu::setLamp(true);
-    visu::setPoo(0);
+    visu::setPoo(0, 0);
     visu::setFacing(visu::Facing::Right);
     visu::setSky(visu::Sky::Day, 0);
 

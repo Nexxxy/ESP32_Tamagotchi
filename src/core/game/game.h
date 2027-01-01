@@ -255,6 +255,10 @@ public:
 
     int poopCount() const { return poopCount_; }
     int32_t poopTime(int q) const { return poops_[q]; }
+    // Heaps that have lain long enough to harm (hygiene.haeufchen_toleranz, Rules::poopTol): the same age rule as deficitNow(kCausePoop).
+    // The list is in the order of age (index 0 = oldest), so these are always the first harmfulPoops() heaps. 0 without rules, before the
+    // first game minute and in the egg. Read only.
+    int harmfulPoops() const;
     // Haeufchen q wegmachen (Hygiene steigt um "Sauber machen: Hygiene", auf 100 begrenzt;
     // Standard 0). Damit endet auch der Schmutz dieses Haeufchens. Weckt ein schlafendes Tier wie
     // baden (wake(), Rueckgabe true, wenn es geweckt wurde); zaehlt als Aktivitaet (lastAct_).
@@ -349,6 +353,7 @@ private:
     void planPoop();
     void ate();
     void removePoop(int q);
+    int32_t poopLyingTime(int q) const { return r_->poopAgeOwn ? poopAge_[q] : minute_ - poops_[q]; }  // minutes heap q counts as lying
     bool easyGuardOn(int32_t i) const;  // level Leicht: the HP guard works in minute i
     // All state fields in one fixed order, for snapshot() (A = writer) and restore() (A = reader), defined in snapshot.cpp.
     template <class A>

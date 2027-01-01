@@ -161,6 +161,19 @@ Ohne Rückfrage festgelegt, jederzeit änderbar:
   Empfehlung übernommen: gemütlicher, ein Treffer kostet schon ein Herz.
   Verworfen: Verlust beim Treffer.
 - **Branch und Entwurf:** eigener Branch `feature/poc8_shooter` von `main`.
+- **Nebenbei auf diesem Branch, Gestank und Fliegen:** Über jedem Häufchen, das
+  schon schadet, stehen Gestank-Wölkchen und Fliegen. Auftrag des Nutzers, die
+  Bilder lagen in LUXEL bereit.
+- **Nebenbei auf diesem Branch, Ursache beim Geist:** Neben dem Geist steht bis zum
+  Reset das Symbol des Mangels, der am meisten HP gekostet hat (Hunger, Müdigkeit,
+  Langeweile, Schmutz; Häufchen zählen als Schmutz), auf einem dunklen Schild, weil
+  braune Symbole vor der Tür verschwinden. Das Krankheits-Symbol (Totenkopf) kommt
+  nur ohne bekannte Ursache, im Spiel also nicht: Krankheit senkt HP nie auf 0.
+- **Nebenbei auf diesem Branch, gelieferte Grafik eingebaut:** Die grünen Plus der
+  Medizin kommen aus dem zweiten Partikel-Erzeuger von LUXEL und laufen neben
+  Seifenblasen und Staub; beim Zimmerwechsel verschwinden alle Teilchen. Die Lampe im
+  Krankenzimmer ist an und aus ein eigenes Bild, an mit Lichtschein, auch am Tag, weil
+  man sie auf der weißen Wand sonst kaum erkennt.
 
 ## Offene Fragen
 
@@ -184,14 +197,20 @@ Ohne Rückfrage festgelegt, jederzeit änderbar:
   bewegte Dinge und eine unruhige Kulisse kosten deshalb am meisten.
 - **Spieltempo:** Es hängt nicht an der Bildrate, fehlende Schritte werden
   nachgeholt.
+- **Grafik geliefert** (LUXEL `ade9c15`, `baed7bd`): Der Katalog meldet keine fehlenden
+  Namen. Im Simulator fehlt in je 200 Runden nie ein Element, höchstens 37 von 64
+  sind belegt (mit Trefferboxen).
+- **Messung am Board mit Grafik** (Demo, Seed 7, ganze Runde): 49,8 Bilder/s, im
+  Mittel 6,8 ms je Bild, längstes Bild 30 ms; das Ziel ist erreicht. Die schnelleren
+  Formen in LUXEL helfen überall: Hindernislauf 50 statt rund 44 Bilder/s, längstes
+  Bild 34 statt 52 ms; Entwicklung Baby → Kind 30 statt rund 140 ms.
 - **Kosten höherer Limits in LUXEL** (Schätzung aus dem Code): 16 statt 12
   Akteure rund 150 Byte RAM, je weiteres Szenen-Element rund 50 Byte.
 - **Demo-Spieler und Reaktionszeit:** Mit 100 ms Verzug kommt er nur sicher durch,
   weil er den Verzug kennt und vorausplant. Rein reaktiv verlor er einzelne
   Runden. Ob das Spiel für Kinder fair ist, zeigt erst das Probespiel.
-- **Szenen-Budget:** Der ungünstigste Fall mit Kästen, Trefferboxen und dem
-  Energiebalken des Endgegners belegt alle 64 Elemente. Mehr Anzeige geht erst,
-  wenn ein Limit in LUXEL steigt.
+- **Szenen-Budget:** Der ungünstigste Fall des Shooters mit Grafik, Trefferboxen und
+  dem Energiebalken des Endgegners belegt 58 von 64 Elementen.
 - **Dauer des Endgegners** (54 Energie, Bombe 18, gerechnet mit halber
   Trefferquote): Doppelschuss ohne Bombe rund 12 s, mit zwei aufgesparten Bomben
   rund 4 s; Einzelschuss mit einer Bombe rund 16 s und damit knapp, ohne Bombe in
@@ -215,12 +234,21 @@ Ohne Rückfrage festgelegt, jederzeit änderbar:
 - [[arch_firmware_konsole]]: `minigame pick`
 - [[spec_test]], [[howto_test]]: neuer Usecase
 - [[decisions]]: Entscheidungen von oben
-- [[todo]]: Liste der weiteren Minispiele
+- Lampe im Krankenzimmer, Plus-Partikel, Status-Symbol: [[spec_visu]], [[arch_visu]],
+  [[konzept_spiel_grafik]] (`EFFECT_HEALING` ist kein Platzhalter mehr)
+- [[todo]]: Liste der weiteren Minispiele; die Bestellung des grünen Plus streichen
+  (geliefert), ebenso den Punkt zum 140-ms-Bild der Entwicklung; die Ideen „Geist-Ende“ und „Gestank-Wölkchen und Fliegen“ streichen
+- Gestank, Fliegen und Ursache beim Geist: [[spec_visu]] (`setPoo` mit Zahl der
+  schädlichen Häufchen, Symbol beim Geist), [[arch_visu]], [[konzept_spiel_leben]]
+  und [[konzept_spiel_grafik]] (Müdigkeit als Ursache, Krankheit entfällt),
+  [[arch_spielablauf]] (Logzeilen `game: poo_harmful=`, `game: death cause=`),
+  [[spec_test]] (`care`, `neglect`)
 
 ## Tasks
 
-Stand: 1 bis 5 sind umgesetzt, im Simulator geprüft und am Board gemessen. Offen
-sind 6 und 7 sowie die Messung mit der bestellten Grafik.
+Stand: 1 bis 5 sind umgesetzt, im Simulator geprüft und am Board gemessen. Die
+Bestellung aus 6 (`proposals/grafik-bestellung/`) ist geliefert, eingebaut und
+am Board gemessen. Offen ist 7.
 
 1. **Rahmen erweitern.** `src/core/minigame/stage.h/.cpp` (Schussliste mit `addShot`,
    `bombs`, `maxBombs`), `minigame.h` (`kArenaSize`), `session.h` (`kMaxPlayMs` 65 s),

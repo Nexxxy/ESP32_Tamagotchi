@@ -3,7 +3,7 @@
 // day care question, day care scene with the lock code, result picture, display off and wake, the reset (L+R 6 s, then M 6 s), a life
 // started from outside, the day care mode reported from outside), checked against the state machine diagram
 // tools/html-helper/poc6_state_machine.md: one hand-written expectation matrix over screen x event x pet situation,
-// plus the details per screen, and the mapping of a refusal to its symbol (ui/refusal.h).
+// plus the details per screen, and the mappings of a refusal (ui/refusal.h) and of a cause of death (ui/death_symbol.h) to their symbols.
 
 #include <cstring>
 #include <string>
@@ -12,6 +12,7 @@
 #include "src/core/console/console.h"
 #include "src/core/game/game.h"
 #include "src/core/pet/pet.h"
+#include "src/core/ui/death_symbol.h"
 #include "src/core/ui/machine.h"
 #include "src/core/ui/refusal.h"
 #include "src/core/ui/ring_menu.h"
@@ -714,6 +715,17 @@ void uiCases() {
         check(ui::refusalView(Refusal::MedicineDeficit, tama::game::kCauseDirt).picture, "medicine deficit has a picture");
         check(ui::refusalView(Refusal::MedicineDeficit, -1).picture && ui::refusalView(Refusal::MedicineDeficit, -1).symbol == Symbol::None,
               "medicine deficit without a known cause: head shake only");
+    });
+
+    runCase("ui: the symbol beside the ghost follows the cause of the death", [] {
+        using visu::Symbol;
+        check(ui::deathSymbol(tama::game::kCauseHunger) == Symbol::Hunger, "death / hunger");
+        check(ui::deathSymbol(tama::game::kCauseTired) == Symbol::Tired, "death / tired");
+        check(ui::deathSymbol(tama::game::kCauseBored) == Symbol::Boredom, "death / bored");
+        check(ui::deathSymbol(tama::game::kCausePoop) == Symbol::Dirt, "death / poop");
+        check(ui::deathSymbol(tama::game::kCauseDirt) == Symbol::Dirt, "death / dirt");
+        check(ui::deathSymbol(tama::game::kCauseNone) == Symbol::Disease, "death / no cause (illness)");
+        check(ui::deathSymbol(tama::game::kCauseCount) == Symbol::Disease, "death / unknown cause");
     });
 
     runCase("ui: LifeStarted with the display off starts the pet, the display stays off", [] {

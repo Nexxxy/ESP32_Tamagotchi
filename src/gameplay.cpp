@@ -11,6 +11,7 @@
 #include "src/core/console/console.h"
 #include "src/core/gametime/gametime.h"
 #include "src/core/pet/from_game.h"
+#include "src/core/ui/death_symbol.h"
 #include "src/core/ui/refusal.h"
 #include "src/hal/storage.h"
 #include "src/platform/platform.h"
@@ -94,6 +95,7 @@ int g_lastStage = 0;                         // stage of the core at the last re
 pet::Look g_look;                            // the picture state shown (and logged) last
 bool g_appliedLamp = true;                   // what the screen got last
 int g_appliedPoo = 0;
+int g_appliedPooHarmful = 0;
 Status g_appliedStatus;
 visu::Symbol g_appliedSymbol = visu::Symbol::None;
 bool g_daycare = false;                      // the pet is in day care as last reported (see syncDaycare())
@@ -450,6 +452,13 @@ bool trackStage(const tama::game::Pet& core) {
     return true;
 }
 
+// "game: death cause=hunger symbol=hunger": once at the death, and at the start with a saved life whose pet is dead.
+void logDeath() {
+    const tama::game::Pet& core = g_console.pet();
+    Log::info << "game: death cause=" << tama::console::causeName(core.cause()) << " symbol=" << symbolName(ui::deathSymbol(core.cause()))
+              << Log::endd;
+}
+
 // Sets the picture of the pet model from the core and tells the app what changed (and logs the changes).
 void refresh() {
     if (!g_running) return;
@@ -457,6 +466,7 @@ void refresh() {
     const bool stageChanged = trackStage(core);
     const bool ended = g_wasAlive && !core.alive();
     g_wasAlive = core.alive();
+    if (ended && core.dead()) logDeath();
     if (isResultOverlay(g_overlay) && !core.alive()) stopOverlay();  // the end of the pet cuts the result picture short
     trackSickbed();
     uint8_t changes = 0;
@@ -493,13 +503,20 @@ void refresh() {
         Log::info << "game: poo=" << poo << " min=" << static_cast<long>(core.minute()) << Log::endd;
     }
 
+    const int harmful = harmfulPoops();
+    if (harmful != g_appliedPooHarmful) {
+        g_appliedPooHarmful = harmful;
+        changes |= kPoo;
+        Log::info << "game: poo_harmful=" << harmful << " min=" << static_cast<long>(core.minute()) << Log::endd;
+    }
+
     const Status st = status();
     if (!same(st, g_appliedStatus)) {
         g_appliedStatus = st;
         changes |= kStatus;
     }
 
-    const visu::Symbol symbol = resultSymbol();  // None while the pet is still on its way
+    const visu::Symbol symbol = shownSymbol();  // the cause of death, or of a refusal (None while the pet is still on its way)
     if (symbol != g_appliedSymbol) {
         g_appliedSymbol = symbol;
         changes |= kSymbol;
@@ -552,6 +569,7 @@ void beginTracking(bool byConsole) {
     g_pet->set(g_look.stage, g_look.state);
     g_appliedLamp = lampOn();
     g_appliedPoo = poopCount();
+    g_appliedPooHarmful = harmfulPoops();
     g_appliedStatus = status();
 
     char hhmm[8];
@@ -795,7 +813,10 @@ bool showDaycareInfo(DaycareInfoReason reason) {
 
 bool daycareInfoShown() { return g_running && g_overlay == pet::Overlay::DaycareInfo; }
 
-visu::Symbol resultSymbol() { return g_waitingForArrival ? visu::Symbol::None : g_symbol; }
+visu::Symbol shownSymbol() {
+    if (g_running && g_console.pet().dead()) return ui::deathSymbol(g_console.pet().cause());  // beside the ghost, nothing to wait for
+    return g_waitingForArrival ? visu::Symbol::None : g_symbol;
+}
 
 pet::Room currentRoom() {
     if (!g_running) return pet::Room::Home;
@@ -981,9 +1002,12 @@ void resume() {
     g_pet->set(g_look.stage, g_look.state);
     g_appliedLamp = lampOn();
     g_appliedPoo = poopCount();
+    g_appliedPooHarmful = harmfulPoops();
     g_appliedStatus = status();
+    g_appliedSymbol = shownSymbol();  // a ghost of the save data: the app shows its symbol with the first screen
     g_clock.reset(nowUs());  // the time speed is APP_GAME_SPEED after the boot, the game minute timer starts like after a life start
     Log::info << "game: resume pet=" << petImageName() << " (" << pet::stateName(g_look.state) << ") speed=" << ul(g_clock.factor()) << Log::endd;
+    if (core.dead()) logDeath();
     g_room = currentRoom();
     if (g_room != pet::Room::Home) Log::info << "game: current_room=" << roomName(g_room) << Log::endd;
     replan();
@@ -1005,6 +1029,7 @@ void stopLife() {
     g_minuteTimer = sched::kInvalidHandle;
     g_appliedLamp = true;
     g_appliedPoo = 0;
+    g_appliedPooHarmful = 0;
     g_hooks->changed(kLamp | kPoo | kStatus);
 }
 
@@ -1034,6 +1059,8 @@ bool running() { return g_running; }
 bool lampOn() { return !g_running || g_console.pet().lampOn(); }
 
 int poopCount() { return g_running ? g_console.pet().poopCount() : 0; }
+
+int harmfulPoops() { return g_running ? g_console.pet().harmfulPoops() : 0; }
 
 bool medicineActive() { return g_running && g_console.pet().medicineActive(); }
 

@@ -308,7 +308,7 @@ pet::Room wantedRoom() { return g_debugRoomSet ? g_debugRoom : gameplay::current
 
 // The heaps lie in Home and in the sickroom: while the pet is on its way out of one of them for an action (current_room shows none,
 // visu still draws such a room), visu is not told about changed heaps, so the player sees the heaps when the pet leaves and none when it
-// comes back (AD2).
+// comes back (AD2). The stink and the flies over the heaps that harm are part of the same hand-over, so they are held back with them.
 bool pooHeldBack() { return framesRunning() && !visu::showsPoo(toVisu(wantedRoom())) && visu::showsPoo(visu::room()); }
 
 // Hands the heaps of the game to visu once they may be shown (see pooHeldBack()); without frames at once.
@@ -316,9 +316,11 @@ void flushPoo() {
     if (!g_pooPending || !g_visu.on || pooHeldBack()) return;
     g_pooPending = false;
     const int heaps = gameplay::poopCount();
-    visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo));
+    const int harmful = gameplay::harmfulPoops();
+    visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo), static_cast<uint8_t>(harmful));
     kickFrame();
-    Log::debug << "game: poo to visu=" << heaps << " shown_room=" << gameplay::roomName(static_cast<pet::Room>(visu::room())) << Log::endd;
+    Log::debug << "game: poo to visu=" << heaps << " shown_room=" << gameplay::roomName(static_cast<pet::Room>(visu::room()))
+               << " harmful=" << harmful << Log::endd;
 }
 
 // A hatching or an evolution waits for visu to say its picture is done (frameTick()). When no frame can show the picture (no display,
@@ -437,7 +439,7 @@ void showRoomPicture() {
     if (!visu::showPetImage(id)) Log::warn << "game: picture " << visu::imageName(id) << " does not fit the pet" << Log::endd;
     g_shownImage = id;
     g_shownImageValid = true;
-    visu::showSymbol(gameplay::resultSymbol());  // the symbol of a refusal (from the arrival in its room on), None removes it
+    visu::showSymbol(gameplay::shownSymbol());  // of a refusal (from the arrival in its room on) or of the cause of death, None removes it
     if (gameplay::daycareInfoShown()) {
         char text[8];
         gameplay::daycareReturnText(text, sizeof(text));
@@ -1098,7 +1100,7 @@ void gameStart() {
         g_doorWalk = false;
         visu::setLamp(gameplay::lampOn());  // a life loaded from the save data may be in the dark with heaps (no life: lamp on, no heaps)
         const int heaps = gameplay::poopCount();
-        visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo));
+        visu::setPoo(static_cast<uint8_t>(heaps < visu::kMaxPoo ? heaps : visu::kMaxPoo), static_cast<uint8_t>(gameplay::harmfulPoops()));
         visu::setFacing(visu::Facing::Right);
         g_visu.sky = skyNow();
         visu::setSky(g_visu.sky, 0);

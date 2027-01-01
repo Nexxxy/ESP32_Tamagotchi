@@ -12,7 +12,10 @@ state hungry
 step Niemand kümmert sich: das Tier wird zum Geist
 cmd time warp 7d
 expect log ^> ok stop=tod .* hp=0 .* tot=1
+expect log ^game: death cause=hunger symbol=hunger
 expect log ^game: pet=CAT_GHOST \(PET_DEAD_GHOST\)
+wait 1s
+shot neglect_ghost.bmp
 state ghost
 
 step Beim Geist gibt es keine Pflege mehr, auch kein Menü
@@ -20,6 +23,15 @@ press M
 expect log ^ui: M ignored in ROOM
 press L
 expect log ^ui: L ignored in ROOM
+
+step Strom weg: der Geist ist wieder da, die Ursache steht noch daneben
+restart
+expect log ^game: load ok .*species=cat .* ended
+expect log ^game: death cause=hunger symbol=hunger
+expect log ^game: started, screen=ROOM
+cmd time speed 0
+wait 1s
+shot neglect_ghost_restarted.bmp
 
 step Nur der Reset führt weiter: L und R halten, dann M halten
 hold L+R 6.2s

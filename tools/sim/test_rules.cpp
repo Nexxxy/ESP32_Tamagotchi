@@ -1127,6 +1127,79 @@ void testDeficitNow() {
     }
 }
 
+/* ------------------------------------------------------------------ harmful heaps (harmfulPoops) */
+
+// Feeds every minute with full values until n heaps lie (a heap needs a proper meal since the last one).
+bool feedUntilHeaps(Life& L, int n) {
+    for (int i = 0; i < 2000 && L.pet.poopCount() < n && L.pet.alive(); i++) {
+        L.refill();
+        L.pet.satt = 40;
+        L.pet.feed();
+        L.tick();
+    }
+    return L.pet.poopCount() == n;
+}
+
+// Minutes without a meal (no new heap) until harmfulPoops() reaches n, at most limit; -1 = not reached.
+int minutesUntilHarmful(Life& L, int n, int limit) {
+    for (int i = 0; i <= limit; i++) {
+        check(L.pet.deficitNow(game::kCausePoop) == (L.pet.harmfulPoops() > 0), "harmfulPoops and deficitNow agree");
+        if (L.pet.harmfulPoops() >= n) return i;
+        L.tick(true);
+    }
+    return -1;
+}
+
+// harmfulPoops(): the heaps that have lain for hygiene.haeufchen_toleranz, the oldest first; the age rests like the HP loss does.
+void testHarmfulPoops() {
+    {
+        game::Pet never;
+        check(never.harmfulPoops() == 0, "no rules: 0");
+        Life L;
+        check(L.pet.harmfulPoops() == 0, "before the first minute: 0");
+        L.tick();
+        check(L.pet.mode() == game::kEgg && L.pet.harmfulPoops() == 0, "egg: 0");
+    }
+    {
+        Life L;
+        const int tol = static_cast<int>(L.R.poopTol);
+        check(tol == 60, "default tolerance 60 min");
+        check(feedUntilHeaps(L, 1), "setup: first heap");
+        check(L.pet.harmfulPoops() == 0, "a fresh heap does not harm");
+        check(minutesUntilHarmful(L, 1, 2 * tol) == tol, "harms exactly after the tolerance");
+        check(feedUntilHeaps(L, 2), "setup: second heap");
+        check(L.pet.harmfulPoops() == 1, "only the older of the two harms");
+        L.pet.clean(0);  // the old one
+        check(L.pet.poopCount() == 1 && L.pet.harmfulPoops() == 0, "after cleaning the harmful heap none harms");
+        check(minutesUntilHarmful(L, 1, 2 * tol) >= 0, "the second one harms later");
+        check(feedUntilHeaps(L, 2), "setup: third heap");
+        check(minutesUntilHarmful(L, 2, 2 * tol) >= 0, "both harm");
+        while (L.pet.poopCount() > 0) L.pet.clean(0);
+        check(L.pet.harmfulPoops() == 0, "all cleaned: 0");
+    }
+    {
+        // the protected night sleep (schlaf.schonzeit_haeufchen = rest): the age of the heap stands, so it does not start to harm
+        Life L(0, 1200);
+        const int tol = static_cast<int>(L.R.poopTol);
+        check(L.R.poopRest && L.R.poopAgeOwn, "default: heaps rest in the protected sleep");
+        check(feedUntilHeaps(L, 1), "setup: a heap in the evening");
+        check(L.pet.harmfulPoops() == 0, "setup: still fresh");
+        L.pet.lightOff();
+        for (int i = 0; i < 60 && !L.pet.info().prot; i++) L.tick();
+        check(L.pet.info().prot, "setup: protected sleep");
+        for (int i = 0; i < 4 * tol; i++) {
+            L.pet.hp = 100;
+            L.tick();
+            if (!L.pet.info().prot || L.pet.harmfulPoops() != 0) {
+                check(false, "protected sleep: minute " + std::to_string(i) + " harmful=" + std::to_string(L.pet.harmfulPoops()));
+                break;
+            }
+        }
+        check(L.runToClock(static_cast<int32_t>(L.R.schonBis)), "to the end of the quiet time");
+        check(minutesUntilHarmful(L, 1, 2 * tol) >= 0, "after the quiet time the age goes on");
+    }
+}
+
 /* ------------------------------------------------------------------ Lebensende in der Betreuung */
 
 // The end of the life span waits while the pet is in the daycare: minute steps go on beyond total(), the minimum and the maximum duration
@@ -1342,6 +1415,7 @@ void ruleCases() {
     runCase("Schmutz je Haeufchen: Hygiene sinkt je liegendem Haeufchen schneller (0/1/3), gedaempft wie der Abbau", testPoopDrain);
     runCase("Sauber machen: Standard 0 aendert die Hygiene nicht, nimmt nur das Haeufchen weg", testCleanKeepsHygiene);
     runCase("Mangel jetzt: deficitNow == deficit nach jedem Minuten-Schritt (Profile, Leben), Aktionen wirken sofort", testDeficitNow);
+    runCase("Harmful heaps: after the tolerance, oldest first, none after cleaning, age rests in the protected sleep", testHarmfulPoops);
     runCase("Determinismus: gleicher Seed -> gleiche Ergebnisse", testDeterminism);
     runCase("Beispiel-Laeufe aendern die Ergebnisse nicht", testTracesNeutral);
     runCase("Plausibilitaet mit Standardwerten", testPlausibility);

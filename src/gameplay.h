@@ -61,13 +61,17 @@
 // Save data, loading at the boot and keeping a stage change until the player looks: see "save data" and "Evolution pending" below.
 //
 // Log lines (formats in src/gameplay.cpp): "game: life start ...","game: pet=<picture> (<state>) min=.. clock=..",
-// "game: poo=..", "game: lamp=..", "game: speed=..", "game: catch-up ...", "game: current_room=<room>" when current_room changes,
+// "game: poo=..", "game: poo_harmful=<n> min=.." (heaps that harm), "game: lamp=..",
+// "game: speed=..", "game: catch-up ...", "game: current_room=<room>" when current_room changes,
 // "game: arrived current_room=<room>" when the pet has arrived (rooms: playroom kitchen home utility bathroom sickroom),
 //   game: play begin woke=0                           "play" chosen and allowed: the way to the Playroom (woke=1: the pet was asleep)
 //   game: play skill=14                               the round is over (result 0-100), "game: act=play done ..." follows
 //   game: play catch-up min=12                        the game minutes that were due after the round (only when there are any)
 //   game: play cancelled stop                         the round does not count (stop, "display off")
-//   game: symbol=full                                 (debug) the shown symbol of a refusal changed, from the arrival on; none when it goes
+//   game: symbol=full                                 (debug) the symbol in the room changed: of a refusal from the arrival on, of the cause
+//                                                      of death from the death on; none when it goes
+//   game: death cause=haeufchen symbol=dirt           the pet died (also at the start with a saved life whose pet is dead); cause: the names
+//                                                      of tama::console::causeName() (hunger muedigkeit langeweile haeufchen schmutz, - none)
 //   game: daycare=in by=buttons                       the pet went into day care / came back (by=buttons|console|max)
 //   game: daycare info=wrong_code return_in=09:12     the remaining time box starts (info=wrong_code|too_short; time to the return, hh:mm)
 // and one line per action of the buttons:
@@ -102,9 +106,9 @@ namespace gameplay {
 enum Change : uint8_t {
     kPicture = 1,  // the picture of the pet (stage or state)
     kLamp = 2,     // lamp on/off (lampOn())
-    kPoo = 4,      // number of heaps (poopCount())
+    kPoo = 4,      // number of heaps (poopCount()) or of those that harm (harmfulPoops())
     kStatus = 8,   // a value of the status view (status())
-    kSymbol = 16,  // the symbol of a refusal (resultSymbol())
+    kSymbol = 16,  // the symbol in the room: of a refusal or of the cause of death (shownSymbol())
     kRoom = 32,    // current_room (currentRoom())
     kDaycareChange = 64  // the pet went into day care or came back (inDaycare()); not tama::game::kDaycare, which is a mode of the core
 };
@@ -236,7 +240,7 @@ struct ActOutcome {
 // One care action of the player with the buttons (menu entry or R in the room): Console::act(), then the picture follows (refresh) and
 // the timers are planned anew. Starts the result for feeding, bathing, medicine,
 // playing, cleaning (all heaps, Action::CleanAll) and every refusal that has a reason the buttons can reach (not for the lamp, which
-// shows none); the symbol of a refusal shows from the arrival of the pet (resultSymbol()). The result waits for the arrival of the pet in
+// shows none); the symbol of a refusal shows from the arrival of the pet (shownSymbol()). The result waits for the arrival of the pet in
 // its room (petArrived()). An executed cleaning wakes a sleeping pet and shows its result (the pet is awake then). A refusal that left a
 // sleeping pet asleep (cleaning without a heap) shows nothing; one that woke it (feed, cake, bath, play, medicine) shows the head shake as
 // usual. The lamp (R) is always done or refused only when it is on/off already (not reachable with the toggle). One log line (see above).
@@ -309,9 +313,10 @@ bool eatingCake();
 // minute yet, dead) is ignored without a log line.
 void look();
 
-// The symbol of the refusal whose result picture runs, from the arrival of the pet in its room on (None while it is still on its way,
-// see petArrived()), None otherwise.
-visu::Symbol resultSymbol();
+// The symbol in the room. A dead pet (tama::game::Pet::dead(), the ghost): the cause of its death (ui::deathSymbol()), for as long as the
+// ghost shows, also after a start with a saved life. Else the symbol of the refusal whose result picture runs, from the arrival of the pet in
+// its room on (None while it is still on its way, see petArrived()). None otherwise, also for the angel.
+visu::Symbol shownSymbol();
 
 // Game speed factor (0..1440, 0 = paused). setSpeed() limits to 1440, replans the minute timer and logs "game: speed=<n>".
 uint32_t speed();
@@ -321,6 +326,7 @@ void setSpeed(uint32_t factor);
 bool running();         // a life of the console runs (the pet exists and the life has begun)
 bool lampOn();
 int poopCount();        // heaps lying in the core (the room shows at most visu::kMaxPoo)
+int harmfulPoops();     // ... of which these lie long enough to harm (the oldest ones: stink and flies)
 bool medicineActive();  // the medicine works (Pet::medicineActive())
 // Minute of the day (0..1439) of the game clock as of the last game minute; false without a life or before its first minute.
 bool gameMinuteOfDay(int& minuteOfDay);

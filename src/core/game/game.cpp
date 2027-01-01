@@ -246,14 +246,17 @@ bool Pet::deficitNow(int c) const {
         case kCauseHunger: return satt < K.hungerU || satt < K.midU;
         case kCauseTired: return fit < K.muedeU;
         case kCauseBored: return spass < K.lwU || spass < K.midU;
-        case kCausePoop: {
-            if (poopCount_ <= 0) return false;
-            const int32_t poopAge = K.poopAgeOwn ? poopAge_[0] : minute_ - poops_[0];
-            return poopAge >= K.poopTol;
-        }
+        case kCausePoop: return harmfulPoops() > 0;
         case kCauseDirt: return hyg < K.dreckU || hyg < K.midU;
         default: return false;
     }
+}
+
+int Pet::harmfulPoops() const {
+    if (r_ == nullptr || minute_ < 0 || mode_ == kEgg) return 0;
+    int n = 0;
+    while (n < poopCount_ && poopLyingTime(n) >= r_->poopTol) ++n;  // oldest first: the first young heap ends the harmful ones
+    return n;
 }
 
 // Level Leicht: the HP guard lapses when there was no care for easyDays days of game time and satiety, fitness, fun and hygiene are all
@@ -556,8 +559,7 @@ const MinuteInfo& Pet::tick() {
     defAct_[kCauseHunger] = defStrong_[kCauseHunger] || defMid_[kCauseHunger];
     defAct_[kCauseTired] = fit < K.muedeU;
     defAct_[kCauseBored] = defStrong_[kCauseBored] || defMid_[kCauseBored];
-    const int32_t poopAge = poopCount_ > 0 ? (K.poopAgeOwn ? poopAge_[0] : i - poops_[0]) : 0;
-    defAct_[kCausePoop] = poopCount_ > 0 && poopAge >= K.poopTol;
+    defAct_[kCausePoop] = poopCount_ > 0 && poopLyingTime(0) >= K.poopTol;  // i is minute_
     defAct_[kCauseDirt] = defStrong_[kCauseDirt] || defMid_[kCauseDirt];
     // Maengel, die in dieser Minute zaehlen (HP-Verlust, Ursachen-Zaehler, Erholung, Heil-Buff,
     // Todesursache): alle aktiven, ausser ruhender Langeweile (lwPause: Nickerchen bzw. muede);

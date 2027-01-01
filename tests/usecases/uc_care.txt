@@ -3,6 +3,7 @@ covers konzept_spiel_bedienung#Ergebnis und Ausgang
 covers konzept_spiel_bedienung#Aktionsmenü
 covers konzept_spiel_bedienung#Platzhalter „coming soon“
 covers konzept_spiel_werte#Futter
+covers konzept_spiel_werte#Hygiene
 
 # Medicine is in uc_sick, the meal in uc_new_life. A result runs 5 s from the arrival of the pet.
 use baby
@@ -44,15 +45,29 @@ cmd set fit 100
 cmd set hyg 100
 cmd set spass 100
 
-step Sauber machen: das Häufchen verschwindet erst, wenn Home nicht mehr zu sehen ist
+step Bleibt es liegen, schadet es: Gestank und Fliegen kommen darüber
+# the kitten is back from the cake: shown_room of the line below is home
+expect log ^alive \S+ screen=ROOM .*current_room=home shown_room=home in_transit=0 within 15s
+cmd time warp 60
+expect log ^game: poo_harmful=1
+expect log ^game: poo to visu=1 shown_room=home harmful=1
+cmd set satt 100
+cmd set fit 100
+cmd set hyg 100
+cmd set spass 100
+cmd set hp 100
+shot care_stink.bmp
+
+step Sauber machen: das Häufchen verschwindet erst, wenn Home nicht mehr zu sehen ist, mit ihm Gestank und Fliegen
 press M
 press R
 press R
 press M
 expect log ^game: act=clean_all done
 expect log ^game: poo=0
+expect log ^game: poo_harmful=0
 expect log ^game: current_room=utility
-expect log ^game: poo to visu=0 shown_room=utility within 10s
+expect log ^game: poo to visu=0 shown_room=utility harmful=0 within 10s
 expect nolog ^game: poo to visu=0 shown_room=home
 expect log ^game: arrived current_room=utility within 15s
 expect nolog ^ui: result end for 4s

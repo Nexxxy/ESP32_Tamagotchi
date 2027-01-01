@@ -15,11 +15,15 @@
 //                      in day care (setDoorNote). The walk goes right and "back" to the door: the pet rises to the door's baseline, shrinks
 //                      one step if it would not fit and disappears behind the right jamb; the way back is the same in reverse.
 //   lamp  32 x 64      top center, (124, 0)
+//   sickroom lamp      80 x 32, top center, (100, 0): the lit tube with its glow, only while the lamp is on (setLamp); the unlit tube is part
+//                      of the room picture. Drawn after the night shade, so that it stays bright.
 //   window 64 x 64     left, upper half, (24, 56); stars inside at night
 //   (night: a dimming shade and the lamp glow lie over the room, the window is redrawn on top of the shade)
 //   heaps of poo 40x40 bottom left, (8, 192) and (56, 192)
+//   stink and flies    40 x 24 each, over the heaps that harm (setPoo): the clouds right above the heap, (x, 168), the flies over the clouds,
+//                      (x, 148); below the window, left of the pet box
 //   pet box            (96, 40) 176 x 160 = right of the window and the heaps, 2/3 of the screen height
-//   green plus signs   16 and 20 px, rising in the pet box over the pet while the medicine works (setHealing), in every room
+//   green plus signs   16 and 19 px particles, rising in the pet box over the pet while the medicine works (setHealing), in every room
 //
 // The box does not overlap the window (x 24..87) or the heaps (x 8..95); only the lamp
 // (y 0..63) reaches into its upper edge, but the pet fills the box from the bottom and only
@@ -28,9 +32,10 @@
 //   lock code dots     3 x 24 x 24 on a plate, centre of the room (showMenu(Menu::Lock))
 //   info box           text on a box in the middle of the room (showInfoBox)
 //
-// Symbol of a refusal (showSymbol), room only, drawn after the pet:
+// Symbol of a refusal or of the cause of death (showSymbol), room only, drawn after the pet:
 //   symbol 32 x 32     top right of the pet box, (236, 44); the pet fills the box from the bottom and does not reach it, lamp (x 124..155),
-//                      window, heaps and debug text are outside. The placeholder label (unused so far) may lie under it.
+//                      window, heaps and debug text are outside. The placeholder label (unused so far) may lie under it. Beside a ghost,
+//                      which floats higher, at (236, 28) on a dark plate (40 x 40): it lies over the door, brown on brown.
 //
 // Night: the room is shaded (see below), the menu screens, the status view and the egg selection are darkened and get a few stars.
 //
@@ -49,7 +54,7 @@
 //   name               scale 2, centered below the box (y 184)
 //
 // Status view (same background):
-//   4 rows of 48 px    from y 8: stat icon 48 x 48 at x 28, bar 160 x 20 at x 84 (percent label inside)
+//   4 rows of 48 px    from y 8: stat icon 48 x 48 at x 28, bar 160 x 27 at x 84 (percent label inside)
 //   thermometer 32x32  bottom right (212, 200), only while the pet is sick
 //   green plus 24x24   left of the thermometer (184, 204), only while the medicine works
 //   debug text         as everywhere (y 206); "STATUS" is short enough not to reach the plus
@@ -69,9 +74,12 @@
 // picture, result). Drawn here: the plain ground of a stage without backdrop, the shots (small rectangles over the actors), the energy bar
 // over a boss and the stock of bombs right of the hearts. No debug text.
 //
-// Element budget of a stage (the scene takes luxel::Scene::kMaxItems = 64), worst case with boxes for all graphics: 2 for the missing
-// backdrop with its name, 2 x 12 for the actors, 12 hit boxes, 20 shots, 5 for the HUD (2 hearts, time bar, 2 bombs), 1 for the energy
-// bar of a boss = 64.
+// Element budget of a stage (the scene takes luxel::Scene::kMaxItems = 64), worst case of each kind of game with hit boxes (setStageBoxes):
+//   space shooter  8 backdrop "Space", 12 actors (one element each, no shadow), 12 hit boxes, 20 shots, 3 for the HUD (2 hearts, time bar),
+//                  2 bombs, 1 energy bar of a boss = 58 (46 without the boxes)
+//   ground game    19 backdrop "Meadow", 12 actors with shadow (2 each), 12 hit boxes, 3 for the HUD = 58 (46 without the boxes)
+// Not covered: a stage with everything at once (Meadow, shadows and 20 shots) would need 81 elements. No game fills such a stage; the scene
+// would leave out what comes last (shots, HUD).
 
 namespace visu {
 
@@ -84,6 +92,17 @@ constexpr int kLampW = 32;
 constexpr int kLampH = 64;
 constexpr int kLampX = (panel::kWidth - kLampW) / 2;
 constexpr int kLampY = 0;
+
+// The lit tube of the sickroom (luxel SickLampOn), over the unlit one of the room picture, and its light: wide like the tube.
+constexpr int kSickLampW = 80;
+constexpr int kSickLampH = 32;
+constexpr int kSickLampX = (panel::kWidth - kSickLampW) / 2;
+constexpr int kSickLampY = 0;
+constexpr int kSickGlowY = 22;  // centre of the light, just below the tube
+constexpr int kSickGlowRx = 120;
+constexpr int kSickGlowRy = 72;
+constexpr int kSickGlowAlphaDay = 96;
+constexpr int kSickGlowAlphaNight = 112;
 
 constexpr int kWindowX = 24;
 constexpr int kWindowY = 56;
@@ -149,10 +168,35 @@ constexpr int kPooY = 192;
 constexpr int kMaxPooShown = 2;
 constexpr int kPooX[kMaxPooShown] = {8, 56};
 
+// Stink clouds and flies over a heap that harms, both at the x of the heap. The clouds rise from the top of the heap, the flies circle above
+// them: neither covers the other or the face of the heap.
+constexpr int kStinkW = 40;
+constexpr int kStinkH = 24;
+constexpr int kStinkY = kPooY - kStinkH;
+constexpr int kFliesY = kStinkY - 20;
+
 constexpr int kBoxX = 96;
 constexpr int kBoxY = 40;
 constexpr int kBoxW = 176;
 constexpr int kBoxH = 160;
+constexpr int kPetCenterX = kBoxX + kBoxW / 2;
+constexpr int kPetCenterY = kBoxY + kBoxH / 2;
+
+// The green plus of the working medicine (setHealing): particles of the library from its second emitter. A particle position is the centre
+// of its sprite; new ones start at the bottom edge of the area and rise by its height.
+constexpr int kHealAreaX = 108;
+constexpr int kHealAreaY = 76;
+constexpr int kHealAreaW = 152;
+constexpr int kHealAreaH = 106;
+constexpr int kHealEveryMs = 1500;
+constexpr int kHealSpritePx = 19;  // the larger of the two sprites of the library
+constexpr int kHealSwayPx = 2;     // to either side
+// When the emitter starts, one sign left of, one over and one right of the pet centre at once: the library spreads each
+// over 24 x 24 px, they rise for 4 s at up to 16 px/s.
+constexpr int kHealBurstX[3] = {kPetCenterX - 52, kPetCenterX, kPetCenterX + 52};
+constexpr int kHealBurstY = kPetCenterY + 8;  // a bit low, so that they stay in the pet box until they are gone
+constexpr int kHealBurstSpread = 12;
+constexpr int kHealBurstRisePx = 64;
 
 // Placeholder label (scale 2) inside the top of the pet box, right of the lamp (x 160..271).
 constexpr int kLabelScale = 2;
@@ -160,10 +204,14 @@ constexpr int kLabelAreaX = 160;
 constexpr int kLabelAreaW = 112;
 constexpr int kLabelY = kBoxY + 4;
 
-// Symbol of a refusal: 32 x 32 (the LUXEL symbols), in the top right corner of the pet box.
+// Symbol of a refusal or of the cause of death: 32 x 32 (the LUXEL symbols), in the top right corner of the pet box.
 constexpr int kSymbolSize = 32;
 constexpr int kSymbolX = kBoxX + kBoxW - kSymbolSize - 4;
 constexpr int kSymbolY = kBoxY + 4;
+// Beside a ghost the symbol sits higher: the ghost floats, and the head of the dog would reach into it at kSymbolY.
+constexpr int kGhostSymbolY = kDoorY + 4;
+constexpr int kGhostPlatePad = 4;  // plate around it, like the info box: the brown symbols (hunger, dirt) would get lost on the door
+constexpr int kGhostPlateSize = kSymbolSize + 2 * kGhostPlatePad;
 
 // Debug text (scale 1), padded by 2 pixels on a black rectangle.
 constexpr int kDebugMaxChars = 24;
@@ -209,7 +257,7 @@ constexpr int kStatRowY = 8;
 constexpr int kStatRowPitch = 48;
 constexpr int kStatBarX = kStatIconX + kStatIconSize + 8;
 constexpr int kStatBarW = 160;
-constexpr int kStatBarH = 20;
+constexpr int kStatBarH = 27;  // the tallest with a number of scale 2: the library cuts a mark at the number, 4 px stay above and below it
 constexpr int kStatBarDy = (kStatIconSize - kStatBarH) / 2;
 constexpr int kThermoSize = 32;
 constexpr int kThermoX = panel::kWidth - 36 - kThermoSize;
@@ -219,21 +267,6 @@ constexpr int kStatusDebugChars = 6;  // "STATUS"
 constexpr int kHealIconSize = 24;
 constexpr int kHealIconX = kThermoX - kHealIconSize - 4;
 constexpr int kHealIconY = kThermoY + (kThermoSize - kHealIconSize) / 2;
-
-// The green plus signs that rise around the pet while the medicine works (setHealing): five tracks in the pet box, evenly spread in time, one
-// step every kHealStepMs. A placeholder made of scene rectangles until the graphics developer delivers a particle of the library.
-constexpr uint32_t kHealStepMs = 100;
-constexpr int kHealRisePx = 4;    // per step
-constexpr int kHealSteps = 30;    // steps of one way up: 120 px in 3 s
-constexpr int kHealBottomY = 180;  // top edge of a sign at the start of its way
-constexpr int kHealTopY = kHealBottomY - (kHealSteps - 1) * kHealRisePx;
-struct HealTrack {
-    int16_t x;       // left edge
-    uint8_t size;    // width and height
-    uint8_t offset;  // steps ahead
-};
-constexpr int kHealCount = 5;
-constexpr HealTrack kHealTracks[kHealCount] = {{104, 20, 0}, {236, 16, 6}, {136, 16, 12}, {250, 20, 18}, {212, 16, 24}};
 
 // Small difficulty symbol of the egg selection and the status view.
 constexpr int kDiffSmallSize = 24;
@@ -263,9 +296,15 @@ constexpr bool rectVisible(int x, int y, int w, int h) {
            panel::isVisible(x + w - 1, y + h - 1);
 }
 static_assert(rectVisible(kLampX, kLampY, kLampW, kLampH), "lamp in a display corner");
+static_assert(rectVisible(kSickLampX, kSickLampY, kSickLampW, kSickLampH), "sickroom lamp in a display corner");
 static_assert(rectVisible(kWindowX, kWindowY, kWindowSize, kWindowSize), "window in a display corner");
 static_assert(rectVisible(kPooX[0], kPooY, kPooSize, kPooSize), "first heap in a display corner");
 static_assert(rectVisible(kPooX[1], kPooY, kPooSize, kPooSize), "second heap in a display corner");
+static_assert(rectVisible(kPooX[0], kFliesY, kStinkW, kStinkH) && rectVisible(kPooX[1], kFliesY, kStinkW, kStinkH) &&
+                  rectVisible(kPooX[0], kStinkY, kStinkW, kStinkH) && rectVisible(kPooX[1], kStinkY, kStinkW, kStinkH),
+              "stink and flies in a display corner");
+static_assert(kFliesY >= kWindowY + kWindowSize && kStinkY >= kFliesY, "stink and flies below the window");
+static_assert(kStinkW == kPooSize && kPooX[1] + kStinkW <= kBoxX, "stink and flies as wide as the heap, left of the pet box");
 static_assert(rectVisible(kBoxX, kBoxY, kBoxW, kBoxH), "pet box in a display corner");
 static_assert(kPooX[1] + kPooSize <= kBoxX && kWindowX + kWindowSize <= kBoxX, "the pet box must not overlap window and heaps");
 static_assert(rectVisible(kLabelAreaX, kLabelY, kLabelAreaW, 8 * kLabelScale), "placeholder label in a display corner");
@@ -275,6 +314,8 @@ static_assert(kSymbolX >= kLampX + kLampW && kSymbolX >= kBoxX && kSymbolX + kSy
                   kSymbolY + kSymbolSize <= kBoxY + kBoxH,
               "symbol must lie inside the pet box and not cover the lamp");
 static_assert(kSymbolY + kSymbolSize <= kDebugY - kDebugPad, "symbol must not cover the debug text");
+static_assert(rectVisible(kSymbolX - kGhostPlatePad, kGhostSymbolY - kGhostPlatePad, kGhostPlateSize, kGhostPlateSize) && kGhostSymbolY <= kSymbolY,
+              "symbol beside the ghost in a display corner");
 static_assert(rectVisible(kDebugX - kDebugPad, kDebugY - kDebugPad, kDebugMaxW, kDebugH), "debug text in a display corner");
 static_assert(kDebugX - kDebugPad >= kPooX[1] + kPooSize && kDebugY - kDebugPad >= kBoxY + kBoxH, "debug text must not cover heaps or pet box");
 static_assert(rectVisible(kArrowLeftX, kArrowY, kArrowW, kArrowH) && rectVisible(kArrowRightX, kArrowY, kArrowW, kArrowH), "arrow in a display corner");
@@ -310,14 +351,18 @@ static_assert(rectVisible(kHealIconX, kHealIconY, kHealIconSize, kHealIconSize),
 static_assert(kHealIconX >= kDebugX + kStatusDebugChars * 6 + 2 * kDebugPad && kHealIconX + kHealIconSize <= kThermoX &&
                   kHealIconY >= kStatRowY + (kStatRows - 1) * kStatRowPitch + kStatIconSize && kHealIconY + kHealIconSize <= panel::kHeight,
               "plus of the status view between debug text and thermometer, below the last row");
-constexpr bool healTracksFit() {
-    for (const HealTrack& t : kHealTracks) {
-        if (t.x < kBoxX || t.x + t.size > kBoxX + kBoxW || kHealBottomY + t.size > kDebugY - kDebugPad) return false;
-        if (!rectVisible(t.x, kHealTopY, t.size, t.size) || !rectVisible(t.x, kHealBottomY, t.size, t.size)) return false;
-    }
-    return true;
-}
-static_assert(healTracksFit() && kHealTopY >= kLampY + kLampH, "plus signs stay in the pet box, below the lamp and above the debug text");
+// Edges of the plus signs around their centres (left / top: half the sprite, right / bottom: the rest).
+static_assert(kHealAreaX - kHealSpritePx / 2 - kHealSwayPx >= kBoxX &&
+                  kHealAreaX + kHealAreaW - 1 + kHealSwayPx + (kHealSpritePx - kHealSpritePx / 2) <= kBoxX + kBoxW,
+              "plus signs stay in the width of the pet box");
+static_assert(kHealAreaY - kHealSpritePx / 2 >= kLampY + kLampH &&
+                  kHealAreaY + kHealAreaH + (kHealSpritePx - kHealSpritePx / 2) <= kBoxY + kBoxH &&
+                  kHealAreaY + kHealAreaH + (kHealSpritePx - kHealSpritePx / 2) <= kDebugY - kDebugPad,
+              "plus signs below the lamp, in the pet box and above the debug text");
+static_assert(kHealBurstY - kHealBurstSpread - kHealBurstRisePx - kHealSpritePx / 2 >= kBoxY &&
+                  kHealBurstX[0] - kHealBurstSpread - kHealSpritePx / 2 - kHealSwayPx >= kBoxX &&
+                  kHealBurstX[2] + kHealBurstSpread + (kHealSpritePx - kHealSpritePx / 2) + kHealSwayPx <= kBoxX + kBoxW,
+              "first plus signs stay in the pet box");
 static_assert(rectVisible(kDiffSmallX, kDiffSmallY, kDiffSmallSize, kDiffSmallSize), "small difficulty symbol in a display corner");
 static_assert(kDiffSmallX >= kThermoX + kThermoSize, "small difficulty symbol must not cover the thermometer");
 static_assert(kDiffSmallX >= kDebugX + kDebugMaxW, "small difficulty symbol must not be covered by the debug text");
@@ -357,16 +402,21 @@ constexpr int kHudY = 10;
 constexpr int kBombSize = 12;
 constexpr int kBombStep = 16;
 constexpr int kBombGap = 6;       // between the hearts and the first bomb
-constexpr int kMaxBombsShown = 2;  // as many as the scene has room for (see the budget above)
+constexpr int kMaxBombsShown = 2;  // as many as the space shooter can hold
 
 // Energy of a boss: a small bar right over it (the game leaves the room for it under the HUD).
 constexpr int kBossBarH = 6;
 constexpr int kBossBarGap = 1;  // between bar and boss
 
-// Room for a stage in the scene: backdrop (2), actors with box and name (2 each), hit boxes (1 each), shots, hearts, time bar, bombs, the
-// bar of a boss.
-static_assert(2 + 3 * minigame::Stage::kMaxActors + minigame::Stage::kMaxShots + 2 + 1 + kMaxBombsShown + 1 <= luxel::Scene::kMaxItems,
-              "a full stage must fit into the scene");
+// Room for a stage in the scene, for both kinds of game (see "Element budget of a stage" at the top).
+constexpr int kSpaceItems = 8;     // elements of the backdrop "Space"
+constexpr int kMeadowItems = 19;   // ... and of "Meadow"
+constexpr int kHudItems = 2 + 1;   // both games: 2 hearts and the time bar
+static_assert(kSpaceItems + (1 + 1) * minigame::Stage::kMaxActors + minigame::Stage::kMaxShots + kHudItems + kMaxBombsShown + 1 <=
+                  luxel::Scene::kMaxItems,
+              "a full stage of the space shooter (figure and hit box per actor, boss bar) must fit into the scene");
+static_assert(kMeadowItems + (2 + 1) * minigame::Stage::kMaxActors + kHudItems <= luxel::Scene::kMaxItems,
+              "a full stage of a ground game (figure, shadow and hit box per actor, no shots) must fit into the scene");
 
 // Walks between the rooms: the pet leaves the screen at one edge and enters the next room at the other; through the door it goes to the
 // door and out of sight. The speed is what is asked of the pet; a slow species or a baby stays below it. While it walks the picture is built
@@ -416,7 +466,9 @@ struct State {
     const char* menuTitle = nullptr;           // headline of the menu shown (string literal), nullptr: none
     bool lampOn = true;
     bool healing = false;      // setHealing(): the medicine works
+    bool healRunning = false;  // ... and the emitter of the plus signs runs (see refreshHealing())
     uint8_t poo = 0;           // heaps shown, 0..kMaxPooShown
+    uint8_t pooHarmful = 0;    // ... the first of them with stink and flies, 0..poo
     Sky sky = Sky::Day;
     uint16_t stars = 0;        // stars shown at night, 0..kMaxStars
     View view = View::Room;
@@ -482,10 +534,16 @@ bool symbolImage(Symbol symbol, luxel::ImageId& out) {
     return false;
 }
 
-// The symbol of a refusal on top of the room.
+// The symbol of a refusal or of the cause of death on top of the room.
 void buildSymbol(State& s) {
+    using luxel::Color;
     luxel::ImageId lib;
-    if (symbolImage(s.symbol, lib)) s.scene.image(lib, kSymbolX, kSymbolY);
+    if (!symbolImage(s.symbol, lib)) return;
+    const bool ghost = s.hasPet && s.pet.state() == luxel::PetState::Ghost;
+    if (ghost) {
+        s.scene.rect(kSymbolX - kGhostPlatePad, kGhostSymbolY - kGhostPlatePad, kGhostPlateSize, kGhostPlateSize, Color::White, Color::DarkBlue);
+    }
+    s.scene.image(lib, kSymbolX, ghost ? kGhostSymbolY : kSymbolY);
 }
 
 // The picture of a room.
@@ -572,28 +630,6 @@ void buildInfo(State& s) {
     s.scene.text((panel::kWidth - w) / 2, kInfoY + (kInfoH - 8 * kBoxTextScale) / 2, s.info, kBoxTextScale, Color::White);
 }
 
-// A green plus with a dark rim (the working medicine), size x size at (x, y), arms half as thick as long.
-void drawPlus(State& s, int x, int y, int size) {
-    using luxel::Color;
-    const int arm = size / 2;
-    const int inset = (size - arm) / 2;
-    s.scene.rect(x, y + inset, size, arm, Color::None, Color::DarkGreen);
-    s.scene.rect(x + inset, y, arm, size, Color::None, Color::DarkGreen);
-    s.scene.rect(x + 2, y + inset + 2, size - 4, arm - 4, Color::None, Color::Green);
-    s.scene.rect(x + inset + 2, y + 2, arm - 4, size - 4, Color::None, Color::Green);
-}
-
-// The rising plus signs are shown: the medicine works and the pet stands in the room on the screen.
-bool healShown(const State& s) { return s.healing && s.view == View::Room && s.hasPet && s.trip == Trip::None && !s.petOut && !s.doorAway; }
-
-void buildHealing(State& s) {
-    if (!healShown(s)) return;
-    const uint32_t step = s.nowMs / kHealStepMs;
-    for (const HealTrack& t : kHealTracks) {
-        drawPlus(s, t.x, kHealBottomY - static_cast<int>((step + t.offset) % kHealSteps) * kHealRisePx, t.size);
-    }
-}
-
 // Describes the whole room anew (the scene compares it with the last picture itself).
 void buildRoom(State& s) {
     using luxel::Color;
@@ -624,8 +660,17 @@ void buildRoom(State& s) {
         // A soft patch of sunlight on the floor below the window.
         s.scene.glow(kWindowX + kWindowSize / 2 + 8, kSunPatchY, kSunPatchRx, kSunPatchRy, Color::Yellow, kSunPatchAlpha);
     }
+    if (s.room == Room::Sickroom && s.lampOn) {  // after the night shade: the lit tube stays bright
+        s.scene.image(ImageId::SickLampOn, kSickLampX, kSickLampY);
+        s.scene.glow(kSickLampX + kSickLampW / 2, kSickGlowY, kSickGlowRx, kSickGlowRy, Color::Yellow,
+                     night ? kSickGlowAlphaNight : kSickGlowAlphaDay);
+    }
     if (showsPoo(s.room)) {
         for (int i = 0; i < s.poo; ++i) s.scene.image(ImageId::Poop, kPooX[i], kPooY);
+        for (int i = 0; i < s.pooHarmful; ++i) {
+            s.scene.image(ImageId::Stink, kPooX[i], kStinkY);
+            s.scene.image(ImageId::Flies, kPooX[i], kFliesY);
+        }
     }
     if (s.hasPet && (s.trip != Trip::None || !s.petOut)) {
         if (s.trip == Trip::None) {
@@ -646,7 +691,6 @@ void buildRoom(State& s) {
         }
     }
     s.scene.particles(s.fx);  // over the pet, under label and symbol
-    buildHealing(s);          // the same
     if (s.label != nullptr) {  // on top of the pet: the label must stay readable
         const int w = luxel::Scene::textWidth(s.label, kLabelScale);
         s.scene.text(kLabelAreaX + (kLabelAreaW - w) / 2, kLabelY, s.label, kLabelScale, Color::White, s.labelBg);
@@ -658,15 +702,40 @@ void buildRoom(State& s) {
 
 // ---- Particle effects ------------------------------------------------------------------------
 
-constexpr int kPetCenterX = kBoxX + kBoxW / 2;
-constexpr int kPetCenterY = kBoxY + kBoxH / 2;
+// Removes every particle and stops both emitters, the one of the plus signs included.
+void clearEffects(State& s) {
+    s.fx.clear();
+    s.healRunning = false;
+}
 
-// Ambient effects for the pet state shown (one continuous emitter): soap bubbles in the bath, sparkles for
+// Another room is drawn from now on: what floats in the old one must not show in the new one. The caller sets the emitters anew.
+void setDrawnRoom(State& s, Room room) {
+    if (s.room == room) return;
+    s.room = room;
+    clearEffects(s);
+}
+
+// The rising plus signs are shown: the medicine works and the pet stands in the room on the screen.
+bool healShown(const State& s) { return s.healing && s.view == View::Room && s.hasPet && s.trip == Trip::None && !s.petOut && !s.doorAway; }
+
+// The plus signs of the working medicine: the second emitter of the particles, on exactly while healShown(). When it starts, a few signs at
+// once around the pet, else there would be only one for the first kHealEveryMs. Signs already under way rise to their end.
+void refreshHealing(State& s) {
+    using luxel::ParticleKind;
+    const bool shown = healShown(s);
+    s.fx.emitSlow(ParticleKind::Plus, kHealAreaX, kHealAreaY, kHealAreaW, kHealAreaH, shown ? kHealEveryMs : 0);
+    if (shown && !s.healRunning) {
+        for (const int x : kHealBurstX) s.fx.burst(ParticleKind::Plus, x, kHealBurstY, 1);
+    }
+    s.healRunning = shown;
+}
+
+// Ambient effects for the pet state shown (the first continuous emitter): soap bubbles in the bath, sparkles for
 // angel, ghost and evolution, dust motes in the day light of the room. Called whenever state or sky change.
 void refreshEmitter(State& s) {
     using luxel::ParticleKind;
     if (s.view != View::Room) {  // nothing floats around the menus
-        s.fx.clear();
+        clearEffects(s);
         return;
     }
     const bool petShown = s.hasPet && !s.petOut && !doorWalk(s);
@@ -707,13 +776,12 @@ struct OtherImage {
 };
 
 constexpr OtherImage kOtherImages[] = {
-    // Stat icons of the status view. Placeholders: the motives of the order (heart, meat bone, battery, note) are not
-    // delivered yet; LUXEL's own StatHp (heart), StatSatiety (bowl), StatFitness (dumbbell), StatFun (face).
+    // Stat icons of the status view: LUXEL's StatHp (heart), StatSatiety (meat bone), StatFitness (lightning), StatFun (note).
     {ImageId::ICON_STAT_HP, luxel::ImageId::StatHp, nullptr},
     {ImageId::ICON_STAT_SATIETY, luxel::ImageId::StatSatiety, nullptr},
     {ImageId::ICON_STAT_FITNESS, luxel::ImageId::StatFitness, nullptr},
     {ImageId::ICON_STAT_FUN, luxel::ImageId::StatFun, nullptr},
-    // Thermometer (only while sick): placeholder, LUXEL's symbol for "sick".
+    // Thermometer (only while sick): LUXEL's symbol for "sick".
     {ImageId::ICON_SICK, luxel::ImageId::SymSick, nullptr},
     // Entries of the action menu.
     {ImageId::MENU_PLAY, luxel::ImageId::MenuPlay, "Spielen"},
@@ -864,7 +932,7 @@ void buildStatus(State& s) {
     if (s.status.sick) {
         if (const OtherImage* sick = otherImageOf(ImageId::ICON_SICK)) s.scene.image(sick->lib, kThermoX, kThermoY);
     }
-    if (s.status.healing) drawPlus(s, kHealIconX, kHealIconY, kHealIconSize);
+    if (s.status.healing) s.scene.image(luxel::ImageId::HealPlus, kHealIconX, kHealIconY);
     buildSmallDifficulty(s);
 }
 
@@ -1135,7 +1203,7 @@ void endWalk(State& s) {
 // The pet is in the wanted room at once, without a walk.
 void snapRoom(State& s) {
     const bool walking = s.trip != Trip::None;
-    s.room = s.destRoom;
+    setDrawnRoom(s, s.destRoom);
     if (walking) {
         endWalk(s);
     } else {
@@ -1146,7 +1214,7 @@ void snapRoom(State& s) {
 // Brings the pet and the room back to the home room (a new pet, the egg screen).
 void resetRoom(State& s) {
     s.destRoom = Room::Home;
-    s.room = Room::Home;
+    setDrawnRoom(s, Room::Home);
     s.trip = Trip::None;
     s.tripBraking = false;
     s.tripOffset = 0;
@@ -1196,7 +1264,7 @@ void startDoor(State& s) {
 }
 
 void startEnter(State& s, const Placement& p) {
-    s.room = s.destRoom;
+    setDrawnRoom(s, s.destRoom);
     s.trip = Trip::Enter;
     s.tripBraking = false;
     // The pet starts just outside the edge it comes in at.
@@ -1342,6 +1410,7 @@ bool tick(uint32_t dtMs) {
         }
     }
     if (s.hasPet) s.pet.update(dtMs);
+    refreshHealing(s);
     s.fx.update(dtMs);
     if (s.trip != Trip::None) advanceTrip(s, dtMs);
     buildScene(s);
@@ -1359,7 +1428,6 @@ uint32_t nextTickMs() {
     uint32_t ms = s.scene.nextChangeMs();
     if (ms > kMaxTickGapMs) ms = kMaxTickGapMs;
     if (inTransit() && ms > kTripTickMs) ms = kTripTickMs;  // the pet moves across the screen
-    if (healShown(s) && ms > kHealStepMs - s.nowMs % kHealStepMs) ms = kHealStepMs - s.nowMs % kHealStepMs;  // the next step of the plus signs
     return ms;
 }
 
@@ -1407,9 +1475,10 @@ bool setLamp(bool on) {
 
 // The room has space for two heaps. With more, two are shown and the request is reported as
 // not (fully) shown (false).
-bool setPoo(uint8_t count) {
+bool setPoo(uint8_t count, uint8_t harmful) {
     g_state.changed = true;
     g_state.poo = count < kMaxPooShown ? count : kMaxPooShown;
+    g_state.pooHarmful = harmful < g_state.poo ? harmful : g_state.poo;
     return count <= kMaxPooShown;
 }
 
